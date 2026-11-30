@@ -38,7 +38,8 @@ Examples:
 
 Files already in the store are kept; EOP and leap seconds are refreshed when stale. The files of
 packs and resources come several at a time (four, two from one host), each with its progress
-line on a terminal; in a pipe or with --json there is one line per finished file on stderr.")]
+line on a terminal; in a pipe or with --json there is one line per finished file on stderr.
+The files of an experiment are fetched one after the other, with one line for all of them.")]
     Fetch {
         /// Pack names, resource names, or VEX files
         #[arg(required = true, value_name = "PACK|RESOURCE|VEX")]
@@ -50,17 +51,21 @@ Examples:
   doppio data update                        everything the store holds that upstream renews
   doppio data update --json | jq '.files[] | select(.outcome | startswith(\"FAILED\"))'
 
-Two things are looked after, and only where the store has a copy that doppio fetched itself:
+Two things are looked after:
 
   * The files that go stale: finals2000A and 20 C04 (Earth orientation, a day), leap seconds,
     the planner station catalogue and the Horizons list of spacecraft (30 days). One that is
-    past its age is fetched again, several at a time as `doppio data fetch` does.
-  * The spacecraft orbits: what `doppio data refresh` does without arguments.
+    past its age is fetched again, several at a time as `doppio data fetch` does. One the
+    store does not have is not fetched (`doppio data fetch` is for that), and one placed by
+    hand stays as it is.
+  * The spacecraft orbits: what `doppio data refresh` does without arguments, for every
+    spacecraft the store has orbit files of. Files doppio did not fetch itself are never
+    replaced: where the data sheet or kernel listing of a spacecraft is one, its row says
+    FAILED (exit code 1); where the store lacks it, it is fetched.
 
-Nothing is fetched that the store has no version of (`doppio data fetch` is for that) and a
-file placed by hand stays as it is. A new file replaces the old one only after it arrived
-whole; one that cannot be fetched is reported in its row, the others are still done, and the
-exit code is then 1. Refused with --offline (exit code 2).")]
+A new file replaces the old one only after it arrived whole; one that cannot be fetched is
+reported in its row, the others are still done, and the exit code is then 1. Refused with
+--offline (exit code 2).")]
     Update,
     /// List what doppio downloaded, and how complete each pack is
     #[command(after_help = "\
@@ -161,7 +166,16 @@ fn pack(name: &str) -> anyhow::Result<Vec<Resource>> {
 /// Bring `files` into the store, their downloads several at a time ([`Store::fetch_all`]) and
 /// shown by `ui`: the outcome of each as the tables word it, and the worst exit code.
 fn fetch_files(store: &Store, ui: &Downloads, files: &[Resource]) -> anyhow::Result<(Vec<String>, u8)> {
-    let before = files.iter().map(|r| store.status(r)).collect::<Result<Vec<_>, _>>()?;
+    let mut before = files.iter().map(|r| store.status(r)).collect::<Result<Vec<_>, _>>()?;
+    // there is something to do for a file that is missing, or stale where it can be fetched again
+    let todo = |status: Status| status == Status::Missing || status == Status::Stale && !store.offline;
+    // a file named twice (two packs hold it) is brought in by its first mention: the later ones
+    // find it in the store, and are neither counted nor reported as fetched
+    for i in 1..files.len() {
+        if todo(before[i]) && files[..i].iter().any(|r| r.path == files[i].path) {
+            before[i] = Status::Fresh;
+        }
+    }
     let outcome = |i: usize, fetched: &Result<PathBuf, Error>| match fetched {
         Ok(path) => {
             let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
@@ -177,10 +191,9 @@ fn fetch_files(store: &Store, ui: &Downloads, files: &[Resource]) -> anyhow::Res
         Err(e) => format!("FAILED: {e}"),
     };
     // the progress counts and reports the files there is something to do for
-    let work = |i: usize| before[i] == Status::Missing || before[i] == Status::Stale && !store.offline;
-    ui.expect((0..files.len()).filter(|&i| work(i)).count());
+    ui.expect(before.iter().filter(|status| todo(**status)).count());
     let fetched = store.fetch_all(files, &|i, done| {
-        if work(i) {
+        if todo(before[i]) {
             ui.finished(&format!("{}: {}", files[i].usable_path(), outcome(i, done)));
         }
     });
@@ -209,15 +222,20 @@ fn fetch(global: &Global, store: &Store, ui: &Downloads, what: &[String]) -> any
         files.extend(resources(name)?.into_iter().map(|r| (k, r)));
     }
     let (of, files): (Vec<usize>, Vec<Resource>) = files.into_iter().unzip();
+    // (the experiments are read before anything is fetched: a file that is no VEX file ends the
+    // command while the store is still as it was)
+    let mut experiments = Vec::new();
+    for (k, name) in what.iter().enumerate().filter(|(_, name)| experiment(name)) {
+        experiments.push((k, products::read_vex(Path::new(name))?));
+    }
     let (outcomes, code) = fetch_files(store, ui, &files)?;
     ui.close();
     let mut rows = vec![Vec::new(); what.len()];
     for ((k, r), outcome) in of.into_iter().zip(&files).zip(outcomes) {
         rows[k].push(vec![what[k].clone(), r.usable_path().to_string(), outcome]);
     }
-    for (k, name) in what.iter().enumerate().filter(|(_, name)| experiment(name)) {
+    for (k, exp) in experiments {
         // an experiment: building its context fetches whatever is missing
-        let exp = products::read_vex(Path::new(name))?;
         let provenance = products::context(global, config.clone(), &exp, 0.0)?.provenance();
         rows[k] = provenance
             .files
@@ -235,7 +253,11 @@ fn fetch(global: &Global, store: &Store, ui: &Downloads, what: &[String]) -> any
     out.flush()?;
     if code != 0 {
         let offline = if store.offline { " (the store is offline: drop --offline / DOPPIO_OFFLINE)" } else { "" };
-        eprintln!("error: not everything could be fetched into {}{offline}", store.root().display());
+        let _ = writeln!(
+            std::io::stderr(),
+            "error: not everything could be fetched into {}{offline}",
+            store.root().display()
+        );
     }
     Ok(code)
 }
@@ -290,7 +312,11 @@ fn update(global: &Global, store: &Store, ui: &Downloads) -> anyhow::Result<u8> 
     out.flush()?;
     let code = code.max(u8::from(failed));
     if code != 0 {
-        eprintln!("error: not everything in {} could be brought up to date", store.root().display());
+        let _ = writeln!(
+            std::io::stderr(),
+            "error: not everything in {} could be brought up to date",
+            store.root().display()
+        );
     }
     Ok(code)
 }

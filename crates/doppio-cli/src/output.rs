@@ -166,16 +166,16 @@ impl Drop for Progress {
 }
 
 /// The downloads of a command on stderr. On a terminal, with neither `--quiet` nor `--json`: one
-/// line per transfer in flight (file, host, bytes so far of the size the server announced, mean
-/// rate) above one line for the whole, redrawn in place and gone after [`Downloads::close`].
+/// line per transfer in flight (bytes so far of the size the server announced, mean rate, file,
+/// host) above one line for the whole, redrawn in place and gone after [`Downloads::close`].
 /// Otherwise nothing moves: [`Downloads::finished`] prints one line per file, or with `--quiet`
-/// nothing at all.
+/// nothing at all. A stderr that takes no output, or is gone, costs the lines and nothing else.
 // ponytail: ANSI by hand, not the `indicatif` crate (the pull request that added this says why).
 // What that leaves out: the width of the terminal is not known, so auto-wrap is switched off while
-// a frame is drawn and an overlong line is cut at the edge (DECAWM: xterm, iTerm2, Terminal.app,
-// tmux, Windows Terminal; elsewhere such a line wraps and leaves a stray copy behind); the rate is
-// the mean since the transfer began; there is no time left. Upgrade: `indicatif::MultiProgress`
-// behind these methods.
+// a frame is drawn and an overlong line is cut at the edge, which is why the numbers come first
+// (DECAWM: xterm, iTerm2, Terminal.app, tmux, Windows Terminal; elsewhere such a line wraps and
+// leaves a stray copy behind); the rate is the mean since the transfer began; there is no time
+// left. Upgrade: `indicatif::MultiProgress` behind these methods.
 pub struct Downloads {
     bars: Arc<Mutex<Bars>>,
     /// One line per finished file, where nothing is drawn.
@@ -214,8 +214,6 @@ impl Bars {
 
     /// The lines to show at `now`: the transfers, then the whole. Nothing while nothing is going on.
     fn frame(&self, now: Instant) -> Vec<String> {
-        let width = |of: fn(&Flying) -> &String| self.flying.iter().map(|f| of(f).chars().count()).max().unwrap_or(0);
-        let (paths, hosts) = (width(|f| &f.path), width(|f| &f.host));
         let mut lines: Vec<String> = Vec::new();
         for f in &self.flying {
             let bytes = f.total.map_or(size(f.done), |total| format!("{} of {}", size(f.done), size(total)));
@@ -225,23 +223,23 @@ impl Bars {
                 bytes if bytes > 0 && seconds >= 0.5 => format!("{}/s", size((bytes as f64 / seconds) as u64)),
                 _ => String::new(),
             };
-            let line = format!("{:<paths$}  {:<hosts$}  {bytes:>22}  {rate:>10}", f.path, f.host);
-            lines.push(line.trim_end().to_string());
+            // the numbers first: where a line is too long for the terminal, the tail of a name goes
+            lines.push(format!("{bytes:>22}  {rate:>10}  {}  {}", printable(&f.path), printable(&f.host)));
         }
         let seconds = now.duration_since(self.since).as_secs_f64();
-        let (done, of) = self.files;
-        match (self.stage.is_empty(), of) {
+        match (self.stage.is_empty(), self.files) {
             (false, _) => lines.push(format!("{} ... {seconds:.0} s", self.stage)),
-            (true, 0) if lines.is_empty() => {}
-            (true, _) => lines.push(format!("{done} of {of} files ... {seconds:.0} s")),
+            // (no count where no file was announced: a transfer the library made in passing)
+            (true, (_, 0)) => {}
+            (true, (done, of)) => lines.push(format!("{done} of {of} files ... {seconds:.0} s")),
         }
         lines
     }
 
-    /// Put `lines` where the last frame was (none: only erase it).
-    fn draw(&mut self, lines: &[String]) {
+    /// What to write to put `lines` where the last frame was (none: only erase it).
+    fn draw(&mut self, lines: &[String]) -> String {
         if self.drawn == 0 && lines.is_empty() {
-            return;
+            return String::new();
         }
         // up to the first line of the last frame, auto-wrap off, each line over its old self,
         // whatever is left of the old frame erased, auto-wrap on
@@ -250,9 +248,15 @@ impl Bars {
             text += &format!("\x1b[{}A", self.drawn);
         }
         lines.iter().for_each(|line| text += &format!("\x1b[2K{line}\n"));
-        eprint!("{text}\x1b[J\x1b[?7h");
         self.drawn = lines.len();
+        text + "\x1b[J\x1b[?7h"
     }
+}
+
+/// Text from a server (a file name of a listing, a host) as it may go to a terminal: without its
+/// control characters.
+fn printable(text: &str) -> String {
+    text.replace(char::is_control, "?")
 }
 
 impl Downloads {
@@ -267,13 +271,19 @@ impl Downloads {
             let bars = bars.clone();
             std::thread::spawn(move || {
                 loop {
-                    let mut bars = bars.lock().unwrap();
-                    let lines = if bars.closed { Vec::new() } else { bars.frame(Instant::now()) };
-                    bars.draw(&lines);
-                    if bars.closed {
+                    // A frame is made under the lock and written without it, in one piece. The
+                    // transfers report under the same lock: a terminal that takes no output
+                    // (Ctrl-S, a stalled link) must not stop them, and one that is gone is no
+                    // reason to panic.
+                    let (text, closed) = {
+                        let mut bars = bars.lock().unwrap();
+                        let lines = if bars.closed { Vec::new() } else { bars.frame(Instant::now()) };
+                        (bars.draw(&lines), bars.closed)
+                    };
+                    let _ = std::io::stderr().write_all(text.as_bytes());
+                    if closed {
                         return;
                     }
-                    drop(bars);
                     std::thread::park_timeout(Duration::from_millis(200));
                 }
             })
@@ -305,7 +315,8 @@ impl Downloads {
     pub fn finished(&self, line: &str) {
         self.bars.lock().unwrap().files.0 += 1;
         if self.lines {
-            eprintln!("{line}");
+            // (not `eprintln!`, which panics when the reader of stderr has gone)
+            let _ = writeln!(std::io::stderr(), "{}", printable(line));
         }
     }
 
@@ -355,16 +366,28 @@ mod tests {
         assert_eq!(
             bars.frame(later),
             [
-                "kernels/de440s.bsp  ssd.jpl.nasa.gov       8.0 MB of 32.7 MB    2.0 MB/s",
-                "ionex/a.Z           127.0.0.1:2121                    1.5 kB",
+                "     8.0 MB of 32.7 MB    2.0 MB/s  kernels/de440s.bsp  ssd.jpl.nasa.gov",
+                "                1.5 kB              ionex/a.Z  127.0.0.1:2121",
                 "1 of 3 files ... 4 s",
             ]
         );
+        // on 80 columns the numbers of a long name are all there: what is cut is its tail
+        bars.flying[1].path = "pds/mexmrs_3619/level02/closed_loop/ifms/dp1/m32icl1l02_d1x_133621819_00.tab".into();
+        assert_eq!(&bars.frame(later)[1][..36], "                1.5 kB              ");
         // a stage takes the last line, with or without files and transfers
         bars.stage = "JUICE (1 of 3): asking upstream".into();
         assert_eq!(bars.frame(later)[2], "JUICE (1 of 3): asking upstream ... 4 s");
         (bars.flying, bars.files) = (Vec::new(), (0, 0));
         assert_eq!(bars.frame(later), ["JUICE (1 of 3): asking upstream ... 4 s"]);
+        // a transfer that no command announced has no count of files under it, and the control
+        // characters of a name from a server do not reach the terminal
+        bars.stage.clear();
+        bars.flying.push(flying("spk/a\x1b[31mb\n.bsp", "h\r", 0, None, later));
+        assert_eq!(bars.frame(later), [format!("{:>22}  {:>10}  spk/a?[31mb?.bsp  h?", "0 B", "")]);
+        // a frame is one piece of text, auto-wrap off at its start and on again at its end
+        assert_eq!(bars.draw(&["one".into(), "two".into()]), "\r\x1b[?7l\x1b[2Kone\n\x1b[2Ktwo\n\x1b[J\x1b[?7h");
+        assert_eq!(bars.draw(&[]), "\r\x1b[?7l\x1b[2A\x1b[J\x1b[?7h");
+        assert_eq!((bars.draw(&[]), bars.drawn), (String::new(), 0));
     }
 
     /// What a pipe sees of the downloads: one line per finished file, nothing drawn; with
@@ -381,7 +404,7 @@ mod tests {
         downloads.watch(&t);
         downloads.watch(&Transfer { done: 10, total: Some(20), ..t });
         let line = downloads.bars.lock().unwrap().frame(Instant::now())[0].clone();
-        assert_eq!(line, "a/b.txt  example.org            10 B of 20 B");
+        assert_eq!(line, "          10 B of 20 B              a/b.txt  example.org");
         downloads.watch(&Transfer { over: true, ..t });
         downloads.finished("a/b.txt: fetched, 20 B");
         let bars = downloads.bars.lock().unwrap();

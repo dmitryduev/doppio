@@ -46,7 +46,8 @@ pub struct Transfer<'a> {
     /// Bytes so far, and the size the server announced (HTTP `Content-Length`; FTP states none).
     pub done: u64,
     pub total: Option<u64>,
-    /// This attempt is over, whether it made it or not; a retry or a mirror begins a new one.
+    /// The transfer of this attempt is over, whether it made it or not; a retry or a mirror
+    /// begins a new one.
     pub over: bool,
 }
 
@@ -160,8 +161,8 @@ pub struct Store {
     /// When upstream is asked whether an orbit of the store was revised ([`crate::orbits`]):
     /// `DOPPIO_ORBIT_REFRESH` = `daily` (the default), `never` or `always`.
     pub orbit_refresh: Refresh,
-    /// Told about every download of this store as it goes: when an attempt begins (0 bytes),
-    /// after every chunk, and when the attempt is over.
+    /// Told about every download of this store as it goes: when the transfer of an attempt begins
+    /// (0 bytes), after every chunk, and when that transfer is over.
     pub progress: Option<Watch>,
     slots: Slots,
     agent: ureq::Agent,
@@ -387,13 +388,18 @@ impl Store {
                 }
             };
             let fetched = self.with_retries(|| {
-                // (taken per attempt: the pause before a retry holds nobody else up)
-                let _slot = self.slots.take(net::host(url));
-                tell(0, None, false);
-                let attempt = write_atomic(&raw, |file, tmp| {
+                write_atomic(&raw, |file, tmp| {
                     let mut sink = Hashing { file, hash: Sha256::new(), head: Vec::new() };
-                    let size = net::download(&self.agent, url, &mut sink, &|done, total| tell(done, total, false))
-                        .map_err(|e| e.into_error(url))?;
+                    let size = {
+                        // The slot is for the transfer alone. Taken per attempt: the pause before
+                        // a retry holds nobody else up. Given back before `check`, which may fetch
+                        // in its turn (the check of an ESA listing fetches the kernels it names).
+                        let _slot = self.slots.take(net::host(url));
+                        tell(0, None, false);
+                        let got = net::download(&self.agent, url, &mut sink, &|done, total| tell(done, total, false));
+                        tell(0, None, true);
+                        got.map_err(|e| e.into_error(url))?
+                    };
                     r.kind.check(&sink.head).map_err(|why| Error::parse(url.as_str(), why))?;
                     // (a `File` has no buffer of its own: what was written is there to be read)
                     check.map_or(Ok(()), |check| check(tmp))?;
@@ -420,9 +426,7 @@ impl Store {
                     recorded = Some(done.is_ok());
                     // not Error::Io: downloading again does not help a manifest that cannot be written
                     done.map_err(|e| Error::Other(format!("manifest of {}: {e}", self.root.display())))
-                });
-                tell(0, None, true);
-                attempt
+                })
             });
             if let Err(e) = fetched {
                 match recorded {

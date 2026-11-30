@@ -6,7 +6,7 @@ mod common;
 use std::cell::Cell;
 use std::fs;
 
-use common::{Http, Scratch, read_data};
+use common::{Http, Route, Scratch, read_data};
 use doppio_core::Body;
 use doppio_data::esa::{Mission, refresh_listing};
 use doppio_data::horizons::table_span;
@@ -214,6 +214,16 @@ fn offline_and_never_ask_nothing() {
     assert_eq!(up.http.hits("/sheet"), 3);
 }
 
+/// A meta-kernel of dataset version `skd` that names a planetary kernel, an orbit kernel for
+/// 2018 to 2020 and `orbit`.
+fn meta_kernel(skd: &str, orbit: &str) -> String {
+    format!(
+        "KPL/MK\n\n   SKD_VERSION = '{skd}'\n\n\\begindata\n  PATH_VALUES = ( '..' )\n  PATH_SYMBOLS = ( 'KERNELS' )\n  \
+         KERNELS_TO_LOAD = (\n    '$KERNELS/spk/de432s.bsp'\n    '$KERNELS/spk/orb_20180101_20201231_v01.bsp'\n    \
+         '$KERNELS/spk/{orbit}'\n  )\n\\begintext\n"
+    )
+}
+
 /// The ESA route: orbit kernels are versioned by name. A meta-kernel that names the successor of a
 /// kernel of the store takes the place of the old one only once the successor is in the store;
 /// then the superseded kernel goes. A listing whose kernels cannot be had changes nothing.
@@ -231,13 +241,7 @@ fn a_new_meta_kernel_brings_the_successors_and_drops_the_superseded() {
     };
     let list = Resource::new(http.url("/mk"), "esa/X/mk/x_ops.tm", Kind::Text);
     let spk = |name: &str| Ok(Resource::new(http.url(&format!("/{name}")), format!("esa/X/spk/{name}"), Kind::Daf));
-    let mk = |skd: &str, orbit: &str| {
-        format!(
-            "KPL/MK\n\n   SKD_VERSION = '{skd}'\n\n\\begindata\n  PATH_VALUES = ( '..' )\n  PATH_SYMBOLS = ( 'KERNELS' )\n  \
-             KERNELS_TO_LOAD = (\n    '$KERNELS/spk/de432s.bsp'\n    '$KERNELS/spk/orb_20180101_20201231_v01.bsp'\n    \
-             '$KERNELS/spk/{orbit}'\n  )\n\\begintext\n"
-        )
-    };
+    let mk = meta_kernel;
     let (old, new, early) =
         ("orb_20210101_20301231_v01.bsp", "orb_20210101_20310615_v02.bsp", "orb_20180101_20201231_v01.bsp");
     // (any DAF will do: nothing is evaluated here)
@@ -276,4 +280,67 @@ fn a_new_meta_kernel_brings_the_successors_and_drops_the_superseded() {
     assert_eq!((http.hits(&format!("/{early}")), http.hits(&format!("/{new}"))), (1, 1));
     assert!(store.verify().unwrap().iter().all(|(_, verdict)| *verdict == Verdict::Ok));
     assert_eq!(Ledger::load(&store, "esa/X").error, None);
+}
+
+/// Two listings of one host refreshed at once on one store. The check of each fetches the
+/// successor kernel its listing names, from that same host: a transfer gives its slot back before
+/// its check runs, or the two listings would hold both slots of the host and wait for a third
+/// for good.
+#[test]
+fn two_listings_of_one_host_refresh_at_once() {
+    fn list(http: &Http, m: &str) -> Resource {
+        Resource::new(http.url(&format!("/{m}/mk")), format!("esa/{m}/mk/ops.tm"), Kind::Text)
+    }
+    fn spk(http: &Http, m: &str, name: &str) -> Resource {
+        Resource::new(http.url(&format!("/{m}/{name}")), format!("esa/{m}/spk/{name}"), Kind::Daf)
+    }
+    let (http, dir) = (Http::start(), Scratch::new("esa-two"));
+    let store = std::sync::Arc::new(Store::at(dir.path()));
+    let (old, new, early) =
+        ("orb_20210101_20301231_v01.bsp", "orb_20210101_20310615_v02.bsp", "orb_20180101_20201231_v01.bsp");
+    let daf = read_data("ESTRACK_V07.BSP");
+    // two missions as a run left them: each its listing and the two orbit kernels it names
+    for m in ["X", "Y"] {
+        [old, new, early].iter().for_each(|name| http.body(&format!("/{m}/{name}"), &daf));
+        http.body(&format!("/{m}/mk"), meta_kernel("v001", old).as_bytes());
+        store.fetch(&list(&http, m)).unwrap();
+        [old, early].iter().for_each(|name| drop(store.fetch(&spk(&http, m, name)).unwrap()));
+    }
+    // both listings now name a successor, and the server holds each half-way until the test lets
+    // go: both transfers are under way before the check of either runs
+    let (go, gate) = std::sync::mpsc::channel();
+    let gate = std::sync::Arc::new(std::sync::Mutex::new(gate));
+    let (done, results) = std::sync::mpsc::channel();
+    for m in ["X", "Y"] {
+        http.set(&format!("/{m}/mk"), Route::Paused(meta_kernel("v002", new).into_bytes(), gate.clone()));
+        let (store, http, done) = (store.clone(), http.clone(), done.clone());
+        // (not a scoped thread: two that wait for each other would never let the test end)
+        std::thread::spawn(move || {
+            let mission = Mission {
+                name: m,
+                dir: m,
+                mk: "ops.tm",
+                body: Body(-999),
+                orbit_prefixes: &["orb_"],
+                orbit_from_index: false,
+            };
+            let refreshed = refresh_listing(&store, &mission, &list(&http, m), &|name| Ok(spk(&http, m, name)), None);
+            let _ = done.send(refreshed.map(|out| out.refetched).map_err(|e| e.to_string()));
+        });
+    }
+    let started = std::time::Instant::now();
+    while http.hits("/X/mk") + http.hits("/Y/mk") < 4 {
+        assert!(started.elapsed().as_secs() < 20, "the listings were not asked for");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    (0..2).for_each(|_| go.send(()).unwrap());
+    for _ in 0..2 {
+        let refetched = results.recv_timeout(std::time::Duration::from_secs(10)).expect("a refresh that never returns");
+        assert_eq!(refetched.map(|files| files.len()), Ok(1));
+    }
+    for m in ["X", "Y"] {
+        assert_eq!(http.hits(&format!("/{m}/{new}")), 1);
+        assert_eq!(store.status(&spk(&http, m, old)).unwrap(), Status::Missing);
+    }
+    assert!(store.verify().unwrap().iter().all(|(_, verdict)| *verdict == Verdict::Ok));
 }

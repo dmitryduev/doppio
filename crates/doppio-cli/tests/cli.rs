@@ -297,6 +297,43 @@ fn an_empty_store_says_what_to_fetch() {
     assert_eq!(output.status.code(), Some(3));
 }
 
+/// `data fetch` reads its arguments before it fetches: a file that is no VEX file ends it with
+/// the store untouched. The reader of stderr may have gone (`doppio data fetch ... 2>&1 | head
+/// -1`): the progress lines and the closing error line are lost, the command and its table are
+/// not. And a file named twice is brought in once: its second row finds it in the store.
+#[test]
+fn fetch_reads_its_arguments_first_and_outlives_its_stderr() {
+    let dir = scratch("fetch-store");
+    let store = dir.join("store");
+    let not_vex = dir.join("notvex.txt");
+    std::fs::write(&not_vex, "this is not vex\n").unwrap();
+    let bad = expect(2, &["data", "fetch", path(&not_vex), "gpt3", "--offline", "--data-dir", path(&store)]);
+    assert!(bad.err.contains("VEX") && !store.exists(), "{}", bad.err);
+
+    let run = |args: &[&str]| {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_doppio"));
+        command.args(args).args(["--offline", "--data-dir", path(&store)]).stderr(writer);
+        for name in ["DOPPIO_DATA", "DOPPIO_OFFLINE", "DOPPIO_CONFIG"] {
+            command.env_remove(name);
+        }
+        let output = command.output().unwrap();
+        (output.status.code(), String::from_utf8(output.stdout).unwrap())
+    };
+    let (code, out) = run(&["data", "fetch", "gpt3", "gpt3"]);
+    let rows: Vec<&str> = out.lines().collect();
+    assert_eq!((code, rows.len()), (Some(0), 3), "{out}");
+    assert!(rows[1].ends_with("bundled: unpacked, 1.1 MB") && rows[2].ends_with("in the store, 1.1 MB"), "{out}");
+    // what cannot be fetched offline is still a table and exit code 3, not a panic
+    let (code, out) = run(&["data", "fetch", "core"]);
+    assert_eq!((code, out.lines().filter(|l| l.contains("FAILED")).count()), (Some(3), 4), "{out}");
+    // a file named twice, with a reader this time: one progress line for it, though both rows fail
+    let twice = expect(3, &["data", "fetch", "naif0012", "naif0012", "--offline", "--data-dir", path(&store)]);
+    assert_eq!(twice.err.lines().filter(|l| l.starts_with("kernels/")).count(), 1, "{}", twice.err);
+    assert_eq!(twice.out.lines().filter(|l| l.contains("FAILED")).count(), 2, "{}", twice.out);
+}
+
 /// `data update` looks after what the store holds and fetches nothing else. No request leaves
 /// this machine: the one stale file is asked for through a proxy that is not there, so its
 /// download fails. A stale file that is fetched again from a server is the store test
