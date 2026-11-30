@@ -1,7 +1,7 @@
 # Releasing doppio
 
-Nothing has been released. This page says what a release is, how to cut one and what has to be set
-up once by hand. What was run and what was not is at the end.
+The first release is 0.1.0, tagged on 2026-11-30. This page says what a release is, how to cut one
+and what was set up once by hand. What was run and what was not is at the end.
 
 ## What a release is
 
@@ -49,13 +49,8 @@ git push origin main "v$V"
 The first line changes one line of `Cargo.toml` and the thirteen workspace entries of `Cargo.lock`.
 A version with a hyphen (`0.2.0-rc.1`) becomes a GitHub pre-release and the PyPI version `0.2.0rc1`.
 
-**The first release** is the version `Cargo.toml` already carries, so there is nothing to commit and
-the commands above stop at `git commit`. Instead: reword the lines of `README.md` and of this page
-that say nothing has been released, commit that, then
-
-```
-git tag v0.1.0 && git push origin main v0.1.0
-```
+The first release, 0.1.0, was the version `Cargo.toml` already carried: it was tagged without the
+version bump.
 
 Then `.github/workflows/release.yml` runs:
 
@@ -79,9 +74,9 @@ two scripts or `.github`: a dev-profile wheel on Linux x86_64 through the same s
 ## Once, by hand
 
 1. **PyPI and TestPyPI accounts** (two sites, two accounts, two-factor authentication on both).
-   Not done: only the owner can.
-2. **Trusted publishers.** Not done: only the owner can. On pypi.org, Account > Publishing > "Add a
-   new pending publisher":
+   Done by the owner.
+2. **Trusted publishers.** Added by the owner on 2026-11-30, as pending publishers before the first
+   upload. On pypi.org, Account > Publishing > "Add a new pending publisher":
 
    | field | value |
    |---|---|
@@ -219,7 +214,13 @@ tags, the glibc and library needs of the Linux programs (2.28, nothing unusual),
 tag path read job by job with the release-notes step simulated. `ci.yml` and `packaging.yml` ran on
 a pull request there.
 
-Not run: the path of a tag (the jobs `github-release` and `pypi`) and the upload to TestPyPI, so no
-job with an environment, no OIDC exchange and no publish action has run yet; actionlint (not
-installed here). The first tag is therefore still a first: rehearse it with `-f testpypi=true` once
-the pending publisher on TestPyPI exists.
+Run on GitHub on 2026-11-30, in this repository (`gh workflow run release.yml -f testpypi=true`, 21
+minutes): the four wheels and the sdist were built, checked and uploaded to TestPyPI by Trusted
+Publishing, the first run of a job with an environment and of the publish action. Then `vlbi` 0.1.0
+was installed from TestPyPI into a fresh virtual environment on macOS arm64: `doppio --version`,
+`crema --version`, `doppio museum`, the bundled grid unpacked with no network, `import doppio` and
+the GR035 schedule read. That upload was built before `doppio data update` was merged, so the files
+on TestPyPI are not those of the release.
+
+Not run before the tag `v0.1.0`: the path of a tag itself (the jobs `github-release` and `pypi`, the
+approval of the `pypi` environment); actionlint (not installed here).

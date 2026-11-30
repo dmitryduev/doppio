@@ -15,33 +15,29 @@ Documents: [command line](docs/CLI.md), [Python](docs/PYTHON.md),
 
 ## Install
 
-Nothing is released yet, so doppio is installed from a clone. It needs Rust 1.92 or newer
-([rustup.rs](https://rustup.rs)); it is developed on macOS (arm64), and CI builds and tests it on Linux.
+```
+uv pip install vlbi                                      # or: pip install vlbi; uv tool install vlbi
+crema --demo                                             # a built-in synthetic scene: needs no data
+doppio museum                                            # needs no data either
+python -c "import doppio; print(doppio.__version__)"
+```
+
+One wheel carries the Python package `doppio` (Python 3.11 or newer) and the two programs `doppio` and
+`crema`, for Linux (x86_64 and aarch64, glibc 2.28 or later) and macOS (arm64 and x86_64). The
+distribution on PyPI is called `vlbi` because `doppio` and `crema` are taken there; the import name and
+the programs keep theirs. The two programs without Python are in the archives of a
+[release](https://github.com/dmitryduev/doppio/releases) ([docs/RELEASING.md](docs/RELEASING.md)).
+
+From a clone doppio needs Rust 1.92 or newer ([rustup.rs](https://rustup.rs)); it is developed on macOS
+(arm64), and CI builds and tests it on Linux:
 
 ```
 git clone https://github.com/dmitryduev/doppio && cd doppio
 cargo install --locked --path crates/doppio-cli          # the program doppio, into ~/.cargo/bin
 cargo install --locked --path crates/doppio-tui          # the program crema
 
-crema --demo                                             # a built-in synthetic scene: needs no data
-doppio museum                                            # needs no data either
-```
-
-The Python package (Python 3.11 or newer) comes in one wheel with the two programs:
-
-```
 uv tool install maturin                                  # or: pip install maturin
-tools/build_wheel.sh && pip install dist/*.whl           # doppio, crema and `import doppio`
-```
-
-A release puts the same wheel on PyPI under the name `vlbi` (`doppio` and `crema` are taken there; the
-import name and the programs keep theirs) and the two programs into archives on GitHub
-([docs/RELEASING.md](docs/RELEASING.md)). Nothing has been released yet; once it is:
-
-```
-uv pip install vlbi                                      # or: pip install vlbi; uv tool install vlbi
-crema                                                    # the terminal UI
-python -c "import doppio; print(doppio.__version__)"
+tools/build_wheel.sh && pip install dist/*.whl           # the wheel: doppio, crema and `import doppio`
 ```
 
 Static catalogues ship inside doppio (station and source positions, calibrators with flux densities,
