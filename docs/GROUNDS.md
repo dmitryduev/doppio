@@ -1,0 +1,170 @@
+# The grounds
+
+What is left at the bottom of the cup. The [README](../README.md) says what doppio is and how to try
+it; this page holds what you want to know before you rely on it: what changed since pypride, what is
+missing, where the data comes from, how the code is laid out and how to build it yourself.
+
+- [Building from source](#building-from-source)
+- [What ships, what is downloaded](#what-ships-what-is-downloaded)
+- [Data and provenance](#data-and-provenance)
+- [What is new relative to pypride](#what-is-new-relative-to-pypride)
+- [Crates](#crates)
+- [Status and known gaps](#status-and-known-gaps)
+- [Where the README's timings come from](#where-the-readmes-timings-come-from)
+
+Elsewhere: [command line](CLI.md), [Python](PYTHON.md), [crema](../crates/doppio-tui/README.md),
+[verification](VERIFICATION.md), [agents](AGENT.md), [architecture](ARCHITECTURE.md),
+[what comes from where](../REFERENCES.md), [releasing](RELEASING.md),
+[contributing](../CONTRIBUTING.md).
+
+## Building from source
+
+From a clone doppio needs Rust 1.92 or newer ([rustup.rs](https://rustup.rs)); it is developed on macOS
+(arm64), and CI builds and tests it on Linux:
+
+```
+git clone https://github.com/dmitryduev/doppio && cd doppio
+cargo install --locked --path crates/doppio-cli          # the program doppio, into ~/.cargo/bin
+cargo install --locked --path crates/doppio-tui          # the program crema
+
+uv tool install maturin                                  # or: pip install maturin
+tools/build_wheel.sh && pip install dist/*.whl           # the wheel: doppio, crema and `import doppio`
+```
+
+`crema` from a clone: `cargo build -p doppio-tui` gives `target/debug/crema`. With a VEX file its scene is
+computed by the pipeline from the data store (GR035 loads in about a second); the built-in scene of
+`crema --demo` is synthetic and not for comparison with data.
+
+## What ships, what is downloaded
+
+Static catalogues ship inside doppio (station and source positions, calibrators with flux densities,
+antenna tables, ocean loading, the troposphere climatology). Downloaded on first use (the README shows how):
+what depends on time (planetary and spacecraft ephemerides, Earth orientation, leap seconds, daily
+atmosphere products) and the planner's station catalogue (antenna sensitivities; it is GPL-3.0 and
+therefore not shipped). Behind a proxy that inspects TLS, set `DOPPIO_NATIVE_TLS=1`: downloads then trust
+the certificates of the system. [REFERENCES.md](../REFERENCES.md) says where every file and every ported
+algorithm comes from.
+
+## Data and provenance
+
+- **The data store** (`$DOPPIO_DATA`, else `~/.doppio`) holds everything fetched: `doppio data fetch`,
+  `update`, `ls`, `verify`, `refresh`, `prune`. `DOPPIO_OFFLINE=1` forbids the network; a run then stops at the first missing
+  file and names it. The store is not part of the repository.
+- **Provenance.** Every Parquet product carries, in its metadata, the configuration and its SHA-256,
+  every data file with its role, its SHA-256 and (for files the store downloaded) its URL, the kinds of
+  EOP rows used (final, rapid, predicted) and the stations that ran without a model (no ocean-loading
+  coefficients, troposphere from the climatology, no known mount). `doppio sfxc` writes the same as
+  `<EXPERIMENT>.provenance.json`.
+- **In the repository**: catalogues and tables under `crates/*/data` (ITRF2020, ICRF3, IVS antenna
+  files, pypride's legacy catalogues), the GPT3 grid and the Radio Fundamental Catalogue under
+  `crates/doppio-data/bundled`, samples of
+  real data under `crates/*/tests/data`. Origin and terms of each are in [REFERENCES.md](../REFERENCES.md).
+
+## What is new relative to pypride
+
+| | pypride | doppio |
+|---|---|---|
+| language | Python 2.7 with a Fortran extension (f2py) | Rust (edition 2024); bindings for Python 3.11 and later |
+| ephemerides | JPL binary files (DE403, 405, 421, 430) read by Fortran with the epoch in one double; spacecraft orbits from ESOC text files, interpolated component by component | NAIF SPK kernels read natively (DE440s by default), two-part epochs, one self-consistent ephemeris per run; orbits of ESA missions found through the ESA SPICE Service, or from SPK files, Horizons tables or CCSDS OEM files |
+| Earth orientation | one IERS C04 file in the package (05, 08 or 14 C04 over the years); IERS 2010 sub-daily model; UT1-UTC interpolated without zonal-tide regularisation | 20 C04, finals2000A beyond its end; IAU 2006/2000A; zonal tides removed and restored around the interpolation; Desai-Sibois 2016 sub-daily model; UT1 libration; exact rotation rate for Doppler |
+| station catalogue | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information |
+| troposphere | VMF1 site product, or ray-traced slant delays | VMF3 site product, GPT3 climatology for stations the product lacks; VMF1 as a legacy input. Ray-traced delays are not implemented |
+| ionosphere | IGS maps, interpolated at fixed longitude, applied with the group sign to delays and to Doppler | CODE maps rotated with the Sun between epochs; group sign in delays, phase sign in Doppler; optional solar plasma |
+| data handling | catalogues and downloaded products inside the package directory | a data store with a manifest (URL, SHA-256), an offline mode, packs; a missing file is an error that names the file and its URL |
+| outputs | SFXC `.del` tables and text tables | Arrow tables with every contribution in its own column, Parquet with the provenance of every input, JSON Lines, SFXC `.del` (v1, v0, legacy header). pypride's text products are not written |
+| tests | no test suite in the repository | 437 Rust and 25 Python tests (run on 2026-11-30), with oracles from independent implementations (ERFA, SPICE, IERS test cases, Calc); four verification experiments on real data, each checked by two automated referees (see [VERIFICATION.md](VERIFICATION.md)) |
+
+Where pypride deviated from the correct model, doppio implements the current model and keeps a switch
+that reproduces the defect, 33 in all (`doppio museum`, `--legacy`). That is how the old results can
+be re-derived term by term.
+
+## Crates
+
+| crate | what |
+|---|---|
+| `doppio-core` | constants, vectors, the typed two-part epoch, shared traits |
+| `doppio-earth` | Earth orientation: EOP series, IAU 2006/2000A, rotation and its rate |
+| `doppio-ephem` | SPK reader, kernel pool, tabulated and Kepler orbits |
+| `doppio-station` | station and source catalogues, tides, loading, antenna models |
+| `doppio-media` | troposphere, ionosphere, solar plasma |
+| `doppio-io` | VEX, SFXC `.del`, uplink tables, DSN ODF, ESA level-2 Doppler, PRIDE detections |
+| `doppio-data` | the data store |
+| `doppio-model` | light time, far- and near-field delay, Doppler, pointing, uvw |
+| `doppio-validate` | vgosDB and NGS readers, least squares, the verification experiments |
+| `doppio` | the pipeline: configuration, legacy registry, context, tables, provenance |
+| `doppio-cli`, `doppio-py`, `doppio-tui` | the binary `doppio`, the Python package `doppio`, the binary `crema` |
+
+How they fit together: [docs/ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Status and known gaps
+
+First released in November 2026, developed and run on macOS (arm64) only. The command line and
+the library produce the products the README lists for the two reference experiments (GR035 with 29
+stations, EM081c with 11). What is missing or untested:
+
+Model
+
+- Not modelled: ocean pole tide loading (0.4-1.0 ps rms against Calc 11), atmospheric tidal and non-tidal
+  loading, the second-order solar term of the consensus model (needed within about 2 deg of the Sun),
+  light deflection in pointings, space-borne stations and GNSS targets.
+- Troposphere: no gridded VMF3, so a station missing from the TU Wien site list runs on the GPT3
+  climatology (for GR035: Cebreros, Malargue, Yamaguchi) and is named in the provenance; the site
+  files carry no gradients; ray-traced delays are not implemented.
+- The near-field (light-time) model fails for a body farther than the planetary ephemeris reaches back
+  in light time (about 1e7 au). Natural sources go through the far-field model.
+- One-way Doppler takes a constant on-board frequency only. The ramped uplink is covered by synthetic
+  tests; no real observation of the test data falls on a ramp.
+- Experiment-level Doppler takes the uplink table as it is. The legacy table of GR035 is wrong at three
+  places; the verification experiment corrects them by hand, the pipeline does not.
+- Under DE405 or DE421 the GMs remain those of DE440. SPK types 5, 10, 14, 15, 17 and 20 are not read.
+- Undecided conventions: whether the diurnal solid-tide argument follows the IERS routine or the equation
+  of the Conventions (0.04-0.25 ps); which ionospheric mapping is the default for CODE maps (6.9 % of the
+  slant delay at 10 deg); the reference model of the IERS pole offsets (0.06-0.2 mas).
+
+Stations
+
+- Seventeen stations, among them the uplink stations New Norcia, Cebreros, Malargue and DSS-14, have
+  catalogue coordinates taken from pypride, unverified (the public ESA kernel disagrees with the pypride
+  row by 3 m for New Norcia). Agency values for New Norcia, DSS-63 and DSS-14 were derived for the Doppler
+  experiment and are applied there as configuration overrides, not in the catalogue.
+- An epoch outside every ITRF2020 solution interval of a station is an error (for example DSS-15 after
+  2010-04-04, Mauna Kea before 2000-04-26, gaps at TIGO Concepcion).
+
+Products and interfaces
+
+- The SFXC tables were read back by two independent readers; no correlation was run on them. Their
+  phase column is zero. The delay column leaves ionosphere and solar plasma out unless
+  `--ionosphere group|phase` asks for them: a correlator applies one delay to the sample shift and to
+  the fringe phase, and a dispersive delay has opposite signs for the two. pypride wrote the group
+  sign, which moves the GR035 phase-referenced position by (-0.39, +0.05) mas with 0.25 mas scatter.
+- pypride's text products are not written. There is no single-epoch mode on the command line.
+- A spacecraft scan of a schedule is computed as a far-field source, without a warning, if `--spacecraft`
+  and `--near-field` are both forgotten.
+- Python: the tests were run on Python 3.13 on macOS only. The release workflow builds wheels for Linux
+  (x86_64, aarch64) and macOS (arm64, x86_64) and checks only that each installs and starts.
+- crema is the newest part: its tests are text snapshots of its screens and comparisons of the numbers on
+  them with direct calls of the pipeline, on the demo scene, GR035 and a planned observation of Mars
+  Express; nothing in the repository runs it on another experiment.
+
+Verification and housekeeping
+
+- No visibilities of either paper were reprocessed, and the conclusions about the papers depend on
+  configurations that were never recorded (see the verification page).
+- Against Calc: delay rates, S band and mounts other than azimuth-elevation were not compared.
+- CI (`.github/workflows/ci.yml`) runs fmt, clippy and the tests on Linux without a data store, so the
+  data-dependent tests skip there; they have only been run on macOS. CI is pinned to Rust 1.92.
+- All timings are from the optimised dev profile on one laptop.
+- Several bundled catalogues and two ported algorithms come from sources that state no licence; they
+  are redistributed with attribution ([REFERENCES.md](../REFERENCES.md)).
+
+## Where the README's timings come from
+
+- The JUICE plan and the Python block were run from the wheel on PyPI (0.1.0) with an empty data store
+  and the network, on 2026-11-30: the plan took 17 s and left 65 MB in the store, the Python block 19 s
+  and 103 MB more. Their output is the same as on the store of the repository.
+- The `doppio delay` and `doppio museum` blocks are the output of the program on the store of the
+  repository with `DOPPIO_OFFLINE=1`.
+- The complete GR035 `sfxc` run (29 stations, 796 404 delays at 1 s, 301 911 of them near field) took
+  5.3 s on a 16-core laptop.
+- The two `data fetch` timings of [docs/CLI.md](CLI.md), 10 s for the core pack (its files are downloaded
+  side by side) and 15 s for what GR035 needs, are from an empty store.

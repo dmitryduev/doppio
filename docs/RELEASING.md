@@ -198,7 +198,7 @@ Run on macOS arm64 on 2026-11-24:
 - The version bump of "Cutting a release" on a copy of the manifests; the release-notes commands of
   the `github-release` job in a scratch repository with two tags; the archive step of the wheel action.
 - `cargo install --locked --git <this repository as a file URL> doppio-cli doppio-tui`, and the two
-  `cargo install --path` commands of the README.
+  `cargo install --path` commands of [GROUNDS.md](GROUNDS.md) ("Building from source").
 - The workflow files parse as YAML; job dependencies, matrix keys and the inputs of the local action
   were checked by a script.
 
