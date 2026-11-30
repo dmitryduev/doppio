@@ -9,7 +9,7 @@ use doppio::doppio_core::constants::ARCSEC;
 use doppio::doppio_core::{Epoch, Error, Utc};
 use doppio::doppio_data::eop::{C04Series, c04, finals_all, leap_seconds};
 use doppio::doppio_data::orbits::When;
-use doppio::doppio_data::{Resource, Status, Store, Verdict, bundled, host, kernels, media, packs};
+use doppio::doppio_data::{Resource, Status, Store, Verdict, bundled, host, kernels, media, offline_flag, packs};
 use doppio::library::{self, Spacecraft};
 
 use crate::output::{self, Downloads, Progress};
@@ -262,10 +262,23 @@ fn fetch(global: &Global, store: &Store, ui: &Downloads, what: &[String]) -> any
     Ok(code)
 }
 
+/// The error of a command that only asks upstream, on a store that is offline: what switched the
+/// network off, and the way out. A shell that once ran `export DOPPIO_OFFLINE=1` stays offline.
+fn offline_refusal(command: &str) -> anyhow::Error {
+    let why = match std::env::var("DOPPIO_OFFLINE") {
+        Ok(value) if offline_flag(Some(&value)) => format!(
+            "DOPPIO_OFFLINE={value} is set in this shell. `unset DOPPIO_OFFLINE` lifts it; for this command \
+             alone: `DOPPIO_OFFLINE=0 doppio data {command}`"
+        ),
+        _ => "--offline was given, or the configuration says `[data] offline = true`".to_string(),
+    };
+    usage(format!("data {command} asks upstream, and the store is offline: {why}"))
+}
+
 /// `data update`: the files of the store that go stale, then its orbits.
 fn update(global: &Global, store: &Store, ui: &Downloads) -> anyhow::Result<u8> {
     if store.offline {
-        return Err(usage("data update asks upstream: not with --offline / DOPPIO_OFFLINE"));
+        return Err(offline_refusal("update"));
     }
     // the files that go stale, where the store has a copy: an old one is fetched again
     let mut files = Vec::new();
@@ -519,7 +532,7 @@ fn refresh(
     force: bool,
 ) -> anyhow::Result<u8> {
     if store.offline {
-        return Err(usage("data refresh asks upstream: not with --offline / DOPPIO_OFFLINE"));
+        return Err(offline_refusal("refresh"));
     }
     let at = match at {
         Some(text) => Epoch::<Utc>::parse(text).map_err(|e| usage(format!("--at {text}: {e}")))?,

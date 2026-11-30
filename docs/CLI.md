@@ -36,8 +36,8 @@ length is marked `...`.
   provenance in the file metadata.
 * **Configuration**: the defaults, then `--config FILE`, then the command-line options. `doppio
   config show` prints the result.
-* **Environment**: `DOPPIO_DATA` (the store, else `~/.doppio`), `DOPPIO_OFFLINE=1`,
-  `DOPPIO_CONFIG`. Each has an option (`--data-dir`, `--offline`, `--config`).
+* **Environment**: `DOPPIO_DATA` (the store, else `~/.doppio`), `DOPPIO_OFFLINE=1` (`0`, `false` or
+  unset: online), `DOPPIO_CONFIG`. Each has an option (`--data-dir`, `--offline`, `--config`).
   `DOPPIO_ORBIT_REFRESH=daily|never|always` says when upstream is asked whether a spacecraft
   orbit of the store was revised (default `daily`; see [`data refresh`](#keeping-orbits-fresh)).
   `DOPPIO_NATIVE_TLS=1` makes downloads trust the operating system's certificate store instead of

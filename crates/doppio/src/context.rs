@@ -243,7 +243,7 @@ impl ContextBuilder {
             None if config.data.dir.is_empty() => Store::open()?,
             None => {
                 let mut s = Store::at(&config.data.dir);
-                s.offline = std::env::var("DOPPIO_OFFLINE").is_ok_and(|v| !v.is_empty() && v != "0");
+                s.offline = doppio_data::offline_flag(std::env::var("DOPPIO_OFFLINE").ok().as_deref());
                 s
             }
         };

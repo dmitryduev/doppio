@@ -45,4 +45,4 @@ pub use leapsec::{LeapSeconds, parse_leap_seconds};
 pub use metakernel::{MetaKernel, parse_meta_kernel};
 pub use net::{USER_AGENT, host};
 pub use resource::{Kind, Resource};
-pub use store::{Cached, Entry, MAX_PER_HOST, MAX_TRANSFERS, Status, Store, Transfer, Verdict, Watch};
+pub use store::{Cached, Entry, MAX_PER_HOST, MAX_TRANSFERS, Status, Store, Transfer, Verdict, Watch, offline_flag};

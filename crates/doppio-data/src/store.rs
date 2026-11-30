@@ -558,8 +558,10 @@ fn resolve_root(data: Option<PathBuf>, home: Option<PathBuf>) -> Result<PathBuf>
     }
 }
 
-fn offline_flag(value: Option<&str>) -> bool {
-    value.is_some_and(|v| !v.is_empty() && v != "0")
+/// Whether a value of `DOPPIO_OFFLINE` switches the network off: any but nothing, `0`, `false`,
+/// `no`, `off`, `n` and `f`, which is how the command line reads it too.
+pub fn offline_flag(value: Option<&str>) -> bool {
+    value.is_some_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "" | "0" | "false" | "no" | "off" | "n" | "f"))
 }
 
 pub(crate) fn now_unix() -> u64 {
@@ -682,6 +684,7 @@ mod tests {
         assert!(resolve_root(None, None).is_err());
         assert!(offline_flag(Some("1")) && offline_flag(Some("true")));
         assert!(!offline_flag(None) && !offline_flag(Some("")) && !offline_flag(Some("0")));
+        assert!(!offline_flag(Some("false")) && !offline_flag(Some("OFF")) && !offline_flag(Some("n")));
     }
 
     #[test]

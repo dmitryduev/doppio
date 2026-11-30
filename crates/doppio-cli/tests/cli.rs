@@ -352,8 +352,24 @@ fn update_looks_after_what_the_store_holds() {
     // offline it is refused, like `data refresh`
     for refused in ["update", "refresh"] {
         let run = expect(2, &["data", refused, "--data-dir", store, "--offline"]);
-        assert!(run.err.contains(&format!("data {refused} asks upstream: not with --offline")), "{}", run.err);
+        assert!(
+            run.err.contains(&format!("data {refused} asks upstream, and the store is offline: --offline")),
+            "{}",
+            run.err
+        );
     }
+    // a shell that still has DOPPIO_OFFLINE from an earlier `export` is told so, and how to go on;
+    // `0` and `false` there mean online (the empty store then has nothing to update)
+    let with = |value: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_doppio"));
+        let output =
+            command.args(["data", "update", "--data-dir", store]).env("DOPPIO_OFFLINE", value).output().unwrap();
+        (output.status.code(), String::from_utf8(output.stderr).unwrap())
+    };
+    let (code, err) = with("1");
+    assert!(code == Some(2) && err.contains("DOPPIO_OFFLINE=1 is set in this shell"), "{err}");
+    assert!(err.contains("`unset DOPPIO_OFFLINE`") && err.contains("`DOPPIO_OFFLINE=0 doppio data update`"), "{err}");
+    assert_eq!((with("0").0, with("false").0), (Some(0), Some(0)));
     // leap seconds that doppio fetched a moment ago (30 days to go) and an EOP file placed by
     // hand (never refreshed): both are listed, neither is fetched, and no other file is
     std::fs::create_dir_all(dir.join("time")).unwrap();
