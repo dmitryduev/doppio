@@ -69,15 +69,49 @@ impl Fail {
     }
 }
 
-/// Stream the whole of `url` into `sink`; returns the number of bytes written.
-pub(crate) fn download(agent: &ureq::Agent, url: &str, sink: &mut dyn Write) -> Result<u64, Fail> {
+/// `host[:port]` of a URL; `-` for text that is not one.
+pub fn host(url: &str) -> &str {
+    url.split("://").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or("-")
+}
+
+/// A sink that says how much went through it: bytes so far, and the total if the server gave one.
+struct Counted<'a> {
+    sink: &'a mut dyn Write,
+    done: u64,
+    total: Option<u64>,
+    progress: &'a dyn Fn(u64, Option<u64>),
+}
+
+impl Write for Counted<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.sink.write(buf)?;
+        self.done += n as u64;
+        (self.progress)(self.done, self.total);
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.sink.flush()
+    }
+}
+
+/// Stream the whole of `url` into `sink`; returns the number of bytes written. `progress` is told
+/// the bytes so far and the size the server announced (HTTP `Content-Length`; FTP states none)
+/// after every chunk, from this thread.
+pub(crate) fn download(
+    agent: &ureq::Agent,
+    url: &str,
+    sink: &mut dyn Write,
+    progress: &dyn Fn(u64, Option<u64>),
+) -> Result<u64, Fail> {
+    let mut sink = Counted { sink, done: 0, total: None, progress };
     if url.starts_with("ftp://") {
-        return ftp_retr(url, sink, u64::MAX);
+        return ftp_retr(url, &mut sink, u64::MAX);
     }
     let mut resp = agent.get(url).call()?;
-    let expected = resp.body().content_length();
-    let n = std::io::copy(&mut resp.body_mut().as_reader(), sink)?;
-    match expected {
+    sink.total = resp.body().content_length();
+    progress(0, sink.total);
+    let n = std::io::copy(&mut resp.body_mut().as_reader(), &mut sink)?;
+    match sink.total {
         Some(len) if len != n => Err(Fail::Transient(format!("truncated: {n} of {len} bytes"))),
         _ => Ok(n),
     }

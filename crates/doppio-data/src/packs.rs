@@ -109,6 +109,23 @@ pub fn pack(name: &str) -> Result<Vec<Resource>> {
     Ok(out)
 }
 
+/// Every resource of the packs that goes stale (it has a `max_age`), once each: what
+/// `doppio data update` fetches again when the store holds an old copy.
+// ponytail: the packs are the registry. Two resources with a max age are in no pack and nothing
+// in doppio fetches them (finals2000A.daily, the VMF3 file of the running year); orbit listings
+// and Horizons coverage probes are looked after by `crate::orbits`. List them here if that changes.
+pub fn aging() -> Result<Vec<Resource>> {
+    let mut out: Vec<Resource> = Vec::new();
+    for name in PACKS {
+        for r in pack(name)? {
+            if r.max_age.is_some() && out.iter().all(|o| o.path != r.path) {
+                out.push(r);
+            }
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +163,9 @@ mod tests {
         let aging: Vec<String> =
             pack("core").unwrap().into_iter().filter(|r| r.max_age.is_some()).map(|r| r.path).collect();
         assert_eq!(aging, ["time/leap-seconds.list", "eop/finals2000A.all", "eop/eopc04.1962-now"]);
+        // every file of a pack that goes stale, once (finals2000A is in `core` and in `plan`)
+        let paths: Vec<String> = super::aging().unwrap().into_iter().map(|r| r.path).collect();
+        let plan = ["horizons/major_bodies.txt", "catalogs/planobs_stations_catalog.inp"];
+        assert_eq!(paths, [&aging[..], &plan.map(String::from)].concat());
     }
 }

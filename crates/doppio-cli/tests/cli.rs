@@ -97,6 +97,8 @@ fn help_names_every_command_and_the_exit_codes() {
     // every leaf command shows examples
     for command in [
         &["data", "fetch"][..],
+        &["data", "update"],
+        &["data", "refresh"],
         &["data", "ls"],
         &["data", "verify"],
         &["data", "prune"],
@@ -293,6 +295,98 @@ fn an_empty_store_says_what_to_fetch() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
+}
+
+/// `data update` looks after what the store holds and fetches nothing else. No request leaves
+/// this machine: the one stale file is asked for through a proxy that is not there, so its
+/// download fails. A stale file that is fetched again from a server is the store test
+/// `parallel_fetches_are_bounded_recorded_and_watched` of doppio-data (the sources of the files
+/// this command knows are fixed URLs, which a test cannot point at a local server).
+#[test]
+fn update_looks_after_what_the_store_holds() {
+    let dir = scratch("update-store");
+    let store = path(&dir);
+    // an empty store: nothing to do, and nothing appears in it
+    let empty = expect(0, &["data", "update", "--data-dir", store]);
+    assert!(empty.out.starts_with("nothing to update") && empty.err.is_empty(), "{}{}", empty.out, empty.err);
+    let report = json(&expect(0, &["data", "update", "--data-dir", store, "--json"]).out);
+    assert_eq!((&report["files"], &report["orbits"]), (&serde_json::json!([]), &serde_json::json!([])));
+    assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 0);
+    // offline it is refused, like `data refresh`
+    for refused in ["update", "refresh"] {
+        let run = expect(2, &["data", refused, "--data-dir", store, "--offline"]);
+        assert!(run.err.contains(&format!("data {refused} asks upstream: not with --offline")), "{}", run.err);
+    }
+    // leap seconds that doppio fetched a moment ago (30 days to go) and an EOP file placed by
+    // hand (never refreshed): both are listed, neither is fetched, and no other file is
+    std::fs::create_dir_all(dir.join("time")).unwrap();
+    std::fs::create_dir_all(dir.join("eop")).unwrap();
+    std::fs::write(dir.join("time/leap-seconds.list"), "# fetched by doppio\n").unwrap();
+    std::fs::write(dir.join("eop/finals2000A.all"), "placed by hand\n").unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let entry = serde_json::json!({
+        "path": "time/leap-seconds.list", "url": "https://example.org/leap-seconds.list", "size": 20,
+        "sha256": "-", "kind": "text", "fetched_unix": now, "fetched_utc": "2026-11-30T00:00:00Z",
+    });
+    let manifest = serde_json::json!({ "version": 1, "entries": [entry] }).to_string();
+    std::fs::write(dir.join("manifest.json"), manifest).unwrap();
+    let kept = expect(0, &["data", "update", "--data-dir", store]);
+    let rows: Vec<Vec<&str>> =
+        kept.out.lines().map(|l| l.split("  ").map(str::trim).filter(|c| !c.is_empty()).collect()).collect();
+    assert_eq!(
+        rows,
+        [
+            vec!["max age", "file", "outcome"],
+            vec!["30 days", "time/leap-seconds.list", "in the store, 20 B"],
+            vec!["1 day", "eop/finals2000A.all", "in the store (placed by hand), 15 B"],
+        ],
+        "{}",
+        kept.out
+    );
+    // nothing was fetched, so nothing was reported on stderr, and the store is as it was
+    assert!(kept.err.is_empty(), "{}", kept.err);
+    assert_eq!(std::fs::read_to_string(dir.join("eop/finals2000A.all")).unwrap(), "placed by hand\n");
+    let mut files: Vec<_> = std::fs::read_dir(&*dir).unwrap().map(|f| f.unwrap().file_name()).collect();
+    files.sort();
+    assert_eq!(files, ["eop", "manifest.json", "time"]);
+    let report = json(&expect(0, &["data", "update", "--data-dir", store, "--json"]).out);
+    assert_eq!(
+        report["files"][0],
+        serde_json::json!({
+            "max_age": "30 days", "path": "time/leap-seconds.list", "outcome": "in the store, 20 B"
+        })
+    );
+
+    // a 20 C04 series that doppio fetched two days ago is stale: it is asked for again, here
+    // through a proxy nothing listens on (should the HTTP client ever stop reading these
+    // variables, the download succeeds and this test fails). The row says so, the exit code is
+    // 1, the old file stays, and stderr, not a terminal, has one plain line for the file.
+    std::fs::write(dir.join("eop/eopc04.1962-now"), "the old series\n").unwrap();
+    let mut stale = entry.clone();
+    (stale["path"], stale["fetched_unix"]) = ("eop/eopc04.1962-now".into(), (now - 2 * 86_400).into());
+    let manifest = serde_json::json!({ "version": 1, "entries": [stale, entry] }).to_string();
+    std::fs::write(dir.join("manifest.json"), manifest).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_doppio"));
+    command.args(["data", "update", "--data-dir", store]);
+    for name in ["DOPPIO_DATA", "DOPPIO_OFFLINE", "DOPPIO_CONFIG", "NO_PROXY", "no_proxy"] {
+        command.env_remove(name);
+    }
+    for name in ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
+        command.env(name, "http://127.0.0.1:1");
+    }
+    let output = command.output().unwrap();
+    let (out, err) = (String::from_utf8(output.stdout).unwrap(), String::from_utf8(output.stderr).unwrap());
+    assert_eq!(output.status.code(), Some(1), "{out}{err}");
+    let failed: Vec<&str> = out.lines().filter(|l| l.contains("FAILED")).collect();
+    assert!(failed.len() == 1 && failed[0].trim_start().starts_with("1 day  eop/eopc04.1962-now"), "{out}");
+    assert_eq!(out.lines().count(), 4, "{out}");
+    let lines: Vec<&str> = err.lines().collect();
+    assert!(lines.len() == 2 && lines[0].starts_with("eop/eopc04.1962-now: FAILED: "), "{err}");
+    assert!(lines[1].starts_with("error: not everything in ") && !err.contains(['\r', '\x1b']), "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("eop/eopc04.1962-now")).unwrap(), "the old series\n");
+    let mut eop: Vec<_> = std::fs::read_dir(dir.join("eop")).unwrap().map(|f| f.unwrap().file_name()).collect();
+    eop.sort();
+    assert_eq!(eop, ["eopc04.1962-now", "finals2000A.all"]);
 }
 
 #[test]

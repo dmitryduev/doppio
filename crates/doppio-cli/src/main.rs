@@ -41,6 +41,7 @@ DOPPIO_ORBIT_REFRESH=daily|never|always (when upstream is asked whether an orbit
     after_help = "\
 Examples:
   doppio data fetch core                     what every run needs (42 MB), into the data store
+  doppio data update                         later: Earth orientation, orbits, whatever went stale
   doppio info experiment gr035.vix           stations, sources and scans of a VEX file
   doppio sfxc gr035.vix -d del --spacecraft mex --near-field 'M36*,MEXFLYBY'
   doppio delay gr035.vix --stations Hh,Ur --scan No0122 -o delays.parquet
@@ -136,7 +137,7 @@ impl Global {
 
 #[derive(Subcommand)]
 enum Command {
-    /// The local data store: fetch, list, verify, refresh orbits, prune
+    /// The local data store: fetch, update, list, verify, refresh orbits, prune
     #[command(subcommand)]
     Data(data::Data),
     /// Delays of every station of a VEX experiment, each contribution in its own column
@@ -330,7 +331,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 19);
+        assert_eq!(leaves, 20);
     }
 
     #[test]

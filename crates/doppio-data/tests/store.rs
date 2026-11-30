@@ -9,7 +9,7 @@ use std::io::Write;
 use common::{Http, Route, Scratch, fixture, ftp_server, read_data, tree};
 use doppio_core::{Epoch, Utc};
 use doppio_data::eop::load_leap_seconds;
-use doppio_data::{Kind, Resource, Status, Store, USER_AGENT, Verdict};
+use doppio_data::{Kind, MAX_PER_HOST, MAX_TRANSFERS, Resource, Status, Store, USER_AGENT, Verdict, host};
 use sha2::{Digest, Sha256};
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -484,6 +484,107 @@ fn concurrent_fetches_share_one_store() {
     assert_eq!(paths, expected);
     assert_eq!(tree(dir.path()).len(), 9 + 2);
     assert!(store.verify().unwrap().iter().all(|(_, v)| *v == Verdict::Ok));
+}
+
+/// `fetch_all`: several files at once, never more than two transfers from one host nor four in
+/// all (seen at the servers and in the progress reports), every download in the manifest, a path
+/// named twice downloaded once, and afterwards only what went stale is asked for again.
+#[test]
+fn parallel_fetches_are_bounded_recorded_and_watched() {
+    let (a, b, c, dir) = (Http::start(), Http::start(), Http::start(), Scratch::new("parallel"));
+    let body = |n: usize| format!("file {n}\n").repeat(20_000).into_bytes();
+    // three files on each of two servers and a seventh on a third, each sent half-way and then
+    // held back until the test lets go
+    let (go, gate) = std::sync::mpsc::channel();
+    let gate = std::sync::Arc::new(std::sync::Mutex::new(gate));
+    let mut files = Vec::new();
+    for n in 0..7 {
+        let server = [&a, &b, &c][n / 3];
+        server.set(&format!("/f{n}"), Route::Paused(body(n), gate.clone()));
+        files.push(Resource::new(server.url(&format!("/f{n}")), format!("p/f{n}.txt"), Kind::Text).max_age_days(1.0));
+    }
+    files.push(files[0].clone());
+    let mut store = Store::at(dir.path());
+    // every progress report: (path, host, bytes so far, announced size, over)
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    store.progress = Some(Box::new(move |t| {
+        log.lock().unwrap().push((t.path.to_string(), host(t.url).to_string(), t.done, t.total, t.over));
+    }));
+    let finished = std::sync::Mutex::new(Vec::new());
+    let results = std::thread::scope(|scope| {
+        // (owned here: if an assertion below fails, the servers are let go and the test ends)
+        let go = go;
+        let all = scope.spawn(|| store.fetch_all(&files, &|i, done| finished.lock().unwrap().push((i, done.is_ok()))));
+        // four transfers get under way (which four is up to the threads) and stop half-way: the
+        // other three wait, so no server sees more than two requests and nothing is finished
+        let hits = || [a.total_hits(), b.total_hits(), c.total_hits()];
+        let started = std::time::Instant::now();
+        while hits().iter().sum::<usize>() < 4 {
+            assert!(started.elapsed().as_secs() < 20, "the downloads did not start");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(hits().iter().sum::<usize>() == 4 && hits().iter().all(|n| *n <= 2), "{:?}", hits());
+        assert!(store.list().unwrap().is_empty() && finished.lock().unwrap().is_empty());
+        (0..7).for_each(|_| go.send(()).unwrap());
+        all.join().unwrap()
+    });
+
+    // every file arrived whole; the second mention of the first one cost no second request
+    for (r, path) in files.iter().zip(&results) {
+        assert_eq!(path.as_ref().unwrap(), &store.path_of(r));
+    }
+    for n in 0..7 {
+        assert_eq!(fs::read(dir.path().join(format!("p/f{n}.txt"))).unwrap(), body(n));
+        assert_eq!([&a, &b, &c][n / 3].hits(&format!("/f{n}")), 1);
+    }
+    let mut told = finished.into_inner().unwrap();
+    told.sort();
+    assert_eq!(told, Vec::from_iter((0..8).map(|i| (i, true))));
+    // the manifest has every record, and each matches its file
+    let paths: Vec<String> = store.list().unwrap().into_iter().map(|c| c.entry.path).collect();
+    assert_eq!(paths, Vec::from_iter((0..7).map(|n| format!("p/f{n}.txt"))));
+    assert!(store.verify().unwrap().iter().all(|(_, v)| *v == Verdict::Ok));
+    assert_eq!(tree(dir.path()).len(), 7 + 2);
+
+    // what the watcher was told. Per file: a beginning, bytes that only grow up to the announced
+    // size, an end. Across files: never more transfers in flight than the store allows.
+    let seen = seen.lock().unwrap();
+    for n in 0..7 {
+        let of: Vec<_> = seen.iter().filter(|t| t.0 == format!("p/f{n}.txt")).collect();
+        let size = body(n).len() as u64;
+        assert_eq!((of[0].2, of[0].3, of[0].4), (0, None, false), "{n}");
+        assert!(of.last().unwrap().4 && of.iter().filter(|t| t.4).count() == 1, "{n}");
+        let bytes: Vec<_> = of[1..of.len() - 1].iter().map(|t| (t.2, t.3)).collect();
+        assert!(bytes.len() >= 2 && bytes.windows(2).all(|w| w[0].0 <= w[1].0), "{n}: {bytes:?}");
+        assert_eq!((bytes[0], bytes.last()), ((0, Some(size)), Some(&(size, Some(size)))), "{n}");
+    }
+    let (mut flying, mut most, mut most_of_one) = (Vec::new(), 0, 0);
+    for t in seen.iter().filter(|t| t.4 || (t.2, t.3) == (0, None)) {
+        match t.4 {
+            false => flying.push(&t.1),
+            true => drop(flying.swap_remove(flying.iter().position(|h| *h == &t.1).unwrap())),
+        }
+        most = most.max(flying.len());
+        most_of_one = most_of_one.max(flying.iter().filter(|h| **h == &t.1).count());
+    }
+    assert_eq!((most, most_of_one), (MAX_TRANSFERS, MAX_PER_HOST));
+    assert_eq!((MAX_TRANSFERS, MAX_PER_HOST), (4, 2));
+    drop(seen);
+
+    // two days on, with the servers answering at once: all seven are stale and fetched again in
+    // one go; right after that they are fresh and nothing is asked
+    for n in 0..7 {
+        [&a, &b, &c][n / 3].body(&format!("/f{n}"), format!("version 2 of {n}\n").as_bytes());
+    }
+    age_manifest(&store, 2 * 86_400);
+    assert!(store.fetch_all(&files, &|_, _| ()).iter().all(|r| r.is_ok()));
+    assert_eq!(fs::read(dir.path().join("p/f6.txt")).unwrap(), b"version 2 of 6\n");
+    assert_eq!((a.total_hits(), b.total_hits(), c.total_hits()), (6, 6, 2));
+    assert!(store.fetch_all(&files, &|_, _| ()).iter().all(|r| r.is_ok()));
+    assert_eq!((a.total_hits(), b.total_hits(), c.total_hits()), (6, 6, 2));
+    assert!(store.verify().unwrap().iter().all(|(_, v)| *v == Verdict::Ok) && store.list().unwrap().len() == 7);
 }
 
 #[test]

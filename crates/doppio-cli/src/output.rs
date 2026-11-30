@@ -1,14 +1,15 @@
-//! What the commands print: aligned text tables for people, JSON for machines, and a progress
-//! line on stderr that exists only when stderr is a terminal.
+//! What the commands print: aligned text tables for people, JSON for machines, and progress on
+//! stderr that moves only when stderr is a terminal.
 
 use std::io::{BufWriter, IsTerminal, StdoutLock, Write};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use arrow_array::{Array, BooleanArray, Float64Array, Int32Array, RecordBatch, StringArray};
 use doppio::doppio_core::{Epoch, Utc};
+use doppio::doppio_data::{Transfer, host};
 
 /// Buffered stdout. Write errors are returned (`main` treats a closed pipe as success).
 pub fn stdout() -> BufWriter<StdoutLock<'static>> {
@@ -164,9 +165,228 @@ impl Drop for Progress {
     }
 }
 
+/// The downloads of a command on stderr. On a terminal, with neither `--quiet` nor `--json`: one
+/// line per transfer in flight (file, host, bytes so far of the size the server announced, mean
+/// rate) above one line for the whole, redrawn in place and gone after [`Downloads::close`].
+/// Otherwise nothing moves: [`Downloads::finished`] prints one line per file, or with `--quiet`
+/// nothing at all.
+// ponytail: ANSI by hand, not the `indicatif` crate (the pull request that added this says why).
+// What that leaves out: the width of the terminal is not known, so auto-wrap is switched off while
+// a frame is drawn and an overlong line is cut at the edge (DECAWM: xterm, iTerm2, Terminal.app,
+// tmux, Windows Terminal; elsewhere such a line wraps and leaves a stray copy behind); the rate is
+// the mean since the transfer began; there is no time left. Upgrade: `indicatif::MultiProgress`
+// behind these methods.
+pub struct Downloads {
+    bars: Arc<Mutex<Bars>>,
+    /// One line per finished file, where nothing is drawn.
+    lines: bool,
+    /// What draws, where something is.
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// A transfer in flight.
+struct Flying {
+    path: String,
+    host: String,
+    /// Bytes so far, and the size the server announced.
+    done: u64,
+    total: Option<u64>,
+    began: Instant,
+}
+
+/// What [`Downloads`] shows.
+struct Bars {
+    flying: Vec<Flying>,
+    /// Files finished, and files to fetch in all.
+    files: (usize, usize),
+    /// What else is going on (`JUICE (1 of 3): asking upstream`), and since when.
+    stage: String,
+    since: Instant,
+    /// Lines on the screen now.
+    drawn: usize,
+    closed: bool,
+}
+
+impl Bars {
+    fn new(now: Instant) -> Bars {
+        Bars { flying: Vec::new(), files: (0, 0), stage: String::new(), since: now, drawn: 0, closed: false }
+    }
+
+    /// The lines to show at `now`: the transfers, then the whole. Nothing while nothing is going on.
+    fn frame(&self, now: Instant) -> Vec<String> {
+        let width = |of: fn(&Flying) -> &String| self.flying.iter().map(|f| of(f).chars().count()).max().unwrap_or(0);
+        let (paths, hosts) = (width(|f| &f.path), width(|f| &f.host));
+        let mut lines: Vec<String> = Vec::new();
+        for f in &self.flying {
+            let bytes = f.total.map_or(size(f.done), |total| format!("{} of {}", size(f.done), size(total)));
+            // (a rate once there are bytes, and half a second to divide them by)
+            let seconds = now.duration_since(f.began).as_secs_f64();
+            let rate = match f.done {
+                bytes if bytes > 0 && seconds >= 0.5 => format!("{}/s", size((bytes as f64 / seconds) as u64)),
+                _ => String::new(),
+            };
+            let line = format!("{:<paths$}  {:<hosts$}  {bytes:>22}  {rate:>10}", f.path, f.host);
+            lines.push(line.trim_end().to_string());
+        }
+        let seconds = now.duration_since(self.since).as_secs_f64();
+        let (done, of) = self.files;
+        match (self.stage.is_empty(), of) {
+            (false, _) => lines.push(format!("{} ... {seconds:.0} s", self.stage)),
+            (true, 0) if lines.is_empty() => {}
+            (true, _) => lines.push(format!("{done} of {of} files ... {seconds:.0} s")),
+        }
+        lines
+    }
+
+    /// Put `lines` where the last frame was (none: only erase it).
+    fn draw(&mut self, lines: &[String]) {
+        if self.drawn == 0 && lines.is_empty() {
+            return;
+        }
+        // up to the first line of the last frame, auto-wrap off, each line over its old self,
+        // whatever is left of the old frame erased, auto-wrap on
+        let mut text = String::from("\r\x1b[?7l");
+        if self.drawn > 0 {
+            text += &format!("\x1b[{}A", self.drawn);
+        }
+        lines.iter().for_each(|line| text += &format!("\x1b[2K{line}\n"));
+        eprint!("{text}\x1b[J\x1b[?7h");
+        self.drawn = lines.len();
+    }
+}
+
+impl Downloads {
+    pub fn start(quiet: bool, json: bool) -> Downloads {
+        Downloads::on(quiet, json, std::io::stderr().is_terminal())
+    }
+
+    /// [`Downloads::start`], told whether stderr is a terminal.
+    fn on(quiet: bool, json: bool, terminal: bool) -> Downloads {
+        let bars = Arc::new(Mutex::new(Bars::new(Instant::now())));
+        let thread = (!quiet && !json && terminal).then(|| {
+            let bars = bars.clone();
+            std::thread::spawn(move || {
+                loop {
+                    let mut bars = bars.lock().unwrap();
+                    let lines = if bars.closed { Vec::new() } else { bars.frame(Instant::now()) };
+                    bars.draw(&lines);
+                    if bars.closed {
+                        return;
+                    }
+                    drop(bars);
+                    std::thread::park_timeout(Duration::from_millis(200));
+                }
+            })
+        });
+        Downloads { bars, lines: !quiet && thread.is_none(), thread: Mutex::new(thread) }
+    }
+
+    /// What a store says about a download ([`doppio::doppio_data::Store::progress`]).
+    pub fn watch(&self, t: &Transfer) {
+        let mut bars = self.bars.lock().unwrap();
+        let at = bars.flying.iter().position(|f| f.path == t.path);
+        match (at, t.over) {
+            (Some(at), true) => drop(bars.flying.remove(at)),
+            (Some(at), false) => (bars.flying[at].done, bars.flying[at].total) = (t.done, t.total),
+            (None, false) => {
+                let (path, host) = (t.path.to_string(), host(t.url).to_string());
+                bars.flying.push(Flying { path, host, done: t.done, total: t.total, began: Instant::now() });
+            }
+            (None, true) => {}
+        }
+    }
+
+    /// `n` more files are going to be fetched.
+    pub fn expect(&self, n: usize) {
+        self.bars.lock().unwrap().files.1 += n;
+    }
+
+    /// One of the expected files is done: `line` says which and how it went.
+    pub fn finished(&self, line: &str) {
+        self.bars.lock().unwrap().files.0 += 1;
+        if self.lines {
+            eprintln!("{line}");
+        }
+    }
+
+    /// What is going on besides the transfers, from now.
+    pub fn stage(&self, what: String) {
+        let mut bars = self.bars.lock().unwrap();
+        (bars.stage, bars.since) = (what, Instant::now());
+    }
+
+    /// Stop drawing and erase what was drawn: before anything else is printed.
+    pub fn close(&self) {
+        self.bars.lock().unwrap().closed = true;
+        if let Some(thread) = self.thread.lock().unwrap().take() {
+            thread.thread().unpark();
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for Downloads {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_lines() {
+        let now = Instant::now();
+        let later = now + Duration::from_secs(4);
+        let mut bars = Bars::new(now);
+        // nothing going on: nothing shown
+        assert!(bars.frame(later).is_empty());
+        bars.files = (1, 3);
+        let flying = |path: &str, host: &str, done, total, began| Flying {
+            path: path.into(),
+            host: host.into(),
+            done,
+            total,
+            began,
+        };
+        bars.flying.push(flying("kernels/de440s.bsp", "ssd.jpl.nasa.gov", 8_000_000, Some(32_726_016), now));
+        bars.flying.push(flying("ionex/a.Z", "127.0.0.1:2121", 1_500, None, later));
+        assert_eq!(
+            bars.frame(later),
+            [
+                "kernels/de440s.bsp  ssd.jpl.nasa.gov       8.0 MB of 32.7 MB    2.0 MB/s",
+                "ionex/a.Z           127.0.0.1:2121                    1.5 kB",
+                "1 of 3 files ... 4 s",
+            ]
+        );
+        // a stage takes the last line, with or without files and transfers
+        bars.stage = "JUICE (1 of 3): asking upstream".into();
+        assert_eq!(bars.frame(later)[2], "JUICE (1 of 3): asking upstream ... 4 s");
+        (bars.flying, bars.files) = (Vec::new(), (0, 0));
+        assert_eq!(bars.frame(later), ["JUICE (1 of 3): asking upstream ... 4 s"]);
+    }
+
+    /// What a pipe sees of the downloads: one line per finished file, nothing drawn; with
+    /// `--quiet` nothing; `--json` on a terminal is a pipe in this respect.
+    #[test]
+    fn downloads_off_a_terminal_only_count() {
+        let downloads = Downloads::on(false, false, false);
+        assert!(downloads.lines && downloads.thread.lock().unwrap().is_none());
+        assert!(!Downloads::on(true, false, false).lines && !Downloads::on(true, false, true).lines);
+        let json = Downloads::on(false, true, true);
+        assert!(json.lines && json.thread.lock().unwrap().is_none());
+        downloads.expect(2);
+        let t = Transfer { path: "a/b.txt", url: "https://example.org/b.txt", done: 0, total: None, over: false };
+        downloads.watch(&t);
+        downloads.watch(&Transfer { done: 10, total: Some(20), ..t });
+        let line = downloads.bars.lock().unwrap().frame(Instant::now())[0].clone();
+        assert_eq!(line, "a/b.txt  example.org            10 B of 20 B");
+        downloads.watch(&Transfer { over: true, ..t });
+        downloads.finished("a/b.txt: fetched, 20 B");
+        let bars = downloads.bars.lock().unwrap();
+        assert!(bars.flying.is_empty() && bars.files == (1, 2) && bars.drawn == 0);
+    }
 
     #[test]
     fn tables_align() {

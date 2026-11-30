@@ -9,6 +9,7 @@ use std::fs::{self, File};
 use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use doppio_core::time::ymd_from_mjd;
@@ -31,6 +32,61 @@ const ABANDONED: Duration = Duration::from_secs(3600);
 type Check<'a> = dyn Fn(&Path) -> Result<()> + 'a;
 /// How many leading bytes are kept for the magic check.
 const HEAD: usize = 1024;
+/// How many downloads run at once, in all and from one host: the sources are small academic and
+/// agency servers.
+pub const MAX_TRANSFERS: usize = 4;
+pub const MAX_PER_HOST: usize = 2;
+
+/// A download as it goes, for whoever shows progress ([`Store::progress`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Transfer<'a> {
+    /// Cache path of the file, and the URL its bytes are coming from (the source or a mirror).
+    pub path: &'a str,
+    pub url: &'a str,
+    /// Bytes so far, and the size the server announced (HTTP `Content-Length`; FTP states none).
+    pub done: u64,
+    pub total: Option<u64>,
+    /// This attempt is over, whether it made it or not; a retry or a mirror begins a new one.
+    pub over: bool,
+}
+
+/// What a store tells about its downloads: called from the thread that downloads, between two
+/// chunks, so it had better be quick.
+pub type Watch = Box<dyn Fn(&Transfer) + Send + Sync>;
+
+/// The hosts of the transfers in flight.
+#[derive(Default)]
+struct Slots {
+    busy: Mutex<Vec<String>>,
+    freed: Condvar,
+}
+
+/// One transfer slot, given back when dropped.
+struct Slot<'a>(&'a Slots, &'a str);
+
+impl Slots {
+    /// Wait until fewer than [`MAX_TRANSFERS`] transfers run, fewer than [`MAX_PER_HOST`] of
+    /// them from `host`, and take a slot.
+    fn take<'a>(&'a self, host: &'a str) -> Slot<'a> {
+        let full = |busy: &mut Vec<String>| {
+            busy.len() >= MAX_TRANSFERS || busy.iter().filter(|h| *h == host).count() >= MAX_PER_HOST
+        };
+        // (nothing panics while this lock is held, so it is never poisoned)
+        let mut busy = self.freed.wait_while(self.busy.lock().unwrap(), full).unwrap();
+        busy.push(host.to_string());
+        Slot(self, host)
+    }
+}
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        let mut busy = self.0.busy.lock().unwrap();
+        if let Some(at) = busy.iter().position(|h| h == self.1) {
+            busy.swap_remove(at);
+        }
+        self.0.freed.notify_all();
+    }
+}
 
 /// Manifest record of one downloaded file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -91,7 +147,9 @@ pub enum Verdict {
 
 /// A cache directory. Safe to share between threads and between processes: files appear
 /// atomically and the manifest is updated under a file lock (two processes wanting the same
-/// missing file may both download it; the last rename wins, both get a complete file).
+/// missing file may both download it; the last rename wins, both get a complete file). However
+/// many threads fetch, at most [`MAX_TRANSFERS`] downloads of one `Store` run at a time and at
+/// most [`MAX_PER_HOST`] from one host; the others wait their turn.
 pub struct Store {
     root: PathBuf,
     /// Never touch the network: a missing file is an error, a stale one is used as is.
@@ -102,6 +160,10 @@ pub struct Store {
     /// When upstream is asked whether an orbit of the store was revised ([`crate::orbits`]):
     /// `DOPPIO_ORBIT_REFRESH` = `daily` (the default), `never` or `always`.
     pub orbit_refresh: Refresh,
+    /// Told about every download of this store as it goes: when an attempt begins (0 bytes),
+    /// after every chunk, and when the attempt is over.
+    pub progress: Option<Watch>,
+    slots: Slots,
     agent: ureq::Agent,
 }
 
@@ -118,7 +180,15 @@ impl Store {
     pub fn at(root: impl Into<PathBuf>) -> Store {
         let orbit_refresh =
             std::env::var("DOPPIO_ORBIT_REFRESH").ok().and_then(|v| Refresh::parse(&v)).unwrap_or_default();
-        Store { root: root.into(), offline: false, retries: 2, orbit_refresh, agent: net::agent() }
+        Store {
+            root: root.into(),
+            offline: false,
+            retries: 2,
+            orbit_refresh,
+            progress: None,
+            slots: Slots::default(),
+            agent: net::agent(),
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -178,6 +248,39 @@ impl Store {
             ))),
             Status::Stale | Status::Missing => self.download(r, None),
         }
+    }
+
+    /// [`Store::fetch`] for each of `resources`, their downloads several at a time (as many as the
+    /// store allows: [`MAX_TRANSFERS`], [`MAX_PER_HOST`]). `each` is told the index and the result
+    /// of every one as it finishes, from the thread that fetched it; the results come back in the
+    /// order of `resources`. A path named twice is downloaded once: its later mentions wait for
+    /// the first and then find the file in the store (or, if that failed, try again).
+    // ponytail: one thread per file, parked until a transfer slot is free: fine for the tens of
+    // files of a pack or an experiment; a pool of MAX_TRANSFERS workers if a list runs to thousands.
+    pub fn fetch_all(
+        &self,
+        resources: &[Resource],
+        each: &(dyn Fn(usize, &Result<PathBuf>) + Sync),
+    ) -> Vec<Result<PathBuf>> {
+        let one = |i: usize| {
+            let done = self.fetch(&resources[i]);
+            each(i, &done);
+            done
+        };
+        let repeat = |i: usize| resources[..i].iter().any(|r| r.path == resources[i].path);
+        let results = Mutex::new(Vec::from_iter(resources.iter().map(|_| None)));
+        // (the scope joins its threads, and passes on the panic of one that panicked)
+        std::thread::scope(|scope| {
+            let (one, results) = (&one, &results);
+            for i in (0..resources.len()).filter(|&i| !repeat(i)) {
+                scope.spawn(move || {
+                    let done = one(i);
+                    results.lock().unwrap()[i] = Some(done);
+                });
+            }
+        });
+        let mut results = results.into_inner().unwrap();
+        (0..resources.len()).map(|i| results[i].take().unwrap_or_else(|| one(i))).collect()
     }
 
     /// Put the copy of `r` that ships inside doppio ([`crate::bundled`]) into the store, recorded
@@ -278,10 +381,19 @@ impl Store {
         let mut failures = Vec::new();
         for url in &r.urls {
             let mut recorded = None; // Some(false): the manifest could not be written
+            let tell = |done, total, over| {
+                if let Some(watch) = &self.progress {
+                    watch(&Transfer { path: &r.path, url, done, total, over });
+                }
+            };
             let fetched = self.with_retries(|| {
-                write_atomic(&raw, |file, tmp| {
+                // (taken per attempt: the pause before a retry holds nobody else up)
+                let _slot = self.slots.take(net::host(url));
+                tell(0, None, false);
+                let attempt = write_atomic(&raw, |file, tmp| {
                     let mut sink = Hashing { file, hash: Sha256::new(), head: Vec::new() };
-                    let size = net::download(&self.agent, url, &mut sink).map_err(|e| e.into_error(url))?;
+                    let size = net::download(&self.agent, url, &mut sink, &|done, total| tell(done, total, false))
+                        .map_err(|e| e.into_error(url))?;
                     r.kind.check(&sink.head).map_err(|why| Error::parse(url.as_str(), why))?;
                     // (a `File` has no buffer of its own: what was written is there to be read)
                     check.map_or(Ok(()), |check| check(tmp))?;
@@ -308,7 +420,9 @@ impl Store {
                     recorded = Some(done.is_ok());
                     // not Error::Io: downloading again does not help a manifest that cannot be written
                     done.map_err(|e| Error::Other(format!("manifest of {}: {e}", self.root.display())))
-                })
+                });
+                tell(0, None, true);
+                attempt
             });
             if let Err(e) = fetched {
                 match recorded {
@@ -348,7 +462,9 @@ impl Store {
     }
 
     /// Read-modify-write under an exclusive file lock, so concurrent doppio processes sharing a
-    /// store do not lose each other's records.
+    /// store do not lose each other's records. Nor do the threads of one process (downloads that
+    /// finish together, [`Store::fetch_all`]): the lock file is opened anew by every call and the
+    /// lock (`flock`, `LockFileEx`) belongs to that open file, not to the process.
     fn update_manifest(&self, edit: impl FnOnce(&mut Vec<Entry>)) -> Result<()> {
         fs::create_dir_all(&self.root)?;
         let lock = File::create(self.root.join(".manifest.lock"))?;

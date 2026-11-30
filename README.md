@@ -65,6 +65,7 @@ VEX=crates/doppio-io/tests/data                          # GR035.vix, em081c.vex
 
 doppio data fetch core                                   # once, a 42 MB download: DE440s, EOP, leap seconds
 doppio data fetch $VEX/GR035.vix --spacecraft mex        # what this experiment needs
+doppio data update                                       # later: what went stale in the store, and the orbits
 
 doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh,Ur --step 30 \
        --spacecraft mex --near-field 'M36*,MEXFLYBY'
@@ -96,8 +97,8 @@ doppio delay $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' -o out
 doppio museum                                            # the 33 pypride defects doppio can switch back on
 ```
 
-The two `data fetch` commands are from [docs/CLI.md](docs/CLI.md), where they took 26 s and 15 s on an
-empty store. The others were run for this README on the store of the repository with
+The two `data fetch` commands are from [docs/CLI.md](docs/CLI.md), where they took 9 s (the files of
+a pack are downloaded side by side) and 15 s on an empty store; `data update` is from there too. The others were run for this README on the store of the repository with
 `DOPPIO_OFFLINE=1`; the complete GR035 `sfxc` run (29 stations, 796 404 delays at 1 s, 301 911 of them
 near field) took 5.3 s on a 16-core laptop.
 
@@ -209,7 +210,7 @@ code or checked the provenance; it is not a human reviewer.
 ## Data and provenance
 
 - **The data store** (`$DOPPIO_DATA`, else `~/.doppio`) holds everything fetched: `doppio data fetch`,
-  `ls`, `verify`, `prune`. `DOPPIO_OFFLINE=1` forbids the network; a run then stops at the first missing
+  `update`, `ls`, `verify`, `refresh`, `prune`. `DOPPIO_OFFLINE=1` forbids the network; a run then stops at the first missing
   file and names it. The store is not part of the repository.
 - **Provenance.** Every Parquet product carries, in its metadata, the configuration and its SHA-256,
   every data file with its role, its SHA-256 and (for files the store downloaded) its URL, the kinds of

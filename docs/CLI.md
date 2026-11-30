@@ -17,14 +17,16 @@ VEX=crates/doppio-io/tests/data               # GR035.vix, n08c1.vix, ramp.mex, 
 OUT=target/doppio-out
 ```
 
-Two blocks are marked *online*: they ran against an empty store with the network. Output cut for
+Two blocks are marked *online*: they ran against an empty store with the network (the `data
+update` block ran with the network too, on a copy of that store, and says when). Output cut for
 length is marked `...`.
 
 ## How it behaves
 
 * **Results on stdout, everything else on stderr.** The summary line, the `note:` lines and the
-  progress line go to stderr; `-q` silences them. The progress line (what is running, for how many
-  seconds) exists only when stderr is a terminal: a pipe or a log file never sees it.
+  progress go to stderr; `-q` silences them. Progress that moves (what is running, for how many
+  seconds; for downloads a line per file in flight) exists only when stderr is a terminal: a pipe
+  or a log file never sees it, and gets one plain line per downloaded file instead.
 * **A table for people, `--json` or Parquet for machines.** Without options a product command
   prints the first 20 rows (`-n N`, `-n 0` = all) of a few columns in readable units. `--json`
   prints every row and every column in SI units as JSON Lines (one object per row); the other
@@ -57,12 +59,13 @@ VLBI delays (far and near field), Doppler, pointings and uvw for spacecraft trac
 Usage: doppio [OPTIONS] <COMMAND>
 
 Commands:
-  data      The local data store: fetch, list, verify, prune
+  data      The local data store: fetch, update, list, verify, refresh orbits, prune
   delay     Delays of every station of a VEX experiment, each contribution in its own column
   doppler   Doppler predictions (1-, 2-, 3-way) for the spacecraft scans of a VEX experiment
   pointing  Where every station points: RA/Dec, azimuth/elevation, refraction
   uvw       Baseline coordinates (u, v, w) of every station
   sfxc      The delay tables (.del) the SFXC correlator needs, one per station
+  plan      Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
   info      Look things up: a station, a source, a solar-system body, a VEX experiment
   museum    The legacy-defect registry: what pypride got wrong, and what each defect is worth
   config    The configuration: write a commented reference, show what is in force
@@ -92,7 +95,7 @@ Global options:
 
 ### 1. Fill the store
 
-*Online, empty store*:
+*Online, empty store* (run again on 2026-11-30: 9 s):
 
 ```
 $ doppio data fetch core
@@ -103,6 +106,21 @@ core  eop/finals2000A.all     fetched, 3.8 MB
 core  eop/eopc04.1962-now     fetched, 5.2 MB
 core  vmf3/gpt3_5.grd         bundled: unpacked, 1.1 MB
 ```
+
+The files of packs and resources come several at a time: four downloads at once, at most two from
+one host (the sources are small academic and agency servers). On a terminal every download in
+flight has a line (file, host, bytes so far of the size the server announced, mean rate) above a
+count of the files done. That run after two seconds, as a pseudo-terminal received it:
+
+```
+kernels/de440s.bsp   naif.jpl.nasa.gov      17.5 MB of 32.7 MB    9.5 MB/s
+eop/eopc04.1962-now  hpiers.obspm.fr         96.0 kB of 5.2 MB   52.2 kB/s
+2 of 5 files ... 2 s
+```
+
+The lines are redrawn in place and erased before the table is printed. When stderr is not a
+terminal, or with `--json`, nothing is drawn: stderr gets one line per file as it finishes (see
+[`data update`](#bringing-the-store-up-to-date) below), and with `-q` nothing.
 
 Static catalogues ship inside doppio and need no download: station and source positions, antenna
 tables and ocean loading are compiled in; the GPT3 grid and the calibrator catalogue (the Radio
@@ -128,6 +146,8 @@ GR035  ionex/2013/codg3620.13i                               ready (ionosphere (
 GR035  ionex/2013/codg3630.13i                               ready (ionosphere (IONEX))
 ```
 
+The files of an experiment are fetched by the pipeline as it loads them, one after the other, with
+the plain progress line (`loading data for ...`): only packs and resources come side by side.
 Add `--legacy all` to fetch what pypride's inputs need as well (DE405, 14 C04, VMF1, IGS maps).
 A product command fetches on demand too; `data fetch` is for doing it ahead of time, after which
 `--offline` runs are reproducible. Without the data a run stops at the first file it misses:
@@ -810,7 +830,9 @@ would delete 0 files, 0 B of legacy-de
   single resources `de440s` ... `de405`, `leap-seconds`, `finals`, `c04`, `c04-14`, `c04-08`,
   `c04-05`, `gpt3`, `mar099s`; or VEX files (see above). A file that cannot be fetched is reported
   in its row and the others are still fetched; the exit code is then 1, or 3 when the store is
-  offline.
+  offline. Packs and resources are downloaded four files at a time, at most two from one host.
+* `data update` brings what the store already holds up to date, files that go stale and
+  spacecraft orbits, and fetches nothing else: next section.
 * `data ls` lists what doppio downloaded (the manifest) and how much of each pack is present.
   Files placed in the store by hand are used as they are, never refreshed, never deleted and not
   listed; that is why `prune legacy-de` above would delete nothing although two of its three
@@ -819,7 +841,59 @@ would delete 0 files, 0 B of legacy-de
   one is missing or changed.
 * `data prune PACK...` deletes the downloaded files of packs; `-n` only says what it would delete.
 * `data refresh [SPACECRAFT...]` asks upstream whether spacecraft orbits of the store were revised
-  and fetches again what was: next section.
+  and fetches again what was: the section after next.
+
+### Bringing the store up to date
+
+One command for everything in the store that upstream renews. On a copy of the store of the
+repository, whose Earth-orientation files were six days old:
+
+```
+$ doppio data update                                         # run on 2026-11-30, 12 s
+max age  file                                   outcome
+30 days  time/leap-seconds.list                 in the store, 5.1 kB
+  1 day  eop/finals2000A.all                    fetched, 3.8 MB
+  1 day  eop/eopc04.1962-now                    fetched, 5.2 MB
+30 days  horizons/major_bodies.txt              in the store, 67.4 kB
+30 days  catalogs/planobs_stations_catalog.inp  in the store, 42.3 kB
+
+spacecraft      source             upstream revision    fetched again  moved at 2026-11-30T21:02  note
+mex             esa:MEX            v325_20261127_001                -                          -  nothing to fetch again
+mex             horizons:-41       2026-11-03/baf3fb7d              -                          -  nothing to fetch again
+tgo             horizons:-143      2026-01-13/c12c2b04              -                          -  nothing to fetch again
+mpo             horizons:-121      2026-11-23/0ea41c43              -                          -  1 superseded files deleted
+juice           esa:JUICE          v473_20261125_001                -                          -  nothing to fetch again
+juice           horizons:-28       2026-11-03/39f03b43              -                          -  nothing to fetch again
+...
+escapade-gold   horizons:-10       2026-11-20/1b6eacdd              -                          -  nothing to fetch again
+```
+
+(33 orbit rows for the 30 spacecraft that store holds an orbit of. No trajectory had been revised
+since the store last asked; the files deleted are two-body tables of the planner that were more
+than a day old.) The same command on a second copy with stdout and stderr sent to files took 9 s
+and left this on stderr, one line per file as it finished:
+
+```
+eop/eopc04.1962-now: fetched, 5.2 MB
+eop/finals2000A.all: fetched, 3.8 MB
+```
+
+* **Files that go stale** are the ones with a maximum age: Earth orientation (`finals2000A.all`
+  and 20 C04, a day), leap seconds, the planner station catalogue and the Horizons list of
+  spacecraft (30 days). One that is past its age is fetched again, side by side with the others
+  and with the progress lines of `data fetch`; one that is young enough stays (`in the store`).
+  Without this command such a file is fetched again by the next run that needs it.
+* **Orbits**: what `data refresh` does without arguments (next section), one spacecraft after
+  the other.
+* **Only what is there.** A file of that list that the store does not have is not fetched (that
+  is `data fetch`), and the list of spacecraft is read as the store has it. A file placed by
+  hand is listed (`in the store (placed by hand)`) and left alone. An empty store has nothing to
+  update, and the command says so.
+* **A failure** leaves what the store had: a download replaces a file only after it arrived
+  whole. The row says `FAILED` with the reason, the rest is still done, and the exit code is 1.
+  Offline (`--offline`, `DOPPIO_OFFLINE=1`) the command is refused (exit code 2).
+* `--json` prints one document: `files` (`max_age`, `path`, `outcome`) and, as `data refresh
+  --json` does, `at` and `orbits`.
 
 ### Keeping orbits fresh
 
@@ -924,7 +998,7 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
 
 ## What is checked
 
-`cargo test -p doppio-cli` drives the built binary (21 tests):
+`cargo test -p doppio-cli` drives the built binary (24 tests):
 
 * always: the help of every command, exit codes of mistakes (also `--count 0`, `--frequency=inf`,
   `--turnaround 0`), `config init` / `show` against `Config::default()` and `Config::legacy()`,
@@ -932,7 +1006,11 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
   `--data-dir` / `--offline`, the museum against the registry, `info experiment`
   against the parsed VEX file, `info station` / `source` against published coordinates
   (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed and a missing
-  file, and that stderr carries no progress line when it is not a terminal;
+  file, `data update` on an empty store, offline (refused), on a store with a fresh file and one
+  placed by hand (both listed, nothing fetched) and with a stale file whose download fails
+  (through a proxy that is not there: the row says so, exit code 1, the old file stays), the
+  lines of the download progress as text, and that stderr carries no progress line when it is
+  not a terminal;
 * with `DOPPIO_DATA` pointing at a store that holds the GR035 inputs: the Parquet and JSON delay
   tables equal the library's table bit for bit, `--reference` equals `doppio::delays_against`,
   `uvw --legacy all` reads no media file and records a configuration that loads again, the
@@ -947,8 +1025,11 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
   plan names. Without `DOPPIO_DATA` these tests print SKIP and pass; with it set, a store that
   lacks a file fails them.
 
-Not tested automatically: the progress line on a terminal (checked by hand under `script`), and
-downloads (the two online blocks above were run by hand once).
+Not tested automatically: progress on a terminal (the elapsed-time line was checked by hand under
+`script`; the download lines by running `data fetch core` and `data update` on a pseudo-terminal
+and reading what it received), and downloads by the binary (the online blocks above were run by
+hand once). Downloads side by side, their bounds, the manifest and the progress reports are
+tested in `doppio-data` against servers on 127.0.0.1 (`tests/store.rs`).
 
 ## Limits
 

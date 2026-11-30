@@ -1,17 +1,18 @@
 //! `doppio data`: the local data store (`$DOPPIO_DATA`, else `~/.doppio`).
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use clap::Subcommand;
 use doppio::doppio_core::constants::ARCSEC;
-use doppio::doppio_core::{Epoch, Utc};
+use doppio::doppio_core::{Epoch, Error, Utc};
 use doppio::doppio_data::eop::{C04Series, c04, finals_all, leap_seconds};
 use doppio::doppio_data::orbits::When;
-use doppio::doppio_data::{Resource, Status, Store, Verdict, bundled, kernels, media, packs};
-use doppio::library;
+use doppio::doppio_data::{Resource, Status, Store, Verdict, bundled, host, kernels, media, packs};
+use doppio::library::{self, Spacecraft};
 
-use crate::output::{self, Progress};
+use crate::output::{self, Downloads, Progress};
 use crate::{Global, exit_code, products, usage};
 
 /// Single resources `data fetch` knows by name, besides the planetary ephemerides.
@@ -35,12 +36,32 @@ Examples:
   doppio data fetch gr035.vix --spacecraft mex --legacy all     ... and pypride's inputs
   doppio data fetch de421 leap-seconds
 
-Files already in the store are kept; EOP and leap seconds are refreshed when stale.")]
+Files already in the store are kept; EOP and leap seconds are refreshed when stale. The files of
+packs and resources come several at a time (four, two from one host), each with its progress
+line on a terminal; in a pipe or with --json there is one line per finished file on stderr.")]
     Fetch {
         /// Pack names, resource names, or VEX files
         #[arg(required = true, value_name = "PACK|RESOURCE|VEX")]
         what: Vec<String>,
     },
+    /// Bring what the store already holds up to date: files that go stale, spacecraft orbits
+    #[command(after_help = "\
+Examples:
+  doppio data update                        everything the store holds that upstream renews
+  doppio data update --json | jq '.files[] | select(.outcome | startswith(\"FAILED\"))'
+
+Two things are looked after, and only where the store has a copy that doppio fetched itself:
+
+  * The files that go stale: finals2000A and 20 C04 (Earth orientation, a day), leap seconds,
+    the planner station catalogue and the Horizons list of spacecraft (30 days). One that is
+    past its age is fetched again, several at a time as `doppio data fetch` does.
+  * The spacecraft orbits: what `doppio data refresh` does without arguments.
+
+Nothing is fetched that the store has no version of (`doppio data fetch` is for that) and a
+file placed by hand stays as it is. A new file replaces the old one only after it arrived
+whole; one that cannot be fetched is reported in its row, the others are still done, and the
+exit code is then 1. Refused with --offline (exit code 2).")]
+    Update,
     /// List what doppio downloaded, and how complete each pack is
     #[command(after_help = "\
 Examples:
@@ -137,49 +158,77 @@ fn pack(name: &str) -> anyhow::Result<Vec<Resource>> {
     packs::pack(name).map_err(|_| usage(format!("{name:?} is not a pack; the packs are {}", packs::PACKS.join(", "))))
 }
 
-fn fetch(global: &Global, store: &Store, what: &[String]) -> anyhow::Result<u8> {
-    let config = global.config()?;
-    // (what, file, outcome), and the worst exit code
-    let (mut rows, mut code) = (Vec::new(), 0);
-    for name in what {
-        if Path::new(name).is_file() {
-            // an experiment: building its context fetches whatever is missing
-            let exp = products::read_vex(Path::new(name))?;
-            let provenance = products::context(global, config.clone(), &exp, 0.0)?.provenance();
-            rows.extend(
-                provenance.files.into_iter().map(|f| vec![exp.name.clone(), f.path, format!("ready ({})", f.role)]),
-            );
-            continue;
-        }
-        let resources = resources(name)?;
-        for (i, r) in resources.iter().enumerate() {
-            let before = store.status(r)?;
-            let _progress = Progress::start(global.quiet, format!("{name} {}/{}: {}", i + 1, resources.len(), r.path));
-            let outcome = match store.fetch(r) {
-                Ok(path) => {
-                    let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-                    let how = match before {
-                        Status::Fresh => "in the store",
-                        Status::Unmanaged => "in the store (placed by hand)",
-                        Status::Missing if bundled::find(&r.path).is_some() => "bundled: unpacked",
-                        Status::Missing | Status::Stale => "fetched",
-                    };
-                    format!("{how}, {}", output::size(bytes))
-                }
-                Err(e) => {
-                    let e = anyhow::Error::new(e);
-                    code = code.max(exit_code(&e));
-                    format!("FAILED: {e}")
-                }
+/// Bring `files` into the store, their downloads several at a time ([`Store::fetch_all`]) and
+/// shown by `ui`: the outcome of each as the tables word it, and the worst exit code.
+fn fetch_files(store: &Store, ui: &Downloads, files: &[Resource]) -> anyhow::Result<(Vec<String>, u8)> {
+    let before = files.iter().map(|r| store.status(r)).collect::<Result<Vec<_>, _>>()?;
+    let outcome = |i: usize, fetched: &Result<PathBuf, Error>| match fetched {
+        Ok(path) => {
+            let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
+            let how = match before[i] {
+                Status::Fresh => "in the store",
+                Status::Unmanaged => "in the store (placed by hand)",
+                Status::Stale if store.offline => "in the store (stale: not fetched again offline)",
+                Status::Missing if bundled::find(&files[i].path).is_some() => "bundled: unpacked",
+                Status::Missing | Status::Stale => "fetched",
             };
-            rows.push(vec![name.clone(), r.usable_path().to_string(), outcome]);
+            format!("{how}, {}", output::size(bytes))
         }
+        Err(e) => format!("FAILED: {e}"),
+    };
+    // the progress counts and reports the files there is something to do for
+    let work = |i: usize| before[i] == Status::Missing || before[i] == Status::Stale && !store.offline;
+    ui.expect((0..files.len()).filter(|&i| work(i)).count());
+    let fetched = store.fetch_all(files, &|i, done| {
+        if work(i) {
+            ui.finished(&format!("{}: {}", files[i].usable_path(), outcome(i, done)));
+        }
+    });
+    let mut code = 0;
+    let outcomes = fetched.into_iter().enumerate().map(|(i, done)| {
+        let text = outcome(i, &done);
+        if let Err(e) = done {
+            code = code.max(exit_code(&anyhow::Error::new(e)));
+        }
+        text
+    });
+    Ok((outcomes.collect(), code))
+}
+
+/// The rows of a file table for `--json`; `first` names what the first column holds.
+fn files_json(first: &str, rows: &[Vec<String>]) -> Vec<serde_json::Value> {
+    rows.iter().map(|r| serde_json::json!({ first: r[0], "path": r[1], "outcome": r[2] })).collect()
+}
+
+fn fetch(global: &Global, store: &Store, ui: &Downloads, what: &[String]) -> anyhow::Result<u8> {
+    let config = global.config()?;
+    let experiment = |name: &String| Path::new(name).is_file();
+    // packs and resources first, all of them at once; the rows stay in the order of the arguments
+    let mut files = Vec::new();
+    for (k, name) in what.iter().enumerate().filter(|(_, name)| !experiment(name)) {
+        files.extend(resources(name)?.into_iter().map(|r| (k, r)));
     }
+    let (of, files): (Vec<usize>, Vec<Resource>) = files.into_iter().unzip();
+    let (outcomes, code) = fetch_files(store, ui, &files)?;
+    ui.close();
+    let mut rows = vec![Vec::new(); what.len()];
+    for ((k, r), outcome) in of.into_iter().zip(&files).zip(outcomes) {
+        rows[k].push(vec![what[k].clone(), r.usable_path().to_string(), outcome]);
+    }
+    for (k, name) in what.iter().enumerate().filter(|(_, name)| experiment(name)) {
+        // an experiment: building its context fetches whatever is missing
+        let exp = products::read_vex(Path::new(name))?;
+        let provenance = products::context(global, config.clone(), &exp, 0.0)?.provenance();
+        rows[k] = provenance
+            .files
+            .into_iter()
+            .map(|f| vec![exp.name.clone(), f.path, format!("ready ({})", f.role)])
+            .collect();
+    }
+    let rows: Vec<Vec<String>> = rows.into_iter().flatten().collect();
     let mut out = output::stdout();
     if global.json {
-        let files: Vec<_> =
-            rows.iter().map(|r| serde_json::json!({ "what": r[0], "path": r[1], "outcome": r[2] })).collect();
-        writeln!(out, "{}", serde_json::json!({ "store": store.root(), "files": files }))?;
+        writeln!(out, "{}", serde_json::json!({ "store": store.root(), "files": files_json("what", &rows) }))?;
     } else {
         output::table(&mut out, &["what", "file", "outcome"], &rows)?;
     }
@@ -187,6 +236,61 @@ fn fetch(global: &Global, store: &Store, what: &[String]) -> anyhow::Result<u8> 
     if code != 0 {
         let offline = if store.offline { " (the store is offline: drop --offline / DOPPIO_OFFLINE)" } else { "" };
         eprintln!("error: not everything could be fetched into {}{offline}", store.root().display());
+    }
+    Ok(code)
+}
+
+/// `data update`: the files of the store that go stale, then its orbits.
+fn update(global: &Global, store: &Store, ui: &Downloads) -> anyhow::Result<u8> {
+    if store.offline {
+        return Err(usage("data update asks upstream: not with --offline / DOPPIO_OFFLINE"));
+    }
+    // the files that go stale, where the store has a copy: an old one is fetched again
+    let mut files = Vec::new();
+    for r in packs::aging()? {
+        if store.status(&r)? != Status::Missing {
+            files.push(r);
+        }
+    }
+    let (outcomes, code) = fetch_files(store, ui, &files)?;
+    let max_age = |r: &Resource| match r.max_age.map_or(0.0, |age| age.as_secs_f64() / 86_400.0) {
+        1.0 => "1 day".to_string(),
+        days => format!("{days} days"),
+    };
+    let rows: Vec<Vec<String>> =
+        files.iter().zip(outcomes).map(|(r, o)| vec![max_age(r), r.usable_path().into(), o]).collect();
+    // the orbits, as `data refresh` without arguments. The spacecraft are those of the list the
+    // store has by now: nothing is fetched to find out what there is to update.
+    let mut cached = Store::at(store.root());
+    cached.offline = true;
+    let library = library::all_spacecraft(&cached).or_else(|_| library::spacecraft())?;
+    let crafts: Vec<&Spacecraft> = library.iter().filter(|sc| library::orbit_in_store(store, sc)).collect();
+    let at = now();
+    let (orbits, orbits_json, failed) = refresh_orbits(store, ui, &crafts, at, false, When::Now);
+    ui.close();
+    let mut out = output::stdout();
+    if global.json {
+        let files = files_json("max_age", &rows);
+        let all = serde_json::json!({ "store": store.root(), "files": files, "at": output::stamp(at), "orbits": orbits_json });
+        writeln!(out, "{all}")?;
+    } else if rows.is_empty() && orbits.is_empty() {
+        let root = store.root().display();
+        writeln!(out, "nothing to update: {root} holds no file that goes stale and no spacecraft orbit")?;
+    } else {
+        if !rows.is_empty() {
+            output::table(&mut out, &["max age", "file", "outcome"], &rows)?;
+        }
+        if !orbits.is_empty() {
+            if !rows.is_empty() {
+                writeln!(out)?;
+            }
+            orbit_table(&mut out, at, &orbits)?;
+        }
+    }
+    out.flush()?;
+    let code = code.max(u8::from(failed));
+    if code != 0 {
+        eprintln!("error: not everything in {} could be brought up to date", store.root().display());
     }
     Ok(code)
 }
@@ -224,10 +328,9 @@ fn ls(global: &Global, store: &Store) -> anyhow::Result<u8> {
     let rows: Vec<Vec<String>> = files
         .iter()
         .map(|c| {
-            let host = c.entry.url.split("://").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or("-");
-            let host = if c.entry.url.starts_with("bundled") { "bundled" } else { host };
+            let from = if c.entry.url.starts_with("bundled") { "bundled" } else { host(&c.entry.url) };
             let day = c.entry.fetched_utc.get(..10).unwrap_or("-");
-            vec![c.entry.path.clone(), output::size(c.disk_bytes), day.to_string(), host.to_string()]
+            vec![c.entry.path.clone(), output::size(c.disk_bytes), day.to_string(), from.to_string()]
         })
         .collect();
     if !rows.is_empty() {
@@ -305,51 +408,35 @@ fn prune(global: &Global, store: &Store, names: &[String], dry_run: bool) -> any
     Ok(0)
 }
 
-fn refresh(
-    global: &Global,
+/// The clock of a refresh that was given none.
+fn now() -> Epoch<Utc> {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    Epoch::new(40_587 + (unix / 86_400) as i32, (unix % 86_400) as f64)
+}
+
+/// Hold the orbits of `crafts` against upstream ([`library::refresh_orbit`]), one spacecraft at a
+/// time: the rows of the orbit table, the same for `--json`, and whether anything failed.
+// ponytail: one spacecraft after the other (a question of a few kB each, and the files it brings
+// are fetched one by one inside the library); run them through the transfer slots of the store
+// like the files of `fetch_files` once a store holds enough orbits for the wait to matter.
+fn refresh_orbits(
     store: &Store,
-    names: &[String],
-    at: Option<&str>,
+    ui: &Downloads,
+    crafts: &[&Spacecraft],
+    at: Epoch<Utc>,
     all: bool,
-    force: bool,
-) -> anyhow::Result<u8> {
-    if store.offline {
-        return Err(usage("data refresh asks upstream: not with --offline / DOPPIO_OFFLINE"));
-    }
-    let at = match at {
-        Some(text) => Epoch::<Utc>::parse(text).map_err(|e| usage(format!("--at {text}: {e}")))?,
-        None => {
-            let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            Epoch::new(40_587 + (unix / 86_400) as i32, (unix % 86_400) as f64)
-        }
-    };
-    // in use: what is being looked at now and in the days ahead (--all: any date)
+    when: When,
+) -> (Vec<Vec<String>>, Vec<serde_json::Value>, bool) {
+    // in use: what is being looked at now and in the days ahead (all: any date)
     let in_use = if all {
         (Epoch::new(0, 0.0), Epoch::new(200_000, 0.0))
     } else {
         (at.shift(-2.0 * 86_400.0), at.shift(10.0 * 86_400.0))
     };
-    let library = library::all_spacecraft(store).or_else(|_| library::spacecraft())?;
-    let mut crafts = Vec::new();
-    for name in names {
-        let found = library::find_spacecraft(&library, name);
-        crafts.push(
-            found.ok_or_else(|| {
-                usage(format!("{name:?} is not a spacecraft of the library (slug, name, alias or NAIF id, as `doppio plan` takes them)"))
-            })?,
-        );
-    }
-    if names.is_empty() {
-        crafts.extend(library.iter().filter(|sc| library::orbit_in_store(store, sc)));
-    }
-    let when = if force { When::Force } else { When::Now };
     let (mut rows, mut json, mut failed) = (Vec::new(), Vec::new(), false);
     for (k, sc) in crafts.iter().enumerate() {
-        let done = {
-            let _progress =
-                Progress::start(global.quiet, format!("{} ({} of {}): asking upstream", sc.name, k + 1, crafts.len()));
-            library::refresh_orbit(store, sc, in_use, at, when)
-        };
+        ui.stage(format!("{} ({} of {}): asking upstream", sc.name, k + 1, crafts.len()));
+        let done = library::refresh_orbit(store, sc, in_use, at, when);
         if done.is_empty() {
             rows.push(vec![
                 sc.slug.clone(),
@@ -387,28 +474,69 @@ fn refresh(
             }));
         }
     }
+    (rows, json, failed)
+}
+
+/// The table of [`refresh_orbits`].
+fn orbit_table(out: &mut impl Write, at: Epoch<Utc>, rows: &[Vec<String>]) -> std::io::Result<()> {
+    let moved = format!("moved at {}", &output::stamp(at)[..16]);
+    output::table(out, &["spacecraft", "source", "upstream revision", "fetched again", &moved, "note"], rows)
+}
+
+fn refresh(
+    global: &Global,
+    store: &Store,
+    ui: &Downloads,
+    names: &[String],
+    at: Option<&str>,
+    all: bool,
+    force: bool,
+) -> anyhow::Result<u8> {
+    if store.offline {
+        return Err(usage("data refresh asks upstream: not with --offline / DOPPIO_OFFLINE"));
+    }
+    let at = match at {
+        Some(text) => Epoch::<Utc>::parse(text).map_err(|e| usage(format!("--at {text}: {e}")))?,
+        None => now(),
+    };
+    let library = library::all_spacecraft(store).or_else(|_| library::spacecraft())?;
+    let mut crafts = Vec::new();
+    for name in names {
+        let found = library::find_spacecraft(&library, name);
+        crafts.push(
+            found.ok_or_else(|| {
+                usage(format!("{name:?} is not a spacecraft of the library (slug, name, alias or NAIF id, as `doppio plan` takes them)"))
+            })?,
+        );
+    }
+    if names.is_empty() {
+        crafts.extend(library.iter().filter(|sc| library::orbit_in_store(store, sc)));
+    }
+    let when = if force { When::Force } else { When::Now };
+    let (rows, json, failed) = refresh_orbits(store, ui, &crafts, at, all, when);
+    ui.close();
     let mut out = output::stdout();
     if global.json {
         writeln!(out, "{}", serde_json::json!({ "store": store.root(), "at": output::stamp(at), "orbits": json }))?;
     } else {
-        let moved = format!("moved at {}", &output::stamp(at)[..16]);
-        output::table(
-            &mut out,
-            &["spacecraft", "source", "upstream revision", "fetched again", &moved, "note"],
-            &rows,
-        )?;
+        orbit_table(&mut out, at, &rows)?;
     }
     out.flush()?;
     Ok(u8::from(failed))
 }
 
 pub fn run(global: &Global, command: &Data) -> anyhow::Result<u8> {
-    let store = global.store(&global.config()?)?;
+    let mut store = global.store(&global.config()?)?;
+    // what the store says about its transfers goes to the progress display
+    let ui = Arc::new(Downloads::start(global.quiet, global.json));
+    let watcher = ui.clone();
+    store.progress = Some(Box::new(move |transfer| watcher.watch(transfer)));
     match command {
-        Data::Fetch { what } => fetch(global, &store, what),
+        Data::Fetch { what } => fetch(global, &store, &ui, what),
+        Data::Update => update(global, &store, &ui),
         Data::Ls => ls(global, &store),
         Data::Verify => verify(global, &store),
-        Data::Refresh { names, at, all, force } => refresh(global, &store, names, at.as_deref(), *all, *force),
+        Data::Refresh { names, at, all, force } => refresh(global, &store, &ui, names, at.as_deref(), *all, *force),
         Data::Prune { pack, dry_run } => prune(global, &store, pack, *dry_run),
     }
 }

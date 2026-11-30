@@ -178,7 +178,7 @@ measures its size. This is how the residuals of the 2012 and 2016 papers were re
 size, SHA-256, fetch time). Resources are typed (`doppio_data::Resource`); packs name groups of them
 (`core`, `legacy-de`, `mex-gr035`, `vex-em081`, `vgosdb`). Files placed by hand are used as they are and
 hashed for the provenance.
-`doppio data fetch|ls|verify|prune` are the command-line view of it. The provenance of a product names
+`doppio data fetch|update|ls|verify|refresh|prune` are the command-line view of it. The provenance of a product names
 every file that entered it.
 
 ## Tests, oracles, verification
