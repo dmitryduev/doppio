@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, 120, 40))"
+---
+ crema   PLANNING GRADE   1 Spacecraft  2 Sites  3 Plan                          explore · 31 spacecraft · 238 stations
+╭ spacecraft · 31 curated ─╮╭ solar system · ±0.423 au about Mars · fit ───╮╭ Mars Express ────────────────────────────╮
+│● Mars Express        ESA ││⠁      ∙ ⠄⠐⠈ ⠁           ·      ⠈ ⠁⠂⠠         ││                                          │
+│● ExoMars Trace Gas … ESA ││     ⠄⠂⠈                              ⠁⠐⠠    ∙││                    │ MARSIS              │
+│● BepiColombo MPO     ESA ││⠰⣀⠐⠈ ✦       ⡀⠠0.6 au · 5.0 min ⠄⢀        ⠁⠂⢀ ││                  ╔═╧═╗                   │
+│● JUICE               ESA ││⠂ ⠐⡀    ⠠·⠂⠈                       ⠁⠄⢀       ⠐││      ▒▒░▒▒░▒▒░▒▒═╣   ╠═▒▒░▒▒░▒▒░▒▒       │
+│● Solar Orbiter       ESA ││ ·  ⠢⡀⠂⠈.      0.5 au · 4.2 min        ⠁⠄     ││      ▒▒░▒▒░▒▒░▒▒═╣   ╠═▒▒░▒▒░▒▒░▒▒       │
+│● Hera                ESA ││  ⠠⠈ ⠁⠄     ⠠ ⠂⠈ ⠁          ⠈ ⠁⠐ ⠄       ⠈⠐⢀  ││                  ╚╤═╤╝                   │
+│○ Venus Express       ESA ││⠄⠈    ⠈⠠⡠ ⠂⠁         .            ⠈⠐ ⠄       ⠂││                  ╱▔▔▔╲ HGA               │
+│○ Rosetta             ESA ││      ⠄⠈⠐⢀     0.4 au · 3.3 min       ⠁⠠∙ ·   ││                                          │
+│○ Huygens             ESA ││    ⠄⠁    ⢂ ⠠⠐ ⠁               ⠁⠠ ⡀     ⠈⠠    ││ schematic, not to scale                  │
+│○ Cassini            NASA ││  ⠄⠁    ⢀ ⠄⠣                       ⠂⠄     ⠈⠠  ││ agency       ESA                         │
+│● Voyager 1          NASA ││⡀⠂     ⠐    ⠈⠄ 0.3 au · 2.5 min      ⠈⢀     ⠐⢀││ launch       2003-06-02                  │
+│● Voyager 2          NASA ││     ⠠⠈  ·  ⢀⠘⠄⠁MEX      .    ⠈ ⠂⡀     ⠐⡀   · ││ status       active · orbiting Mars      │
+│● New Horizons       NASA ││    ⡀⠁·   ⢀⠐  ⣿⡷0.2 au · 99.8 s   ⠂⡀     ⠄    ││ NAIF id      -41                         │
+│● Juno               NASA ││   ⠠  ∙  ⠠  ⠠  ⠈⡄⠐ ⠁   ·   ⠈⠠       ⠄  ✦  ⢁   ││ mass         1223 kg (launch)            │
+│● Mars Reconnaissan… NASA ││  ⢀⠁    ⡈  ⠂  ⡀⠂⠐⡀            ⠁⠄     ⢁     ⠄  ││ bus          1.7 × 1.7 × 1.4 m           │
+│● Mars Odyssey       NASA ││  ⠄    ⠠⢀ ⠁  ⠠  0.1 au · 49.9 s ⢁     ⠄    ⠐  ││ antenna      1.6 m high-gain dish        │
+│● Parker Solar Probe NASA ││ ⠐     ⠆1.33692 au · 11.1 min ✦  ⠄    ⠐    ⠈⡀ ││ downlink     X 8420.432 MHz · S 2296.482 │
+│● Lucy               NASA ││ ⢈  . ⠂⡁    ⠄    ⠠⠐⡀  ⣠⣄    ⠄    ⠐    ⢈     ⠄ ││              MHz                         │
+│● Psyche             NASA ││ ⠠ ⡀⠈  ⠂    ⠂    ⡈⡀⢔.⠂⠙⠋ Mars    ⠨  · ⠨     ⠅ ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 │
+│● Europa Clipper     NASA ││.⠐⠄ .  ⢁   ⡀⢈⠂✦⠁  ⠠ ⠅     ⢀⠐    ✦⠂    ⠐     ⠂ ││              · X↑S↓ 240/749 · X↑X↓       │
+│● OSIRIS-APEX        NASA ││⠐ ⡁⡀ ⠄to the Sun   ⠈⠨⠂⠠⠠ ⠂      ⡈    ⢀⠁    ⡈  ││              880/749                     │
+│● Lunar Reconnaissa… NASA ││ ⠂⠠     ⠐ .   ⠁⠄     ⡅        ⡀⠂     ⠄    ⠠   ││ ephemeris    esa:MEX, horizons:-41       │
+│● Hayabusa2          JAXA ││.  ⠁⡀    ⠁⠄     ⠁⠠ ⡀ ⠰     ⢀⠐      ⢀⠈     ⠂   ││ loaded       made up · 2013-12-29 00:00 →│
+│● Martian Moons eXp… JAXA ││    ⠠     ⠈⢀        ⠁⠘⠄⠂⠈ ⠁.     ⢀⠐      ⠌    ││              01-02 00:00                 │
+│● Tianwen-1          CNSA ││     ⠈⢀      ⠂⠄    .  ⡃ .      ⡀⠐      ⡀⠂     ││ Horizons     has 2003-06-02 → 2033-01-01 │
+│● Chandrayaan-2 orb… ISRO ││⠁⠄·    ⠐⢀      ⠈⠐ ⠄⢀ ⡀⢂ ⡀⢀ ⠄⠐⠈  .    ⡀⠂     ⠠⠈││                                          │
+│● Aditya-L1          ISRO ││  ⠂⡀     ⠐⢀           ⢐  .        ⢀ ⠂     ⢀⠐  ││ from the geocentre at 2013-12-29         │
+│● Emirates Mars Mi… MBRSC ││    ⠂⡀      ⠁⠠⢀       ⢐       ⢀ ⠄⠈      ⢀⠐    ││ 07:00:00 UTC                             │
+│● Danuri (KPLO)      KARI ││      ⠂⢀        ⠁⠐ ⠂⠠ ⢔⠠ ⠄⠐ ⠂⠁        ⡀⠐      ││ range        1.33692 au                  │
+│● ESCAPADE Blue      NASA ││⠐⢀ ✦    ⠐ ⠄⡀          ⠐⠄          ⢀⠠ ⠂      ⡀⠂││ light time   667.0 s = 11.12 min         │
+│● ESCAPADE Gold      NASA ││   ⠂⡀      ∙⠐ ⠄⢀ ⡀    ⠨     ⢀ ⡀⠠ ⠂       ⢀ ⠂  ││ range rate   -17.000 km/s                │
+│                          ││   . ⠂⠠           ⠈ ⠁⠐⠨⠂⠂⠈ ⠁           ⠄⠐     ││ Doppler      +479.965 kHz at X 8420.432  │
+│                          ││⢀     · ⠁⠂⠠           ⢨           ⡀⠄⠐ ⠁      ⡀││              MHz                         │
+│                          ││  ⠂⡀        ⠁⠐⠐ ⠄⢀ ⡀⢀ ⡨⢀ ⡀⢀ ⠄⠠ ⠂⠈          ⠄⠂ ││ Sun angle    85.4° Sun–Earth–probe       │
+│                          ││    ⠈⠠ ⡀          ·   ⠅              · ⡀⠂⠈    ││ sky rate     9.00″/min                   │
+│                          ││ ├─────────┤ 0.2 au  ⢀⠃    ✦    ━ 1.0 d flown ││ RA / Dec     12h 38m 31.1s -00° 08′ 53″  │
+╰──────────────────────────╯╰──────────────────────────────────────────────╯╰──────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ━━━●────── v V view  z Z zoom  c centre  space play  ←→ time  0 now  ? help  q quit

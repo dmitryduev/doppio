@@ -1,0 +1,121 @@
+# How to cite doppio: the software, and the two papers whose models it implements (author lists and
+# DOIs as registered with Crossref). GitHub shows this file as "Cite this repository".
+cff-version: 1.2.0
+message: "If you use doppio, please cite the two papers below; cite the software itself when the version matters."
+type: software
+title: doppio
+abstract: >-
+  VLBI delays in the far and the near field, one-, two- and three-way Doppler, pointings and uvw for
+  spacecraft tracking with radio telescopes: a Rust rewrite of pypride with a command line, a Python
+  package and a terminal UI.
+authors:
+  - family-names: Duev
+    given-names: Dmitry
+license: MIT
+repository-code: "https://github.com/dmitryduev/doppio"
+keywords:
+  - VLBI
+  - Doppler
+  - spacecraft tracking
+  - astrometry
+references:
+  - type: article
+    title: "Spacecraft VLBI and Doppler tracking: algorithms and implementation"
+    authors:
+      - family-names: "Duev"
+        given-names: "D. A."
+      - family-names: "Molera Calvés"
+        given-names: "G."
+      - family-names: "Pogrebenko"
+        given-names: "S. V."
+      - family-names: "Gurvits"
+        given-names: "L. I."
+      - family-names: "Cimó"
+        given-names: "G."
+      - family-names: "Bocanegra Bahamon"
+        given-names: "T."
+    journal: "Astronomy & Astrophysics"
+    volume: 541
+    start: A43
+    year: 2012
+    doi: 10.1051/0004-6361/201218885
+  - type: article
+    title: "Planetary Radio Interferometry and Doppler Experiment (PRIDE) technique: A test case of the Mars Express Phobos fly-by"
+    authors:
+      - family-names: "Duev"
+        given-names: "D. A."
+      - family-names: "Pogrebenko"
+        given-names: "S. V."
+      - family-names: "Cimò"
+        given-names: "G."
+      - family-names: "Molera Calvés"
+        given-names: "G."
+      - family-names: "Bocanegra Bahamón"
+        given-names: "T. M."
+      - family-names: "Gurvits"
+        given-names: "L. I."
+      - family-names: "Kettenis"
+        given-names: "M. M."
+      - family-names: "Kania"
+        given-names: "J."
+      - family-names: "Tudose"
+        given-names: "V."
+      - family-names: "Rosenblatt"
+        given-names: "P."
+      - family-names: "Marty"
+        given-names: "J.-C."
+      - family-names: "Lainey"
+        given-names: "V."
+      - family-names: "de Vicente"
+        given-names: "P."
+      - family-names: "Quick"
+        given-names: "J."
+      - family-names: "Nickola"
+        given-names: "M."
+      - family-names: "Neidhardt"
+        given-names: "A."
+      - family-names: "Kronschnabl"
+        given-names: "G."
+      - family-names: "Ploetz"
+        given-names: "C."
+      - family-names: "Haas"
+        given-names: "R."
+      - family-names: "Lindqvist"
+        given-names: "M."
+      - family-names: "Orlati"
+        given-names: "A."
+      - family-names: "Ipatov"
+        given-names: "A. V."
+      - family-names: "Kharinov"
+        given-names: "M. A."
+      - family-names: "Mikhailov"
+        given-names: "A. G."
+      - family-names: "Lovell"
+        given-names: "J. E. J."
+      - family-names: "McCallum"
+        given-names: "J. N."
+      - family-names: "Stevens"
+        given-names: "J."
+      - family-names: "Gulyaev"
+        given-names: "S. A."
+      - family-names: "Natush"
+        given-names: "T."
+      - family-names: "Weston"
+        given-names: "S."
+      - family-names: "Wang"
+        given-names: "W. H."
+      - family-names: "Xia"
+        given-names: "B."
+      - family-names: "Yang"
+        given-names: "W. J."
+      - family-names: "Hao"
+        given-names: "L.-F."
+      - family-names: "Kallunki"
+        given-names: "J."
+      - family-names: "Witasse"
+        given-names: "O."
+    journal: "Astronomy & Astrophysics"
+    volume: 593
+    start: A34
+    year: 2016
+    doi: 10.1051/0004-6361/201628869

@@ -1,0 +1,794 @@
+//! Experiment-level products: delays, Doppler, pointings and uvw over the scans and stations of a
+//! VEX experiment, as Arrow `RecordBatch`es computed in parallel; Parquet files that carry their
+//! provenance; SFXC `.del` tables.
+//!
+//! Every table starts with the same key columns: `mjd` (Int32, UTC day) and `sec` (Float64,
+//! seconds of that day), so no precision is lost; `scan`, `station` (VEX two-letter code) and
+//! `source` (VEX source name). All other columns are Float64 in SI units; null = not modelled.
+//! Rows are ordered by scan, source, station, time. What a table was computed for (product,
+//! experiment, plan, reference station, link, count) is the schema metadata [`PRODUCT_KEY`]; it
+//! travels with the table into Parquet and Arrow consumers.
+
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use arrow_array::{Array, ArrayRef, BooleanArray, Float64Array, Int32Array, RecordBatch, StringArray};
+use arrow_schema::{DataType, Field, Schema};
+use doppio_core::constants::DEG;
+use doppio_core::{Epoch, Error, Ramp, Result, Utc};
+use doppio_io::experiment::{AxisType, Channel, Scan, Sideband};
+use doppio_io::{DelFormat, DelScan, DelTable, Experiment, UplinkTable};
+use doppio_model::point_at;
+use doppio_station::station::{Mount, Solution, Station};
+use parquet::arrow::ArrowWriter;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use parquet::basic::{Compression, ZstdLevel};
+use parquet::file::metadata::KeyValue;
+use parquet::file::properties::WriterProperties;
+use rayon::prelude::*;
+
+use crate::config::Config;
+use crate::context::{Context, Provenance};
+use crate::observe::{Link, Observer, StationTerms, Target};
+
+/// Which rows an experiment-level product has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    /// Seconds between rows (SFXC delay tables: 1 s).
+    pub step: f64,
+    /// Seconds added before and after every scan (SFXC version-1 tables carry padding rows).
+    pub padding: f64,
+    /// VEX station codes to include; empty = every station of the experiment.
+    pub stations: Vec<String>,
+    /// Frequency [Hz] of the dispersive terms. `None`: per station, the centre of its channels
+    /// in the scan's VEX mode. Give the carrier frequency for a spacecraft.
+    pub frequency: Option<f64>,
+    /// Which VEX sources are near-field targets: (VEX source name, target name for
+    /// [`Context::target`]). A trailing `*` in the source name matches any ending (`("M36*", "mex")`).
+    /// A VEX source that is itself named like a spacecraft of the context needs no entry. Every
+    /// other source is a far-field source at its VEX coordinates.
+    pub near_field: Vec<(String, String)>,
+}
+
+impl Default for Plan {
+    fn default() -> Self {
+        Plan { step: 1.0, padding: 0.0, stations: Vec::new(), frequency: None, near_field: Vec::new() }
+    }
+}
+
+/// The link of an experiment-level Doppler product.
+#[derive(Clone, Debug)]
+pub enum DopplerLink {
+    /// One-way; `frequency` is the proper transmitted frequency [Hz].
+    OneWay { frequency: f64 },
+    /// Two-/three-way: per uplink station (catalogue name) its transmitted frequency history.
+    /// For every reception epoch the station whose ramp covers the transmission epoch is the
+    /// transmitter; epochs without an uplink produce no row.
+    Uplink { stations: Vec<(String, Ramp)>, turnaround: f64 },
+}
+
+impl DopplerLink {
+    /// From a legacy uplink table (`ramp.<sc>`), one ramp per station in the table.
+    pub fn from_table(table: &UplinkTable, turnaround: f64) -> Result<DopplerLink> {
+        let stations =
+            table.stations().into_iter().map(|s| Ok((s.to_string(), table.ramp(s)?))).collect::<Result<_>>()?;
+        Ok(DopplerLink::Uplink { stations, turnaround })
+    }
+}
+
+/// The UTC span of an experiment: first scan start to the last station stop. This is what a
+/// [`Context`] for its products must be built for.
+pub fn experiment_span(exp: &Experiment) -> Result<(Epoch<Utc>, Epoch<Utc>)> {
+    let stop = |s: &Scan| s.start.shift(s.stations.iter().map(|x| x.data_stop).fold(0.0, f64::max));
+    let first = exp.scans.first().ok_or_else(|| Error::Missing("scans in the VEX $SCHED block".into()))?;
+    let (mut t0, mut t1) = (first.start, stop(first));
+    for scan in &exp.scans {
+        (t0, t1) = (if scan.start < t0 { scan.start } else { t0 }, if stop(scan) > t1 { stop(scan) } else { t1 });
+    }
+    Ok((t0, t1))
+}
+
+/// One (scan, source, station) of the experiment: the unit of parallel work.
+struct Item<'a> {
+    scan: &'a Scan,
+    source: &'a str,
+    code: &'a str,
+    stop: f64,
+    target: &'a Target,
+    observer: Observer,
+}
+
+/// One output row: epoch, the item it belongs to, the Float64 columns and one small integer
+/// that Doppler uses for the transmitting station (index + 1; 0 = none).
+struct Row<const N: usize> {
+    utc: Epoch<Utc>,
+    item: usize,
+    values: [Option<f64>; N],
+    aux: usize,
+}
+
+/// An observer for a VEX station: the catalogue entry of its `site_name` (or def name), else the
+/// coordinates of the VEX file itself (recorded as such in the provenance).
+fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Observer> {
+    if let Ok(known) = ctx.stations().get(&st.site_name) {
+        return ctx.observer_for(known.clone());
+    }
+    let solution = Solution {
+        pos: st.position,
+        vel: st.velocity.unwrap_or_default(),
+        epoch: st.position_epoch.map_or(Epoch::from_ymd(2000, 1, 1, 0.0), |e: Epoch<Utc>| e.to_tt()),
+        valid_from: None,
+        valid_until: None,
+    };
+    let mut station = Station::new(&st.site_name, solution, "VEX $SITE coordinates (station not in the catalogue)");
+    station.mount = match st.axis_type {
+        AxisType::AzEl => Some(Mount::AzEl),
+        AxisType::HaDec => Some(Mount::Equatorial),
+        AxisType::XYNorthSouth => Some(Mount::XyNorth),
+        AxisType::XYEastWest => Some(Mount::XyEast),
+        AxisType::Other(_) => None,
+    };
+    station.axis_offset = station.mount.map(|_| st.axis_offset);
+    ctx.observer_for(station)
+}
+
+/// A scan source as a target: what [`Plan::near_field`] maps it to, else a spacecraft of the
+/// context of the same name, else the coordinates of the VEX `$SOURCE` (what the correlator
+/// phase-centres on).
+fn target_of(ctx: &Context, exp: &Experiment, plan: &Plan, name: &str) -> Result<Target> {
+    let matches = |pattern: &str| match pattern.strip_suffix('*') {
+        Some(prefix) => name.len() >= prefix.len() && name[..prefix.len()].eq_ignore_ascii_case(prefix),
+        None => name.eq_ignore_ascii_case(pattern),
+    };
+    if let Some((_, target)) = plan.near_field.iter().find(|(pattern, _)| matches(pattern)) {
+        return ctx.target(target);
+    }
+    if ctx.spacecraft().iter().any(|n| n.eq_ignore_ascii_case(name)) {
+        return ctx.target(name);
+    }
+    let s = exp.source(name)?;
+    // LEGACY dec-sign: -00 dd ss read as positive
+    let flip = ctx.config().legacy.dec_sign && s.dec < 0.0 && s.dec > -DEG;
+    Ok(Target::source(name, s.ra, if flip { -s.dec } else { s.dec }))
+}
+
+/// Schema metadata key of every product table: what it was computed for, as text (product,
+/// experiment name, the [`Plan`]; reference station, link and count where there is one). The
+/// [`Provenance`] says with what; this says of what.
+pub const PRODUCT_KEY: &str = "doppio.product";
+
+/// Run `per_item` over every (scan, source, station) of the plan in parallel and assemble the
+/// table: key columns, `names` as Float64 columns, plus whatever `extra` adds. `product` starts
+/// the [`PRODUCT_KEY`] metadata.
+#[allow(clippy::too_many_arguments)]
+fn run<const N: usize>(
+    ctx: &Context,
+    exp: &Experiment,
+    plan: &Plan,
+    product: String,
+    names: [&str; N],
+    near_field_only: bool,
+    per_item: impl Fn(&Item, usize) -> Result<Vec<Row<N>>> + Sync,
+    extra: impl Fn(&[Item], &[Row<N>]) -> Vec<(Field, ArrayRef)>,
+) -> Result<RecordBatch> {
+    if plan.step.is_nan() || plan.step <= 0.0 || plan.padding.is_nan() || plan.padding < 0.0 {
+        return Err(Error::out_of_range("plan", format!("step {} s, padding {} s", plan.step, plan.padding)));
+    }
+    let wanted = |code: &str| plan.stations.is_empty() || plan.stations.iter().any(|s| s == code);
+    if let Some(unknown) = plan.stations.iter().find(|s| exp.station(s).is_err()) {
+        return Err(Error::Missing(format!("station {unknown:?} in the VEX file")));
+    }
+    // only stations that observe: the provenance lists what the rows were computed with
+    let scheduled = |code: &str| exp.scans.iter().any(|scan| scan.stations.iter().any(|s| s.code == code));
+    let mut observers = BTreeMap::new();
+    for st in exp.stations.iter().filter(|s| wanted(&s.code) && scheduled(&s.code)) {
+        observers.insert(st.code.as_str(), (st, observer_of(ctx, st)?));
+    }
+    let mut targets = BTreeMap::new();
+    for name in exp.scans.iter().flat_map(|s| &s.sources) {
+        if !targets.contains_key(name.as_str()) {
+            targets.insert(name.as_str(), target_of(ctx, exp, plan, name)?);
+        }
+    }
+    let mut items = Vec::new();
+    for scan in &exp.scans {
+        for source in &scan.sources {
+            let target = &targets[source.as_str()];
+            if near_field_only && !target.is_near_field() {
+                continue;
+            }
+            for s in scan.stations.iter().filter(|s| wanted(&s.code)) {
+                let (vex, observer) = observers
+                    .get(s.code.as_str())
+                    .ok_or_else(|| Error::Missing(format!("VEX station {:?}", s.code)))?;
+                // the VEX clock entry in force at the scan start
+                let observer = match vex.clock(scan.start) {
+                    Some(c) => observer.clone().with_clock(c.offset, c.rate, c.epoch.unwrap_or(scan.start)),
+                    None => observer.clone(),
+                };
+                items.push(Item { scan, source, code: &s.code, stop: s.data_stop, target, observer });
+            }
+        }
+    }
+    let rows: Vec<Row<N>> = items
+        .par_iter()
+        .enumerate()
+        .map(|(i, item)| per_item(item, i))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+
+    let text = |f: fn(&Item) -> String| -> ArrayRef {
+        Arc::new(StringArray::from_iter_values(rows.iter().map(|r| f(&items[r.item]))))
+    };
+    let mut columns: Vec<(Field, ArrayRef)> = vec![
+        (
+            Field::new("mjd", DataType::Int32, false),
+            Arc::new(Int32Array::from_iter_values(rows.iter().map(|r| r.utc.day()))),
+        ),
+        (
+            Field::new("sec", DataType::Float64, false),
+            Arc::new(Float64Array::from_iter_values(rows.iter().map(|r| r.utc.sec()))),
+        ),
+        (Field::new("scan", DataType::Utf8, false), text(|i| i.scan.name.clone())),
+        (Field::new("station", DataType::Utf8, false), text(|i| i.code.to_string())),
+        (Field::new("source", DataType::Utf8, false), text(|i| i.source.to_string())),
+    ];
+    columns.extend(extra(&items, &rows));
+    for (k, name) in names.into_iter().enumerate() {
+        let column: Float64Array = rows.iter().map(|r| r.values[k]).collect();
+        columns.push((Field::new(name, DataType::Float64, true), Arc::new(column)));
+    }
+    let (fields, arrays): (Vec<Field>, Vec<ArrayRef>) = columns.into_iter().unzip();
+    let product = format!("{product}; experiment {}; {plan:?}", exp.name);
+    let schema = Schema::new_with_metadata(fields, [(PRODUCT_KEY, product)]);
+    RecordBatch::try_new(Arc::new(schema), arrays).map_err(|e| Error::Other(format!("arrow: {e}")))
+}
+
+/// The epochs of one item: from `padding` before the scan start to `padding` after the station
+/// stops, every `step` seconds.
+fn epochs(item: &Item, plan: &Plan) -> impl Iterator<Item = Epoch<Utc>> {
+    let n = ((item.stop + 2.0 * plan.padding) / plan.step).floor() as usize;
+    let (start, step, padding): (Epoch<Utc>, f64, f64) = (item.scan.start, plan.step, plan.padding);
+    (0..=n).map(move |k| start.shift(k as f64 * step - padding))
+}
+
+/// The frequency of the dispersive terms for one item (see [`Plan::frequency`]).
+fn frequency(ctx: &Context, exp: &Experiment, plan: &Plan, item: &Item) -> Result<Option<f64>> {
+    if plan.frequency.is_some() || (ctx.ionex.is_none() && ctx.plasma.is_none()) {
+        return Ok(plan.frequency);
+    }
+    if ctx.config().legacy.mode_frequency {
+        return exp.legacy_mode_frequency(&item.scan.mode).map(Some);
+    }
+    let channels = &exp.setup(&item.scan.mode, item.code)?.channels;
+    let centre = |c: &Channel| match c.sideband {
+        Sideband::Upper => c.sky_freq + 0.5 * c.bandwidth,
+        Sideband::Lower => c.sky_freq - 0.5 * c.bandwidth,
+    };
+    if channels.is_empty() {
+        return Err(Error::Missing(format!("channels of {} in mode {}", item.code, item.scan.mode)));
+    }
+    Ok(Some(channels.iter().map(centre).sum::<f64>() / channels.len() as f64))
+}
+
+/// Columns of [`delays`] after the key columns and `near_field`.
+pub const DELAY_COLUMNS: [&str; 17] = [
+    "delay",
+    "geometric",
+    "troposphere",
+    "atmosphere_coupling",
+    "ionosphere",
+    "solar_plasma",
+    "axis_offset",
+    "thermal",
+    "antenna_gravity",
+    "clock",
+    "az",
+    "el",
+    "u",
+    "v",
+    "w",
+    "frequency",
+    "phase_delay",
+];
+
+/// Delays of every station against the geocentre, in SFXC's convention: the row epoch is the
+/// UTC arrival of the wavefront at the geocentre, `delay = t_station - t_geocentre` [s] is the
+/// total group delay without the station clock. Columns: keys, `near_field` (Boolean),
+/// [`DELAY_COLUMNS`] (`az`, `el` [rad]; `u`, `v`, `w` [m]; `frequency` [Hz] of the dispersive
+/// terms; `phase_delay` = `delay` with the dispersive terms at the phase sign).
+pub fn delays(ctx: &Context, exp: &Experiment, plan: &Plan) -> Result<RecordBatch> {
+    delay_table(ctx, exp, plan, None)
+}
+
+/// [`delays`] with a station of the VEX file (its code) as station 1 instead of the geocentre:
+/// the row epoch is the UTC arrival at that station, `delay = t_station - t_reference`, and the
+/// per-station columns (`troposphere` ... `antenna_gravity`) are station minus reference (`az`,
+/// `el` stay those of the row's station). The reference's own rows and the scans it does not take
+/// part in are left out. Not an input for [`del_tables`]: SFXC tables are geocentric.
+pub fn delays_against(ctx: &Context, exp: &Experiment, plan: &Plan, reference: &str) -> Result<RecordBatch> {
+    delay_table(ctx, exp, plan, Some(reference))
+}
+
+/// Station 1 of [`delays`] / [`uvw`]: the geocentre, or a station of the VEX file.
+struct First<'a> {
+    geocentre: Observer,
+    station: Option<(&'a doppio_io::experiment::Station, Observer)>,
+}
+
+impl<'a> First<'a> {
+    fn new(ctx: &Context, exp: &'a Experiment, reference: Option<&str>) -> Result<Self> {
+        let station = match reference {
+            Some(code) => {
+                let vex = exp.station(code)?;
+                Some((vex, observer_of(ctx, vex)?))
+            }
+            None => None,
+        };
+        Ok(First { geocentre: ctx.geocentre(), station })
+    }
+
+    /// Station 1 for one item. `None`: the item has no rows (it is the reference station itself,
+    /// or the reference does not take part in the scan).
+    fn observer(&self, item: &Item) -> Option<Observer> {
+        let Some((vex, observer)) = &self.station else { return Some(self.geocentre.clone()) };
+        if item.code == vex.code || !item.scan.stations.iter().any(|s| s.code == vex.code) {
+            return None;
+        }
+        Some(match vex.clock(item.scan.start) {
+            Some(c) => observer.clone().with_clock(c.offset, c.rate, c.epoch.unwrap_or(item.scan.start)),
+            None => observer.clone(),
+        })
+    }
+}
+
+fn delay_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&str>) -> Result<RecordBatch> {
+    let first = First::new(ctx, exp, reference)?;
+    run(
+        ctx,
+        exp,
+        plan,
+        format!("delays against {}", reference.unwrap_or("the geocentre")),
+        DELAY_COLUMNS,
+        false,
+        |item, i| {
+            let Some(first) = first.observer(item) else { return Ok(Vec::new()) };
+            let freq = frequency(ctx, exp, plan, item)?;
+            epochs(item, plan)
+                .map(|utc| {
+                    let d = ctx.delay(&first, &item.observer, item.target, utc, freq)?;
+                    let s = &d.station2;
+                    // station 2 minus station 1 (the geocentre has no terms); null only where
+                    // neither station has the term
+                    let term = |f: fn(&StationTerms) -> Option<f64>| match (f(&d.station1), f(s)) {
+                        (None, None) => None,
+                        (a, b) => Some(b.unwrap_or(0.0) - a.unwrap_or(0.0)),
+                    };
+                    let values = [
+                        Some(d.total),
+                        Some(d.geometric),
+                        term(|s| s.troposphere.map(|t| t.total)),
+                        Some(d.atmosphere_coupling),
+                        term(|s| s.ionosphere),
+                        term(|s| s.solar_plasma),
+                        term(|s| s.axis_offset),
+                        term(|s| s.thermal),
+                        term(|s| s.antenna_gravity),
+                        Some(d.clock),
+                        Some(s.az),
+                        Some(s.el),
+                        Some(d.uvw.x),
+                        Some(d.uvw.y),
+                        Some(d.uvw.z),
+                        freq,
+                        Some(d.phase_delay()),
+                    ];
+                    Ok(Row { utc, item: i, values, aux: 0 })
+                })
+                .collect()
+        },
+        |items, rows| {
+            let near: BooleanArray = rows.iter().map(|r| Some(items[r.item].target.is_near_field())).collect();
+            vec![(Field::new("near_field", DataType::Boolean, false), Arc::new(near) as ArrayRef)]
+        },
+    )
+}
+
+/// (u, v, w) [m] of every station against the geocentre (see [`crate::Delay::uvw`]), without
+/// media. Columns: keys, `u`, `v`, `w`.
+pub fn uvw(ctx: &Context, exp: &Experiment, plan: &Plan) -> Result<RecordBatch> {
+    uvw_table(ctx, exp, plan, None)
+}
+
+/// [`uvw`] of the baselines from a station of the VEX file (its code) instead of the geocentre;
+/// rows as in [`delays_against`].
+pub fn uvw_against(ctx: &Context, exp: &Experiment, plan: &Plan, reference: &str) -> Result<RecordBatch> {
+    uvw_table(ctx, exp, plan, Some(reference))
+}
+
+fn uvw_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&str>) -> Result<RecordBatch> {
+    let first = First::new(ctx, exp, reference)?;
+    run(
+        ctx,
+        exp,
+        plan,
+        format!("uvw against {}", reference.unwrap_or("the geocentre")),
+        ["u", "v", "w"],
+        false,
+        |item, i| {
+            let Some(first) = first.observer(item) else { return Ok(Vec::new()) };
+            epochs(item, plan)
+                .map(|utc| {
+                    let b = ctx.uvw(&first, &item.observer, item.target, utc)?;
+                    Ok(Row { utc, item: i, values: [Some(b.x), Some(b.y), Some(b.z)], aux: 0 })
+                })
+                .collect()
+        },
+        |_, _| Vec::new(),
+    )
+}
+
+/// Pointings of every station: the row epoch is UTC at the station. Columns: keys, `ra`, `dec`
+/// (astrometric ICRS), `ra_apparent`, `dec_apparent`, `az`, `el` (vacuum), `refraction` (bending,
+/// null unless `refraction` is set and the target is up), `light_time` [s] (bodies). Angles in rad.
+pub fn pointings(ctx: &Context, exp: &Experiment, plan: &Plan, refraction: bool) -> Result<RecordBatch> {
+    let names = ["ra", "dec", "ra_apparent", "dec_apparent", "az", "el", "refraction", "light_time"];
+    run(
+        ctx,
+        exp,
+        plan,
+        format!("pointings, refraction {refraction}"),
+        names,
+        false,
+        |item, i| {
+            epochs(item, plan)
+                .map(|utc| {
+                    let p = ctx.pointing(&item.observer, item.target, utc, refraction)?;
+                    let values = [
+                        Some(p.ra),
+                        Some(p.dec),
+                        Some(p.ra_apparent),
+                        Some(p.dec_apparent),
+                        Some(p.az),
+                        Some(p.el),
+                        p.refraction,
+                        p.light_time,
+                    ];
+                    Ok(Row { utc, item: i, values, aux: 0 })
+                })
+                .collect()
+        },
+        |_, _| Vec::new(),
+    )
+}
+
+/// Doppler predictions for the scans on near-field targets: the row epoch is the UTC reception
+/// at the station (mid-count when `count` is given). Columns: keys, `tx_station` (Utf8, null for
+/// one-way), `frequency`, `vacuum` [Hz], `ratio`, `troposphere_down`, `ionosphere_down`,
+/// `solar_plasma_down`, `troposphere_up`, `ionosphere_up`, `solar_plasma_up` [Hz], `az`, `el`
+/// [rad], `light_time_down`, `light_time_up` [s], `uplink_frequency`, `axis_offset_down`,
+/// `axis_offset_up` [Hz].
+pub fn doppler(
+    ctx: &Context,
+    exp: &Experiment,
+    plan: &Plan,
+    link: &DopplerLink,
+    count: Option<f64>,
+) -> Result<RecordBatch> {
+    let names = [
+        "frequency",
+        "vacuum",
+        "ratio",
+        "troposphere_down",
+        "ionosphere_down",
+        "solar_plasma_down",
+        "troposphere_up",
+        "ionosphere_up",
+        "solar_plasma_up",
+        "az",
+        "el",
+        "light_time_down",
+        "light_time_up",
+        "uplink_frequency",
+        "axis_offset_down",
+        "axis_offset_up",
+    ];
+    // uplink stations as observers, once
+    let uplinks: Vec<(&str, &Ramp, Observer)> = match link {
+        DopplerLink::OneWay { .. } => Vec::new(),
+        DopplerLink::Uplink { stations, .. } => {
+            stations.iter().map(|(n, r)| Ok((n.as_str(), r, ctx.observer(n)?))).collect::<Result<_>>()?
+        }
+    };
+    let first_match = ctx.config().legacy.ramp_first_match;
+    run(
+        ctx,
+        exp,
+        plan,
+        format!("Doppler, count {count:?}, {link:?}"),
+        names,
+        true,
+        |item, i| {
+            let Target::Body { worldline, .. } = item.target else { return Ok(Vec::new()) };
+            // round-trip light time at the scan start, to find who was transmitting (it drifts by
+            // < 0.1 s over a scan, far less than the granularity of an uplink schedule)
+            let rx = ctx.terrestrial(&item.observer);
+            let down = point_at(worldline.as_ref(), &rx, item.scan.start.to_tt())?.leg.map_or(0.0, |l| l.total);
+            let mut rows = Vec::new();
+            for utc in epochs(item, plan) {
+                let (tx, d) = match link {
+                    DopplerLink::OneWay { frequency } => (
+                        0,
+                        ctx.doppler(&item.observer, item.target, &Link::OneWay { frequency: *frequency }, utc, count)?,
+                    ),
+                    DopplerLink::Uplink { turnaround, .. } => {
+                        let sent = utc.shift(-2.0 * down);
+                        let mut on = uplinks.iter().enumerate().filter(|(_, u)| u.1.freq(sent).is_ok());
+                        let Some((k, (name, ramp, tx))) = on.next() else { continue };
+                        if let (Some((_, other)), false) = (on.next(), first_match) {
+                            return Err(Error::Other(format!(
+                                "uplink at {sent} is ambiguous between {name} and {} (legacy ramp-first-match picks the first)",
+                                other.0
+                            )));
+                        }
+                        // the station's own uplink is a two-way link: one frequency standard generates
+                        // it and measures the downlink, so the VEX clock rate of the station cancels
+                        // ponytail: a transmitter that is ANOTHER station of the VEX file runs without
+                        // its $CLOCK rate (y * f, sub-mHz; PRIDE uplinks come from ESTRACK and the DSN,
+                        // not from VEX stations). Look its clock entry up here if one ever does both.
+                        let link = if tx.name == item.observer.name {
+                            Link::TwoWay { uplink: ramp, turnaround: *turnaround }
+                        } else {
+                            Link::ThreeWay { tx, uplink: ramp, turnaround: *turnaround }
+                        };
+                        match ctx.doppler(&item.observer, item.target, &link, utc, count) {
+                            Ok(d) => (k + 1, d),
+                            // the count interval reaches past the end of the uplink
+                            Err(Error::OutOfRange { what, .. }) if what == "ramp table" => continue,
+                            Err(e) => return Err(e),
+                        }
+                    }
+                };
+                let up = d.uplink;
+                let values = [
+                    Some(d.frequency),
+                    Some(d.vacuum),
+                    Some(d.ratio),
+                    d.downlink.troposphere,
+                    d.downlink.ionosphere,
+                    d.downlink.solar_plasma,
+                    up.and_then(|u| u.troposphere),
+                    up.and_then(|u| u.ionosphere),
+                    up.and_then(|u| u.solar_plasma),
+                    Some(d.downlink.az),
+                    Some(d.downlink.el),
+                    Some(d.downlink.light_time),
+                    up.map(|u| u.light_time),
+                    up.map(|u| u.carrier),
+                    d.downlink.axis_offset,
+                    up.and_then(|u| u.axis_offset),
+                ];
+                rows.push(Row { utc, item: i, values, aux: tx });
+            }
+            Ok(rows)
+        },
+        |_, rows| {
+            let tx: StringArray = rows.iter().map(|r| r.aux.checked_sub(1).map(|k| uplinks[k].0)).collect();
+            vec![(Field::new("tx_station", DataType::Utf8, true), Arc::new(tx) as ArrayRef)]
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Parquet
+
+const KEY_PROVENANCE: &str = "doppio.provenance";
+
+fn pq(e: impl std::fmt::Display) -> Error {
+    Error::Other(format!("parquet: {e}"))
+}
+
+/// Write a table as Parquet (zstd) with the provenance in the file metadata: key
+/// `doppio.provenance` holds the [`Provenance`] as JSON (crate version, configuration as TOML and
+/// its SHA-256, every data file with its SHA-256, EOP row kinds, ephemeris, stations without
+/// loading coefficients); `doppio.version` and `doppio.config.sha256` repeat two of its fields,
+/// and `doppio.product` is the table's own [`PRODUCT_KEY`] metadata.
+pub fn write_parquet(path: impl AsRef<Path>, table: &RecordBatch, provenance: &Provenance) -> Result<()> {
+    let json = serde_json::to_string(provenance).map_err(|e| Error::Other(format!("provenance: {e}")))?;
+    let mut metadata = vec![
+        KeyValue::new(KEY_PROVENANCE.to_string(), json),
+        KeyValue::new("doppio.version".to_string(), provenance.doppio_version.clone()),
+        KeyValue::new("doppio.config.sha256".to_string(), provenance.config_sha256.clone()),
+    ];
+    if let Some(product) = table.schema_ref().metadata().get(PRODUCT_KEY) {
+        metadata.push(KeyValue::new(PRODUCT_KEY.to_string(), product.clone()));
+    }
+    let props = WriterProperties::builder()
+        .set_compression(Compression::ZSTD(ZstdLevel::default()))
+        .set_key_value_metadata(Some(metadata))
+        .build();
+    let path = path.as_ref();
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut writer = ArrowWriter::try_new(File::create(path)?, table.schema(), Some(props)).map_err(pq)?;
+    writer.write(table).map_err(pq)?;
+    writer.close().map_err(pq)?;
+    Ok(())
+}
+
+/// Read a Parquet file written by [`write_parquet`]: the table (one batch) and its provenance.
+pub fn read_parquet(path: impl AsRef<Path>) -> Result<(RecordBatch, Provenance)> {
+    let path = path.as_ref();
+    let builder = ParquetRecordBatchReaderBuilder::try_new(File::open(path)?).map_err(pq)?;
+    let meta = builder.metadata().file_metadata();
+    let value = |key: &str| {
+        meta.key_value_metadata().and_then(|kv| kv.iter().find(|k| k.key == key)).and_then(|k| k.value.clone())
+    };
+    let json = value(KEY_PROVENANCE)
+        .ok_or_else(|| Error::Missing(format!("{KEY_PROVENANCE} in the metadata of {}", path.display())))?;
+    let provenance = serde_json::from_str(&json).map_err(|e| Error::parse(KEY_PROVENANCE, e.to_string()))?;
+    let product = value(PRODUCT_KEY);
+    let (rows, schema) = (meta.num_rows().max(1) as usize, builder.schema().clone());
+    let mut batches = builder.with_batch_size(rows).build().map_err(pq)?;
+    let table = match batches.next() {
+        Some(batch) => batch.map_err(pq)?,
+        None => RecordBatch::new_empty(schema),
+    };
+    if batches.next().is_some() {
+        return Err(Error::Other(format!("{}: more than one record batch", path.display())));
+    }
+    // the reader hands out batches without schema metadata: put the table's own back
+    let table = match product {
+        Some(product) => {
+            let schema = table.schema().as_ref().clone().with_metadata([(PRODUCT_KEY, product)]);
+            table.with_schema(Arc::new(schema)).map_err(pq)?
+        }
+        None => table,
+    };
+    Ok((table, provenance))
+}
+
+// ---------------------------------------------------------------------------------------------
+// SFXC delay tables
+
+fn column<'a, T: Array + 'static>(table: &'a RecordBatch, name: &str) -> Result<&'a T> {
+    table
+        .column_by_name(name)
+        .and_then(|c| c.as_any().downcast_ref::<T>())
+        .ok_or_else(|| Error::Missing(format!("column {name:?} in the delay table")))
+}
+
+/// What the delay column of an SFXC table does with the dispersive terms (ionosphere, solar
+/// plasma). A correlator applies ONE delay to the sample shift and to the fringe phase, and a
+/// dispersive delay has opposite signs for the two (group and phase), so neither sign is right
+/// for both; calibration after correlation (e.g. AIPS TECOR) assumes a correlator model without
+/// them. Size of the group-sign choice on GR035 phase referencing: (-0.39, +0.05) mas with
+/// 0.25 mas scatter (docs/verification/gr035_offsets.md).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dispersive {
+    /// Left out: geometry, troposphere and antenna terms only.
+    #[default]
+    Off,
+    /// Group sign (the `delay` column): right for the sample shift. What pypride wrote by default.
+    Group,
+    /// Phase sign (the `phase_delay` column): right for the fringe phase.
+    Phase,
+}
+
+impl Dispersive {
+    /// The choice that goes with a configuration: `Off`, or pypride's `Group` under LEGACY
+    /// `iono-group-sign-for-phase` (and so under [`Config::legacy`]).
+    pub fn of(config: &Config) -> Dispersive {
+        if config.media.legacy_group_sign_for_phase { Dispersive::Group } else { Dispersive::Off }
+    }
+}
+
+/// SFXC delay tables, one per station, from a [`delays`] table: geocentric convention (time tag
+/// = UTC arrival at the geocentre, `delay = t_station - t_geocentre`), one block per scan and
+/// source with `u, v, w`, the delay with the dispersive terms as `dispersive` says, phase 0 and
+/// amplitude 1. The station clock is not included (SFXC applies the VEX `$CLOCK` itself). With
+/// `DelFormat::V1 { n_padding }` the table must have been computed with `Plan::padding =
+/// n_padding` seconds at a 1 s step.
+pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersive) -> Result<Vec<DelTable>> {
+    let (mjd, sec) = (column::<Int32Array>(delays, "mjd")?, column::<Float64Array>(delays, "sec")?);
+    let text = |name| column::<StringArray>(delays, name);
+    let (scan, station, source) = (text("scan")?, text("station")?, text("source")?);
+    let value = |name| column::<Float64Array>(delays, name);
+    let (u, v, w, delay) = (value("u")?, value("v")?, value("w")?, value("delay")?);
+    let (ionosphere, plasma, phase) = (value("ionosphere")?, value("solar_plasma")?, value("phase_delay")?);
+    // null = not modelled: nothing to take out
+    let or0 = |column: &Float64Array, i: usize| if column.is_null(i) { 0.0 } else { column.value(i) };
+    // per station: its table and the row that went in last
+    let mut tables: Vec<(DelTable, usize)> = Vec::new();
+    for i in 0..delays.num_rows() {
+        let at = match tables.iter().position(|(t, _)| t.station == station.value(i)) {
+            Some(at) => at,
+            None => {
+                let table = DelTable { format, station: station.value(i).to_string(), source_pad: b' ', scans: vec![] };
+                tables.push((table, i));
+                tables.len() - 1
+            }
+        };
+        let (table, last) = &mut tables[at];
+        // a station's rows of one (scan, source) are consecutive among its rows
+        if table.scans.is_empty() || scan.value(i) != scan.value(*last) || source.value(i) != source.value(*last) {
+            let name = if format == DelFormat::Legacy { "" } else { scan.value(i) };
+            table.scans.push(DelScan {
+                scan: name.to_string(),
+                source: source.value(i).to_string(),
+                mjd: mjd.value(i),
+                ..Default::default()
+            });
+        }
+        *last = i;
+        let block = table.scans.last_mut().unwrap();
+        // seconds since 0h of the block's first day keep growing past midnight
+        block.time.push((mjd.value(i) - block.mjd) as f64 * 86_400.0 + sec.value(i));
+        block.u.push(u.value(i));
+        block.v.push(v.value(i));
+        block.w.push(w.value(i));
+        block.delay.push(match dispersive {
+            Dispersive::Off => delay.value(i) - (or0(ionosphere, i) + or0(plasma, i)),
+            Dispersive::Group => delay.value(i),
+            Dispersive::Phase => phase.value(i),
+        });
+        block.phase.push(0.0);
+        block.amplitude.push(1.0);
+    }
+    Ok(tables.into_iter().map(|(t, _)| t).collect())
+}
+
+/// Write `<experiment>_<St>.del` for every station of a [`delays`] table into `dir`; returns the
+/// paths. `dispersive` as for [`del_tables`] ([`Dispersive::of`] gives the choice that goes with
+/// a configuration); `legacy_negate_phase` is `[legacy] del_negate_phase` (defect
+/// `del-negate-phase`).
+pub fn write_del(
+    dir: impl AsRef<Path>,
+    experiment: &str,
+    delays: &RecordBatch,
+    format: DelFormat,
+    dispersive: Dispersive,
+    legacy_negate_phase: bool,
+) -> Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(&dir)?;
+    let mut paths = Vec::new();
+    for table in del_tables(delays, format, dispersive)? {
+        let path = dir.as_ref().join(format!("{experiment}_{}.del", table.station));
+        std::fs::write(&path, table.to_bytes(legacy_negate_phase)?)?;
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file with several row groups (a table beyond a million rows has them) reads back as one batch.
+    #[test]
+    fn parquet_row_groups_read_as_one_batch() {
+        let values: Float64Array = (0..10).map(|i| Some(i as f64)).collect();
+        let schema = Arc::new(Schema::new(vec![Field::new("x", DataType::Float64, true)]));
+        let table = RecordBatch::try_new(schema, vec![Arc::new(values) as ArrayRef]).unwrap();
+        let provenance = Provenance { doppio_version: "test".into(), ..Default::default() };
+        let json = serde_json::to_string(&provenance).unwrap();
+        let props = WriterProperties::builder()
+            .set_max_row_group_row_count(Some(3))
+            .set_key_value_metadata(Some(vec![KeyValue::new(KEY_PROVENANCE.to_string(), json)]))
+            .build();
+        let path = std::env::temp_dir().join(format!("doppio-row-groups-{}.parquet", std::process::id()));
+        let mut writer = ArrowWriter::try_new(File::create(&path).unwrap(), table.schema(), Some(props)).unwrap();
+        writer.write(&table).unwrap();
+        assert_eq!(writer.close().unwrap().row_groups().len(), 4);
+        let read = read_parquet(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read.unwrap(), (table, provenance));
+        // a Parquet file from elsewhere has no provenance: an error that says so
+        assert!(read_parquet(std::env::temp_dir().join("doppio-no-such-file.parquet")).is_err());
+    }
+}

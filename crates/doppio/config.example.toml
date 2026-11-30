@@ -1,0 +1,85 @@
+# doppio configuration: every key with its default. A file may give any subset.
+# Paths are absolute, or relative to the data store. SI units throughout.
+
+[data]                   # where the files are: not part of a product's recorded configuration or its hash
+dir = ""                 # data store root; "" = $DOPPIO_DATA, else ~/.doppio
+offline = false          # never touch the network (also: DOPPIO_OFFLINE=1)
+
+[ephemeris]
+planets = "de440s"       # de440s | de440 | de440t | de442s | de442 | de430 | de421 | de405, or an SPK path
+extra = []               # further SPK files, loaded after the planets (later files win)
+allow_ssb_mixing = false # accept SSB-centred spacecraft segments / two files with barycentric planets
+legacy_single_f64_jd = false               # LEGACY single-f64-jd
+legacy_planet_center_is_barycenter = false # LEGACY planet-centre-barycentre
+legacy_lagrange_tables = false             # LEGACY lagrange-tables (horizons / oem spacecraft)
+
+[eop]
+series = "auto"          # auto (20 C04, finals2000A beyond its end) | c04 | finals | c04-14 | c04-08 | c04-05 (LEGACY)
+file = ""                # an EOP file (C04 or finals2000A layout) instead of `series`
+allow_missing_pole_offsets = false  # take dX, dY = 0 where a finals2000A prediction has none
+nutation = "iau2006a"    # iau2006a | iau2000a (LEGACY nutation-iau2000a)
+ocean_tides = "desai-sibois-2016"   # desai-sibois-2016 | iers2010 (LEGACY ocean-tides-iers2010) | none
+libration = true
+legacy_no_ut1_libration = false       # LEGACY no-ut1-libration
+legacy_frozen_eop_rate = false        # LEGACY frozen-eop-rate
+legacy_ut1_utc_interpolation = false  # LEGACY ut1-utc-interpolation
+
+[stations]
+catalogue = "builtin"    # builtin (ITRF2020-u2024 + fallbacks) | legacy-glo (pypride glo.sit coordinates)
+legacy_site_epoch_2000 = false  # LEGACY site-epoch-2000 (needs catalogue = "legacy-glo")
+solid_tide = true
+pole_tide = true
+ocean_loading = true     # stations without BLQ coefficients run without it and are listed in the provenance
+blq = ""                 # BLQ file; "" = the bundled TPXO7.2 coefficients (225 stations)
+legacy_pole_tide = false        # LEGACY pole-tide
+legacy_otl_en_swap = false      # LEGACY otl-en-swap
+legacy_frozen_tide_rate = false # LEGACY frozen-tide-rate
+legacy_thermal_sign = false     # LEGACY thermal-sign
+
+[stations.aliases]       # alias = "catalogue name", e.g. for VEX site names
+# WARK = "WARK12M"
+
+# [[stations.override]]  # coordinates replacing the catalogue's (an unknown name adds a station)
+# name = "NWNORCIA"
+# position = [-2414067.0, 4907869.0, -3270605.0]   # ITRS [m] at `epoch`
+# velocity = [0.0, 0.0, 0.0]                       # [m/s], default 0
+# epoch = "2010-01-01"                             # TT date, default 2000-01-01
+
+[media]
+troposphere = "vmf3"     # vmf3 (site product, GPT3 for stations it lacks) | gpt3 | vmf1 (LEGACY tropo-vmf1) | off
+ionosphere = "code"      # code | igs (LEGACY ionex-igs) | off
+iono_mapping = "single-layer"   # single-layer | modified (CODE's mapping)
+solar_plasma = "off"     # off | leblanc | inverse-square
+plasma_density_1au = 5e6 # electrons/m^3 at 1 au for inverse-square
+legacy_pierce_point = false          # LEGACY iono-pierce-point
+legacy_no_map_rotation = false       # LEGACY iono-no-map-rotation
+legacy_group_sign_for_phase = false  # LEGACY iono-group-sign-for-phase (SFXC tables then default to the group sign)
+
+[model]
+gamma = 1.0              # PPN gamma
+light_time_tol = 1e-13   # s
+bodies = [10, 1, 2, 399, 301, 4, 5, 6, 7, 8, 9]  # NAIF ids of the gravitating bodies
+clock = "tt"             # tt | proper-j2 (station frequency standards; Doppler only)
+far_field = "total"      # total (consensus + the terms it omits, <= 0.1 ps) | consensus (IERS eq. 11.9)
+legacy_double_shapiro = false          # LEGACY double-shapiro
+legacy_shapiro_rate_bracket = false    # LEGACY shapiro-rate-bracket
+legacy_point_mass_earth_clock = false  # LEGACY point-mass-earth-clock
+legacy_no_simultaneity = false         # LEGACY no-simultaneity
+legacy_earth_shapiro = false           # LEGACY earth-shapiro
+legacy_receiver_velocity = false       # LEGACY receiver-velocity
+
+[legacy]
+enable = []              # defect ids (doppio::legacy::DEFECTS); each sets the switches it stands for.
+                         # A switch this file sets against one of the ids is an error, not a silent choice
+dec_sign = false         # LEGACY dec-sign
+mode_frequency = false   # LEGACY mode-frequency
+ramp_first_match = false # LEGACY ramp-first-match
+del_negate_phase = false # LEGACY del-negate-phase
+
+# [[spacecraft]]         # one table per near-field target: a name and exactly one orbit source
+# name = "mex"
+# mission = "mex"        # ESA SPICE Service: mex | vex | juice | mpo | tgo | rosetta (orbit SPKs fetched for the span)
+# # id = -41             # NAIF id; required with `kernels`
+# # kernels = ["esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP"]
+# # horizons = "orbits/mex_horizons.csv"   # JPL Horizons vector table (CSV, TDB, ICRF)
+# # oem = "orbits/mex.oem"                 # CCSDS OEM (KVN)

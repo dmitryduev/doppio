@@ -1,0 +1,6163 @@
+{
+  "20110325-i11084": {
+    "calc_version": 10.02,
+    "near_field": {
+      "1e10_au": {
+        "minus_consensus_ps": {
+          "max": 2.53003,
+          "mean": 1.80357,
+          "n": 19,
+          "rms": 1.84316,
+          "sd": 0.379941
+        },
+        "minus_far_field_ps": {
+          "max": 2.47667,
+          "mean": 1.74827,
+          "n": 19,
+          "rms": 1.78928,
+          "sd": 0.380885
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000511743,
+          "mean": -0.000140407,
+          "n": 19,
+          "rms": 0.000253308,
+          "sd": 0.000210833
+        }
+      },
+      "1e12_au": {
+        "minus_consensus_ps": {
+          "max": 0.0782898,
+          "mean": 0.0726428,
+          "n": 19,
+          "rms": 0.0727741,
+          "sd": 0.00436898
+        },
+        "minus_far_field_ps": {
+          "max": 0.0249323,
+          "mean": 0.0173408,
+          "n": 19,
+          "rms": 0.0177799,
+          "sd": 0.00392702
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000541234,
+          "mean": -0.000143514,
+          "n": 19,
+          "rms": 0.000265655,
+          "sd": 0.000223554
+        }
+      },
+      "1e14_au": {
+        "minus_consensus_ps": {
+          "max": 0.0604161,
+          "mean": 0.0553348,
+          "n": 19,
+          "rms": 0.0554337,
+          "sd": 0.00330931
+        },
+        "minus_far_field_ps": {
+          "max": 0.000421538,
+          "mean": 0.0000328428,
+          "n": 19,
+          "rms": 0.000248276,
+          "sd": 0.000246094
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000539499,
+          "mean": -0.000141269,
+          "n": 19,
+          "rms": 0.000264233,
+          "sd": 0.000223298
+        }
+      },
+      "1e6_au": {
+        "minus_consensus_ps": {
+          "max": 24765.1,
+          "mean": 17484.2,
+          "n": 19,
+          "rms": 17894.0,
+          "sd": 3807.73
+        },
+        "minus_far_field_ps": {
+          "max": 24765.0,
+          "mean": 17484.1,
+          "n": 19,
+          "rms": 17894.0,
+          "sd": 3807.73
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.327635,
+          "mean": 0.029921,
+          "n": 19,
+          "rms": 0.177081,
+          "sd": 0.174535
+        }
+      },
+      "1e8_au": {
+        "minus_consensus_ps": {
+          "max": 247.704,
+          "mean": 174.897,
+          "n": 19,
+          "rms": 178.993,
+          "sd": 38.0765
+        },
+        "minus_far_field_ps": {
+          "max": 247.651,
+          "mean": 174.841,
+          "n": 19,
+          "rms": 178.94,
+          "sd": 38.0775
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00301148,
+          "mean": 0.000158336,
+          "n": 19,
+          "rms": 0.0015624,
+          "sd": 0.00155435
+        }
+      },
+      "checks": [
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.00670661,
+          "what": "near field - far field, rms at 1e8 au over rms at 1e10 au, minus 100"
+        },
+        {
+          "bound": 0.001,
+          "ok": true,
+          "value": 0.000248276,
+          "what": "near field - far field at 1e14 au: rms [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.000421538,
+          "what": "near field - far field at 1e14 au: max [ps]"
+        }
+      ],
+      "largest_difference_at_1e14_au": {
+        "elongation_from_the_sun_deg": 67.235,
+        "ps": -0.000421538,
+        "solar_gravitational_delay_ps": -99.6863,
+        "source": "3C418"
+      }
+    },
+    "observations": 19,
+    "producer": "db2vgosDB 2018May18 John M. Gipson",
+    "stage_b": {
+      "checks": [
+        {
+          "bound": 0.25,
+          "ok": true,
+          "value": 0.0857162,
+          "what": "ladder rung 0, Calc's matrices and ephemeris through the pipeline: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 0.0,
+          "what": "TableEarth wrapper - the pipeline's own EOP path: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.0000580693,
+          "what": "gravitational delay, doppio (DE440) - Cal-Bend: max [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.333803,
+          "what": "solid tide, doppio - Cal-EarthTide: max [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.000773892,
+          "what": "eq. 11.10 term, doppio - Calc: max [ps]"
+        },
+        {
+          "bound": 0.05,
+          "ok": true,
+          "value": 0.0161867,
+          "what": "libration in polar motion, doppio - Calc 10: max [ps]"
+        },
+        {
+          "bound": 0.1,
+          "ok": true,
+          "value": 0.020695,
+          "what": "pole tide with Calc's reference pole, doppio's formula - Cal-PoleTide: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00137779,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00222419,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 7.70598e-6,
+          "what": "closure of the stage-B total against ladder and terms: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 1.38588e-7,
+          "what": "I11084: Calc's Earth velocity - doppio's reading of the matched DE [m/s]"
+        }
+      ],
+      "earth_orientation": {
+        "calc_apriori_minus_doppio_interpolation": {
+          "table_read_at_tt_as_calc_does": {
+            "ut1_us": {
+              "max": 0.104477,
+              "mean": 0.0607645,
+              "n": 19,
+              "rms": 0.0663637,
+              "sd": 0.0266801
+            },
+            "xp_uas": {
+              "max": 27.2472,
+              "mean": 25.7649,
+              "n": 19,
+              "rms": 25.7835,
+              "sd": 0.980551
+            },
+            "yp_uas": {
+              "max": 3.74719,
+              "mean": -3.48823,
+              "n": 19,
+              "rms": 3.49228,
+              "sd": 0.168022
+            }
+          },
+          "table_read_at_utc": {
+            "ut1_us": {
+              "max": 0.654386,
+              "mean": -0.612721,
+              "n": 19,
+              "rms": 0.613323,
+              "sd": 0.0271613
+            },
+            "xp_uas": {
+              "max": 26.937,
+              "mean": 25.4472,
+              "n": 19,
+              "rms": 25.4663,
+              "sd": 0.985313
+            },
+            "yp_uas": {
+              "max": 2.29953,
+              "mean": -2.03969,
+              "n": 19,
+              "rms": 2.04664,
+              "sd": 0.168587
+            }
+          }
+        },
+        "cip_xys_minus_calc_uas": {
+          "max": 0.573643,
+          "mean": -0.184089,
+          "n": 57,
+          "rms": 0.328629,
+          "sd": 0.272227
+        },
+        "matrix_minus_calc_1e-12": {
+          "max": 129.39,
+          "mean": -9.53017,
+          "n": 171,
+          "rms": 58.3614,
+          "sd": 57.578
+        },
+        "matrix_rate_minus_calc_1e-16_per_s": {
+          "max": 89.9444,
+          "mean": -9.79671,
+          "n": 171,
+          "rms": 36.4481,
+          "sd": 35.1068
+        },
+        "nutation_model": "Iau2000A"
+      },
+      "ephemeris_vectors": {
+        "de405": {
+          "earth_position_m": {
+            "max": 0.694908,
+            "mean": 0.351624,
+            "n": 19,
+            "rms": 0.403977,
+            "sd": 0.198892
+          },
+          "earth_velocity_m_s": {
+            "max": 1.38588e-7,
+            "mean": 7.01256e-8,
+            "n": 19,
+            "rms": 8.05665e-8,
+            "sd": 3.96655e-8
+          },
+          "moon_geocentric_m": {
+            "max": 0.023817,
+            "mean": 0.0120459,
+            "n": 19,
+            "rms": 0.0138388,
+            "sd": 0.00681239
+          },
+          "sun_geocentric_m": {
+            "max": 0.694663,
+            "mean": 0.3515,
+            "n": 19,
+            "rms": 0.403835,
+            "sd": 0.198822
+          }
+        },
+        "de421": {
+          "earth_position_m": {
+            "max": 1071.05,
+            "mean": 1070.43,
+            "n": 19,
+            "rms": 1070.43,
+            "sd": 0.327488
+          },
+          "earth_velocity_m_s": {
+            "max": 0.000260549,
+            "mean": 0.000260462,
+            "n": 19,
+            "rms": 0.000260462,
+            "sd": 5.06228e-8
+          },
+          "moon_geocentric_m": {
+            "max": 11.0056,
+            "mean": 10.9863,
+            "n": 19,
+            "rms": 10.9863,
+            "sd": 0.0110825
+          },
+          "sun_geocentric_m": {
+            "max": 988.755,
+            "mean": 988.184,
+            "n": 19,
+            "rms": 988.184,
+            "sd": 0.307727
+          }
+        },
+        "de440s": {
+          "earth_position_m": {
+            "max": 117062.0,
+            "mean": 117062.0,
+            "n": 19,
+            "rms": 117062.0,
+            "sd": 0.152586
+          },
+          "earth_velocity_m_s": {
+            "max": 0.00027482,
+            "mean": 0.00027475,
+            "n": 19,
+            "rms": 0.00027475,
+            "sd": 4.09017e-8
+          },
+          "moon_geocentric_m": {
+            "max": 12.1208,
+            "mean": 12.1014,
+            "n": 19,
+            "rms": 12.1014,
+            "sd": 0.0115379
+          },
+          "sun_geocentric_m": {
+            "max": 801.758,
+            "mean": 801.179,
+            "n": 19,
+            "rms": 801.179,
+            "sd": 0.32599
+          }
+        },
+        "file_tag": "DE405JPL",
+        "matched": "de405"
+      },
+      "ladder_ps": {
+        "0_calc_rotation_calc_ephemeris": {
+          "max": 0.0857162,
+          "mean": 0.0219747,
+          "n": 19,
+          "rms": 0.0442728,
+          "sd": 0.0384342
+        },
+        "1_doppio_matrix_calc_scan_eop": {
+          "max": 0.156132,
+          "mean": 0.0814739,
+          "n": 19,
+          "rms": 0.09274,
+          "sd": 0.0443024
+        },
+        "2_doppio_eop_interpolation": {
+          "max": 4.25809,
+          "mean": -3.24333,
+          "n": 19,
+          "rms": 3.35586,
+          "sd": 0.86173
+        },
+        "3_de440": {
+          "max": 4.25117,
+          "mean": -3.2362,
+          "n": 19,
+          "rms": 3.34908,
+          "sd": 0.862181
+        },
+        "calc_time_tag_of_the_eop_table": {
+          "max": 1.52555,
+          "mean": -0.204008,
+          "n": 19,
+          "rms": 0.916962,
+          "sd": 0.89398
+        },
+        "increments": {
+          "eop_interpolation": {
+            "max": 4.36717,
+            "mean": 3.3248,
+            "n": 19,
+            "rms": 3.44008,
+            "sd": 0.883071
+          },
+          "ephemeris": {
+            "max": 0.018277,
+            "mean": -0.00713066,
+            "n": 19,
+            "rms": 0.00953435,
+            "sd": 0.0063291
+          },
+          "rotation_matrix": {
+            "max": 0.0796906,
+            "mean": -0.0594992,
+            "n": 19,
+            "rms": 0.0621247,
+            "sd": 0.0178697
+          }
+        }
+      },
+      "stage_a_residual_ps": {
+        "max": 0.117911,
+        "mean": -0.00295816,
+        "n": 19,
+        "rms": 0.0413729,
+        "sd": 0.041267
+      },
+      "stations": {
+        "KOKEE": {
+          "axis_offset_doppio_over_calc_minus_1_ppm": {
+            "max": 0.949735,
+            "mean": 0.00655775,
+            "n": 19,
+            "rms": 0.456632,
+            "sd": 0.456585
+          },
+          "axis_offset_minus_calc_ps": {
+            "max": 0.00161709,
+            "mean": -0.0000426399,
+            "n": 19,
+            "rms": 0.000742915,
+            "sd": 0.00074169
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.000978405,
+            "mean": 0.000119787,
+            "n": 19,
+            "rms": 0.00044512,
+            "sd": 0.000428699
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00137779,
+            "mean": -0.000832626,
+            "n": 19,
+            "rms": 0.000911372,
+            "sd": 0.000370585
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 0.436492,
+            "mean": 0.182763,
+            "n": 19,
+            "rms": 0.242809,
+            "sd": 0.159856
+          },
+          "lowest_elevation_deg": 10.2938,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 0.247504,
+            "wet": 7.49879
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 0,
+            "calc_rms_mm": 5.74934,
+            "doppio_minus_calc_rms_mm": 0.768043
+          },
+          "scans": 19,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 7.49879,
+            "mean": 1.64897,
+            "n": 19,
+            "rms": 2.74824,
+            "sd": 2.19856
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 23.0134,
+            "mean": 22.7645,
+            "n": 19,
+            "rms": 22.765,
+            "sd": 0.158032
+          }
+        },
+        "WETTZELL": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 19,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00133002,
+            "mean": 0.0000439354,
+            "n": 19,
+            "rms": 0.000577777,
+            "sd": 0.000576105
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00222419,
+            "mean": -0.00141065,
+            "n": 19,
+            "rms": 0.00149631,
+            "sd": 0.000499019
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 11.2135,
+            "mean": -1.96135,
+            "n": 19,
+            "rms": 3.43895,
+            "sd": 2.8248
+          },
+          "lowest_elevation_deg": 8.37603,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -11.2135,
+            "wet": 3.41549
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 1,
+            "calc_rms_mm": 4.67144,
+            "doppio_minus_calc_rms_mm": 0.0910404
+          },
+          "scans": 19,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 3.41549,
+            "mean": 0.727335,
+            "n": 19,
+            "rms": 1.16895,
+            "sd": 0.915116
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 13.2355,
+            "mean": 12.9464,
+            "n": 19,
+            "rms": 12.9477,
+            "sd": 0.183522
+          }
+        }
+      },
+      "terms_ps": {
+        "atmosphere_coupling": {
+          "calc": {
+            "max": 0.0895319,
+            "mean": 0.00200057,
+            "n": 19,
+            "rms": 0.0354049,
+            "sd": 0.0353483
+          },
+          "doppio": {
+            "max": 0.0903058,
+            "mean": 0.00201754,
+            "n": 19,
+            "rms": 0.0357097,
+            "sd": 0.0356527
+          },
+          "doppio_minus_calc": {
+            "max": 0.000773892,
+            "mean": 0.0000169669,
+            "n": 19,
+            "rms": 0.000304892,
+            "sd": 0.00030442
+          }
+        },
+        "axis_offset_calc_offsets": {
+          "calc": {
+            "max": 1702.68,
+            "mean": 1437.78,
+            "n": 19,
+            "rms": 1466.15,
+            "sd": 287.009
+          },
+          "doppio": {
+            "max": 1702.68,
+            "mean": 1437.78,
+            "n": 19,
+            "rms": 1466.15,
+            "sd": 287.009
+          },
+          "doppio_minus_calc": {
+            "max": 0.00161709,
+            "mean": 0.0000426399,
+            "n": 19,
+            "rms": 0.000742915,
+            "sd": 0.00074169
+          }
+        },
+        "gravitational_calc_ephemeris": {
+          "calc": {
+            "max": 2157.26,
+            "mean": -537.465,
+            "n": 19,
+            "rms": 735.901,
+            "sd": 502.674
+          },
+          "doppio": {
+            "max": 2157.26,
+            "mean": -537.465,
+            "n": 19,
+            "rms": 735.901,
+            "sd": 502.674
+          },
+          "doppio_minus_calc": {
+            "max": 0.000042813,
+            "mean": 0.0000109921,
+            "n": 19,
+            "rms": 0.0000155819,
+            "sd": 0.000011044
+          }
+        },
+        "gravitational_de440": {
+          "calc": {
+            "max": 2157.26,
+            "mean": -537.465,
+            "n": 19,
+            "rms": 735.901,
+            "sd": 502.674
+          },
+          "doppio": {
+            "max": 2157.26,
+            "mean": -537.465,
+            "n": 19,
+            "rms": 735.901,
+            "sd": 502.674
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000580693,
+            "mean": 7.58625e-6,
+            "n": 19,
+            "rms": 0.0000159537,
+            "sd": 0.0000140346
+          }
+        },
+        "libration": {
+          "calc": {
+            "max": 3.98534,
+            "mean": 3.12093,
+            "n": 19,
+            "rms": 3.22059,
+            "sd": 0.794975
+          },
+          "doppio": {
+            "max": 4.45534,
+            "mean": 2.99403,
+            "n": 19,
+            "rms": 3.1412,
+            "sd": 0.950211
+          },
+          "doppio_minus_calc": {
+            "max": 1.50085,
+            "mean": -0.126901,
+            "n": 19,
+            "rms": 0.840788,
+            "sd": 0.831156
+          }
+        },
+        "libration_pm_only": {
+          "calc": {
+            "max": 3.98534,
+            "mean": 3.12093,
+            "n": 19,
+            "rms": 3.22059,
+            "sd": 0.794975
+          },
+          "doppio": {
+            "max": 3.97098,
+            "mean": 3.10951,
+            "n": 19,
+            "rms": 3.20859,
+            "sd": 0.791193
+          },
+          "doppio_minus_calc": {
+            "max": 0.0161867,
+            "mean": -0.0114164,
+            "n": 19,
+            "rms": 0.0124911,
+            "sd": 0.00506883
+          }
+        },
+        "ocean_loading_calc_coefficients": {
+          "calc": {
+            "max": 22.5916,
+            "mean": 8.79089,
+            "n": 19,
+            "rms": 13.8666,
+            "sd": 10.7239
+          },
+          "doppio": {
+            "max": 24.4007,
+            "mean": 10.676,
+            "n": 19,
+            "rms": 15.3328,
+            "sd": 11.0053
+          },
+          "doppio_minus_calc": {
+            "max": 3.0783,
+            "mean": 1.88513,
+            "n": 19,
+            "rms": 2.00959,
+            "sd": 0.696208
+          }
+        },
+        "ocean_loading_tpxo72": {
+          "calc": {
+            "max": 22.5916,
+            "mean": 8.79089,
+            "n": 19,
+            "rms": 13.8666,
+            "sd": 10.7239
+          },
+          "doppio": {
+            "max": 24.9676,
+            "mean": 11.0917,
+            "n": 19,
+            "rms": 15.7231,
+            "sd": 11.1441
+          },
+          "doppio_minus_calc": {
+            "max": 3.5264,
+            "mean": 2.30078,
+            "n": 19,
+            "rms": 2.4326,
+            "sd": 0.789897
+          }
+        },
+        "pole_tide": {
+          "calc": {
+            "max": 6.66481,
+            "mean": -4.25133,
+            "n": 19,
+            "rms": 4.5496,
+            "sd": 1.62022
+          },
+          "doppio": {
+            "max": 9.53941,
+            "mean": -6.40714,
+            "n": 19,
+            "rms": 6.69945,
+            "sd": 1.95734
+          },
+          "doppio_minus_calc": {
+            "max": 2.92217,
+            "mean": -2.15581,
+            "n": 19,
+            "rms": 2.23165,
+            "sd": 0.576831
+          }
+        },
+        "pole_tide_reference_pole_minus_calc": {
+          "iers2003_mean_pole": {
+            "max": 0.180726,
+            "mean": -0.111007,
+            "n": 19,
+            "rms": 0.116679,
+            "sd": 0.0359371
+          },
+          "iers2003_mean_pole_and_32mm_radial_coefficient": {
+            "max": 0.020695,
+            "mean": 0.0116365,
+            "n": 19,
+            "rms": 0.0128644,
+            "sd": 0.00548497
+          },
+          "iers2010_mean_pole": {
+            "max": 7.47508,
+            "mean": -5.42505,
+            "n": 19,
+            "rms": 5.60273,
+            "sd": 1.3998
+          },
+          "iers2018_secular_pole": {
+            "max": 2.91924,
+            "mean": -2.15395,
+            "n": 19,
+            "rms": 2.22969,
+            "sd": 0.576237
+          },
+          "no_reference_pole": {
+            "max": 7.59614,
+            "mean": -5.34405,
+            "n": 19,
+            "rms": 6.02836,
+            "sd": 2.78968
+          }
+        },
+        "solid_tide": {
+          "calc": {
+            "max": 245.08,
+            "mean": -122.094,
+            "n": 19,
+            "rms": 150.517,
+            "sd": 88.0254
+          },
+          "doppio": {
+            "max": 244.826,
+            "mean": -121.835,
+            "n": 19,
+            "rms": 150.292,
+            "sd": 87.999
+          },
+          "doppio_minus_calc": {
+            "max": 0.333803,
+            "mean": 0.258614,
+            "n": 19,
+            "rms": 0.265126,
+            "sd": 0.0584028
+          }
+        },
+        "solid_tide_without_step2_terms_beyond_the_table": {
+          "doppio_minus_calc": {
+            "max": 0.0168705,
+            "mean": -0.00129055,
+            "n": 19,
+            "rms": 0.00727387,
+            "sd": 0.00715847
+          },
+          "the_terms": {
+            "max": 0.350096,
+            "mean": 0.259904,
+            "n": 19,
+            "rms": 0.26718,
+            "sd": 0.0619268
+          }
+        },
+        "subdaily_eop_desai_sibois": {
+          "calc": {
+            "max": 48.513,
+            "mean": 18.5283,
+            "n": 19,
+            "rms": 28.7722,
+            "sd": 22.0123
+          },
+          "doppio": {
+            "max": 45.5049,
+            "mean": 12.2809,
+            "n": 19,
+            "rms": 25.9308,
+            "sd": 22.8382
+          },
+          "doppio_minus_calc": {
+            "max": 7.98491,
+            "mean": -6.24732,
+            "n": 19,
+            "rms": 6.51184,
+            "sd": 1.83715
+          }
+        },
+        "subdaily_eop_iers2010": {
+          "calc": {
+            "max": 48.513,
+            "mean": 18.5283,
+            "n": 19,
+            "rms": 28.7722,
+            "sd": 22.0123
+          },
+          "doppio": {
+            "max": 48.3077,
+            "mean": 18.643,
+            "n": 19,
+            "rms": 28.7011,
+            "sd": 21.8218
+          },
+          "doppio_minus_calc": {
+            "max": 0.374585,
+            "mean": 0.114721,
+            "n": 19,
+            "rms": 0.236417,
+            "sd": 0.206718
+          }
+        },
+        "subdaily_eop_iers2010_time_argument_minus_calc": {
+          "tt_minus_utc_late": {
+            "max": 0.463564,
+            "mean": 0.193737,
+            "n": 19,
+            "rms": 0.261538,
+            "sd": 0.175692
+          },
+          "ut1": {
+            "max": 0.376649,
+            "mean": 0.116541,
+            "n": 19,
+            "rms": 0.238004,
+            "sd": 0.207519
+          }
+        }
+      },
+      "total_ps": {
+        "calc_theoretical_minus_doppio": {
+          "max": 1.8775,
+          "mean": -1.33906,
+          "n": 19,
+          "rms": 1.39726,
+          "sd": 0.399075
+        },
+        "closure_against_ladder_and_terms": {
+          "max": 7.70598e-6,
+          "mean": 3.46797e-7,
+          "n": 19,
+          "rms": 3.75862e-6,
+          "sd": 3.74259e-6
+        }
+      },
+      "troposphere": "Vmf3"
+    },
+    "stage_c": {
+      "apriori": {
+        "eop_c04_minus_calc_at_mid_session": {
+          "dx_uas": -14.7155,
+          "dy_uas": -333.287,
+          "ut1_us": 35.2599,
+          "xp_uas": -10.1808,
+          "yp_uas": -53.9501
+        },
+        "source_position_icrf3_minus_calc_mas": {
+          "max": 1.05377,
+          "mean": 0.185289,
+          "n": 15,
+          "rms": 0.318552,
+          "sd": 0.25912
+        },
+        "sources_not_in_icrf3_by_name": [],
+        "station_position_itrf2020_minus_calc_mm": {
+          "KOKEE": 1014.25,
+          "WETTZELL": 361.329
+        },
+        "stations_on_gpt3": [],
+        "stations_without_ocean_loading": []
+      },
+      "checks": [
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 9.63292e-13,
+          "what": "fit of simulated zenith delays: rms and zenith delay errors [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 2.4574e-12,
+          "what": "fit of simulated zenith delays: rms and zenith delay errors [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.589509,
+          "what": "WRMS, doppio on Calc's a priori - Calc with doppio's troposphere, last fit [ps]"
+        }
+      ],
+      "computed_minus_calc_before_fit_ps": {
+        "independent_without_troposphere": {
+          "max": 2071.83,
+          "mean": 675.257,
+          "n": 19,
+          "rms": 1294.07,
+          "sd": 1103.92
+        },
+        "on_calc_apriori_without_troposphere": {
+          "max": 8.6656,
+          "mean": 0.435882,
+          "n": 19,
+          "rms": 4.81044,
+          "sd": 4.79065
+        },
+        "troposphere_apriori": {
+          "max": 1297.86,
+          "mean": 34.7869,
+          "n": 19,
+          "rms": 726.617,
+          "sd": 725.783
+        }
+      },
+      "fits": {
+        "quadratic clock, one zenith wet delay per station": {
+          "calc": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 112.704,
+              "WETTZELL": 27.7694
+            },
+            "observations": 18,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 2337.53,
+            "rms_ps": 1175.11,
+            "wrms_ps": 1175.16
+          },
+          "calc_doppio_troposphere": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 22.7059,
+              "WETTZELL": -50.8611
+            },
+            "observations": 18,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 2335.39,
+            "rms_ps": 1175.09,
+            "wrms_ps": 1175.14
+          },
+          "doppio": {
+            "added_noise_ps": 91.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 9.23482,
+              "WETTZELL": -10.4847
+            },
+            "observations": 18,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 8.48211,
+            "rms_ps": 84.4768,
+            "wrms_ps": 82.0196
+          },
+          "doppio_on_calc_apriori": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 22.4311,
+              "WETTZELL": -51.4719
+            },
+            "observations": 18,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 2344.24,
+            "rms_ps": 1177.16,
+            "wrms_ps": 1177.21
+          }
+        },
+        "quadratic clock, one zenith wet delay per station, UT1": {
+          "calc": {
+            "added_noise_ps": 125.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 86.2795,
+              "WETTZELL": 25.1538
+            },
+            "observations": 18,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 16.0897,
+            "rms_ps": 106.471,
+            "ut1_adjustment_us": {
+              "sigma": 22.0634,
+              "value": -845.762
+            },
+            "wrms_ps": 105.815
+          },
+          "calc_doppio_troposphere": {
+            "added_noise_ps": 125.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": -4.09811,
+              "WETTZELL": -53.3102
+            },
+            "observations": 18,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 16.1662,
+            "rms_ps": 106.258,
+            "ut1_adjustment_us": {
+              "sigma": 22.0677,
+              "value": -845.917
+            },
+            "wrms_ps": 105.634
+          },
+          "doppio": {
+            "added_noise_ps": 49.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 7.36414,
+              "WETTZELL": -10.4552
+            },
+            "observations": 18,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 2.81124,
+            "rms_ps": 53.3155,
+            "ut1_adjustment_us": {
+              "sigma": 9.98849,
+              "value": -44.8991
+            },
+            "wrms_ps": 48.1134
+          },
+          "doppio_on_calc_apriori": {
+            "added_noise_ps": 126.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": -4.42191,
+              "WETTZELL": -53.9286
+            },
+            "observations": 18,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 16.3464,
+            "rms_ps": 106.83,
+            "ut1_adjustment_us": {
+              "sigma": 22.2328,
+              "value": -847.398
+            },
+            "wrms_ps": 106.223
+          },
+          "ut1_estimate_minus_calc_fit_us": {
+            "calc_doppio_troposphere": -0.154711,
+            "doppio": 836.123,
+            "doppio_on_calc_apriori": -1.63562
+          }
+        }
+      },
+      "observations_used": 18,
+      "reference_station": "KOKEE"
+    },
+    "stations": [
+      "KOKEE",
+      "WETTZELL"
+    ]
+  },
+  "20131229-i13363": {
+    "calc_version": 11.0,
+    "near_field": {
+      "1e10_au": {
+        "minus_consensus_ps": {
+          "max": 1.59842,
+          "mean": -0.827398,
+          "n": 31,
+          "rms": 0.923478,
+          "sd": 0.41015
+        },
+        "minus_far_field_ps": {
+          "max": 1.54213,
+          "mean": -0.766885,
+          "n": 31,
+          "rms": 0.870012,
+          "sd": 0.410862
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000324393,
+          "mean": -0.000118666,
+          "n": 31,
+          "rms": 0.00015541,
+          "sd": 0.000100352
+        }
+      },
+      "1e12_au": {
+        "minus_consensus_ps": {
+          "max": 0.0741941,
+          "mean": -0.0682994,
+          "n": 31,
+          "rms": 0.0684201,
+          "sd": 0.00406134
+        },
+        "minus_far_field_ps": {
+          "max": 0.0155665,
+          "mean": -0.00778638,
+          "n": 31,
+          "rms": 0.0088269,
+          "sd": 0.0041577
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000300107,
+          "mean": -0.000118882,
+          "n": 31,
+          "rms": 0.000147602,
+          "sd": 0.0000874838
+        }
+      },
+      "1e14_au": {
+        "minus_consensus_ps": {
+          "max": 0.0646792,
+          "mean": -0.0607076,
+          "n": 31,
+          "rms": 0.0607493,
+          "sd": 0.0022487
+        },
+        "minus_far_field_ps": {
+          "max": 0.00044062,
+          "mean": -0.000194579,
+          "n": 31,
+          "rms": 0.000226642,
+          "sd": 0.000116213
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000300107,
+          "mean": -0.000118639,
+          "n": 31,
+          "rms": 0.000147281,
+          "sd": 0.0000872729
+        }
+      },
+      "1e6_au": {
+        "minus_consensus_ps": {
+          "max": 15419.9,
+          "mean": -7667.73,
+          "n": 31,
+          "rms": 8698.9,
+          "sd": 4108.13
+        },
+        "minus_far_field_ps": {
+          "max": 15419.9,
+          "mean": -7667.67,
+          "n": 31,
+          "rms": 8698.84,
+          "sd": 4108.13
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.269675,
+          "mean": 0.00276512,
+          "n": 31,
+          "rms": 0.154107,
+          "sd": 0.154083
+        }
+      },
+      "1e8_au": {
+        "minus_consensus_ps": {
+          "max": 154.255,
+          "mean": -76.7373,
+          "n": 31,
+          "rms": 87.0415,
+          "sd": 41.0806
+        },
+        "minus_far_field_ps": {
+          "max": 154.199,
+          "mean": -76.6768,
+          "n": 31,
+          "rms": 86.9885,
+          "sd": 41.0814
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00300454,
+          "mean": -0.0000927797,
+          "n": 31,
+          "rms": 0.00161619,
+          "sd": 0.00161352
+        }
+      },
+      "checks": [
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.0145975,
+          "what": "near field - far field, rms at 1e8 au over rms at 1e10 au, minus 100"
+        },
+        {
+          "bound": 0.001,
+          "ok": true,
+          "value": 0.000226642,
+          "what": "near field - far field at 1e14 au: rms [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.00044062,
+          "what": "near field - far field at 1e14 au: max [ps]"
+        }
+      ],
+      "largest_difference_at_1e14_au": {
+        "elongation_from_the_sun_deg": 101.796,
+        "ps": -0.00044062,
+        "solar_gravitational_delay_ps": -7.99492,
+        "source": "1803+784"
+      }
+    },
+    "observations": 31,
+    "producer": "db2vgosDB 2018Sep12 John M. Gipson",
+    "stage_b": {
+      "checks": [
+        {
+          "bound": 0.25,
+          "ok": true,
+          "value": 0.102869,
+          "what": "ladder rung 0, Calc's matrices and ephemeris through the pipeline: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 0.0,
+          "what": "TableEarth wrapper - the pipeline's own EOP path: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.0000297341,
+          "what": "gravitational delay, doppio (DE440) - Cal-Bend: max [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.437848,
+          "what": "solid tide, doppio - Cal-EarthTide: max [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.000890618,
+          "what": "eq. 11.10 term, doppio - Calc: max [ps]"
+        },
+        {
+          "bound": 0.05,
+          "ok": true,
+          "value": 0.00741514,
+          "what": "ocean loading on Calc 11's coefficients, doppio - Cal-OceanLoad: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.0000552328,
+          "what": "libration, doppio - Calc 11: max [ps]"
+        },
+        {
+          "bound": 0.1,
+          "ok": true,
+          "value": 0.0327946,
+          "what": "pole tide with Calc's reference pole, doppio's formula - Cal-PoleTide: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00166761,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00170312,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 9.93448e-6,
+          "what": "closure of the stage-B total against ladder and terms: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 1.19305e-7,
+          "what": "I13363: Calc's Earth velocity - doppio's reading of the matched DE [m/s]"
+        }
+      ],
+      "earth_orientation": {
+        "calc_apriori_minus_doppio_interpolation": {
+          "table_read_at_tt_as_calc_does": {
+            "ut1_us": {
+              "max": 0.210171,
+              "mean": -0.198482,
+              "n": 31,
+              "rms": 0.198632,
+              "sd": 0.00772081
+            },
+            "xp_uas": {
+              "max": 8.35475,
+              "mean": 7.98948,
+              "n": 31,
+              "rms": 7.99283,
+              "sd": 0.231463
+            },
+            "yp_uas": {
+              "max": 2.21191,
+              "mean": -2.09454,
+              "n": 31,
+              "rms": 2.096,
+              "sd": 0.0781898
+            }
+          },
+          "table_read_at_utc": {
+            "ut1_us": {
+              "max": 1.24672,
+              "mean": -1.23357,
+              "n": 31,
+              "rms": 1.2336,
+              "sd": 0.00861667
+            },
+            "xp_uas": {
+              "max": 7.97377,
+              "mean": 7.61023,
+              "n": 31,
+              "rms": 7.61372,
+              "sd": 0.230393
+            },
+            "yp_uas": {
+              "max": 1.55943,
+              "mean": -1.44385,
+              "n": 31,
+              "rms": 1.44591,
+              "sd": 0.0770805
+            }
+          }
+        },
+        "cip_xys_minus_calc_uas": {
+          "max": 0.474702,
+          "mean": 0.19445,
+          "n": 93,
+          "rms": 0.279626,
+          "sd": 0.200948
+        },
+        "matrix_minus_calc_1e-12": {
+          "max": 38.1709,
+          "mean": -10.1074,
+          "n": 279,
+          "rms": 19.0923,
+          "sd": 16.1974
+        },
+        "matrix_rate_minus_calc_1e-16_per_s": {
+          "max": 37.8033,
+          "mean": -3.04732,
+          "n": 279,
+          "rms": 19.765,
+          "sd": 19.5286
+        },
+        "nutation_model": "Iau2006A"
+      },
+      "ephemeris_vectors": {
+        "de405": {
+          "earth_position_m": {
+            "max": 1191.87,
+            "mean": 1191.43,
+            "n": 31,
+            "rms": 1191.43,
+            "sd": 0.229178
+          },
+          "earth_velocity_m_s": {
+            "max": 0.000210888,
+            "mean": 0.000210764,
+            "n": 31,
+            "rms": 0.000210764,
+            "sd": 5.09944e-8
+          },
+          "moon_geocentric_m": {
+            "max": 11.8873,
+            "mean": 11.8684,
+            "n": 31,
+            "rms": 11.8684,
+            "sd": 0.0103247
+          },
+          "sun_geocentric_m": {
+            "max": 1271.33,
+            "mean": 1270.81,
+            "n": 31,
+            "rms": 1270.81,
+            "sd": 0.25885
+          }
+        },
+        "de421": {
+          "earth_position_m": {
+            "max": 0.586719,
+            "mean": 0.277518,
+            "n": 31,
+            "rms": 0.333817,
+            "sd": 0.18552
+          },
+          "earth_velocity_m_s": {
+            "max": 1.19305e-7,
+            "mean": 5.64299e-8,
+            "n": 31,
+            "rms": 6.78775e-8,
+            "sd": 3.77229e-8
+          },
+          "moon_geocentric_m": {
+            "max": 0.0206608,
+            "mean": 0.00976941,
+            "n": 31,
+            "rms": 0.0117512,
+            "sd": 0.00653064
+          },
+          "sun_geocentric_m": {
+            "max": 0.586934,
+            "mean": 0.277618,
+            "n": 31,
+            "rms": 0.333938,
+            "sd": 0.185587
+          }
+        },
+        "de440s": {
+          "earth_position_m": {
+            "max": 116802.0,
+            "mean": 116802.0,
+            "n": 31,
+            "rms": 116802.0,
+            "sd": 0.314027
+          },
+          "earth_velocity_m_s": {
+            "max": 0.0000324464,
+            "mean": 0.0000323659,
+            "n": 31,
+            "rms": 0.0000323659,
+            "sd": 4.23643e-8
+          },
+          "moon_geocentric_m": {
+            "max": 1.65904,
+            "mean": 1.63814,
+            "n": 31,
+            "rms": 1.63818,
+            "sd": 0.0111922
+          },
+          "sun_geocentric_m": {
+            "max": 84.6922,
+            "mean": 84.198,
+            "n": 31,
+            "rms": 84.1984,
+            "sd": 0.258164
+          }
+        },
+        "file_tag": "DE405JPL",
+        "matched": "de421"
+      },
+      "ladder_ps": {
+        "0_calc_rotation_calc_ephemeris": {
+          "max": 0.102869,
+          "mean": -0.0196703,
+          "n": 31,
+          "rms": 0.0513455,
+          "sd": 0.0474282
+        },
+        "1_doppio_matrix_calc_scan_eop": {
+          "max": 0.145271,
+          "mean": 0.0400347,
+          "n": 31,
+          "rms": 0.0651582,
+          "sd": 0.0514083
+        },
+        "2_doppio_eop_interpolation": {
+          "max": 1.48389,
+          "mean": -1.12578,
+          "n": 31,
+          "rms": 1.14782,
+          "sd": 0.223857
+        },
+        "3_de440": {
+          "max": 1.48199,
+          "mean": -1.12437,
+          "n": 31,
+          "rms": 1.14643,
+          "sd": 0.22385
+        },
+        "calc_time_tag_of_the_eop_table": {
+          "max": 2.4398,
+          "mean": 0.301132,
+          "n": 31,
+          "rms": 1.31312,
+          "sd": 1.27812
+        },
+        "increments": {
+          "eop_interpolation": {
+            "max": 1.48589,
+            "mean": 1.16581,
+            "n": 31,
+            "rms": 1.19056,
+            "sd": 0.241494
+          },
+          "ephemeris": {
+            "max": 0.00231412,
+            "mean": -0.0014098,
+            "n": 31,
+            "rms": 0.0014605,
+            "sd": 0.000381504
+          },
+          "rotation_matrix": {
+            "max": 0.0781274,
+            "mean": -0.0597049,
+            "n": 31,
+            "rms": 0.0630162,
+            "sd": 0.0201584
+          }
+        }
+      },
+      "stage_a_residual_ps": {
+        "max": 0.0575677,
+        "mean": -0.0185852,
+        "n": 31,
+        "rms": 0.0266781,
+        "sd": 0.0191394
+      },
+      "stations": {
+        "KOKEE": {
+          "axis_offset_doppio_over_calc_minus_1_ppm": {
+            "max": 0.975625,
+            "mean": -0.064083,
+            "n": 31,
+            "rms": 0.406464,
+            "sd": 0.401381
+          },
+          "axis_offset_minus_calc_ps": {
+            "max": 0.00167537,
+            "mean": 0.000105139,
+            "n": 31,
+            "rms": 0.000666709,
+            "sd": 0.000658367
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.000730597,
+            "mean": 7.08819e-7,
+            "n": 31,
+            "rms": 0.000443761,
+            "sd": 0.00044376
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00166761,
+            "mean": -0.00106717,
+            "n": 31,
+            "rms": 0.00118384,
+            "sd": 0.000512468
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 16.0018,
+            "mean": -0.892202,
+            "n": 31,
+            "rms": 2.97962,
+            "sd": 2.84291
+          },
+          "lowest_elevation_deg": 6.5547,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -16.0018,
+            "wet": 20.2479
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 0,
+            "calc_rms_mm": 20.3278,
+            "doppio_minus_calc_rms_mm": 8.21747e-6
+          },
+          "scans": 31,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 20.2479,
+            "mean": 1.35953,
+            "n": 31,
+            "rms": 3.85604,
+            "sd": 3.60842
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 13.7921,
+            "mean": 13.7511,
+            "n": 31,
+            "rms": 13.7512,
+            "sd": 0.0252116
+          }
+        },
+        "WETTZELL": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 31,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.000670937,
+            "mean": -8.44012e-6,
+            "n": 31,
+            "rms": 0.000413838,
+            "sd": 0.000413752
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00170312,
+            "mean": -0.00125583,
+            "n": 31,
+            "rms": 0.00131448,
+            "sd": 0.000388261
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 27.661,
+            "mean": -1.46754,
+            "n": 31,
+            "rms": 5.27341,
+            "sd": 5.0651
+          },
+          "lowest_elevation_deg": 5.59266,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -27.661,
+            "wet": 5.86832
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 1,
+            "calc_rms_mm": 2.24816,
+            "doppio_minus_calc_rms_mm": 1.85477e-6
+          },
+          "scans": 31,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 5.86832,
+            "mean": 0.39501,
+            "n": 31,
+            "rms": 1.15062,
+            "sd": 1.08069
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 14.7096,
+            "mean": 13.9065,
+            "n": 31,
+            "rms": 13.9153,
+            "sd": 0.494148
+          }
+        }
+      },
+      "terms_ps": {
+        "atmosphere_coupling": {
+          "calc": {
+            "max": 0.134854,
+            "mean": -0.00937349,
+            "n": 31,
+            "rms": 0.0361572,
+            "sd": 0.0349211
+          },
+          "doppio": {
+            "max": 0.133963,
+            "mean": -0.00931344,
+            "n": 31,
+            "rms": 0.0359259,
+            "sd": 0.0346977
+          },
+          "doppio_minus_calc": {
+            "max": 0.000890618,
+            "mean": 0.0000600482,
+            "n": 31,
+            "rms": 0.000231395,
+            "sd": 0.000223468
+          }
+        },
+        "axis_offset_calc_offsets": {
+          "calc": {
+            "max": 1717.23,
+            "mean": 1466.41,
+            "n": 31,
+            "rms": 1479.9,
+            "sd": 199.39
+          },
+          "doppio": {
+            "max": 1717.23,
+            "mean": 1466.41,
+            "n": 31,
+            "rms": 1479.9,
+            "sd": 199.39
+          },
+          "doppio_minus_calc": {
+            "max": 0.00167537,
+            "mean": -0.000105139,
+            "n": 31,
+            "rms": 0.000666709,
+            "sd": 0.000658367
+          }
+        },
+        "calc11_ocean_loading_minus_its_calc10_form": {
+          "calc10_form": {
+            "max": 66.2642,
+            "mean": 35.5943,
+            "n": 31,
+            "rms": 38.5489,
+            "sd": 14.8006
+          },
+          "difference": {
+            "max": 3.48659,
+            "mean": -1.85173,
+            "n": 31,
+            "rms": 2.03689,
+            "sd": 0.848532
+          }
+        },
+        "gravitational_calc_ephemeris": {
+          "calc": {
+            "max": 324.73,
+            "mean": 127.435,
+            "n": 31,
+            "rms": 163.553,
+            "sd": 102.518
+          },
+          "doppio": {
+            "max": 324.73,
+            "mean": 127.435,
+            "n": 31,
+            "rms": 163.553,
+            "sd": 102.518
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000292594,
+            "mean": -0.0000204057,
+            "n": 31,
+            "rms": 0.0000208879,
+            "sd": 4.46239e-6
+          }
+        },
+        "gravitational_de440": {
+          "calc": {
+            "max": 324.73,
+            "mean": 127.435,
+            "n": 31,
+            "rms": 163.553,
+            "sd": 102.518
+          },
+          "doppio": {
+            "max": 324.73,
+            "mean": 127.435,
+            "n": 31,
+            "rms": 163.553,
+            "sd": 102.518
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000297341,
+            "mean": -0.0000206065,
+            "n": 31,
+            "rms": 0.0000211164,
+            "sd": 4.61235e-6
+          }
+        },
+        "libration": {
+          "calc": {
+            "max": 4.17667,
+            "mean": 0.0429529,
+            "n": 31,
+            "rms": 2.09919,
+            "sd": 2.09875
+          },
+          "doppio": {
+            "max": 4.17668,
+            "mean": 0.042952,
+            "n": 31,
+            "rms": 2.09919,
+            "sd": 2.09875
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000552328,
+            "mean": -9.12952e-7,
+            "n": 31,
+            "rms": 0.0000247876,
+            "sd": 0.0000247708
+          }
+        },
+        "ocean_loading_calc_coefficients": {
+          "calc": {
+            "max": 64.2801,
+            "mean": 33.7426,
+            "n": 31,
+            "rms": 36.7098,
+            "sd": 14.4583
+          },
+          "doppio": {
+            "max": 64.2765,
+            "mean": 33.7376,
+            "n": 31,
+            "rms": 36.7054,
+            "sd": 14.4588
+          },
+          "doppio_minus_calc": {
+            "max": 0.00741514,
+            "mean": -0.00501592,
+            "n": 31,
+            "rms": 0.00520682,
+            "sd": 0.00139698
+          }
+        },
+        "ocean_loading_tpxo72": {
+          "calc": {
+            "max": 64.2801,
+            "mean": 33.7426,
+            "n": 31,
+            "rms": 36.7098,
+            "sd": 14.4583
+          },
+          "doppio": {
+            "max": 64.2765,
+            "mean": 33.7376,
+            "n": 31,
+            "rms": 36.7054,
+            "sd": 14.4588
+          },
+          "doppio_minus_calc": {
+            "max": 0.00741514,
+            "mean": -0.00501592,
+            "n": 31,
+            "rms": 0.00520682,
+            "sd": 0.00139698
+          }
+        },
+        "ocean_pole_tide_loading_not_in_doppio": {
+          "calc": {
+            "max": 0.755642,
+            "mean": 0.572215,
+            "n": 31,
+            "rms": 0.593198,
+            "sd": 0.156376
+          }
+        },
+        "pole_tide": {
+          "calc": {
+            "max": 9.79039,
+            "mean": -7.59034,
+            "n": 31,
+            "rms": 7.85896,
+            "sd": 2.03716
+          },
+          "doppio": {
+            "max": 3.04747,
+            "mean": -2.26331,
+            "n": 31,
+            "rms": 2.32069,
+            "sd": 0.512844
+          },
+          "doppio_minus_calc": {
+            "max": 6.89553,
+            "mean": 5.32703,
+            "n": 31,
+            "rms": 5.55655,
+            "sd": 1.58052
+          }
+        },
+        "pole_tide_reference_pole_minus_calc": {
+          "iers2003_mean_pole": {
+            "max": 9.96607,
+            "mean": 7.64913,
+            "n": 31,
+            "rms": 8.0205,
+            "sd": 2.4123
+          },
+          "iers2003_mean_pole_and_32mm_radial_coefficient": {
+            "max": 9.97113,
+            "mean": 7.64498,
+            "n": 31,
+            "rms": 8.01694,
+            "sd": 2.41363
+          },
+          "iers2010_mean_pole": {
+            "max": 0.0327946,
+            "mean": 0.0201329,
+            "n": 31,
+            "rms": 0.021588,
+            "sd": 0.00779133
+          },
+          "iers2018_secular_pole": {
+            "max": 6.89668,
+            "mean": 5.32795,
+            "n": 31,
+            "rms": 5.55751,
+            "sd": 1.58078
+          },
+          "no_reference_pole": {
+            "max": 5.22975,
+            "mean": 3.13163,
+            "n": 31,
+            "rms": 3.54503,
+            "sd": 1.66136
+          }
+        },
+        "solid_tide": {
+          "calc": {
+            "max": 824.683,
+            "mean": 600.079,
+            "n": 31,
+            "rms": 618.658,
+            "sd": 150.479
+          },
+          "doppio": {
+            "max": 824.405,
+            "mean": 599.768,
+            "n": 31,
+            "rms": 618.352,
+            "sd": 150.461
+          },
+          "doppio_minus_calc": {
+            "max": 0.437848,
+            "mean": -0.310977,
+            "n": 31,
+            "rms": 0.321629,
+            "sd": 0.0820873
+          }
+        },
+        "solid_tide_without_step2_terms_beyond_the_table": {
+          "doppio_minus_calc": {
+            "max": 0.188491,
+            "mean": -0.143266,
+            "n": 31,
+            "rms": 0.146613,
+            "sd": 0.0311482
+          },
+          "the_terms": {
+            "max": 0.249636,
+            "mean": -0.167711,
+            "n": 31,
+            "rms": 0.175895,
+            "sd": 0.0530289
+          }
+        },
+        "subdaily_eop_desai_sibois": {
+          "calc": {
+            "max": 24.9385,
+            "mean": -2.07511,
+            "n": 31,
+            "rms": 10.6817,
+            "sd": 10.4782
+          },
+          "doppio": {
+            "max": 28.7923,
+            "mean": -2.4697,
+            "n": 31,
+            "rms": 12.8834,
+            "sd": 12.6444
+          },
+          "doppio_minus_calc": {
+            "max": 4.03061,
+            "mean": -0.394588,
+            "n": 31,
+            "rms": 2.30355,
+            "sd": 2.2695
+          }
+        },
+        "subdaily_eop_iers2010": {
+          "calc": {
+            "max": 24.9385,
+            "mean": -2.07511,
+            "n": 31,
+            "rms": 10.6817,
+            "sd": 10.4782
+          },
+          "doppio": {
+            "max": 25.3623,
+            "mean": -1.90101,
+            "n": 31,
+            "rms": 10.8179,
+            "sd": 10.6496
+          },
+          "doppio_minus_calc": {
+            "max": 0.460242,
+            "mean": 0.174103,
+            "n": 31,
+            "rms": 0.259668,
+            "sd": 0.192655
+          }
+        },
+        "subdaily_eop_iers2010_time_argument_minus_calc": {
+          "tt_minus_utc_late": {
+            "max": 0.338216,
+            "mean": 0.177891,
+            "n": 31,
+            "rms": 0.204048,
+            "sd": 0.0999512
+          },
+          "ut1": {
+            "max": 0.459969,
+            "mean": 0.173449,
+            "n": 31,
+            "rms": 0.259146,
+            "sd": 0.192542
+          }
+        }
+      },
+      "total_ps": {
+        "calc_theoretical_minus_doppio": {
+          "max": 7.81721,
+          "mean": -6.14038,
+          "n": 31,
+          "rms": 6.35973,
+          "sd": 1.65588
+        },
+        "closure_against_ladder_and_terms": {
+          "max": 9.93448e-6,
+          "mean": -1.57642e-6,
+          "n": 31,
+          "rms": 4.23576e-6,
+          "sd": 3.93148e-6
+        }
+      },
+      "troposphere": "Vmf3"
+    },
+    "stage_c": {
+      "apriori": {
+        "eop_c04_minus_calc_at_mid_session": {
+          "dx_uas": 83.8486,
+          "dy_uas": 76.7503,
+          "ut1_us": -3.98986,
+          "xp_uas": 9.82095,
+          "yp_uas": 36.3781
+        },
+        "source_position_icrf3_minus_calc_mas": {
+          "max": 0.256945,
+          "mean": 0.110673,
+          "n": 9,
+          "rms": 0.131015,
+          "sd": 0.0701179
+        },
+        "sources_not_in_icrf3_by_name": [],
+        "station_position_itrf2020_minus_calc_mm": {
+          "KOKEE": 66.8237,
+          "WETTZELL": 27.0851
+        },
+        "stations_on_gpt3": [],
+        "stations_without_ocean_loading": []
+      },
+      "checks": [
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 9.28614e-13,
+          "what": "fit of simulated zenith delays: rms and zenith delay errors [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 9.33332e-13,
+          "what": "fit of simulated zenith delays: rms and zenith delay errors [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.106792,
+          "what": "WRMS, doppio on Calc's a priori - Calc with doppio's troposphere, last fit [ps]"
+        }
+      ],
+      "computed_minus_calc_before_fit_ps": {
+        "independent_without_troposphere": {
+          "max": 135.553,
+          "mean": -5.84355,
+          "n": 31,
+          "rms": 80.1149,
+          "sd": 79.9015
+        },
+        "on_calc_apriori_without_troposphere": {
+          "max": 12.3444,
+          "mean": 7.19081,
+          "n": 31,
+          "rms": 7.92292,
+          "sd": 3.3264
+        },
+        "troposphere_apriori": {
+          "max": 1708.63,
+          "mean": 210.43,
+          "n": 31,
+          "rms": 547.397,
+          "sd": 505.334
+        }
+      },
+      "fits": {
+        "quadratic clock, one zenith wet delay per station": {
+          "calc": {
+            "added_noise_ps": 93.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 76.389,
+              "WETTZELL": 58.5918
+            },
+            "observations": 28,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 17.7173,
+            "rms_ps": 87.526,
+            "wrms_ps": 86.1382
+          },
+          "calc_doppio_troposphere": {
+            "added_noise_ps": 92.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 16.6954,
+              "WETTZELL": -15.4492
+            },
+            "observations": 28,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 17.3031,
+            "rms_ps": 86.9752,
+            "wrms_ps": 85.5926
+          },
+          "doppio": {
+            "added_noise_ps": 73.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 16.6195,
+              "WETTZELL": -6.20506
+            },
+            "observations": 28,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 10.6081,
+            "rms_ps": 70.5536,
+            "wrms_ps": 68.7649
+          },
+          "doppio_on_calc_apriori": {
+            "added_noise_ps": 93.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 16.4321,
+              "WETTZELL": -15.7808
+            },
+            "observations": 28,
+            "parameters": 5,
+            "reduced_chi2_with_formal_errors": 17.6483,
+            "rms_ps": 87.929,
+            "wrms_ps": 86.5614
+          }
+        },
+        "quadratic clock, one zenith wet delay per station, UT1": {
+          "calc": {
+            "added_noise_ps": 77.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 74.5024,
+              "WETTZELL": 66.1188
+            },
+            "observations": 28,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 12.5686,
+            "rms_ps": 72.1291,
+            "ut1_adjustment_us": {
+              "sigma": 18.3389,
+              "value": -58.6337
+            },
+            "wrms_ps": 70.4749
+          },
+          "calc_doppio_troposphere": {
+            "added_noise_ps": 75.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 14.7535,
+              "WETTZELL": -7.73005
+            },
+            "observations": 28,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 12.0269,
+            "rms_ps": 70.3249,
+            "ut1_adjustment_us": {
+              "sigma": 17.9034,
+              "value": -60.3766
+            },
+            "wrms_ps": 68.7223
+          },
+          "doppio": {
+            "added_noise_ps": 75.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 16.4887,
+              "WETTZELL": -5.62734
+            },
+            "observations": 28,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 11.0749,
+            "rms_ps": 70.4147,
+            "ut1_adjustment_us": {
+              "sigma": 17.9034,
+              "value": -4.42106
+            },
+            "wrms_ps": 68.7439
+          },
+          "doppio_on_calc_apriori": {
+            "added_noise_ps": 74.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "KOKEE": 14.4206,
+              "WETTZELL": -7.81324
+            },
+            "observations": 28,
+            "parameters": 6,
+            "reduced_chi2_with_formal_errors": 12.0038,
+            "rms_ps": 70.2451,
+            "ut1_adjustment_us": {
+              "sigma": 17.6866,
+              "value": -62.3568
+            },
+            "wrms_ps": 68.6155
+          },
+          "ut1_estimate_minus_calc_fit_us": {
+            "calc_doppio_troposphere": -1.74286,
+            "doppio": 50.2228,
+            "doppio_on_calc_apriori": -3.72308
+          }
+        }
+      },
+      "observations_used": 28,
+      "reference_station": "KOKEE"
+    },
+    "stations": [
+      "KOKEE",
+      "WETTZELL"
+    ]
+  },
+  "20131230-r1618": {
+    "calc_version": 10.03,
+    "near_field": {
+      "1e10_au": {
+        "minus_consensus_ps": {
+          "max": 3.95071,
+          "mean": 0.0913241,
+          "n": 3161,
+          "rms": 1.13453,
+          "sd": 1.13085
+        },
+        "minus_far_field_ps": {
+          "max": 3.93424,
+          "mean": 0.0914285,
+          "n": 3161,
+          "rms": 1.13486,
+          "sd": 1.13117
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00953231,
+          "mean": -1.27389e-6,
+          "n": 3161,
+          "rms": 0.000412356,
+          "sd": 0.000412354
+        }
+      },
+      "1e12_au": {
+        "minus_consensus_ps": {
+          "max": 0.0883946,
+          "mean": 0.000806419,
+          "n": 3161,
+          "rms": 0.0304169,
+          "sd": 0.0304062
+        },
+        "minus_far_field_ps": {
+          "max": 0.0393505,
+          "mean": 0.000910866,
+          "n": 3161,
+          "rms": 0.0113757,
+          "sd": 0.0113392
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00954445,
+          "mean": -3.38134e-6,
+          "n": 3161,
+          "rms": 0.000410864,
+          "sd": 0.00041085
+        }
+      },
+      "1e14_au": {
+        "minus_consensus_ps": {
+          "max": 0.0757762,
+          "mean": -0.0000986115,
+          "n": 3161,
+          "rms": 0.0284841,
+          "sd": 0.028484
+        },
+        "minus_far_field_ps": {
+          "max": 0.00955833,
+          "mean": 5.83526e-6,
+          "n": 3161,
+          "rms": 0.000431571,
+          "sd": 0.000431532
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00954185,
+          "mean": -3.34032e-6,
+          "n": 3161,
+          "rms": 0.000410873,
+          "sd": 0.000410859
+        }
+      },
+      "1e6_au": {
+        "minus_consensus_ps": {
+          "max": 39342.3,
+          "mean": 914.317,
+          "n": 3161,
+          "rms": 11348.4,
+          "sd": 11311.5
+        },
+        "minus_far_field_ps": {
+          "max": 39342.2,
+          "mean": 914.317,
+          "n": 3161,
+          "rms": 11348.4,
+          "sd": 11311.5
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.444731,
+          "mean": 0.0200525,
+          "n": 3161,
+          "rms": 0.196305,
+          "sd": 0.195278
+        }
+      },
+      "1e8_au": {
+        "minus_consensus_ps": {
+          "max": 393.439,
+          "mean": 9.14307,
+          "n": 3161,
+          "rms": 113.483,
+          "sd": 113.114
+        },
+        "minus_far_field_ps": {
+          "max": 393.422,
+          "mean": 9.14317,
+          "n": 3161,
+          "rms": 113.484,
+          "sd": 113.115
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00885923,
+          "mean": 0.000197357,
+          "n": 3161,
+          "rms": 0.00202718,
+          "sd": 0.00201755
+        }
+      },
+      "checks": [
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.00176233,
+          "what": "near field - far field, rms at 1e8 au over rms at 1e10 au, minus 100"
+        },
+        {
+          "bound": 0.001,
+          "ok": true,
+          "value": 0.000431571,
+          "what": "near field - far field at 1e14 au: rms [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.00955833,
+          "what": "near field - far field at 1e14 au: max [ps]"
+        }
+      ],
+      "largest_difference_at_1e14_au": {
+        "elongation_from_the_sun_deg": 7.61913,
+        "ps": -0.00955833,
+        "solar_gravitational_delay_ps": 3757.6,
+        "source": "1908-201"
+      }
+    },
+    "observations": 3161,
+    "producer": "db2vgosDB 2018May18 John M. Gipson",
+    "stage_b": {
+      "checks": [
+        {
+          "bound": 0.25,
+          "ok": true,
+          "value": 0.149113,
+          "what": "ladder rung 0, Calc's matrices and ephemeris through the pipeline: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 0.0,
+          "what": "TableEarth wrapper - the pipeline's own EOP path: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.000305356,
+          "what": "gravitational delay, doppio (DE440) - Cal-Bend: max [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.431205,
+          "what": "solid tide, doppio - Cal-EarthTide: max [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.0044348,
+          "what": "eq. 11.10 term, doppio - Calc: max [ps]"
+        },
+        {
+          "bound": 0.05,
+          "ok": true,
+          "value": 0.0220779,
+          "what": "libration in polar motion, doppio - Calc 10: max [ps]"
+        },
+        {
+          "bound": 0.1,
+          "ok": true,
+          "value": 0.0349381,
+          "what": "pole tide with Calc's reference pole, doppio's formula - Cal-PoleTide: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.000744781,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00116554,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00209927,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00223459,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00228151,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00230483,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00228468,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.0000184436,
+          "what": "closure of the stage-B total against ladder and terms: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 1.50923e-7,
+          "what": "R1618: Calc's Earth velocity - doppio's reading of the matched DE [m/s]"
+        }
+      ],
+      "earth_orientation": {
+        "calc_apriori_minus_doppio_interpolation": {
+          "table_read_at_tt_as_calc_does": {
+            "ut1_us": {
+              "max": 0.570964,
+              "mean": -0.287334,
+              "n": 739,
+              "rms": 0.311212,
+              "sd": 0.119551
+            },
+            "xp_uas": {
+              "max": 9.1834,
+              "mean": -5.57471,
+              "n": 739,
+              "rms": 6.38354,
+              "sd": 3.11001
+            },
+            "yp_uas": {
+              "max": 5.45522,
+              "mean": -0.965891,
+              "n": 739,
+              "rms": 2.99839,
+              "sd": 2.83856
+            }
+          },
+          "table_read_at_utc": {
+            "ut1_us": {
+              "max": 1.50305,
+              "mean": -1.19773,
+              "n": 739,
+              "rms": 1.20399,
+              "sd": 0.122602
+            },
+            "xp_uas": {
+              "max": 9.4614,
+              "mean": -5.89929,
+              "n": 739,
+              "rms": 6.64748,
+              "sd": 3.06389
+            },
+            "yp_uas": {
+              "max": 5.9325,
+              "mean": -0.515362,
+              "n": 739,
+              "rms": 2.89439,
+              "sd": 2.84814
+            }
+          }
+        },
+        "cip_xys_minus_calc_uas": {
+          "max": 0.435877,
+          "mean": 0.114947,
+          "n": 2217,
+          "rms": 0.1984,
+          "sd": 0.161709
+        },
+        "matrix_minus_calc_1e-12": {
+          "max": 48.0013,
+          "mean": 5.00899,
+          "n": 6651,
+          "rms": 19.575,
+          "sd": 18.9233
+        },
+        "matrix_rate_minus_calc_1e-16_per_s": {
+          "max": 53.743,
+          "mean": 0.145753,
+          "n": 6651,
+          "rms": 19.717,
+          "sd": 19.7164
+        },
+        "nutation_model": "Iau2000A"
+      },
+      "ephemeris_vectors": {
+        "de405": {
+          "earth_position_m": {
+            "max": 0.741011,
+            "mean": 0.3078,
+            "n": 739,
+            "rms": 0.366057,
+            "sd": 0.198133
+          },
+          "earth_velocity_m_s": {
+            "max": 1.50923e-7,
+            "mean": 6.26851e-8,
+            "n": 739,
+            "rms": 7.45493e-8,
+            "sd": 4.03506e-8
+          },
+          "moon_geocentric_m": {
+            "max": 0.0268097,
+            "mean": 0.0111202,
+            "n": 739,
+            "rms": 0.0132243,
+            "sd": 0.00715704
+          },
+          "sun_geocentric_m": {
+            "max": 0.741283,
+            "mean": 0.307912,
+            "n": 739,
+            "rms": 0.36619,
+            "sd": 0.198205
+          }
+        },
+        "de421": {
+          "earth_position_m": {
+            "max": 1168.06,
+            "mean": 1159.71,
+            "n": 739,
+            "rms": 1159.72,
+            "sd": 4.74318
+          },
+          "earth_velocity_m_s": {
+            "max": 0.000218188,
+            "mean": 0.000216623,
+            "n": 739,
+            "rms": 0.000216625,
+            "sd": 8.60389e-7
+          },
+          "moon_geocentric_m": {
+            "max": 11.8963,
+            "mean": 11.7775,
+            "n": 739,
+            "rms": 11.7777,
+            "sd": 0.065521
+          },
+          "sun_geocentric_m": {
+            "max": 1254.77,
+            "mean": 1248.73,
+            "n": 739,
+            "rms": 1248.74,
+            "sd": 3.32918
+          }
+        },
+        "de440s": {
+          "earth_position_m": {
+            "max": 116800.0,
+            "mean": 116797.0,
+            "n": 739,
+            "rms": 116797.0,
+            "sd": 1.27026
+          },
+          "earth_velocity_m_s": {
+            "max": 0.000186179,
+            "mean": 0.000184562,
+            "n": 739,
+            "rms": 0.000184564,
+            "sd": 8.89708e-7
+          },
+          "moon_geocentric_m": {
+            "max": 13.2741,
+            "mean": 13.2292,
+            "n": 739,
+            "rms": 13.2293,
+            "sd": 0.0240594
+          },
+          "sun_geocentric_m": {
+            "max": 1264.84,
+            "mean": 1260.02,
+            "n": 739,
+            "rms": 1260.03,
+            "sd": 2.64469
+          }
+        },
+        "file_tag": "DE405JPL",
+        "matched": "de405"
+      },
+      "ladder_ps": {
+        "0_calc_rotation_calc_ephemeris": {
+          "max": 0.149113,
+          "mean": 0.00607277,
+          "n": 3161,
+          "rms": 0.055284,
+          "sd": 0.0549494
+        },
+        "1_doppio_matrix_calc_scan_eop": {
+          "max": 0.206699,
+          "mean": 0.00602028,
+          "n": 3161,
+          "rms": 0.0643034,
+          "sd": 0.064021
+        },
+        "2_doppio_eop_interpolation": {
+          "max": 2.02864,
+          "mean": 0.106285,
+          "n": 3161,
+          "rms": 0.545042,
+          "sd": 0.534578
+        },
+        "3_de440": {
+          "max": 2.03622,
+          "mean": 0.106281,
+          "n": 3161,
+          "rms": 0.544815,
+          "sd": 0.534348
+        },
+        "calc_time_tag_of_the_eop_table": {
+          "max": 2.27363,
+          "mean": -0.0756204,
+          "n": 3161,
+          "rms": 0.7574,
+          "sd": 0.753616
+        },
+        "increments": {
+          "eop_interpolation": {
+            "max": 1.98318,
+            "mean": -0.100265,
+            "n": 3161,
+            "rms": 0.528436,
+            "sd": 0.518837
+          },
+          "ephemeris": {
+            "max": 0.024679,
+            "mean": 4.37107e-6,
+            "n": 3161,
+            "rms": 0.0069353,
+            "sd": 0.0069353
+          },
+          "rotation_matrix": {
+            "max": 0.0806837,
+            "mean": 0.0000524883,
+            "n": 3161,
+            "rms": 0.0191257,
+            "sd": 0.0191257
+          }
+        }
+      },
+      "stage_a_residual_ps": {
+        "max": 0.18904,
+        "mean": 0.00394561,
+        "n": 3161,
+        "rms": 0.0354409,
+        "sd": 0.0352206
+      },
+      "stations": {
+        "FORTLEZA": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 216,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.000613999,
+            "mean": -0.000056343,
+            "n": 216,
+            "rms": 0.000289529,
+            "sd": 0.000283994
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.000744781,
+            "mean": -0.000164365,
+            "n": 216,
+            "rms": 0.000404432,
+            "sd": 0.000369525
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 38.5401,
+            "mean": -1.08979,
+            "n": 216,
+            "rms": 4.46731,
+            "sd": 4.33234
+          },
+          "lowest_elevation_deg": 5.78409,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -38.5401,
+            "wet": 45.4683
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 5,
+            "calc_rms_mm": 31.803,
+            "doppio_minus_calc_rms_mm": 3.37796
+          },
+          "scans": 216,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 45.4683,
+            "mean": 1.71708,
+            "n": 216,
+            "rms": 5.75897,
+            "sd": 5.49704
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 6.53076,
+            "mean": -2.87875,
+            "n": 216,
+            "rms": 3.40667,
+            "sd": 1.82159
+          }
+        },
+        "NYALES20": {
+          "axis_offset_doppio_over_calc_minus_1_ppm": {
+            "max": 2.67485,
+            "mean": -0.158602,
+            "n": 411,
+            "rms": 0.712425,
+            "sd": 0.694546
+          },
+          "axis_offset_minus_calc_ps": {
+            "max": 0.00216574,
+            "mean": 0.000194574,
+            "n": 411,
+            "rms": 0.000956976,
+            "sd": 0.000936986
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.000906914,
+            "mean": 8.69846e-7,
+            "n": 411,
+            "rms": 0.00043738,
+            "sd": 0.000437379
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00116554,
+            "mean": 0.0000392415,
+            "n": 411,
+            "rms": 0.000489133,
+            "sd": 0.000487556
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 180.745,
+            "mean": 10.376,
+            "n": 411,
+            "rms": 28.4811,
+            "sd": 26.5238
+          },
+          "lowest_elevation_deg": 5.69153,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 180.745,
+            "wet": 1.52008
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 2,
+            "calc_rms_mm": 7.18359,
+            "doppio_minus_calc_rms_mm": 1.55143
+          },
+          "scans": 411,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 9.52358,
+            "mean": 0.351098,
+            "n": 411,
+            "rms": 1.14171,
+            "sd": 1.08639
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 33.5597,
+            "mean": 30.2154,
+            "n": 411,
+            "rms": 30.387,
+            "sd": 3.22487
+          }
+        },
+        "TIGOCONC": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 216,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00216801,
+            "mean": 0.000103537,
+            "n": 216,
+            "rms": 0.00112425,
+            "sd": 0.00111947
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00209927,
+            "mean": 0.0000790231,
+            "n": 216,
+            "rms": 0.00105393,
+            "sd": 0.00105097
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 43.9322,
+            "mean": 3.45242,
+            "n": 216,
+            "rms": 8.30044,
+            "sd": 7.54838
+          },
+          "lowest_elevation_deg": 6.41534,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 43.9322,
+            "wet": 14.5433
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 6,
+            "calc_rms_mm": 12.5274,
+            "doppio_minus_calc_rms_mm": 0.682871
+          },
+          "scans": 216,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 23.3542,
+            "mean": 0.296521,
+            "n": 216,
+            "rms": 2.82642,
+            "sd": 2.81083
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 12.4654,
+            "mean": 10.7267,
+            "n": 216,
+            "rms": 10.7816,
+            "sd": 1.08697
+          }
+        },
+        "TSUKUB32": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 440,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00215669,
+            "mean": 0.0000304042,
+            "n": 440,
+            "rms": 0.000875384,
+            "sd": 0.000874855
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00223459,
+            "mean": -0.000340428,
+            "n": 440,
+            "rms": 0.00120873,
+            "sd": 0.0011598
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 108.402,
+            "mean": 6.30265,
+            "n": 440,
+            "rms": 16.6867,
+            "sd": 15.4507
+          },
+          "lowest_elevation_deg": 5.0548,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 108.402,
+            "wet": 3.85487
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 3,
+            "calc_rms_mm": 18.0166,
+            "doppio_minus_calc_rms_mm": 0.526838
+          },
+          "scans": 440,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 20.8294,
+            "mean": 0.808521,
+            "n": 440,
+            "rms": 2.77593,
+            "sd": 2.65558
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 6.20584,
+            "mean": 3.03622,
+            "n": 440,
+            "rms": 3.41334,
+            "sd": 1.55958
+          }
+        },
+        "URUMQI": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 424,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.0021782,
+            "mean": -0.0000773202,
+            "n": 424,
+            "rms": 0.000937524,
+            "sd": 0.00093433
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00228151,
+            "mean": -0.00021537,
+            "n": 424,
+            "rms": 0.00130051,
+            "sd": 0.00128255
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 48.0536,
+            "mean": 2.70811,
+            "n": 424,
+            "rms": 7.62059,
+            "sd": 7.12317
+          },
+          "lowest_elevation_deg": 5.09063,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 48.0536,
+            "wet": 2.02911
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 4,
+            "calc_rms_mm": 2.27619,
+            "doppio_minus_calc_rms_mm": 0.116315
+          },
+          "scans": 424,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 2.66032,
+            "mean": 0.112014,
+            "n": 424,
+            "rms": 0.360135,
+            "sd": 0.342272
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 7.81688,
+            "mean": -3.07731,
+            "n": 424,
+            "rms": 4.60525,
+            "sd": 3.42615
+          }
+        },
+        "WESTFORD": {
+          "axis_offset_doppio_over_calc_minus_1_ppm": {
+            "max": 8.50607,
+            "mean": -0.175415,
+            "n": 344,
+            "rms": 1.35736,
+            "sd": 1.34598
+          },
+          "axis_offset_minus_calc_ps": {
+            "max": 0.00121408,
+            "mean": 0.000161146,
+            "n": 344,
+            "rms": 0.00081589,
+            "sd": 0.000799818
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00215366,
+            "mean": 0.000117346,
+            "n": 344,
+            "rms": 0.000865581,
+            "sd": 0.00085759
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00230483,
+            "mean": -0.000151339,
+            "n": 344,
+            "rms": 0.00128807,
+            "sd": 0.00127915
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 174.683,
+            "mean": 9.20458,
+            "n": 344,
+            "rms": 24.4296,
+            "sd": 22.6292
+          },
+          "lowest_elevation_deg": 5.1376,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 174.683,
+            "wet": -0.46702
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 0,
+            "calc_rms_mm": 9.26611,
+            "doppio_minus_calc_rms_mm": 0.831064
+          },
+          "scans": 344,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 11.2992,
+            "mean": 0.189104,
+            "n": 344,
+            "rms": 0.87594,
+            "sd": 0.855284
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 10.133,
+            "mean": 5.88303,
+            "n": 344,
+            "rms": 7.87703,
+            "sd": 5.23809
+          }
+        },
+        "WETTZELL": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 363,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00205016,
+            "mean": -0.00013922,
+            "n": 363,
+            "rms": 0.000876059,
+            "sd": 0.000864926
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00228468,
+            "mean": -0.000315286,
+            "n": 363,
+            "rms": 0.00126428,
+            "sd": 0.00122434
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 84.0402,
+            "mean": -3.38814,
+            "n": 363,
+            "rms": 10.358,
+            "sd": 9.78818
+          },
+          "lowest_elevation_deg": 5.14035,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -84.0402,
+            "wet": 2.2078
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 1,
+            "calc_rms_mm": 5.13047,
+            "doppio_minus_calc_rms_mm": 0.56607
+          },
+          "scans": 363,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 9.44916,
+            "mean": 0.376926,
+            "n": 363,
+            "rms": 1.15475,
+            "sd": 1.09151
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 39.1436,
+            "mean": 31.5684,
+            "n": 363,
+            "rms": 31.8805,
+            "sd": 4.45027
+          }
+        }
+      },
+      "terms_ps": {
+        "atmosphere_coupling": {
+          "calc": {
+            "max": 0.163174,
+            "mean": 0.00104719,
+            "n": 3161,
+            "rms": 0.0222496,
+            "sd": 0.022225
+          },
+          "doppio": {
+            "max": 0.158739,
+            "mean": 0.00106381,
+            "n": 3161,
+            "rms": 0.0218857,
+            "sd": 0.0218598
+          },
+          "doppio_minus_calc": {
+            "max": 0.0044348,
+            "mean": 0.0000166199,
+            "n": 3161,
+            "rms": 0.00055665,
+            "sd": 0.000556402
+          }
+        },
+        "axis_offset_calc_offsets": {
+          "calc": {
+            "max": 1739.93,
+            "mean": 271.706,
+            "n": 3161,
+            "rms": 853.989,
+            "sd": 809.613
+          },
+          "doppio": {
+            "max": 1739.92,
+            "mean": 271.706,
+            "n": 3161,
+            "rms": 853.989,
+            "sd": 809.613
+          },
+          "doppio_minus_calc": {
+            "max": 0.00315933,
+            "mean": -0.000013724,
+            "n": 3161,
+            "rms": 0.000743291,
+            "sd": 0.000743164
+          }
+        },
+        "gravitational_calc_ephemeris": {
+          "calc": {
+            "max": 4193.35,
+            "mean": -12.3515,
+            "n": 3161,
+            "rms": 413.091,
+            "sd": 412.907
+          },
+          "doppio": {
+            "max": 4193.35,
+            "mean": -12.3515,
+            "n": 3161,
+            "rms": 413.091,
+            "sd": 412.907
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000537429,
+            "mean": 1.46909e-6,
+            "n": 3161,
+            "rms": 0.0000150921,
+            "sd": 0.0000150204
+          }
+        },
+        "gravitational_de440": {
+          "calc": {
+            "max": 4193.35,
+            "mean": -12.3515,
+            "n": 3161,
+            "rms": 413.091,
+            "sd": 412.907
+          },
+          "doppio": {
+            "max": 4193.35,
+            "mean": -12.3515,
+            "n": 3161,
+            "rms": 413.091,
+            "sd": 412.907
+          },
+          "doppio_minus_calc": {
+            "max": 0.000305356,
+            "mean": 7.19079e-7,
+            "n": 3161,
+            "rms": 0.0000197235,
+            "sd": 0.0000197104
+          }
+        },
+        "libration": {
+          "calc": {
+            "max": 6.4779,
+            "mean": -0.00132326,
+            "n": 3161,
+            "rms": 2.05387,
+            "sd": 2.05387
+          },
+          "doppio": {
+            "max": 11.8744,
+            "mean": -0.0167235,
+            "n": 3161,
+            "rms": 2.80477,
+            "sd": 2.80472
+          },
+          "doppio_minus_calc": {
+            "max": 7.6261,
+            "mean": -0.0154002,
+            "n": 3161,
+            "rms": 1.88243,
+            "sd": 1.88237
+          }
+        },
+        "libration_pm_only": {
+          "calc": {
+            "max": 6.4779,
+            "mean": -0.00132326,
+            "n": 3161,
+            "rms": 2.05387,
+            "sd": 2.05387
+          },
+          "doppio": {
+            "max": 6.49831,
+            "mean": -0.00150169,
+            "n": 3161,
+            "rms": 2.06026,
+            "sd": 2.06026
+          },
+          "doppio_minus_calc": {
+            "max": 0.0220779,
+            "mean": -0.000178423,
+            "n": 3161,
+            "rms": 0.00709608,
+            "sd": 0.00709383
+          }
+        },
+        "ocean_loading_calc_coefficients": {
+          "calc": {
+            "max": 222.11,
+            "mean": 1.10704,
+            "n": 3161,
+            "rms": 44.2475,
+            "sd": 44.2337
+          },
+          "doppio": {
+            "max": 229.179,
+            "mean": 1.98797,
+            "n": 3161,
+            "rms": 46.1097,
+            "sd": 46.0669
+          },
+          "doppio_minus_calc": {
+            "max": 22.3814,
+            "mean": 0.880934,
+            "n": 3161,
+            "rms": 4.21628,
+            "sd": 4.12322
+          }
+        },
+        "ocean_loading_tpxo72": {
+          "calc": {
+            "max": 222.11,
+            "mean": 1.10704,
+            "n": 3161,
+            "rms": 44.2475,
+            "sd": 44.2337
+          },
+          "doppio": {
+            "max": 229.416,
+            "mean": 2.24907,
+            "n": 3161,
+            "rms": 45.9271,
+            "sd": 45.872
+          },
+          "doppio_minus_calc": {
+            "max": 20.953,
+            "mean": 1.14203,
+            "n": 3161,
+            "rms": 4.77388,
+            "sd": 4.63527
+          }
+        },
+        "pole_tide": {
+          "calc": {
+            "max": 14.9661,
+            "mean": -1.29616,
+            "n": 3161,
+            "rms": 6.115,
+            "sd": 5.97605
+          },
+          "doppio": {
+            "max": 9.53803,
+            "mean": -1.25973,
+            "n": 3161,
+            "rms": 4.23303,
+            "sd": 4.04124
+          },
+          "doppio_minus_calc": {
+            "max": 5.81968,
+            "mean": 0.036435,
+            "n": 3161,
+            "rms": 2.29903,
+            "sd": 2.29874
+          }
+        },
+        "pole_tide_reference_pole_minus_calc": {
+          "iers2003_mean_pole": {
+            "max": 0.490221,
+            "mean": -0.0329807,
+            "n": 3161,
+            "rms": 0.194642,
+            "sd": 0.191827
+          },
+          "iers2003_mean_pole_and_32mm_radial_coefficient": {
+            "max": 0.0349381,
+            "mean": 0.00304281,
+            "n": 3161,
+            "rms": 0.0119219,
+            "sd": 0.011527
+          },
+          "iers2010_mean_pole": {
+            "max": 9.93587,
+            "mean": -0.928459,
+            "n": 3161,
+            "rms": 3.95292,
+            "sd": 3.84233
+          },
+          "iers2018_secular_pole": {
+            "max": 5.82037,
+            "mean": 0.0363019,
+            "n": 3161,
+            "rms": 2.29896,
+            "sd": 2.29867
+          },
+          "no_reference_pole": {
+            "max": 64.8542,
+            "mean": 4.68597,
+            "n": 3161,
+            "rms": 26.1685,
+            "sd": 25.7456
+          }
+        },
+        "solid_tide": {
+          "calc": {
+            "max": 1264.06,
+            "mean": -18.0238,
+            "n": 3161,
+            "rms": 416.062,
+            "sd": 415.671
+          },
+          "doppio": {
+            "max": 1264.08,
+            "mean": -18.0252,
+            "n": 3161,
+            "rms": 416.081,
+            "sd": 415.69
+          },
+          "doppio_minus_calc": {
+            "max": 0.431205,
+            "mean": -0.00137156,
+            "n": 3161,
+            "rms": 0.161494,
+            "sd": 0.161488
+          }
+        },
+        "solid_tide_without_step2_terms_beyond_the_table": {
+          "doppio_minus_calc": {
+            "max": 0.111525,
+            "mean": 0.00197258,
+            "n": 3161,
+            "rms": 0.0306493,
+            "sd": 0.0305858
+          },
+          "the_terms": {
+            "max": 0.391769,
+            "mean": -0.00334414,
+            "n": 3161,
+            "rms": 0.143109,
+            "sd": 0.14307
+          }
+        },
+        "subdaily_eop_desai_sibois": {
+          "calc": {
+            "max": 255.127,
+            "mean": 2.49331,
+            "n": 3161,
+            "rms": 45.9056,
+            "sd": 45.8379
+          },
+          "doppio": {
+            "max": 264.219,
+            "mean": 2.45267,
+            "n": 3161,
+            "rms": 45.5304,
+            "sd": 45.4643
+          },
+          "doppio_minus_calc": {
+            "max": 14.7956,
+            "mean": -0.0406392,
+            "n": 3161,
+            "rms": 3.8316,
+            "sd": 3.83138
+          }
+        },
+        "subdaily_eop_iers2010": {
+          "calc": {
+            "max": 255.127,
+            "mean": 2.49331,
+            "n": 3161,
+            "rms": 45.9056,
+            "sd": 45.8379
+          },
+          "doppio": {
+            "max": 255.581,
+            "mean": 2.49779,
+            "n": 3161,
+            "rms": 45.852,
+            "sd": 45.784
+          },
+          "doppio_minus_calc": {
+            "max": 1.50218,
+            "mean": 0.00448243,
+            "n": 3161,
+            "rms": 0.294002,
+            "sd": 0.293968
+          }
+        },
+        "subdaily_eop_iers2010_time_argument_minus_calc": {
+          "tt_minus_utc_late": {
+            "max": 0.767153,
+            "mean": 0.0040605,
+            "n": 3161,
+            "rms": 0.147964,
+            "sd": 0.147908
+          },
+          "ut1": {
+            "max": 1.50176,
+            "mean": 0.0049643,
+            "n": 3161,
+            "rms": 0.293724,
+            "sd": 0.293682
+          }
+        }
+      },
+      "total_ps": {
+        "calc_theoretical_minus_doppio": {
+          "max": 6.56782,
+          "mean": 0.0712143,
+          "n": 3161,
+          "rms": 2.37204,
+          "sd": 2.37097
+        },
+        "closure_against_ladder_and_terms": {
+          "max": 0.0000184436,
+          "mean": 6.16307e-8,
+          "n": 3161,
+          "rms": 4.08498e-6,
+          "sd": 4.08452e-6
+        }
+      },
+      "troposphere": "Vmf3"
+    },
+    "stage_c": {
+      "apriori": {
+        "eop_c04_minus_calc_at_mid_session": {
+          "dx_uas": 75.2672,
+          "dy_uas": 90.8524,
+          "ut1_us": -14.999,
+          "xp_uas": -22.6333,
+          "yp_uas": 34.4453
+        },
+        "source_position_icrf3_minus_calc_mas": {
+          "max": 0.99826,
+          "mean": 0.164198,
+          "n": 49,
+          "rms": 0.229235,
+          "sd": 0.159962
+        },
+        "sources_not_in_icrf3_by_name": [],
+        "station_position_itrf2020_minus_calc_mm": {
+          "FORTLEZA": 227.919,
+          "NYALES20": 330.426,
+          "TIGOCONC": 2827.18,
+          "TSUKUB32": 918.575,
+          "URUMQI": 549.515,
+          "WESTFORD": 270.275,
+          "WETTZELL": 432.01
+        },
+        "stations_on_gpt3": [],
+        "stations_without_ocean_loading": []
+      },
+      "cable_calibration": {
+        "not_applied": {
+          "added_noise_ps": 51.0,
+          "wrms_ps": 50.3088
+        },
+        "observed_minus_cable2_minus_cable1": {
+          "added_noise_ps": 71.0,
+          "wrms_ps": 68.1356
+        },
+        "observed_plus_cable2_minus_cable1": {
+          "added_noise_ps": 43.0,
+          "wrms_ps": 43.091
+        }
+      },
+      "checks": [
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 3.33389e-11,
+          "what": "fit of simulated zenith delays: rms and zenith delay errors [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 3.1564e-11,
+          "what": "fit of simulated zenith delays: rms and zenith delay errors [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 1.18012e-10,
+          "what": "fit of simulated zenith delays: rms and zenith delay errors [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.00566211,
+          "what": "WRMS, doppio on Calc's a priori - Calc with doppio's troposphere, last fit [ps]"
+        }
+      ],
+      "computed_minus_calc_before_fit_ps": {
+        "independent_without_troposphere": {
+          "max": 9079.84,
+          "mean": 37.1139,
+          "n": 3161,
+          "rms": 2083.3,
+          "sd": 2082.97
+        },
+        "on_calc_apriori_without_troposphere": {
+          "max": 37.4312,
+          "mean": 4.51359,
+          "n": 3161,
+          "rms": 10.7498,
+          "sd": 9.75632
+        },
+        "troposphere_apriori": {
+          "max": 5591.18,
+          "mean": -125.17,
+          "n": 3161,
+          "rms": 749.984,
+          "sd": 739.465
+        }
+      },
+      "fits": {
+        "hourly piecewise-linear clocks and zenith wet delays, gradients": {
+          "calc": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 405.275,
+              "NYALES20": 90.0515,
+              "TIGOCONC": 131.529,
+              "TSUKUB32": 65.6232,
+              "URUMQI": 38.5862,
+              "WESTFORD": 32.5304,
+              "WETTZELL": 76.3493
+            },
+            "observations": 2896,
+            "parameters": 339,
+            "reduced_chi2_with_formal_errors": 5525.8,
+            "rms_ps": 1196.19,
+            "wrms_ps": 1195.77
+          },
+          "calc_doppio_troposphere": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 218.889,
+              "NYALES20": 33.761,
+              "TIGOCONC": 26.9332,
+              "TSUKUB32": 16.692,
+              "URUMQI": 32.6363,
+              "WESTFORD": 6.14825,
+              "WETTZELL": 6.15642
+            },
+            "observations": 2896,
+            "parameters": 339,
+            "reduced_chi2_with_formal_errors": 5524.56,
+            "rms_ps": 1196.25,
+            "wrms_ps": 1195.83
+          },
+          "doppio": {
+            "added_noise_ps": 43.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 16.0488,
+              "NYALES20": -4.37901,
+              "TIGOCONC": -2.17885,
+              "TSUKUB32": -3.31848,
+              "URUMQI": 0.0586158,
+              "WESTFORD": -3.56073,
+              "WETTZELL": -4.98167
+            },
+            "observations": 2896,
+            "parameters": 339,
+            "reduced_chi2_with_formal_errors": 21.1014,
+            "rms_ps": 44.943,
+            "wrms_ps": 43.091
+          },
+          "doppio_on_calc_apriori": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 219.163,
+              "NYALES20": 33.3606,
+              "TIGOCONC": 26.9803,
+              "TSUKUB32": 17.2237,
+              "URUMQI": 32.4573,
+              "WESTFORD": 6.73227,
+              "WETTZELL": 5.66151
+            },
+            "observations": 2896,
+            "parameters": 339,
+            "reduced_chi2_with_formal_errors": 5523.96,
+            "rms_ps": 1196.22,
+            "wrms_ps": 1195.8
+          }
+        },
+        "quadratic clocks, one zenith wet delay per station": {
+          "calc": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 348.052,
+              "NYALES20": 75.0379,
+              "TIGOCONC": 96.8894,
+              "TSUKUB32": 44.9117,
+              "URUMQI": 12.1049,
+              "WESTFORD": 28.8219,
+              "WETTZELL": 100.653
+            },
+            "observations": 2896,
+            "parameters": 25,
+            "reduced_chi2_with_formal_errors": 13396.5,
+            "rms_ps": 1604.31,
+            "wrms_ps": 1603.68
+          },
+          "calc_doppio_troposphere": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 163.911,
+              "NYALES20": 18.3171,
+              "TIGOCONC": -9.06853,
+              "TSUKUB32": -5.02007,
+              "URUMQI": 5.1557,
+              "WESTFORD": 2.18253,
+              "WETTZELL": 31.6717
+            },
+            "observations": 2896,
+            "parameters": 25,
+            "reduced_chi2_with_formal_errors": 13460.4,
+            "rms_ps": 1602.6,
+            "wrms_ps": 1601.96
+          },
+          "doppio": {
+            "added_noise_ps": 128.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 16.6324,
+              "NYALES20": -4.97627,
+              "TIGOCONC": -2.09022,
+              "TSUKUB32": -5.57487,
+              "URUMQI": -2.73681,
+              "WESTFORD": -5.26459,
+              "WETTZELL": -4.20194
+            },
+            "observations": 2896,
+            "parameters": 25,
+            "reduced_chi2_with_formal_errors": 174.065,
+            "rms_ps": 128.711,
+            "wrms_ps": 128.411
+          },
+          "doppio_on_calc_apriori": {
+            "added_noise_ps": 1024.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 164.108,
+              "NYALES20": 17.9682,
+              "TIGOCONC": -9.26121,
+              "TSUKUB32": -4.55084,
+              "URUMQI": 5.00486,
+              "WESTFORD": 2.68867,
+              "WETTZELL": 31.2907
+            },
+            "observations": 2896,
+            "parameters": 25,
+            "reduced_chi2_with_formal_errors": 13459.0,
+            "rms_ps": 1602.35,
+            "wrms_ps": 1601.71
+          }
+        },
+        "the same and station positions": {
+          "baseline_length_minus_calc_fit": {
+            "calc_doppio_troposphere": {
+              "FORTLEZA": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 8.74841
+              },
+              "TIGOCONC": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 10.887
+              },
+              "TSUKUB32": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 10.1096
+              },
+              "URUMQI": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 5.81406
+              },
+              "WESTFORD": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 8.06119
+              },
+              "WETTZELL": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 0.572219
+              },
+              "all": {
+                "max": 10.887,
+                "mean": 7.36542,
+                "n": 6,
+                "rms": 8.12793,
+                "sd": 3.43713
+              }
+            },
+            "doppio": {
+              "FORTLEZA": {
+                "apriori_mm": 160.781,
+                "estimated_mm": 6.91028
+              },
+              "TIGOCONC": {
+                "apriori_mm": 593.706,
+                "estimated_mm": 5.09404
+              },
+              "TSUKUB32": {
+                "apriori_mm": 112.742,
+                "estimated_mm": 12.0905
+              },
+              "URUMQI": {
+                "apriori_mm": -49.7146,
+                "estimated_mm": 3.71578
+              },
+              "WESTFORD": {
+                "apriori_mm": 180.105,
+                "estimated_mm": 8.99263
+              },
+              "WETTZELL": {
+                "apriori_mm": 15.4078,
+                "estimated_mm": -1.69735
+              },
+              "all": {
+                "max": 12.0905,
+                "mean": 5.85099,
+                "n": 6,
+                "rms": 7.27367,
+                "sd": 4.32114
+              }
+            },
+            "doppio_on_calc_apriori": {
+              "FORTLEZA": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 7.57761
+              },
+              "TIGOCONC": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 9.05539
+              },
+              "TSUKUB32": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 12.0641
+              },
+              "URUMQI": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 4.1876
+              },
+              "WESTFORD": {
+                "apriori_mm": 0.0,
+                "estimated_mm": 8.83933
+              },
+              "WETTZELL": {
+                "apriori_mm": 0.0,
+                "estimated_mm": -0.787763
+              },
+              "all": {
+                "max": 12.0641,
+                "mean": 6.82271,
+                "n": 6,
+                "rms": 7.97133,
+                "sd": 4.12223
+              }
+            },
+            "doppio_on_calc_apriori_minus_calc_doppio_troposphere": {
+              "max": 1.95445,
+              "mean": -0.542709,
+              "n": 6,
+              "rms": 1.50808,
+              "sd": 1.40705
+            }
+          },
+          "calc": {
+            "added_noise_ps": 43.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 199.83,
+              "NYALES20": 53.3193,
+              "TIGOCONC": 100.713,
+              "TSUKUB32": 44.1779,
+              "URUMQI": 2.63792,
+              "WESTFORD": 22.3459,
+              "WETTZELL": 63.8946
+            },
+            "observations": 2896,
+            "parameters": 357,
+            "position_adjustment_mm": {
+              "FORTLEZA": 307.222,
+              "TIGOCONC": 2643.77,
+              "TSUKUB32": 909.075,
+              "URUMQI": 329.021,
+              "WESTFORD": 186.374,
+              "WETTZELL": 161.418
+            },
+            "reduced_chi2_with_formal_errors": 20.4368,
+            "rms_ps": 44.8529,
+            "wrms_ps": 42.9194
+          },
+          "calc_doppio_troposphere": {
+            "added_noise_ps": 43.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 13.2169,
+              "NYALES20": -4.19189,
+              "TIGOCONC": -3.96097,
+              "TSUKUB32": -5.6426,
+              "URUMQI": -3.63636,
+              "WESTFORD": -5.01781,
+              "WETTZELL": -4.17295
+            },
+            "observations": 2896,
+            "parameters": 357,
+            "position_adjustment_mm": {
+              "FORTLEZA": 305.739,
+              "TIGOCONC": 2647.01,
+              "TSUKUB32": 911.3,
+              "URUMQI": 331.219,
+              "WESTFORD": 194.212,
+              "WETTZELL": 162.203
+            },
+            "reduced_chi2_with_formal_errors": 20.3634,
+            "rms_ps": 44.753,
+            "wrms_ps": 42.8107
+          },
+          "doppio": {
+            "added_noise_ps": 42.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 12.2865,
+              "NYALES20": -4.41143,
+              "TIGOCONC": -6.02046,
+              "TSUKUB32": -5.64953,
+              "URUMQI": -3.31274,
+              "WESTFORD": -4.99337,
+              "WETTZELL": -4.12124
+            },
+            "observations": 2896,
+            "parameters": 357,
+            "position_adjustment_mm": {
+              "FORTLEZA": 23.4838,
+              "TIGOCONC": 12.4251,
+              "TSUKUB32": 16.5858,
+              "URUMQI": 19.1104,
+              "WESTFORD": 11.8177,
+              "WETTZELL": 6.80579
+            },
+            "reduced_chi2_with_formal_errors": 19.8019,
+            "rms_ps": 43.6881,
+            "wrms_ps": 41.7648
+          },
+          "doppio_on_calc_apriori": {
+            "added_noise_ps": 43.0,
+            "mean_zenith_wet_adjustment_mm": {
+              "FORTLEZA": 13.1297,
+              "NYALES20": -4.22013,
+              "TIGOCONC": -5.05042,
+              "TSUKUB32": -5.89979,
+              "URUMQI": -3.39737,
+              "WESTFORD": -5.10542,
+              "WETTZELL": -4.22414
+            },
+            "observations": 2896,
+            "parameters": 357,
+            "position_adjustment_mm": {
+              "FORTLEZA": 308.37,
+              "TIGOCONC": 2646.39,
+              "TSUKUB32": 908.4,
+              "URUMQI": 331.348,
+              "WESTFORD": 192.88,
+              "WETTZELL": 162.425
+            },
+            "reduced_chi2_with_formal_errors": 20.4381,
+            "rms_ps": 44.717,
+            "wrms_ps": 42.8051
+          }
+        }
+      },
+      "observations_used": 2896,
+      "reference_station": "NYALES20"
+    },
+    "stations": [
+      "FORTLEZA",
+      "NYALES20",
+      "TIGOCONC",
+      "TSUKUB32",
+      "URUMQI",
+      "WESTFORD",
+      "WETTZELL"
+    ]
+  },
+  "20261109-r11285": {
+    "calc_version": 11.02,
+    "near_field": {
+      "1e10_au": {
+        "minus_consensus_ps": {
+          "max": 2.61897,
+          "mean": 0.109527,
+          "n": 3091,
+          "rms": 0.785733,
+          "sd": 0.778062
+        },
+        "minus_far_field_ps": {
+          "max": 2.62992,
+          "mean": 0.113445,
+          "n": 3091,
+          "rms": 0.785626,
+          "sd": 0.777392
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00452069,
+          "mean": 0.0000361974,
+          "n": 3091,
+          "rms": 0.000273193,
+          "sd": 0.000270784
+        }
+      },
+      "1e12_au": {
+        "minus_consensus_ps": {
+          "max": 0.0678606,
+          "mean": -0.0027483,
+          "n": 3091,
+          "rms": 0.0189565,
+          "sd": 0.0187562
+        },
+        "minus_far_field_ps": {
+          "max": 0.026288,
+          "mean": 0.00116926,
+          "n": 3091,
+          "rms": 0.00789873,
+          "sd": 0.0078117
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00448599,
+          "mean": 0.0000352773,
+          "n": 3091,
+          "rms": 0.000270028,
+          "sd": 0.000267713
+        }
+      },
+      "1e14_au": {
+        "minus_consensus_ps": {
+          "max": 0.0617631,
+          "mean": -0.00387106,
+          "n": 3091,
+          "rms": 0.0172721,
+          "sd": 0.0168327
+        },
+        "minus_far_field_ps": {
+          "max": 0.00452416,
+          "mean": 0.0000465012,
+          "n": 3091,
+          "rms": 0.000291694,
+          "sd": 0.000287963
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00448253,
+          "mean": 0.0000353467,
+          "n": 3091,
+          "rms": 0.000270047,
+          "sd": 0.000267724
+        }
+      },
+      "1e6_au": {
+        "minus_consensus_ps": {
+          "max": 26299.3,
+          "mean": 1134.09,
+          "n": 3091,
+          "rms": 7855.88,
+          "sd": 7773.59
+        },
+        "minus_far_field_ps": {
+          "max": 26299.3,
+          "mean": 1134.09,
+          "n": 3091,
+          "rms": 7855.88,
+          "sd": 7773.59
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.440644,
+          "mean": 0.00904748,
+          "n": 3091,
+          "rms": 0.172808,
+          "sd": 0.172571
+        }
+      },
+      "1e8_au": {
+        "minus_consensus_ps": {
+          "max": 262.982,
+          "mean": 11.3371,
+          "n": 3091,
+          "rms": 78.5587,
+          "sd": 77.7364
+        },
+        "minus_far_field_ps": {
+          "max": 262.993,
+          "mean": 11.341,
+          "n": 3091,
+          "rms": 78.5588,
+          "sd": 77.7359
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00849668,
+          "mean": 0.000125312,
+          "n": 3091,
+          "rms": 0.00178891,
+          "sd": 0.00178451
+        }
+      },
+      "checks": [
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.00483691,
+          "what": "near field - far field, rms at 1e8 au over rms at 1e10 au, minus 100"
+        },
+        {
+          "bound": 0.001,
+          "ok": true,
+          "value": 0.000291694,
+          "what": "near field - far field at 1e14 au: rms [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.00452416,
+          "what": "near field - far field at 1e14 au: max [ps]"
+        }
+      ],
+      "largest_difference_at_1e14_au": {
+        "elongation_from_the_sun_deg": 15.2392,
+        "ps": -0.00452416,
+        "solar_gravitational_delay_ps": 1997.08,
+        "source": "1354-152"
+      }
+    },
+    "observations": 3091,
+    "producer": "vgosDbCalc-0.5.3 (Piney River) executed from /sgpvlbi/progs/nusolve-0.8.3.3/bin/vgosDbCalc on gs61av-vlbiprd01[x86_64] Linux 5.4.0-227-generic",
+    "stage_b": {
+      "checks": [
+        {
+          "bound": 0.25,
+          "ok": true,
+          "value": 0.131794,
+          "what": "ladder rung 0, Calc's matrices and ephemeris through the pipeline: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 0.0,
+          "what": "TableEarth wrapper - the pipeline's own EOP path: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.0000990675,
+          "what": "gravitational delay, doppio (DE440) - Cal-Bend: max [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.639648,
+          "what": "solid tide, doppio - Cal-EarthTide: max [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.00394615,
+          "what": "eq. 11.10 term, doppio - Calc: max [ps]"
+        },
+        {
+          "bound": 0.05,
+          "ok": true,
+          "value": 0.0167642,
+          "what": "ocean loading on Calc 11's coefficients, doppio - Cal-OceanLoad: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.000082223,
+          "what": "libration, doppio - Calc 11: max [ps]"
+        },
+        {
+          "bound": 0.1,
+          "ok": true,
+          "value": 0.0440946,
+          "what": "pole tide with Calc's reference pole, doppio's formula - Cal-PoleTide: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00066496,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00179739,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00216595,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00211111,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00106331,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00201707,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.002178,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.0000223165,
+          "what": "closure of the stage-B total against ladder and terms: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 1.22146e-7,
+          "what": "R11285: Calc's Earth velocity - doppio's reading of the matched DE [m/s]"
+        }
+      ],
+      "earth_orientation": {
+        "calc_apriori_minus_doppio_interpolation": {
+          "table_read_at_tt_as_calc_does": {
+            "ut1_us": {
+              "max": 0.680692,
+              "mean": -0.431253,
+              "n": 530,
+              "rms": 0.485777,
+              "sd": 0.223606
+            },
+            "xp_uas": {
+              "max": 4.20989,
+              "mean": 1.35181,
+              "n": 530,
+              "rms": 2.87401,
+              "sd": 2.53624
+            },
+            "yp_uas": {
+              "max": 3.37321,
+              "mean": -1.66641,
+              "n": 530,
+              "rms": 1.82973,
+              "sd": 0.755634
+            }
+          },
+          "table_read_at_utc": {
+            "ut1_us": {
+              "max": 1.35311,
+              "mean": -1.12079,
+              "n": 530,
+              "rms": 1.1398,
+              "sd": 0.207288
+            },
+            "xp_uas": {
+              "max": 5.03195,
+              "mean": 0.599158,
+              "n": 530,
+              "rms": 2.63692,
+              "sd": 2.56795
+            },
+            "yp_uas": {
+              "max": 2.92151,
+              "mean": -1.12909,
+              "n": 530,
+              "rms": 1.36699,
+              "sd": 0.770595
+            }
+          }
+        },
+        "cip_xys_minus_calc_uas": {
+          "max": 0.561948,
+          "mean": -0.0112318,
+          "n": 1590,
+          "rms": 0.362935,
+          "sd": 0.362761
+        },
+        "matrix_minus_calc_1e-12": {
+          "max": 48.4888,
+          "mean": -1.58481,
+          "n": 4770,
+          "rms": 18.6608,
+          "sd": 18.5933
+        },
+        "matrix_rate_minus_calc_1e-16_per_s": {
+          "max": 41.9493,
+          "mean": 0.0308978,
+          "n": 4770,
+          "rms": 16.3535,
+          "sd": 16.3535
+        },
+        "nutation_model": "Iau2006A"
+      },
+      "ephemeris_vectors": {
+        "de405": {
+          "earth_position_m": {
+            "max": 2032.14,
+            "mean": 2029.48,
+            "n": 530,
+            "rms": 2029.48,
+            "sd": 1.36049
+          },
+          "earth_velocity_m_s": {
+            "max": 0.000175939,
+            "mean": 0.000175276,
+            "n": 530,
+            "rms": 0.000175276,
+            "sd": 3.34547e-7
+          },
+          "moon_geocentric_m": {
+            "max": 11.4402,
+            "mean": 11.3066,
+            "n": 530,
+            "rms": 11.3067,
+            "sd": 0.0623098
+          },
+          "sun_geocentric_m": {
+            "max": 1518.7,
+            "mean": 1516.26,
+            "n": 530,
+            "rms": 1516.26,
+            "sd": 1.27897
+          }
+        },
+        "de421": {
+          "earth_position_m": {
+            "max": 0.604766,
+            "mean": 0.292513,
+            "n": 530,
+            "rms": 0.339715,
+            "sd": 0.172749
+          },
+          "earth_velocity_m_s": {
+            "max": 1.22146e-7,
+            "mean": 5.90804e-8,
+            "n": 530,
+            "rms": 6.86139e-8,
+            "sd": 3.48909e-8
+          },
+          "moon_geocentric_m": {
+            "max": 0.0198207,
+            "mean": 0.00959649,
+            "n": 530,
+            "rms": 0.0111448,
+            "sd": 0.00566698
+          },
+          "sun_geocentric_m": {
+            "max": 0.60485,
+            "mean": 0.292556,
+            "n": 530,
+            "rms": 0.339764,
+            "sd": 0.172774
+          }
+        },
+        "de440s": {
+          "earth_position_m": {
+            "max": 115565.0,
+            "mean": 115564.0,
+            "n": 530,
+            "rms": 115564.0,
+            "sd": 0.303159
+          },
+          "earth_velocity_m_s": {
+            "max": 0.0000252129,
+            "mean": 0.0000249512,
+            "n": 530,
+            "rms": 0.0000249515,
+            "sd": 1.25886e-7
+          },
+          "moon_geocentric_m": {
+            "max": 3.62355,
+            "mean": 3.57747,
+            "n": 530,
+            "rms": 3.57753,
+            "sd": 0.020267
+          },
+          "sun_geocentric_m": {
+            "max": 138.593,
+            "mean": 137.086,
+            "n": 530,
+            "rms": 137.088,
+            "sd": 0.767186
+          }
+        },
+        "file_tag": "DE421JPL",
+        "matched": "de421"
+      },
+      "ladder_ps": {
+        "0_calc_rotation_calc_ephemeris": {
+          "max": 0.131794,
+          "mean": 0.00294042,
+          "n": 3091,
+          "rms": 0.034806,
+          "sd": 0.0346816
+        },
+        "1_doppio_matrix_calc_scan_eop": {
+          "max": 0.150831,
+          "mean": 0.0054306,
+          "n": 3091,
+          "rms": 0.0471262,
+          "sd": 0.0468123
+        },
+        "2_doppio_eop_interpolation": {
+          "max": 1.23502,
+          "mean": -0.0353575,
+          "n": 3091,
+          "rms": 0.306139,
+          "sd": 0.304091
+        },
+        "3_de440": {
+          "max": 1.23421,
+          "mean": -0.0350429,
+          "n": 3091,
+          "rms": 0.306139,
+          "sd": 0.304127
+        },
+        "calc_time_tag_of_the_eop_table": {
+          "max": 1.13179,
+          "mean": 0.14462,
+          "n": 3091,
+          "rms": 0.408434,
+          "sd": 0.381973
+        },
+        "increments": {
+          "eop_interpolation": {
+            "max": 1.23325,
+            "mean": 0.0407881,
+            "n": 3091,
+            "rms": 0.294263,
+            "sd": 0.291423
+          },
+          "ephemeris": {
+            "max": 0.0025778,
+            "mean": -0.000314537,
+            "n": 3091,
+            "rms": 0.000790631,
+            "sd": 0.000725371
+          },
+          "rotation_matrix": {
+            "max": 0.105521,
+            "mean": -0.00249018,
+            "n": 3091,
+            "rms": 0.0323407,
+            "sd": 0.0322447
+          }
+        }
+      },
+      "stage_a_residual_ps": {
+        "max": 0.1054,
+        "mean": -0.00117387,
+        "n": 3091,
+        "rms": 0.0212841,
+        "sd": 0.0212517
+      },
+      "stations": {
+        "FORTLEZA": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 295,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.000700125,
+            "mean": 0.0000188638,
+            "n": 295,
+            "rms": 0.000259711,
+            "sd": 0.000259025
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00066496,
+            "mean": -0.0000901902,
+            "n": 295,
+            "rms": 0.000303078,
+            "sd": 0.000289347
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 66.1942,
+            "mean": -2.23317,
+            "n": 295,
+            "rms": 7.76948,
+            "sd": 7.44162
+          },
+          "lowest_elevation_deg": 5.45334,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -66.1942,
+            "wet": 24.7898
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 0,
+            "calc_rms_mm": 30.0896,
+            "doppio_minus_calc_rms_mm": 0.0000149636
+          },
+          "scans": 295,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 24.7898,
+            "mean": 1.14278,
+            "n": 295,
+            "rms": 3.50192,
+            "sd": 3.31021
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 12.0459,
+            "mean": 7.60436,
+            "n": 295,
+            "rms": 7.94613,
+            "sd": 2.30539
+          }
+        },
+        "HART15M": {
+          "axis_offset_doppio_over_calc_minus_1_ppm": {
+            "max": 17.77,
+            "mean": -0.613372,
+            "n": 321,
+            "rms": 2.48659,
+            "sd": 2.40976
+          },
+          "axis_offset_minus_calc_ps": {
+            "max": 0.00709711,
+            "mean": 0.00199481,
+            "n": 321,
+            "rms": 0.00443852,
+            "sd": 0.003965
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.0016675,
+            "mean": -0.000307242,
+            "n": 321,
+            "rms": 0.000777834,
+            "sd": 0.000714582
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00179739,
+            "mean": 0.000202906,
+            "n": 321,
+            "rms": 0.000951074,
+            "sd": 0.000929178
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 50.9678,
+            "mean": -1.72949,
+            "n": 321,
+            "rms": 6.54283,
+            "sd": 6.31011
+          },
+          "lowest_elevation_deg": 5.14991,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -47.9379,
+            "wet": 48.1999
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 1,
+            "calc_rms_mm": 15.9247,
+            "doppio_minus_calc_rms_mm": 7.72193e-6
+          },
+          "scans": 321,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 48.1999,
+            "mean": 1.50218,
+            "n": 321,
+            "rms": 4.91233,
+            "sd": 4.67702
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 34.7484,
+            "mean": 31.4169,
+            "n": 321,
+            "rms": 31.5982,
+            "sd": 3.37996
+          }
+        },
+        "MATERA": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 281,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.0021241,
+            "mean": 0.0000233227,
+            "n": 281,
+            "rms": 0.000878239,
+            "sd": 0.000877929
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00216595,
+            "mean": 0.000331072,
+            "n": 281,
+            "rms": 0.0012433,
+            "sd": 0.00119841
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 36.5777,
+            "mean": -1.58316,
+            "n": 281,
+            "rms": 5.30094,
+            "sd": 5.05901
+          },
+          "lowest_elevation_deg": 5.54285,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -36.5777,
+            "wet": -21.3025
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 2,
+            "calc_rms_mm": 4.94902,
+            "doppio_minus_calc_rms_mm": 2.39953e-6
+          },
+          "scans": 281,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 23.566,
+            "mean": -1.11749,
+            "n": 281,
+            "rms": 3.62459,
+            "sd": 3.44803
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 37.5681,
+            "mean": 30.5503,
+            "n": 281,
+            "rms": 30.9938,
+            "sd": 5.22412
+          }
+        },
+        "NOTO": {
+          "axis_offset_doppio_over_calc_minus_1_ppm": {
+            "max": 11.0578,
+            "mean": -0.188879,
+            "n": 253,
+            "rms": 1.9743,
+            "sd": 1.96524
+          },
+          "axis_offset_minus_calc_ps": {
+            "max": 0.00763933,
+            "mean": 0.000889366,
+            "n": 253,
+            "rms": 0.00518517,
+            "sd": 0.00510833
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00206505,
+            "mean": 0.000113348,
+            "n": 253,
+            "rms": 0.000879476,
+            "sd": 0.000872142
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00211111,
+            "mean": 0.00033301,
+            "n": 253,
+            "rms": 0.0012155,
+            "sd": 0.00116899
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 52.1501,
+            "mean": -1.42068,
+            "n": 253,
+            "rms": 5.99097,
+            "sd": 5.82008
+          },
+          "lowest_elevation_deg": 5.54264,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -51.3365,
+            "wet": -21.9989
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 3,
+            "calc_rms_mm": 5.30814,
+            "doppio_minus_calc_rms_mm": 2.57347e-6
+          },
+          "scans": 253,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 21.9989,
+            "mean": -0.105312,
+            "n": 253,
+            "rms": 2.18324,
+            "sd": 2.18069
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 40.1024,
+            "mean": 35.2968,
+            "n": 253,
+            "rms": 35.5914,
+            "sd": 4.57
+          }
+        },
+        "NYALE13S": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 250,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00100453,
+            "mean": 0.0000168135,
+            "n": 250,
+            "rms": 0.00042979,
+            "sd": 0.000429461
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00106331,
+            "mean": 0.000327215,
+            "n": 250,
+            "rms": 0.000554891,
+            "sd": 0.000448146
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 8.14948,
+            "mean": 1.20177,
+            "n": 250,
+            "rms": 2.15487,
+            "sd": 1.78864
+          },
+          "lowest_elevation_deg": 15.4065,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 7.55761,
+            "wet": -0.158312
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 4,
+            "calc_rms_mm": 7.07398,
+            "doppio_minus_calc_rms_mm": 3.05632e-6
+          },
+          "scans": 250,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 0.472138,
+            "mean": 0.0348629,
+            "n": 250,
+            "rms": 0.0828492,
+            "sd": 0.075157
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 18.1259,
+            "mean": -8.86317,
+            "n": 250,
+            "rms": 10.3485,
+            "sd": 5.34184
+          }
+        },
+        "ONSALA60": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 248,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00190477,
+            "mean": 0.000102685,
+            "n": 248,
+            "rms": 0.000846498,
+            "sd": 0.000840247
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00201707,
+            "mean": 0.000513641,
+            "n": 248,
+            "rms": 0.00114399,
+            "sd": 0.00102219
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 7.7093,
+            "mean": 0.408586,
+            "n": 248,
+            "rms": 1.09468,
+            "sd": 1.01557
+          },
+          "lowest_elevation_deg": 5.12274,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -2.86193,
+            "wet": 4.89941
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 5,
+            "calc_rms_mm": 3.95245,
+            "doppio_minus_calc_rms_mm": 1.66334e-6
+          },
+          "scans": 248,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 6.87121,
+            "mean": 0.140274,
+            "n": 248,
+            "rms": 0.685467,
+            "sd": 0.67096
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 27.1859,
+            "mean": 14.846,
+            "n": 248,
+            "rms": 16.3312,
+            "sd": 6.80476
+          }
+        },
+        "WETTZELL": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 272,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00206648,
+            "mean": 0.000147539,
+            "n": 272,
+            "rms": 0.000875831,
+            "sd": 0.000863315
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.002178,
+            "mean": 0.000406244,
+            "n": 272,
+            "rms": 0.00125021,
+            "sd": 0.00118237
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 18.3952,
+            "mean": -0.495577,
+            "n": 272,
+            "rms": 2.34464,
+            "sd": 2.29167
+          },
+          "lowest_elevation_deg": 5.85475,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -18.0495,
+            "wet": 39.721
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 6,
+            "calc_rms_mm": 5.26086,
+            "doppio_minus_calc_rms_mm": 2.40441e-6
+          },
+          "scans": 272,
+          "troposphere_source": "VMF3 site product (GPT3 for stations it lacks)",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 39.721,
+            "mean": 1.41574,
+            "n": 272,
+            "rms": 5.00069,
+            "sd": 4.7961
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 21.6719,
+            "mean": 11.8176,
+            "n": 272,
+            "rms": 12.6114,
+            "sd": 4.40365
+          }
+        }
+      },
+      "terms_ps": {
+        "atmosphere_coupling": {
+          "calc": {
+            "max": 0.0762524,
+            "mean": -0.00331286,
+            "n": 3091,
+            "rms": 0.0122678,
+            "sd": 0.0118121
+          },
+          "doppio": {
+            "max": 0.0801986,
+            "mean": -0.00349102,
+            "n": 3091,
+            "rms": 0.0128328,
+            "sd": 0.0123489
+          },
+          "doppio_minus_calc": {
+            "max": 0.00394615,
+            "mean": -0.00017816,
+            "n": 3091,
+            "rms": 0.000619403,
+            "sd": 0.000593228
+          }
+        },
+        "axis_offset_calc_offsets": {
+          "calc": {
+            "max": 6081.0,
+            "mean": -29.5141,
+            "n": 3091,
+            "rms": 2988.24,
+            "sd": 2988.09
+          },
+          "doppio": {
+            "max": 6081.0,
+            "mean": -29.514,
+            "n": 3091,
+            "rms": 2988.24,
+            "sd": 2988.09
+          },
+          "doppio_minus_calc": {
+            "max": 0.00763933,
+            "mean": 0.0000802452,
+            "n": 3091,
+            "rms": 0.00338753,
+            "sd": 0.00338658
+          }
+        },
+        "calc11_ocean_loading_minus_its_calc10_form": {
+          "calc10_form": {
+            "max": 185.324,
+            "mean": 0.914543,
+            "n": 3091,
+            "rms": 43.2835,
+            "sd": 43.2738
+          },
+          "difference": {
+            "max": 13.6401,
+            "mean": 0.582543,
+            "n": 3091,
+            "rms": 3.13625,
+            "sd": 3.08167
+          }
+        },
+        "gravitational_calc_ephemeris": {
+          "calc": {
+            "max": 3388.8,
+            "mean": -29.72,
+            "n": 3091,
+            "rms": 458.101,
+            "sd": 457.136
+          },
+          "doppio": {
+            "max": 3388.8,
+            "mean": -29.72,
+            "n": 3091,
+            "rms": 458.101,
+            "sd": 457.136
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000894741,
+            "mean": 9.99336e-7,
+            "n": 3091,
+            "rms": 9.98546e-6,
+            "sd": 9.93533e-6
+          }
+        },
+        "gravitational_de440": {
+          "calc": {
+            "max": 3388.8,
+            "mean": -29.72,
+            "n": 3091,
+            "rms": 458.101,
+            "sd": 457.136
+          },
+          "doppio": {
+            "max": 3388.8,
+            "mean": -29.72,
+            "n": 3091,
+            "rms": 458.101,
+            "sd": 457.136
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000990675,
+            "mean": 9.47065e-7,
+            "n": 3091,
+            "rms": 0.0000102531,
+            "sd": 0.0000102093
+          }
+        },
+        "libration": {
+          "calc": {
+            "max": 5.79809,
+            "mean": -0.15505,
+            "n": 3091,
+            "rms": 1.81275,
+            "sd": 1.80611
+          },
+          "doppio": {
+            "max": 5.79807,
+            "mean": -0.15505,
+            "n": 3091,
+            "rms": 1.81275,
+            "sd": 1.80611
+          },
+          "doppio_minus_calc": {
+            "max": 0.000082223,
+            "mean": 5.94008e-7,
+            "n": 3091,
+            "rms": 0.000014671,
+            "sd": 0.000014659
+          }
+        },
+        "ocean_loading_calc_coefficients": {
+          "calc": {
+            "max": 182.426,
+            "mean": 1.49709,
+            "n": 3091,
+            "rms": 42.4101,
+            "sd": 42.3837
+          },
+          "doppio": {
+            "max": 182.421,
+            "mean": 1.49689,
+            "n": 3091,
+            "rms": 42.4096,
+            "sd": 42.3832
+          },
+          "doppio_minus_calc": {
+            "max": 0.0167642,
+            "mean": -0.000194213,
+            "n": 3091,
+            "rms": 0.00293592,
+            "sd": 0.00292949
+          }
+        },
+        "ocean_pole_tide_loading_not_in_doppio": {
+          "calc": {
+            "max": 1.18014,
+            "mean": 0.19785,
+            "n": 3091,
+            "rms": 0.428922,
+            "sd": 0.380565
+          }
+        },
+        "pole_tide": {
+          "calc": {
+            "max": 13.2706,
+            "mean": -2.98786,
+            "n": 3091,
+            "rms": 5.44767,
+            "sd": 4.55519
+          },
+          "doppio": {
+            "max": 9.00692,
+            "mean": 1.25567,
+            "n": 3091,
+            "rms": 3.30314,
+            "sd": 3.05516
+          },
+          "doppio_minus_calc": {
+            "max": 21.6286,
+            "mean": 4.24353,
+            "n": 3091,
+            "rms": 8.56009,
+            "sd": 7.43421
+          }
+        },
+        "pole_tide_reference_pole_minus_calc": {
+          "iers2003_mean_pole": {
+            "max": 27.7071,
+            "mean": 5.21972,
+            "n": 3091,
+            "rms": 10.8428,
+            "sd": 9.50377
+          },
+          "iers2003_mean_pole_and_32mm_radial_coefficient": {
+            "max": 27.2323,
+            "mean": 5.146,
+            "n": 3091,
+            "rms": 10.6651,
+            "sd": 9.34148
+          },
+          "iers2010_mean_pole": {
+            "max": 0.0440946,
+            "mean": -0.00323728,
+            "n": 3091,
+            "rms": 0.0166241,
+            "sd": 0.0163058
+          },
+          "iers2018_secular_pole": {
+            "max": 21.6295,
+            "mean": 4.24352,
+            "n": 3091,
+            "rms": 8.56012,
+            "sd": 7.43426
+          },
+          "no_reference_pole": {
+            "max": 21.9626,
+            "mean": 5.13903,
+            "n": 3091,
+            "rms": 8.33139,
+            "sd": 6.55762
+          }
+        },
+        "solid_tide": {
+          "calc": {
+            "max": 1014.26,
+            "mean": 15.6579,
+            "n": 3091,
+            "rms": 286.749,
+            "sd": 286.321
+          },
+          "doppio": {
+            "max": 1014.12,
+            "mean": 15.6504,
+            "n": 3091,
+            "rms": 286.694,
+            "sd": 286.267
+          },
+          "doppio_minus_calc": {
+            "max": 0.639648,
+            "mean": -0.00749533,
+            "n": 3091,
+            "rms": 0.187596,
+            "sd": 0.187446
+          }
+        },
+        "solid_tide_without_step2_terms_beyond_the_table": {
+          "doppio_minus_calc": {
+            "max": 0.716127,
+            "mean": -0.00269037,
+            "n": 3091,
+            "rms": 0.212377,
+            "sd": 0.21236
+          },
+          "the_terms": {
+            "max": 0.132544,
+            "mean": -0.00480497,
+            "n": 3091,
+            "rms": 0.0358363,
+            "sd": 0.0355127
+          }
+        },
+        "subdaily_eop_desai_sibois": {
+          "calc": {
+            "max": 123.101,
+            "mean": 1.05152,
+            "n": 3091,
+            "rms": 32.888,
+            "sd": 32.8712
+          },
+          "doppio": {
+            "max": 120.756,
+            "mean": 1.26257,
+            "n": 3091,
+            "rms": 32.0992,
+            "sd": 32.0744
+          },
+          "doppio_minus_calc": {
+            "max": 12.0641,
+            "mean": 0.211059,
+            "n": 3091,
+            "rms": 3.47881,
+            "sd": 3.47241
+          }
+        },
+        "subdaily_eop_iers2010": {
+          "calc": {
+            "max": 123.101,
+            "mean": 1.05152,
+            "n": 3091,
+            "rms": 32.888,
+            "sd": 32.8712
+          },
+          "doppio": {
+            "max": 123.024,
+            "mean": 1.05483,
+            "n": 3091,
+            "rms": 32.8733,
+            "sd": 32.8564
+          },
+          "doppio_minus_calc": {
+            "max": 1.07056,
+            "mean": 0.00331721,
+            "n": 3091,
+            "rms": 0.276706,
+            "sd": 0.276686
+          }
+        },
+        "subdaily_eop_iers2010_time_argument_minus_calc": {
+          "tt_minus_utc_late": {
+            "max": 0.350349,
+            "mean": 0.000284637,
+            "n": 3091,
+            "rms": 0.100614,
+            "sd": 0.100613
+          },
+          "ut1": {
+            "max": 1.07002,
+            "mean": 0.00314906,
+            "n": 3091,
+            "rms": 0.276395,
+            "sd": 0.276377
+          }
+        }
+      },
+      "total_ps": {
+        "calc_theoretical_minus_doppio": {
+          "max": 22.0489,
+          "mean": -4.27098,
+          "n": 3091,
+          "rms": 8.50975,
+          "sd": 7.36033
+        },
+        "closure_against_ladder_and_terms": {
+          "max": 0.0000223165,
+          "mean": -1.11497e-7,
+          "n": 3091,
+          "rms": 3.84665e-6,
+          "sd": 3.84503e-6
+        }
+      },
+      "troposphere": "Vmf3"
+    },
+    "stage_c": {
+      "not_run": "missing EOP (IERS finals2000A): eop/finals2000A.all is not available in the data store $DOPPIO_DATA (missing eop/finals2000A.all in $DOPPIO_DATA (offline: DOPPIO_OFFLINE is set; source https://datacenter.iers.org/data/latestVersion/finals.all.iau2000.txt)). Download https://datacenter.iers.org/data/latestVersion/finals.all.iau2000.txt to that path, or run once online (no DOPPIO_OFFLINE, [data] offline = false) so that doppio fetches it"
+    },
+    "stations": [
+      "FORTLEZA",
+      "HART15M",
+      "MATERA",
+      "NOTO",
+      "NYALE13S",
+      "ONSALA60",
+      "WETTZELL"
+    ]
+  },
+  "20261120-i26324": {
+    "calc_version": 11.02,
+    "near_field": {
+      "1e10_au": {
+        "minus_consensus_ps": {
+          "max": 1.4473,
+          "mean": -0.382675,
+          "n": 42,
+          "rms": 0.767477,
+          "sd": 0.665267
+        },
+        "minus_far_field_ps": {
+          "max": 1.50313,
+          "mean": -0.433892,
+          "n": 42,
+          "rms": 0.793873,
+          "sd": 0.66481
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000225514,
+          "mean": -0.0000421206,
+          "n": 42,
+          "rms": 0.0000842979,
+          "sd": 0.0000730205
+        }
+      },
+      "1e12_au": {
+        "minus_consensus_ps": {
+          "max": 0.0631509,
+          "mean": 0.0468372,
+          "n": 42,
+          "rms": 0.0474263,
+          "sd": 0.00745224
+        },
+        "minus_far_field_ps": {
+          "max": 0.0150678,
+          "mean": -0.00438016,
+          "n": 42,
+          "rms": 0.00793464,
+          "sd": 0.0066161
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000267147,
+          "mean": -0.0000421096,
+          "n": 42,
+          "rms": 0.0000976906,
+          "sd": 0.0000881489
+        }
+      },
+      "1e14_au": {
+        "minus_consensus_ps": {
+          "max": 0.0569857,
+          "mean": 0.0511327,
+          "n": 42,
+          "rms": 0.0511895,
+          "sd": 0.0024099
+        },
+        "minus_far_field_ps": {
+          "max": 0.000275821,
+          "mean": -0.0000845826,
+          "n": 42,
+          "rms": 0.000121983,
+          "sd": 0.0000878953
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.000260209,
+          "mean": -0.0000415443,
+          "n": 42,
+          "rms": 0.0000970224,
+          "sd": 0.0000876779
+        }
+      },
+      "1e6_au": {
+        "minus_consensus_ps": {
+          "max": 15030.8,
+          "mean": -4338.46,
+          "n": 42,
+          "rms": 7938.75,
+          "sd": 6648.43
+        },
+        "minus_far_field_ps": {
+          "max": 15030.9,
+          "mean": -4338.51,
+          "n": 42,
+          "rms": 7938.78,
+          "sd": 6648.43
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.425649,
+          "mean": -0.000648754,
+          "n": 42,
+          "rms": 0.243593,
+          "sd": 0.243592
+        }
+      },
+      "1e8_au": {
+        "minus_consensus_ps": {
+          "max": 150.253,
+          "mean": -43.3339,
+          "n": 42,
+          "rms": 79.3602,
+          "sd": 66.4846
+        },
+        "minus_far_field_ps": {
+          "max": 150.309,
+          "mean": -43.3851,
+          "n": 42,
+          "rms": 79.3878,
+          "sd": 66.4842
+        },
+        "minus_far_field_towards_the_source_as_seen_ps": {
+          "max": 0.00407313,
+          "mean": -0.0000430932,
+          "n": 42,
+          "rms": 0.00237828,
+          "sd": 0.00237789
+        }
+      },
+      "checks": [
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.000629824,
+          "what": "near field - far field, rms at 1e8 au over rms at 1e10 au, minus 100"
+        },
+        {
+          "bound": 0.001,
+          "ok": true,
+          "value": 0.000121983,
+          "what": "near field - far field at 1e14 au: rms [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.000275821,
+          "what": "near field - far field at 1e14 au: max [ps]"
+        }
+      ],
+      "largest_difference_at_1e14_au": {
+        "elongation_from_the_sun_deg": 101.903,
+        "ps": -0.000275821,
+        "solar_gravitational_delay_ps": 366.504,
+        "source": "0955+476"
+      }
+    },
+    "observations": 42,
+    "producer": "vgosDbCalc-0.5.3 (Piney River) executed from /sgpvlbi/progs/nusolve-0.8.3.3/bin/vgosDbCalc on gs61av-vlbiprd01[x86_64] Linux 5.4.0-227-generic",
+    "stage_b": {
+      "checks": [
+        {
+          "bound": 0.25,
+          "ok": true,
+          "value": 0.0994274,
+          "what": "ladder rung 0, Calc's matrices and ephemeris through the pipeline: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 0.0,
+          "what": "TableEarth wrapper - the pipeline's own EOP path: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.000012332,
+          "what": "gravitational delay, doppio (DE440) - Cal-Bend: max [ps]"
+        },
+        {
+          "bound": 1.0,
+          "ok": true,
+          "value": 0.741699,
+          "what": "solid tide, doppio - Cal-EarthTide: max [ps]"
+        },
+        {
+          "bound": 0.02,
+          "ok": true,
+          "value": 0.000129845,
+          "what": "eq. 11.10 term, doppio - Calc: max [ps]"
+        },
+        {
+          "bound": 0.05,
+          "ok": true,
+          "value": 0.00150951,
+          "what": "ocean loading on Calc 11's coefficients, doppio - Cal-OceanLoad: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00013229,
+          "what": "libration, doppio - Calc 11: max [ps]"
+        },
+        {
+          "bound": 0.1,
+          "ok": true,
+          "value": 0.0375993,
+          "what": "pole tide with Calc's reference pole, doppio's formula - Cal-PoleTide: max [ps]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00205125,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.00194208,
+          "what": "elevation, doppio - Calc: max [arcsec]"
+        },
+        {
+          "bound": 0.01,
+          "ok": true,
+          "value": 0.000011665,
+          "what": "closure of the stage-B total against ladder and terms: max [ps]"
+        },
+        {
+          "bound": 1e-6,
+          "ok": true,
+          "value": 1.2098e-7,
+          "what": "I26324: Calc's Earth velocity - doppio's reading of the matched DE [m/s]"
+        }
+      ],
+      "earth_orientation": {
+        "calc_apriori_minus_doppio_interpolation": {
+          "table_read_at_tt_as_calc_does": {
+            "ut1_us": {
+              "max": 0.605569,
+              "mean": -0.579686,
+              "n": 42,
+              "rms": 0.579909,
+              "sd": 0.0160513
+            },
+            "xp_uas": {
+              "max": 1.05275,
+              "mean": -0.887592,
+              "n": 42,
+              "rms": 0.892861,
+              "sd": 0.0968627
+            },
+            "yp_uas": {
+              "max": 0.578946,
+              "mean": 0.53809,
+              "n": 42,
+              "rms": 0.538721,
+              "sd": 0.0260711
+            }
+          },
+          "table_read_at_utc": {
+            "ut1_us": {
+              "max": 2.03088,
+              "mean": -2.0042,
+              "n": 42,
+              "rms": 2.00426,
+              "sd": 0.0165408
+            },
+            "xp_uas": {
+              "max": 1.76349,
+              "mean": -1.59831,
+              "n": 42,
+              "rms": 1.60125,
+              "sd": 0.096865
+            },
+            "yp_uas": {
+              "max": 1.45899,
+              "mean": 1.4198,
+              "n": 42,
+              "rms": 1.42003,
+              "sd": 0.0250979
+            }
+          }
+        },
+        "cip_xys_minus_calc_uas": {
+          "max": 0.821773,
+          "mean": 0.0314017,
+          "n": 126,
+          "rms": 0.631822,
+          "sd": 0.631041
+        },
+        "matrix_minus_calc_1e-12": {
+          "max": 36.9514,
+          "mean": 5.45068,
+          "n": 378,
+          "rms": 20.4248,
+          "sd": 19.6841
+        },
+        "matrix_rate_minus_calc_1e-16_per_s": {
+          "max": 56.7168,
+          "mean": -13.0633,
+          "n": 378,
+          "rms": 28.7529,
+          "sd": 25.614
+        },
+        "nutation_model": "Iau2006A"
+      },
+      "ephemeris_vectors": {
+        "de405": {
+          "earth_position_m": {
+            "max": 2059.86,
+            "mean": 2059.39,
+            "n": 42,
+            "rms": 2059.39,
+            "sd": 0.229932
+          },
+          "earth_velocity_m_s": {
+            "max": 0.000167709,
+            "mean": 0.000167584,
+            "n": 42,
+            "rms": 0.000167584,
+            "sd": 6.462e-8
+          },
+          "moon_geocentric_m": {
+            "max": 11.3304,
+            "mean": 11.3121,
+            "n": 42,
+            "rms": 11.3121,
+            "sd": 0.0107002
+          },
+          "sun_geocentric_m": {
+            "max": 1545.04,
+            "mean": 1544.69,
+            "n": 42,
+            "rms": 1544.69,
+            "sd": 0.171868
+          }
+        },
+        "de421": {
+          "earth_position_m": {
+            "max": 0.602047,
+            "mean": 0.278099,
+            "n": 42,
+            "rms": 0.329208,
+            "sd": 0.176178
+          },
+          "earth_velocity_m_s": {
+            "max": 1.2098e-7,
+            "mean": 5.5878e-8,
+            "n": 42,
+            "rms": 6.61471e-8,
+            "sd": 3.53991e-8
+          },
+          "moon_geocentric_m": {
+            "max": 0.0207008,
+            "mean": 0.00956342,
+            "n": 42,
+            "rms": 0.0113188,
+            "sd": 0.00605438
+          },
+          "sun_geocentric_m": {
+            "max": 0.602178,
+            "mean": 0.278153,
+            "n": 42,
+            "rms": 0.329273,
+            "sd": 0.176215
+          }
+        },
+        "de440s": {
+          "earth_position_m": {
+            "max": 115574.0,
+            "mean": 115574.0,
+            "n": 42,
+            "rms": 115574.0,
+            "sd": 0.183648
+          },
+          "earth_velocity_m_s": {
+            "max": 0.0000288725,
+            "mean": 0.0000288077,
+            "n": 42,
+            "rms": 0.0000288077,
+            "sd": 3.09551e-8
+          },
+          "moon_geocentric_m": {
+            "max": 3.61845,
+            "mean": 3.59599,
+            "n": 42,
+            "rms": 3.59601,
+            "sd": 0.0108886
+          },
+          "sun_geocentric_m": {
+            "max": 108.435,
+            "mean": 108.072,
+            "n": 42,
+            "rms": 108.072,
+            "sd": 0.186311
+          }
+        },
+        "file_tag": "DE421JPL",
+        "matched": "de421"
+      },
+      "ladder_ps": {
+        "0_calc_rotation_calc_ephemeris": {
+          "max": 0.0994274,
+          "mean": -0.0112943,
+          "n": 42,
+          "rms": 0.0598305,
+          "sd": 0.0587548
+        },
+        "1_doppio_matrix_calc_scan_eop": {
+          "max": 0.210883,
+          "mean": 0.0862132,
+          "n": 42,
+          "rms": 0.118022,
+          "sd": 0.0806008
+        },
+        "2_doppio_eop_interpolation": {
+          "max": 1.19087,
+          "mean": 0.594485,
+          "n": 42,
+          "rms": 0.755404,
+          "sd": 0.466071
+        },
+        "3_de440": {
+          "max": 1.19248,
+          "mean": 0.595975,
+          "n": 42,
+          "rms": 0.756619,
+          "sd": 0.46614
+        },
+        "calc_time_tag_of_the_eop_table": {
+          "max": 2.86551,
+          "mean": -1.1378,
+          "n": 42,
+          "rms": 1.72161,
+          "sd": 1.29203
+        },
+        "increments": {
+          "eop_interpolation": {
+            "max": 1.18739,
+            "mean": -0.508272,
+            "n": 42,
+            "rms": 0.718419,
+            "sd": 0.507726
+          },
+          "ephemeris": {
+            "max": 0.00208687,
+            "mean": -0.00148921,
+            "n": 42,
+            "rms": 0.00153054,
+            "sd": 0.000353282
+          },
+          "rotation_matrix": {
+            "max": 0.148721,
+            "mean": -0.0975075,
+            "n": 42,
+            "rms": 0.107683,
+            "sd": 0.0456946
+          }
+        }
+      },
+      "stage_a_residual_ps": {
+        "max": 0.0398275,
+        "mean": -0.0167307,
+        "n": 42,
+        "rms": 0.0192644,
+        "sd": 0.00955004
+      },
+      "stations": {
+        "ISHIOKA": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 42,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.00195684,
+            "mean": 0.00016775,
+            "n": 42,
+            "rms": 0.000839385,
+            "sd": 0.000822452
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00205125,
+            "mean": -0.000933517,
+            "n": 42,
+            "rms": 0.00130994,
+            "sd": 0.000918959
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 58.0028,
+            "mean": 4.78172,
+            "n": 42,
+            "rms": 13.5803,
+            "sd": 12.7106
+          },
+          "lowest_elevation_deg": 5.1797,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": 58.0028,
+            "wet": 7.39316
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 0,
+            "calc_rms_mm": 4.07327,
+            "doppio_minus_calc_rms_mm": 2.68583e-6
+          },
+          "scans": 42,
+          "troposphere_source": "GPT3",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 7.39316,
+            "mean": 0.521676,
+            "n": 42,
+            "rms": 1.65935,
+            "sd": 1.57522
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 16.9631,
+            "mean": 16.9627,
+            "n": 42,
+            "rms": 16.9627,
+            "sd": 0.000242993
+          }
+        },
+        "WETTZELL": {
+          "axis_offset_minus_calc_ps": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 42,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "azimuth_cos_el_minus_calc_arcsec": {
+            "max": 0.0017459,
+            "mean": -0.000524152,
+            "n": 42,
+            "rms": 0.000885446,
+            "sd": 0.000713638
+          },
+          "elevation_minus_calc_arcsec": {
+            "max": 0.00194208,
+            "mean": -0.000705641,
+            "n": 42,
+            "rms": 0.00114277,
+            "sd": 0.000898885
+          },
+          "hydrostatic_mapping_minus_nmf_ps": {
+            "max": 5.50823,
+            "mean": 0.835402,
+            "n": 42,
+            "rms": 1.77891,
+            "sd": 1.57055
+          },
+          "lowest_elevation_deg": 5.19906,
+          "mapping_at_lowest_elevation_ps": {
+            "hydrostatic": -0.607931,
+            "wet": 11.424
+          },
+          "ocean_loading_vertical": {
+            "calc_coefficient_row": 1,
+            "calc_rms_mm": 6.11696,
+            "doppio_minus_calc_rms_mm": 2.98063e-6
+          },
+          "scans": 42,
+          "troposphere_source": "GPT3",
+          "wet_mapping_minus_nmf_ps": {
+            "max": 11.424,
+            "mean": 1.11585,
+            "n": 42,
+            "rms": 2.91565,
+            "sd": 2.69368
+          },
+          "zenith_hydrostatic_minus_calc_mm": {
+            "max": 16.0928,
+            "mean": 16.0923,
+            "n": 42,
+            "rms": 16.0923,
+            "sd": 0.000291259
+          }
+        }
+      },
+      "terms_ps": {
+        "atmosphere_coupling": {
+          "calc": {
+            "max": 0.131587,
+            "mean": 0.0165077,
+            "n": 42,
+            "rms": 0.041287,
+            "sd": 0.0378433
+          },
+          "doppio": {
+            "max": 0.131636,
+            "mean": 0.0165252,
+            "n": 42,
+            "rms": 0.0413097,
+            "sd": 0.0378604
+          },
+          "doppio_minus_calc": {
+            "max": 0.000129845,
+            "mean": 0.0000174585,
+            "n": 42,
+            "rms": 0.0000312011,
+            "sd": 0.0000258594
+          }
+        },
+        "axis_offset_calc_offsets": {
+          "calc": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 42,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "doppio": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 42,
+            "rms": 0.0,
+            "sd": 0.0
+          },
+          "doppio_minus_calc": {
+            "max": 0.0,
+            "mean": 0.0,
+            "n": 42,
+            "rms": 0.0,
+            "sd": 0.0
+          }
+        },
+        "calc11_ocean_loading_minus_its_calc10_form": {
+          "calc10_form": {
+            "max": 28.6324,
+            "mean": -22.2106,
+            "n": 42,
+            "rms": 22.7678,
+            "sd": 5.00622
+          },
+          "difference": {
+            "max": 1.60506,
+            "mean": -0.882218,
+            "n": 42,
+            "rms": 0.993461,
+            "sd": 0.45679
+          }
+        },
+        "gravitational_calc_ephemeris": {
+          "calc": {
+            "max": 380.826,
+            "mean": 58.7579,
+            "n": 42,
+            "rms": 154.531,
+            "sd": 142.925
+          },
+          "doppio": {
+            "max": 380.826,
+            "mean": 58.7579,
+            "n": 42,
+            "rms": 154.531,
+            "sd": 142.925
+          },
+          "doppio_minus_calc": {
+            "max": 0.0000120863,
+            "mean": 7.60868e-6,
+            "n": 42,
+            "rms": 7.91477e-6,
+            "sd": 2.17981e-6
+          }
+        },
+        "gravitational_de440": {
+          "calc": {
+            "max": 380.826,
+            "mean": 58.7579,
+            "n": 42,
+            "rms": 154.531,
+            "sd": 142.925
+          },
+          "doppio": {
+            "max": 380.826,
+            "mean": 58.7579,
+            "n": 42,
+            "rms": 154.531,
+            "sd": 142.925
+          },
+          "doppio_minus_calc": {
+            "max": 0.000012332,
+            "mean": 7.83502e-6,
+            "n": 42,
+            "rms": 8.13984e-6,
+            "sd": 2.20669e-6
+          }
+        },
+        "libration": {
+          "calc": {
+            "max": 4.40238,
+            "mean": 1.95872,
+            "n": 42,
+            "rms": 2.60365,
+            "sd": 1.71535
+          },
+          "doppio": {
+            "max": 4.40234,
+            "mean": 1.95872,
+            "n": 42,
+            "rms": 2.60366,
+            "sd": 1.71536
+          },
+          "doppio_minus_calc": {
+            "max": 0.00013229,
+            "mean": 5.14355e-6,
+            "n": 42,
+            "rms": 0.0000325146,
+            "sd": 0.0000321051
+          }
+        },
+        "ocean_loading_calc_coefficients": {
+          "calc": {
+            "max": 30.0429,
+            "mean": -23.0928,
+            "n": 42,
+            "rms": 23.6887,
+            "sd": 5.27975
+          },
+          "doppio": {
+            "max": 30.0435,
+            "mean": -23.0926,
+            "n": 42,
+            "rms": 23.6885,
+            "sd": 5.27984
+          },
+          "doppio_minus_calc": {
+            "max": 0.00150951,
+            "mean": 0.00016583,
+            "n": 42,
+            "rms": 0.000909324,
+            "sd": 0.000894075
+          }
+        },
+        "ocean_pole_tide_loading_not_in_doppio": {
+          "calc": {
+            "max": 1.31611,
+            "mean": 1.00743,
+            "n": 42,
+            "rms": 1.03288,
+            "sd": 0.227871
+          }
+        },
+        "pole_tide": {
+          "calc": {
+            "max": 15.7316,
+            "mean": -11.7756,
+            "n": 42,
+            "rms": 12.2087,
+            "sd": 3.22286
+          },
+          "doppio": {
+            "max": 2.9779,
+            "mean": -0.407154,
+            "n": 42,
+            "rms": 1.43349,
+            "sd": 1.37445
+          },
+          "doppio_minus_calc": {
+            "max": 16.1469,
+            "mean": 11.3685,
+            "n": 42,
+            "rms": 11.9027,
+            "sd": 3.52609
+          }
+        },
+        "pole_tide_reference_pole_minus_calc": {
+          "iers2003_mean_pole": {
+            "max": 18.6943,
+            "mean": 12.6453,
+            "n": 42,
+            "rms": 13.3588,
+            "sd": 4.30742
+          },
+          "iers2003_mean_pole_and_32mm_radial_coefficient": {
+            "max": 18.5625,
+            "mean": 12.6194,
+            "n": 42,
+            "rms": 13.313,
+            "sd": 4.24101
+          },
+          "iers2010_mean_pole": {
+            "max": 0.0375993,
+            "mean": 0.0135196,
+            "n": 42,
+            "rms": 0.0215433,
+            "sd": 0.016773
+          },
+          "iers2018_secular_pole": {
+            "max": 16.1472,
+            "mean": 11.3687,
+            "n": 42,
+            "rms": 11.903,
+            "sd": 3.5261
+          },
+          "no_reference_pole": {
+            "max": 42.6902,
+            "mean": 30.9404,
+            "n": 42,
+            "rms": 32.3855,
+            "sd": 9.56614
+          }
+        },
+        "solid_tide": {
+          "calc": {
+            "max": 379.301,
+            "mean": -234.484,
+            "n": 42,
+            "rms": 256.576,
+            "sd": 104.156
+          },
+          "doppio": {
+            "max": 378.844,
+            "mean": -233.922,
+            "n": 42,
+            "rms": 256.051,
+            "sd": 104.128
+          },
+          "doppio_minus_calc": {
+            "max": 0.741699,
+            "mean": 0.562329,
+            "n": 42,
+            "rms": 0.578852,
+            "sd": 0.137316
+          }
+        },
+        "solid_tide_without_step2_terms_beyond_the_table": {
+          "doppio_minus_calc": {
+            "max": 0.576616,
+            "mean": 0.399292,
+            "n": 42,
+            "rms": 0.41544,
+            "sd": 0.114699
+          },
+          "the_terms": {
+            "max": 0.25706,
+            "mean": 0.163036,
+            "n": 42,
+            "rms": 0.172025,
+            "sd": 0.0548806
+          }
+        },
+        "subdaily_eop_desai_sibois": {
+          "calc": {
+            "max": 62.8665,
+            "mean": -49.013,
+            "n": 42,
+            "rms": 50.2736,
+            "sd": 11.1872
+          },
+          "doppio": {
+            "max": 63.2224,
+            "mean": -49.1764,
+            "n": 42,
+            "rms": 50.5508,
+            "sd": 11.7075
+          },
+          "doppio_minus_calc": {
+            "max": 2.98076,
+            "mean": -0.163366,
+            "n": 42,
+            "rms": 1.59921,
+            "sd": 1.59084
+          }
+        },
+        "subdaily_eop_iers2010": {
+          "calc": {
+            "max": 62.8665,
+            "mean": -49.013,
+            "n": 42,
+            "rms": 50.2736,
+            "sd": 11.1872
+          },
+          "doppio": {
+            "max": 62.3976,
+            "mean": -48.5893,
+            "n": 42,
+            "rms": 49.8354,
+            "sd": 11.0745
+          },
+          "doppio_minus_calc": {
+            "max": 0.603835,
+            "mean": 0.423701,
+            "n": 42,
+            "rms": 0.445988,
+            "sd": 0.139223
+          }
+        },
+        "subdaily_eop_iers2010_time_argument_minus_calc": {
+          "tt_minus_utc_late": {
+            "max": 0.496432,
+            "mean": 0.336553,
+            "n": 42,
+            "rms": 0.355881,
+            "sd": 0.115688
+          },
+          "ut1": {
+            "max": 0.6053,
+            "mean": 0.423816,
+            "n": 42,
+            "rms": 0.446278,
+            "sd": 0.139798
+          }
+        }
+      },
+      "total_ps": {
+        "calc_theoretical_minus_doppio": {
+          "max": 16.4529,
+          "mean": -11.3348,
+          "n": 42,
+          "rms": 11.9444,
+          "sd": 3.7671
+        },
+        "closure_against_ladder_and_terms": {
+          "max": 0.000011665,
+          "mean": -2.28014e-7,
+          "n": 42,
+          "rms": 4.66585e-6,
+          "sd": 4.66028e-6
+        }
+      },
+      "troposphere": "Gpt3"
+    },
+    "stage_c": {
+      "not_run": "missing EOP (IERS finals2000A): eop/finals2000A.all is not available in the data store $DOPPIO_DATA (missing eop/finals2000A.all in $DOPPIO_DATA (offline: DOPPIO_OFFLINE is set; source https://datacenter.iers.org/data/latestVersion/finals.all.iau2000.txt)). Download https://datacenter.iers.org/data/latestVersion/finals.all.iau2000.txt to that path, or run once online (no DOPPIO_OFFLINE, [data] offline = false) so that doppio fetches it"
+    },
+    "stations": [
+      "ISHIOKA",
+      "WETTZELL"
+    ]
+  },
+  "about": {
+    "command": "DOPPIO_DATA=<store> cargo run -p doppio-validate --example calc_end_to_end",
+    "experiment": "calc_end_to_end: doppio's far-field chain against Calc/Solve theoreticals (vgosDB)",
+    "report": "docs/verification/calc_end_to_end.md",
+    "sign": "delays are station 2 minus station 1; differences are named in the key",
+    "statistics": "n, mean, rms (about zero), sd (about the mean), max (largest absolute value); the unit is in the key"
+  }
+}

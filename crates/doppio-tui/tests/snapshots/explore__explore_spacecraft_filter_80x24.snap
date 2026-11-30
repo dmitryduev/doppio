@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan
+╭ /mars o▏ 9 of 31 ────╮╭ Mars Express ────────────────────────────────────────╮
+│● Mars Express    ESA ││                                                      │
+│● ExoMars Trace … ESA ││                          │ MARSIS                    │
+│● Mars Reconnai… NASA ││                        ╔═╧═╗                         │
+│● Mars Odyssey   NASA ││            ▒▒░▒▒░▒▒░▒▒═╣   ╠═▒▒░▒▒░▒▒░▒▒             │
+│● Martian Moons… JAXA ││            ▒▒░▒▒░▒▒░▒▒═╣   ╠═▒▒░▒▒░▒▒░▒▒             │
+│● Tianwen-1      CNSA ││                        ╚╤═╤╝                         │
+│● Emirates Mar… MBRSC ││                        ╱▔▔▔╲ HGA                     │
+│● ESCAPADE Blue  NASA ││                                                      │
+│● ESCAPADE Gold  NASA ││ schematic, not to scale                              │
+│                      ││ agency       ESA                                     │
+│                      ││ launch       2003-06-02                              │
+│                      ││ status       active · orbiting Mars                  │
+│                      ││ NAIF id      -41                                     │
+│                      ││ mass         1223 kg (launch)                        │
+│                      ││ bus          1.7 × 1.7 × 1.4 m                       │
+│                      ││ antenna      1.6 m high-gain dish                    │
+│                      ││ downlink     X 8420.432 MHz · S 2296.482 MHz         │
+│                      ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 · X↑S↓      │
+│                      ││              240/749 · X↑X↓ 880/749                  │
+│                      ││ ephemeris    esa:MEX, horizons:-41                   │
+╰──────────────────────╯╰──────────────────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ━━━━━●──────────── v V view  ? help  q quit

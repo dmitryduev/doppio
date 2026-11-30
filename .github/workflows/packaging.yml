@@ -1,0 +1,29 @@
+name: packaging
+
+# Keeps the release path alive between releases: when a pull request touches what a wheel is made
+# from, build one (dev profile, this runner only), install it and run it, and build the sdist.
+on:
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/*/Cargo.toml
+      - crates/doppio-py/**
+      - tools/build_wheel.sh
+      - tools/smoke_wheel.sh
+      - .github/**
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    env:
+      PROFILE: dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/wheel
+        with:
+          target: x86_64-unknown-linux-gnu
+      - run: maturin sdist -m crates/doppio-py/Cargo.toml -o dist

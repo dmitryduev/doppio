@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+╭ bug museum · legacy − modern · 9 defe╮╭ double-shapiro ──────────────────────╮
+│   defect           |Δτ| ps  |Δf| mHz ││ Shapiro delay counted twice          │
+│▸□ double-shapiro       618     0.355 ││ pypride  vintlib.py:16923            │
+│ □ no-simultaneity     1.69     0.002 ││delay_nf_moyer                        │
+│ □ earth-shapiro       20.2         0 ││ affects  delay, Doppler              │
+│ □ f64-delay           7.27         0 ││ demo     The near-field light-time   │
+│ □ iono-group-sig…     2774      6.13 ││solution already contains the         │
+│ □ ephemeris-de405     86.0     0.040 ││gravitational delay of every body; the│
+│ □ shapiro-rate-b…        0      1.81 ││legacy code then adds T_g on top. A   │
+│ □ point-mass-ear…        0      4.69 ││diurnal signature of several hundred  │
+│ □ receiver-veloc…        0     0.123 ││ps on a geocentre-station baseline.   │
+│                                      ││ here Δτ  -617.9 ps at Sc 07:34 · mean│
+│ |Δτ|, |Δf|: largest change of the    ││-304.2 ps                             │
+│ delay geocentre → station and of the ││ Δτ Ys→Hh · legacy − modern           │
+│ Doppler shift, over the array, while ││ 448.3 ps           ⢀⣠⠤⠾⠒⠋⠉⠉⠉⠉⠙⠒⠦⢤⣀⡀  │
+│ a station observes the target. Each  ││-101.0 ps ⠒⠲⠤⠦⠴⠤⠦⠖⠒⠋⠙ ⠂⠸ ⠂⠐ ⠂⠐ ⠂⠐ ⠂⠙⠙⠒│
+│ defect is switched on alone.         ││               00:00        12:00     │
+│                                      ││ Δf Hh · legacy − modern              │
+│ synthetic series of the demo         ││330.5 µHz ⡉⢉⠉⡉⢙⠒⡲⢤⣄⣀⢀ ⡀⢨ ⡀⢀ ⡀⢀ ⣀⣠⠤⡖⢒⠋⡉│
+│ enter switches the selected defect on││-329.5 µHz         ⠈⠙⠒⠲⠬⠤⠤⠤⠤⠖⠒⠋⠁      │
+│ then every screen shows legacy agains││               00:00        12:00     │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━●──────── ↑↓ defect  ? help  q quit

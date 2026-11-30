@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wave  5 Obs  6 uv  7 Bugs  8 Data  9 Papers
+╭ GR035, 2013-12-28/29, Mars Express; Duev et al. 2016, A&A 593, A34, Fig. 14 ─────────────────────────────────────────╮
+│ N ↑  E ←        ⠁                 measured − a priori, mas · 01:00–14:30 UTC                                         │
+│          ⢀  ⠂ ⠐ ⠉  ⠂ ⢀            Fig. 14, digitized        RA·cδ   Dec                                              │
+│        ⠠        ⠁      ⠐          ✚ published               -0.50 -1.16  ± 0.15 0.34, n 109/120                      │
+│      ⠐      ⢀⢀⠠⠠⠡⠠⢀      ⠈                                                                                           │
+│     ⠂    ⢀⠄⠂⠁   ⠁  ⠈⠈⠂⡀    ⠈      doppio vs DE440 + ICRF3   RA·cδ   Dec                                              │
+│  ✕⠒⠄⡀⡀  ⠌       ⠁     ⠈⠠⡀   ⠈     ● DE405 instead of DE440  -0.66 -0.53  inferred, not recorded                      │
+│  ⠠    ⢁⠊⠄⡀   ⠄ ⠁⠁⠈ ⢀    ⠐⡀   ⠐    ● calibrator J1232-0224   +0.06 -0.35  pypride's catalogue − ICRF3                 │
+│  ⢀    ⡐   ⠁⠪⠄⡀  ⠁        ⢂    ⠄     everything else         +0.05 -0.07  stations, EOP, tides, media                 │
+│⠄ ⡄ ⠄ ⠄⡂⠄ ⠄ ⠄⠈⠄⠁⠆+ a priori ⠄ ⠄⠠⠄  ◆ predicted               -0.56 -0.95  the three rows together                     │
+│       ⢂     ◇   ⠁⠑⠢⡀⠌ ⠁⠌1⡐    ⠄                                                                                      │
+│  ⠈    ⠐⡀     ⠠  ⡁ ⠠⠈⠒⢄⠰ ⡐⠁⠁⠃ ⢀    published − predicted     RA·cδ   Dec                                              │
+│   ⠐    ⠈⠠⡀      ⠁  ⡂⡊⡀●⡔  ⠁  ⠄⢀     IF the iono did no harm +0.06 -0.19  the row above                               │
+│    ⠐     ⠐⠠⢀    ⠁ ⠠⢂⣴●⣋⠠ ◇⠐⠂⠈     ◇ iono at the group sign  +0.44 -0.24  pypride's default; ◇ is its prediction      │
+│      ⠂      ⠁⠁⠂⠂⠃⠂⠁⣿⣻◆⣧ ⠄⢀⠉⠁        no ionosphere at all    +0.25 -0.21                                              │
+│        ⠂ ⡀      ⠁ ⢐⣷✚⣷⡇⠠⠡         ◇ if DE421 was used       -0.81 -0.94  ◇ is its prediction                         │
+│            ⠐  ⠄ ⡁⠈⢰⠸⠯⠾⠁⠈⢂                                                                                            │
+│                 ⠁ ⢀⠨   mas · ±1.7 ✕ double-counted Shapiro  +1.45 +0.68  ± 1.95 0.90 from scan to scan: excluded     │
+│ Dec ▪ Fig. 14 ━ predicted ╌ double Shapiro █ best range                                                              │
+│ +1.2                    ⡀⡀                                 ⢀⢀⢀⢀   ⢀⠐                 ⠐⡀             ⠠⠁               │
+│             ⢀⢀⠠⠂⠂⠂⠂⠉⠈⠈⢨⣌⣀⣀⠁⠁⠂⠒⠠⠠⢀⢀⡀⡀⠄⠄⠒⠐⠈⠈⠈⠈⠁⠁⠂⠂⠒⠐⠐⠐⠐⠂⠂⠂⠂⠂⢉⡀   ⠁⠁⠂⠂                   ⠐⢀           ⠠⠁                │
+│ +0.0 ⠁⠈ ⠁⢈⢐⠭⠬⣀⠁⠈ ⠁⠈ ⠁⠈⠛⠉⠛⠙⠻⠾⠶⢷⣼⣿⣅⣈⣀⣁⠈ ⠁⠈ ⠁⠈ ⠁⢨⡟⠁⠈ ⠁⠈ ⠁⠈ ⠁⠈⠈⠁⠛ ⠁⠈ ⠁⠈ ⠁⠈ ⠁⠈ ⠁⠈ ⢁⡈ ⠁⠈ ⠁⠈ ⠁⠈⢂⠁⠈ ⠁⠈ ⠁⠈ ⠅⠉ ⠁⠈⢀⣁⣈⣀⣁⠼⢦⡥⠬ ⣥⡈ ⠁│
+│        ⡀⣂⠝⢡⣴⠆ ⠙⠢⠤⠤⠤⠤⠤⣀⣀⣀⣀⡠⠤⠔⠒⠉⠁     ⠉⠑⠒⠒⠒⢲⡖⣤⢤⡶⠒⣶⡒⠒⠒⠒⠒⣦⣶⣶⣤⢿⡿⠤⠤⠤⠤⢤⡤⠤⠤⠤⠤⢄⣛⣀⣶⣀⣀⣀⣤⣈⣙⣃⣤⣻⣤⣀⣀⣀⣀⣀⣨⣌⣨⣬⣥⣥⣥⣥⠥⣟⠒⠒⠊⠉⠉⠁ ⣘⠛⠻⣶⠶ ⠛⠃⠈⠁  │
+│        ⠊                              ⢰⡞⠃⠘⢣⡟⠈⠁ ⠈⠱⠶⢶⡸⠟⠉ ⠉⠘⠃ ⠛ ⠛⢀⡀      ⣶⠾⢫⣴⠟⠛⠋⠉⠛⠛⠙⠛ ⠾⠋⠻⠿⠿⠋⠾⠿⠉⠉⠉⢡⣿⠛⠿    ⣀⠸⠷⠟           │
+│ -2.2                                        ⠰⠆   ⠛⠈⠁         ⠘⠋⠁        ⠶   ⠘⠃                 ⠰⠆     ⠉              │
+│UTC          20:00    22:00    00:00    02:00    04:00    06:00    08:00     10:00    12:00    14:00    16:00         │
+│ The (-0.50, -1.16) mas of Fig. 14 are reproduced to (+0.06, -0.19) by two a priori inputs, not by a delay-model bug: │
+│ the DE405 ephemeris and the catalogue position of the phase calibrator. That holds IF the ionosphere did no harm in  │
+│ the original correlation: applied at the group sign, pypride's default, (+0.44, -0.24) are left; with DE421 instead  │
+│ of DE405, (-0.81, -0.94). That DE405 was used is inferred from the code's defaults, not recorded. The double-counted │
+│ Shapiro delay of delay_nf_moyer would smear the image by several mas (baseline rms 80 ps, still 36 ps after the best │
+│ offset) and is excluded by the figure. Not explained: 14:30–18:30 UTC, observed (-0.86, -0.88) against predicted     │
+│ (-0.38, -0.46).                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│ source: docs/verification/gr035_offsets.json, fig14_digitized.csv · against de440s + mar099s, J1232-0224 at ICRF3 S… │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━━━━━━━━━━━●────────────────── z paper  space play  ←→ scrub  ? help  q quit

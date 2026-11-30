@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+╭ data · 9 entries · – · 9 model ──────────────────────────────────────────────╮
+│used as         file                      sha256 · orig  size        status   │
+│                                                                              │
+│orbits          Keplerian planets         JPL approxima           –  ○ model  │
+│orbits          Keplerian Mars Express    7 h period, t           –  ○ model  │
+│orbits          circular Moon, Phobos, D  fixed planes            –  ○ model  │
+│Earth           uniform rotation          no precession           –  ○ model  │
+│stations        GR035 VEX positions       29 telescopes           –  ○ model  │
+│troposphere     Chao-type mapping         zenith delay            –  ○ model  │
+│ionosphere      single layer, diurnal     TEC peaks at            –  ○ model  │
+│uplink          highest station above 20  constant carr           –  ○ model  │
+│defects         formulas of the audit no  nine of the r           –  ○ model  │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ scene ───────────────────────────────────────────────────────────────────────╮
+│ source     synthetic demo · GR035 Mars Express Phobos fly-by                 │
+│ window     2013-12-28 17:40:00 → 2013-12-29 18:30:00 UTC                     │
+│ grid       746 samples every 120 s                                           │
+│ contents   32 stations (29 receiving), 406 baselines, 0 scans, 9 defects, 78 │
+│events                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━━━●───────── ↑↓ row  ? help  q quit

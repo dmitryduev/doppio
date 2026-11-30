@@ -1,0 +1,138 @@
+TIMETAG 2018/09/14 22:39:18 UTC
+db2vgosDB                2018Sep12                John M. Gipson
+ Began conversion of 13DEC29XU  version    6
+remove_duplicate_lcodes  2011Oct06      John M. Gipson
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: SEC TAG
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: REF FREQ
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: UTC TAG
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: BASELINE
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: STAR ID
+check_required_lcodes    2011Oct06      John M. Gipson
+read_db_type1            2016Jan30      John M. Gipson
+   Calc version:  11.00
+type1_stat               2016Jan30      John M. Gipson
+type1_source             2015May04      John M. Gipson
+type1_atm                2012Feb04      John M. Gipson
+type1_calibrations       2015May04      John M. Gipson
+type1_clocks             2015May04      John M. Gipson
+type1_constraints        2015May04      John M. Gipson
+type1_selection          2012Feb16      John M. Gipson
+type1_weights            2012Jan23      John M. Gipson
+type_calc_eop            2015May04      John M. Gipson
+fix_ivsinfo              2016Nov05      John M. Gipson
+fix_corrinfo             2016Nov16      John M. Gipson
+rename_corr_info         2013Jan04      John M. Gipson
+read_db_type23           2012Nov27      John M. Gipson
+Observations sorted by source and baseline
+read_special_lcode       2012Nov26      John M. Gipson
+read_statdata_lcode      2012Nov26      John M. Gipson
+read_scandata_lcode      2012Nov26      John M. Gipson
+do_rescale               2014Oct15      John M. Gipson
+   Converted DEL OBSV from MICROSECOND to second
+   Converted SB DELAY from MICROSECOND to second
+   Converted TOTPHASE from DEGREE to radian
+   Converted SB SIGMA from MICROSECOND to second
+   Converted PARANGLE from DEGREE to radian
+   Converted CONSNDEL from MICROSECOND to second
+   Converted DLOBS XS from MICROSECOND to second
+   Converted TOTPHA_S from DEGREE to radian
+   Converted SB DEL_S from MICROSECOND to second
+   Converted DLYEPO+1 from MICROSECOND to second
+   Converted DLYEPOCH from MICROSECOND to second
+   Converted DLYEPO-1 from MICROSECOND to second
+do_eccmap                2012Nov14      John M. Gipson
+   No eccentricity vectors applied.
+do_delayfix              2012Jan07      John M. Gipson
+do_dataflags             2015May04      John M. Gipson
+do_qualcode              2012Jan07      John M. Gipson
+do_frngerr               2016Feb26      John M. Gipson
+do_suppress              2012Jan07      John M. Gipson
+    do_suppress:             Warning! PHSUFLAG missing. Mimicing SDBH
+do_iono                  2018May18      John M. Gipson
+do_snr                   2012Jan07      John M. Gipson
+do_phasecal              2016March01    John M. Gipson
+do_freq                  2016Apr01      John M. Gipson
+    do_freq:                 Warning! Adding missing LCODE SAMPLRATE
+    do_freq:                 Warning! Lcode '#SAMPLES' not found. Setting to 0.
+do_FeedRotNet            2016Mar31      John M. Gipson
+do_phasedelaysig         2016Mar31      John M. Gipson
+do_phasedelayfull        2016Apr02      John M. Gipson
+zero_missing_obs         2013Jun24      John M. Gipson
+squeeze_obs_lcodes       2016Dec31      John M. Gipson
+Constant OBS variable RefFreq              =   8212.99000000000
+Constant OBS variable ChannelFreq          =   8212.99000000000
+Constant OBS variable AmbigSize            =  5.000000058430487E-008
+Constant OBS variable URVR                 =  0.000000000000000E+000
+Constant OBS variable PhaseSig             =  0.000000000000000E+000
+Constant OBS variable RefFreq              =   2225.99000000000
+Constant OBS variable AmbigSize            =  1.000000011686097E-007
+Constant OBS variable NumChannels          =      8
+Constant OBS variable RateFlag             =      0
+Constant OBS variable RECSETUP             =  16000
+Constant OBS variable Baseline             = K
+Constant OBS variable CORCLOCK             =  0.000000000000000E+000
+Constant OBS variable SRCHPAR              = -6.087916976094121E-011
+Constant OBS variable ERRORATE             = -32000
+Constant OBS variable FRQGROUP             = X
+Constant OBS variable Obs2Baseline         =      1
+Constant OBS variable DataFlag             =      0
+Constant OBS variable DataFlag             =      0
+Constant OBS variable PhaseCalFreq         =     10
+Constant OBS variable SampleRate           =   16000000.0000000
+Constant OBS variable FreqGroupIono        =   8572.80181907825
+Constant OBS variable FreqRateIono         =   8600.06349337608
+Constant OBS variable FreqPhaseIono        =   8215.99938307947
+Constant SCAN variable MJD                  =       56655
+squeeze_channel_lcodes   2015Apr22      John M. Gipson
+make_db_xref_vgosDB      2016Sep21      John M. Gipson
+Merging in 13DEC29SU version    3
+remove_duplicate_lcodes  2011Oct06      John M. Gipson
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: SEC TAG
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: REF FREQ
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: UTC TAG
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: BASELINE
+    remove_duplicate_lcodes: Warning! Ignoring second instance of duplicate lcode: STAR ID
+    remove_duplicate_lcodes: Warning! Ignoring IONSIGMA since we hae IONRMS
+read_db_type23_          2013Jun20      John M. Gipson
+do_rescale               2014Oct15      John M. Gipson
+   Converted DEL OBSV from MICROSECOND to second
+   Converted SB DELAY from MICROSECOND to second
+   Converted TOTPHASE from DEGREE to radian
+   Converted SB SIGMA from MICROSECOND to second
+   Converted DLYEPO+1 from MICROSECOND to second
+   Converted DLYEPOCH from MICROSECOND to second
+   Converted DLYEPO-1 from MICROSECOND to second
+do_dataflags             2015May04      John M. Gipson
+do_freq                  2016Apr01      John M. Gipson
+    do_freq:                 Warning! Adding missing LCODE SAMPLRATE
+    do_freq:                 Warning! Lcode '#SAMPLES' not found. Setting to 0.
+do_phasecal              2016March01    John M. Gipson
+do_phasedelaysig         2016Mar31      John M. Gipson
+do_phasedelayfull        2016Apr02      John M. Gipson
+do_frngerr               2016Feb26      John M. Gipson
+zero_missing_obs         2013Jun24      John M. Gipson
+rename_corr_info         2013Jan04      John M. Gipson
+squeeze_obs_lcodes       2016Dec31      John M. Gipson
+Constant OBS variable RefFreq              =   2225.99000000000
+Constant OBS variable ChannelFreq          =   2225.99000000000
+Constant OBS variable AmbigSize            =  1.000000011686097E-007
+Constant OBS variable URVR                 =  0.000000000000000E+000
+Constant OBS variable NumChannels          =      6
+Constant OBS variable NumGroupAmbig        =      0
+Constant OBS variable RECSETUP             =  16000
+Constant OBS variable CORCLOCK             =  0.000000000000000E+000
+Constant OBS variable SRCHPAR              = -2.246191566079858E-010
+Constant OBS variable ERRORATE             = -32000
+Constant OBS variable FRQGROUP             = S
+Constant OBS variable DataFlag             =      0
+Constant OBS variable SampleRate           =   16000000.0000000
+Constant OBS variable FreqGroupIono        =   2296.79037090641
+Constant OBS variable FreqRateIono         =   2291.55555175227
+Constant OBS variable FreqPhaseIono        =   2226.50959756571
+Constant OBS variable PhaseCalFreq         =     10
+squeeze_channel_lcodes   2015Apr22      John M. Gipson
+ Finished conversion of 13DEC29XU  at: 2018/09/14 22:39:19
+
+TIMETAG 2025/07/22 13:36:33 UTC
+This vgosDB was renamed from '13DEC29XU' to '20131229-i13363'
+by xxxxxxxxxxx xxxxx <xxxxxxxxxxx.x.xxxxx.xxx@xx.xxxx.xxx>.

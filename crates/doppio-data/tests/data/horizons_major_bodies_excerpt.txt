@@ -1,0 +1,24 @@
+API VERSION: 1.2
+API SOURCE: NASA/JPL Horizons API
+
+*******************************************************************************
+ Multiple major-bodies match string "*"
+
+  ID#      Name                               Designation  IAU/aliases/other   
+  -------  ---------------------------------- -----------  ------------------- 
+        0  Solar System Barycenter                         SSB                  
+      399  Earth                                           Geocenter            
+      -28  JUICE (spacecraft)                 2023-053A                         
+      -41  Mars Express (spacecraft)          2003-022A    MEX                  
+      -74  Mars Reconnaissance Orbiter (spacec2005-029A    MRO                  
+     -121  MPO-BepiColombo (Spacecraft)       2018-080A                         
+     -152  Chandrayaan-2 (ORBITER) (spacecraft2019-042A    CH2 CH-2             
+     -156  Aditya-L1                          2023-132A                         
+     -158  Chandrayaan-3 (LANDER spacecraft)  2023-098A    CH-3 CH3 Vikram      
+  -136134                                     2009-071C                         
+  -937001  2017 PDC (simulation)                           PDC17                
+ -9901491  Tianwen-1 (spacecraft)             2020-049A                         
+-54054450  Surveyor-2 Centaur RB              1966-084B    2020 SO              
+ 
+   Number of matches =         826 . Use ID# to make unique selection.
+*******************************************************************************

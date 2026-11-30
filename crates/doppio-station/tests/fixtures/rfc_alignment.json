@@ -1,0 +1,70 @@
+{
+ "n_candidates": 39,
+ "n_used": 36,
+ "rms_mm": 9.031391894528163,
+ "stations": [
+  "AGGO",
+  "ALGOPARK",
+  "BADARY",
+  "BR-VLBA",
+  "CRIMEA",
+  "DSS45",
+  "DSS65A",
+  "FORTLEZA",
+  "GGAO12M",
+  "HARTRAO",
+  "HN-VLBA",
+  "HOBART12",
+  "HOBART26",
+  "KATH12M",
+  "KOKEE",
+  "KOKEE12M",
+  "KUNMING",
+  "LA-VLBA",
+  "MATERA",
+  "MEDICINA",
+  "METSAHOV",
+  "NL-VLBA",
+  "NOTO",
+  "ONSALA60",
+  "RAEGYEB",
+  "SC-VLBA",
+  "SEJONG",
+  "SVETLOE",
+  "TIANMA65",
+  "WARK12M",
+  "WESTFORD",
+  "WETTZ13N",
+  "WETTZ13S",
+  "WETTZELL",
+  "YARRA12M",
+  "YLOW7296"
+ ],
+ "T_mm": [
+  10.01032358200451,
+  8.719959509294144,
+  5.086302083243218
+ ],
+ "D_ppb": -0.5220182954754051,
+ "R_mas": [
+  0.04794522810304076,
+  -0.03886853241001324,
+  0.09716539220003727
+ ],
+ "Tdot_mm_yr": [
+  1.0093910034435334,
+  -0.18097488087184527,
+  4.4740154544863735
+ ],
+ "Ddot_ppb_yr": -0.02449681839189464,
+ "Rdot_mas_yr": [
+  -0.0014852872301547302,
+  0.000394707021555097,
+  -0.04163353829695269
+ ],
+ "loo_median_mm": 6.579336728616165,
+ "loo_p90_mm": 14.762977307339078,
+ "loo_max_mm": 30.929202774923077,
+ "raw_median_mm": 86.7903046342363,
+ "raw_p90_mm": 134.63841461569987
+}

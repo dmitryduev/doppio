@@ -1,0 +1,667 @@
+//! The built `doppio` binary, driven as a user drives it. The first half needs nothing but the
+//! repository; the second half runs on real data when `DOPPIO_DATA` points at a data store that
+//! holds the GR035 inputs (`doppio data fetch GR035.vix --spacecraft mex`), and says SKIP otherwise.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use arrow_array::{Array, Float64Array, RecordBatch, StringArray};
+use doppio::doppio_core::{Epoch, Utc};
+use doppio::doppio_io::{DelFormat, DelTable, Experiment, UplinkTable};
+use doppio::{Config, Context, DopplerLink, Plan, SpacecraftConfig};
+use serde_json::Value;
+
+struct Run {
+    code: i32,
+    out: String,
+    err: String,
+}
+
+/// Run the binary with a clean doppio environment.
+fn doppio(args: &[&str]) -> Run {
+    let output = Command::new(env!("CARGO_BIN_EXE_doppio"))
+        .args(args)
+        .env_remove("DOPPIO_DATA")
+        .env_remove("DOPPIO_OFFLINE")
+        .env_remove("DOPPIO_CONFIG")
+        .output()
+        .expect("the doppio binary runs");
+    Run {
+        code: output.status.code().expect("an exit code"),
+        out: String::from_utf8(output.stdout).unwrap(),
+        err: String::from_utf8(output.stderr).unwrap(),
+    }
+}
+
+/// Run and expect an exit code; stderr is shown when it differs.
+fn expect(code: i32, args: &[&str]) -> Run {
+    let run = doppio(args);
+    assert_eq!(run.code, code, "doppio {}\n{}\n{}", args.join(" "), run.out, run.err);
+    run
+}
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|e| panic!("not JSON ({e}): {text}"))
+}
+
+/// A sample file committed with doppio-io.
+fn sample(name: &str) -> String {
+    format!("{}/../doppio-io/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+/// A fresh directory under the target directory, removed again when the test is over. Its name
+/// carries the process id: another `cargo test` on the same target directory must not share it.
+struct Scratch(PathBuf);
+
+fn scratch(name: &str) -> Scratch {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    Scratch(dir)
+}
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn path(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+/// Argument lists joined into one.
+fn cat<'a>(parts: &[&[&'a str]]) -> Vec<&'a str> {
+    parts.concat()
+}
+
+// ---------------------------------------------------------------------------------------------
+// offline: the repository is all there is
+
+#[test]
+fn help_names_every_command_and_the_exit_codes() {
+    let help = expect(0, &["--help"]).out;
+    for word in
+        ["data", "delay", "doppler", "pointing", "uvw", "sfxc", "plan", "info", "museum", "config", "Exit codes"]
+    {
+        assert!(help.contains(word), "--help lacks {word:?}");
+    }
+    assert!(!help.lines().any(|l| l.trim_start().starts_with("tui")));
+    // every leaf command shows examples
+    for command in [
+        &["data", "fetch"][..],
+        &["data", "ls"],
+        &["data", "verify"],
+        &["data", "prune"],
+        &["delay"],
+        &["doppler"],
+        &["pointing"],
+        &["uvw"],
+        &["sfxc"],
+        &["plan"],
+        &["info", "station"],
+        &["info", "source"],
+        &["info", "body"],
+        &["info", "experiment"],
+        &["museum"],
+        &["config", "init"],
+        &["config", "show"],
+    ] {
+        let help = expect(0, &cat(&[command, &["--help"]])).out;
+        assert!(help.contains("Examples:") && help.contains("Global options:"), "{command:?}");
+    }
+    assert_eq!(expect(0, &["--version"]).out.trim(), format!("doppio {}", env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn mistakes_exit_with_2_and_say_what_to_do() {
+    let vex = sample("em081c.vex");
+    let cases: [(&[&str], &str); 14] = [
+        (&["frobnicate"], "unrecognized subcommand"),
+        (&["delay", "no-such-file.vex"], "cannot read the VEX file"),
+        (&["delay", &vex, "--stations", "Zz"], "is not in the VEX file; it has"),
+        (&["delay", &vex, "--scan", "No9999"], "is not in the VEX file; it has"),
+        (&["delay", &vex, "--reference", "Zz"], "is not in the VEX file"),
+        (&["doppler", &vex], "--downlink HZ"),
+        (&["doppler", &vex, "--uplink", "7.1e9"], "--tx STATION"),
+        (&["data", "fetch", "no-such-pack"], "is not a pack (core, legacy-de"),
+        (&["config", "show", "--spacecraft", "voyager"], "[[spacecraft]] table"),
+        // 0, NaN and infinity used to give NaN rows with exit code 0, or an error about EOP
+        (&["doppler", &vex, "--downlink", "8.4e9", "--count", "0"], "is not a positive number"),
+        (&["doppler", &vex, "--downlink", "8.4e9", "--count=nan"], "is not a positive number"),
+        (&["doppler", &vex, "--downlink", "0"], "is not a positive number"),
+        (&["doppler", &vex, "--uplink", "7.1e9", "--tx", "ONSALA60", "--turnaround", "0"], "is not a positive ratio"),
+        (&["delay", &vex, "--frequency=inf", "--step", "0"], "is not a positive number"),
+    ];
+    for (args, message) in cases {
+        let run = expect(2, args);
+        assert!(run.err.contains(message), "{args:?}: {}", run.err);
+        assert!(run.out.is_empty(), "{args:?} printed {}", run.out);
+    }
+    // a VEX file that is not one
+    let run = expect(2, &["info", "experiment", &sample("ramp.mex")]);
+    assert!(run.err.starts_with("error: VEX file"), "{}", run.err);
+}
+
+#[test]
+fn config_init_and_show() {
+    let dir = scratch("config");
+    let file = dir.join("doppio.toml");
+    assert_eq!(expect(0, &["config", "init", "-"]).out, Config::REFERENCE_TOML);
+    expect(0, &["config", "init", path(&file)]);
+    let again = expect(2, &["config", "init", path(&file)]);
+    assert!(again.err.contains("--force"), "{}", again.err);
+    expect(0, &["config", "init", path(&file), "--force"]);
+    // the reference is the default, and the default is what a run without a file uses
+    let default = serde_json::to_value(Config::default()).unwrap();
+    assert_eq!(json(&expect(0, &["config", "show", "--json"]).out), default);
+    assert_eq!(json(&expect(0, &["config", "show", "--json", "--config", path(&file)]).out), default);
+    // the TOML it prints is a configuration again
+    let shown = expect(0, &["config", "show", "--legacy", "double-shapiro,eop-c04-14", "--spacecraft", "mex"]);
+    let config = Config::from_toml(&shown.out).unwrap();
+    assert!(config.model.legacy_double_shapiro && config.spacecraft[0].mission.as_deref() == Some("mex"));
+    assert!(shown.err.contains(&config.sha256()), "{}", shown.err);
+    let legacy = json(&expect(0, &["config", "show", "--legacy", "all", "--json", "--quiet"]).out);
+    assert_eq!(legacy, serde_json::to_value(Config::legacy()).unwrap());
+    // the hash is of the physics, not of where the data are
+    let elsewhere = expect(0, &["config", "show", "--data-dir", path(&dir), "--offline"]);
+    assert!(elsewhere.out.contains("offline = true"), "{}", elsewhere.out);
+    assert!(elsewhere.err.contains(&Config::default().sha256()), "{}", elsewhere.err);
+    // a dump of the legacy configuration loads again; edited against one of its ids it is refused
+    // (it used to load with exit 0 and the edit silently undone), and says which key and which id
+    let dump = expect(0, &["config", "show", "--legacy", "all", "--quiet"]).out;
+    std::fs::write(&file, &dump).unwrap();
+    assert_eq!(expect(0, &["config", "show", "--config", path(&file), "--quiet"]).out, dump);
+    std::fs::write(&file, dump.replace("legacy_double_shapiro = true", "legacy_double_shapiro = false")).unwrap();
+    let edited = expect(2, &["config", "show", "--config", path(&file)]);
+    assert!(
+        edited.err.contains("legacy_double_shapiro") && edited.err.contains("\"double-shapiro\""),
+        "{}",
+        edited.err
+    );
+    // on the command line the last id wins, and the list records that order
+    let last = expect(0, &["config", "show", "--legacy", "all,ephemeris-de421", "--quiet"]).out;
+    assert_eq!(Config::from_toml(&last).unwrap().ephemeris.planets, "de421");
+    // a file with a typo: exit 2, the TOML error and a hint
+    std::fs::write(&file, "[model]\ngama = 1.0\n").unwrap();
+    let typo = expect(2, &["config", "show", "--config", path(&file)]);
+    assert!(typo.err.contains("gama") && typo.err.contains("hint: `doppio config init -`"), "{}", typo.err);
+    let unknown = expect(3, &["config", "show", "--legacy", "no-such-defect"]);
+    assert!(unknown.err.contains("hint: `doppio museum`"), "{}", unknown.err);
+}
+
+#[test]
+fn museum_is_the_registry() {
+    let listed = json(&expect(0, &["museum", "--json"]).out);
+    let ids: Vec<&str> = listed.as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, doppio::legacy::DEFECTS.iter().map(|d| d.id).collect::<Vec<_>>());
+    let table = expect(0, &["museum"]).out;
+    assert_eq!(table.lines().filter(|l| ids.iter().any(|id| l.starts_with(id))).count(), 33);
+    let one = expect(0, &["museum", "double-shapiro"]).out;
+    assert!(one.contains("vintlib.py:16923") && one.contains("--legacy double-shapiro"), "{one}");
+    expect(3, &["museum", "no-such-defect"]);
+    assert!(expect(2, &["museum", "--downlink", "8.4e9"]).err.contains("--experiment"));
+}
+
+#[test]
+fn info_experiment_is_the_vex_file() {
+    let vex = sample("em081c.vex");
+    let exp = Experiment::parse(&std::fs::read_to_string(&vex).unwrap()).unwrap();
+    let info = json(&expect(0, &["info", "experiment", &vex, "--json"]).out);
+    assert_eq!(info["name"], exp.name.as_str());
+    let count = |key: &str| info[key].as_array().unwrap().len();
+    assert_eq!(
+        (count("stations"), count("sources"), count("scans")),
+        (exp.stations.len(), exp.sources.len(), exp.scans.len())
+    );
+    assert_eq!(info["scans"][0]["name"], exp.scans[0].name.as_str());
+    let (t0, _) = doppio::experiment_span(&exp).unwrap();
+    assert_eq!(info["start"].as_str().unwrap(), t0.to_string().trim_end_matches(" UTC"));
+    // every station of the file is in the text view, with its number of scans
+    let text = expect(0, &["info", "experiment", &vex, "--scans"]).out;
+    for st in &exp.stations {
+        let scans = exp.scans.iter().filter(|s| s.stations.iter().any(|x| x.code == st.code)).count();
+        let line =
+            text.lines().find(|l| l.starts_with(&format!("{}  ", st.code))).unwrap_or_else(|| panic!("{}", st.code));
+        assert!(line.contains(&st.site_name) && line.split_whitespace().any(|w| w == scans.to_string()), "{line}");
+    }
+    assert_eq!(text.lines().filter(|l| l.starts_with("No0")).count(), exp.scans.len());
+}
+
+#[test]
+fn info_station_and_source() {
+    // Hartebeesthoek 26 m: 27.6854 E, 25.8897 S, 1416 m (any gazetteer)
+    let st = json(&expect(0, &["info", "station", "Hh", "--epoch", "2013-12-29", "--json"]).out);
+    assert_eq!((st["name"].as_str(), st["ocean_loading"].as_bool()), (Some("HARTRAO"), Some(true)));
+    let deg = |key: &str| st[key].as_f64().unwrap().to_degrees();
+    assert!((deg("lon_rad") - 27.6854).abs() < 1e-3 && (deg("lat_rad") + 25.8897).abs() < 1e-3, "{st}");
+    assert!((st["height_m"].as_f64().unwrap() - 1416.0).abs() < 2.0);
+    let text = expect(0, &["info", "station", "hartrao", "--epoch", "2013-12-29"]).out;
+    assert!(text.contains("code Hh") && text.contains("ocean loading yes"), "{text}");
+    assert!(expect(0, &["info", "station"]).out.lines().any(|l| l.starts_with("ONSALA60")));
+    let unknown = expect(3, &["info", "station", "ONSAL"]);
+    assert!(
+        unknown.err.contains("similar names: ONSALA60, ONSALA85") && unknown.err.contains("hint:"),
+        "{}",
+        unknown.err
+    );
+    // 3C 273B in ICRF3: 12h29m06.6997s, +02d03'08.598"
+    let source = json(&expect(0, &["info", "source", "3C273B", "--json"]).out);
+    let (ra, dec) = (source["ra_rad"].as_f64().unwrap(), source["dec_rad"].as_f64().unwrap());
+    let mas = (1.0f64 / 3600e3).to_radians();
+    assert!((ra - (12.0 + 29.0 / 60.0 + 6.6997 / 3600.0f64).to_radians() * 15.0).abs() < 2.0 * mas, "{ra}");
+    assert!((dec - (2.0 + 3.0 / 60.0 + 8.598 / 3600.0f64).to_radians()).abs() < mas, "{dec}");
+    assert!(expect(0, &["info", "source", "1226+023"]).out.contains("12h29m06.6997"));
+    expect(3, &["info", "source", "no-such-source"]);
+}
+
+#[test]
+fn an_empty_store_says_what_to_fetch() {
+    let dir = scratch("empty-store");
+    let store = path(&dir);
+    assert!(expect(0, &["data", "ls", "--data-dir", store]).out.contains("`doppio data fetch core`"));
+    assert_eq!(json(&expect(0, &["data", "ls", "--data-dir", store, "--json"]).out)["total_bytes"], 0);
+    expect(0, &["data", "verify", "--data-dir", store]);
+    assert!(expect(0, &["data", "prune", "core", "-n", "--data-dir", store]).out.contains("would delete 0 files"));
+    expect(2, &["data", "prune", "everything", "--data-dir", store]);
+    // offline, nothing can be fetched: every file of the pack is named, exit code 3; the one
+    // file that ships inside doppio is unpacked all the same
+    let fetch = expect(3, &["data", "fetch", "core", "--data-dir", store, "--offline"]);
+    assert_eq!(fetch.out.lines().filter(|l| l.contains("FAILED")).count(), 4, "{}", fetch.out);
+    let unpacked = |l: &str| l.contains("vmf3/gpt3_5.grd") && l.contains("bundled: unpacked");
+    assert!(fetch.out.lines().any(unpacked), "{}", fetch.out);
+    assert!(fetch.err.contains("offline"), "{}", fetch.err);
+    // and a run names the first file it misses, with its URL and what to do
+    let run = expect(3, &["delay", &sample("em081c.vex"), "--data-dir", store, "--offline"]);
+    assert!(run.err.contains("leap-seconds.list") && run.err.contains("https://"), "{}", run.err);
+    assert!(run.err.contains("hint: `doppio data fetch <VEX>`"), "{}", run.err);
+    // stderr is not a terminal here: no progress line
+    assert!(!run.err.contains('\r') && !fetch.err.contains('\r'));
+    // the same through the environment
+    let output = Command::new(env!("CARGO_BIN_EXE_doppio"))
+        .args(["delay", &sample("em081c.vex")])
+        .env("DOPPIO_DATA", store)
+        .env("DOPPIO_OFFLINE", "1")
+        .env_remove("DOPPIO_CONFIG")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+}
+
+#[test]
+fn verify_finds_changed_and_missing_files() {
+    let dir = scratch("verify-store");
+    std::fs::create_dir_all(dir.join("a")).unwrap();
+    std::fs::write(dir.join("a/b.txt"), "hello\n").unwrap();
+    let entry = |path: &str, sha256: &str| {
+        serde_json::json!({
+            "path": path, "url": "https://example.org/x", "size": 6, "sha256": sha256, "kind": "text",
+            "fetched_unix": 0, "fetched_utc": "1970-01-01T00:00:00Z",
+        })
+    };
+    // sha256 of "hello\n" (shasum -a 256)
+    let good = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03";
+    let manifest = |entries: Value| {
+        let text = serde_json::json!({ "version": 1, "entries": entries }).to_string();
+        std::fs::write(dir.join("manifest.json"), text).unwrap();
+    };
+    manifest(serde_json::json!([entry("a/b.txt", good)]));
+    let ok = expect(0, &["data", "verify", "--data-dir", path(&dir)]);
+    assert!(ok.out.contains("1 files match the manifest, 0 missing, 0 changed"), "{}", ok.out);
+    assert!(expect(0, &["data", "ls", "--data-dir", path(&dir)]).out.contains("a/b.txt"));
+    manifest(serde_json::json!([entry("a/b.txt", &good.replace('5', "6")), entry("gone.txt", good)]));
+    let bad = expect(4, &["data", "verify", "--data-dir", path(&dir), "--json"]);
+    let report = json(&bad.out);
+    assert_eq!(
+        (&report["changed"][0], &report["missing"][0], &report["ok"]),
+        (&"a/b.txt".into(), &"gone.txt".into(), &0.into())
+    );
+    assert!(bad.err.contains("hint:"), "{}", bad.err);
+}
+
+// ---------------------------------------------------------------------------------------------
+// real data: GR035 (Mars Express, 2013-12-28) from the data store
+
+const MEX: [&str; 4] = ["--spacecraft", "mex", "--near-field", "M36*,MEXFLYBY"];
+/// A calibrator scan and a spacecraft scan in which Hartebeesthoek and Urumqi take part.
+const SCANS: [&str; 2] = ["No0122", "No0123"];
+
+/// The data store, if the environment names one.
+fn store() -> Option<String> {
+    let store = std::env::var("DOPPIO_DATA").ok().filter(|s| !s.is_empty());
+    if store.is_none() {
+        eprintln!("SKIP: DOPPIO_DATA is not set, the real-data half of the CLI tests did not run");
+    }
+    store
+}
+
+/// `doppio <args> --data-dir <store> --offline` plus the Mars Express mapping.
+fn on_gr035(store: &str, command: &str, args: &[&str]) -> Run {
+    let vex = sample("GR035.vix");
+    expect(0, &cat(&[&[command, &vex], args, &MEX, &["--data-dir", store, "--offline"]]))
+}
+
+/// What the library gives for the same job.
+fn library(store: &str) -> (Context, Experiment, Plan) {
+    let mut exp = Experiment::parse(&std::fs::read_to_string(sample("GR035.vix")).unwrap()).unwrap();
+    exp.scans.retain(|s| SCANS.contains(&s.name.as_str()));
+    let mut config = Config::default();
+    (config.data.dir, config.data.offline) = (store.to_string(), true);
+    config.spacecraft.push(SpacecraftConfig { name: "mex".into(), mission: Some("mex".into()), ..Default::default() });
+    let (t0, t1) = doppio::experiment_span(&exp).unwrap();
+    let ctx = Context::new(config, t0, t1).unwrap();
+    let plan = Plan {
+        step: 30.0,
+        stations: vec!["Hh".into(), "Ur".into()],
+        near_field: vec![("M36*".into(), "mex".into()), ("MEXFLYBY".into(), "mex".into())],
+        ..Plan::default()
+    };
+    (ctx, exp, plan)
+}
+
+const SELECT: [&str; 6] = ["--scan", "No0122,No0123", "--stations", "Hh,Ur", "--step", "30"];
+
+fn f64s<'a>(t: &'a RecordBatch, name: &str) -> &'a Float64Array {
+    t.column_by_name(name).unwrap_or_else(|| panic!("no column {name}")).as_any().downcast_ref().unwrap()
+}
+
+/// The JSON Lines of a product table.
+fn rows(out: &str) -> Vec<Value> {
+    out.lines().map(json).collect()
+}
+
+/// A JSON row against the table row: bit for bit, null for null.
+fn same(row: &Value, table: &RecordBatch, i: usize, columns: &[&str]) {
+    for name in columns {
+        let column = f64s(table, name);
+        let expected = if column.is_null(i) { None } else { Some(column.value(i)) };
+        assert_eq!(row[*name].as_f64(), expected, "row {i}, column {name}");
+    }
+}
+
+#[test]
+fn delay_table_is_the_library_table() {
+    let Some(store) = store() else { return };
+    let (ctx, exp, plan) = library(&store);
+    let expected = doppio::delays(&ctx, &exp, &plan).unwrap();
+    assert_eq!(expected.num_rows(), 20);
+    // Parquet: the same table, and the provenance of this configuration
+    let dir = scratch("delay");
+    let file = dir.join("delays.parquet");
+    let run = on_gr035(&store, "delay", &cat(&[&SELECT, &["-o", path(&file)]]));
+    assert!(run.out.contains("20 rows, 23 columns"), "{}", run.out);
+    assert!(run.err.contains("20 delays (10 near field) against the geocentre"), "{}", run.err);
+    let (table, provenance) = doppio::read_parquet(&file).unwrap();
+    assert_eq!(table, expected);
+    assert_eq!(provenance.config_sha256, ctx.config().sha256());
+    assert!(provenance.files.iter().any(|f| f.path == "kernels/de440s.bsp"));
+    // JSON Lines: every row, every column, bit for bit
+    let lines = rows(&on_gr035(&store, "delay", &cat(&[&SELECT, &["--json"]])).out);
+    assert_eq!(lines.len(), 20);
+    for (i, row) in lines.iter().enumerate() {
+        same(row, &expected, i, &doppio::DELAY_COLUMNS);
+        assert_eq!(row["near_field"], row["source"].as_str().unwrap().starts_with('M'));
+    }
+    // for people: a header, 20 rows by default, all of them with -n 0, seconds with 15 decimals
+    let text = on_gr035(&store, "delay", &cat(&[&SELECT, &["-n", "3"]]));
+    assert_eq!(text.out.lines().count(), 4);
+    assert!(text.err.contains("3 of 20 rows"), "{}", text.err);
+    let first = format!("{:.15}", f64s(&expected, "delay").value(0));
+    assert!(text.out.lines().nth(1).unwrap().contains(&first), "{}", text.out);
+    let quiet = on_gr035(&store, "delay", &cat(&[&SELECT, &["-n", "0", "--quiet"]]));
+    assert_eq!((quiet.out.lines().count(), quiet.err.as_str()), (21, ""));
+    // without the mapping the spacecraft scans are far field: the run says so
+    let vex = sample("GR035.vix");
+    let unmapped =
+        expect(0, &cat(&[&["delay", &vex], &SELECT, &["--spacecraft", "mex", "--data-dir", &store, "--offline"]]));
+    assert!(
+        unmapped.err.contains("no scan source was taken as mex") && unmapped.err.contains("M362-2250"),
+        "{}",
+        unmapped.err
+    );
+}
+
+#[test]
+fn reference_station_and_uvw() {
+    let Some(store) = store() else { return };
+    let (ctx, exp, plan) = library(&store);
+    let expected = doppio::delays_against(&ctx, &exp, &plan, "Hh").unwrap();
+    // by site name, whatever the case
+    let lines = rows(&on_gr035(&store, "delay", &cat(&[&SELECT, &["--reference", "hart", "--json"]])).out);
+    assert_eq!((lines.len(), expected.num_rows()), (10, 10));
+    for (i, row) in lines.iter().enumerate() {
+        assert_eq!(row["station"], "Ur");
+        same(row, &expected, i, &["delay", "troposphere", "u", "v", "w"]);
+    }
+    // uvw: the baseline of the delay table (the delay's u, v, w come from the same geometry)
+    let uvw = rows(&on_gr035(&store, "uvw", &cat(&[&SELECT, &["--reference", "Hh", "--json"]])).out);
+    assert_eq!(uvw.len(), 10);
+    for (row, delay) in uvw.iter().zip(&lines) {
+        for axis in ["u", "v", "w"] {
+            let (a, b) = (row[axis].as_f64().unwrap(), delay[axis].as_f64().unwrap());
+            assert!((a - b).abs() < 1e-6 && a.abs() > 1e5, "{axis}: {a} {b}");
+        }
+    }
+    // uvw has no media, whatever the legacy ids say (`--legacy all` used to switch VMF1 and the IGS
+    // maps back on and read their files); the configuration it records loads again
+    let dir = scratch("uvw");
+    let file = dir.join("uvw.parquet");
+    on_gr035(&store, "uvw", &cat(&[&SELECT, &["--legacy", "all", "-o", path(&file)]]));
+    let (_, provenance) = doppio::read_parquet(&file).unwrap();
+    let media: Vec<_> = provenance.files.iter().filter(|f| f.role.contains("sphere")).collect();
+    assert!(media.is_empty(), "{media:?}");
+    let recorded = Config::from_toml(&provenance.config_toml).unwrap();
+    assert_eq!(recorded.legacy.enable.len(), doppio::legacy::DEFECTS.len() - 2);
+    assert_eq!(recorded.sha256(), provenance.config_sha256);
+    // pointing: the elevation of the delay table (same epoch label, 20 ms of Earth rotation apart at most)
+    let geocentric = doppio::delays(&ctx, &exp, &plan).unwrap();
+    let pointing = on_gr035(&store, "pointing", &cat(&[&SELECT, &["--json"]]));
+    for (i, row) in rows(&pointing.out).iter().enumerate() {
+        assert!((row["el"].as_f64().unwrap() - f64s(&geocentric, "el").value(i)).abs() < 1e-5);
+        assert!(row["refraction"].as_f64().unwrap() > 0.0 && row["ra"].as_f64().unwrap() > 3.2);
+    }
+    let dry = on_gr035(&store, "pointing", &cat(&[&SELECT, &["--json", "--no-refraction"]]));
+    assert!(rows(&dry.out).iter().all(|r| r["refraction"].is_null()));
+}
+
+#[test]
+fn sfxc_delay_tables() {
+    let Some(store) = store() else { return };
+    let dir = scratch("sfxc");
+    let select = ["--scan", "No0122,No0123", "--stations", "Hh,Ur", "-d", path(&dir)];
+    let run = on_gr035(&store, "sfxc", &select);
+    assert!(run.err.contains("2 SFXC delay tables"), "{}", run.err);
+    // against the 1-s delay table of the same scans (no padding rows there)
+    let args = ["--scan", "No0122,No0123", "--stations", "Hh", "--json"];
+    let delays = rows(&on_gr035(&store, "delay", &args).out);
+    let hh = || DelTable::parse(&std::fs::read(dir.join("GR035_Hh.del")).unwrap()).unwrap();
+    let table = hh();
+    assert_eq!((table.format, table.scans.len()), (DelFormat::V1 { n_padding: 1 }, 2));
+    assert_eq!((table.scans[0].scan.as_str(), table.scans[1].source.as_str()), ("No0122", "M362-2250"));
+    // 120-s scans: 121 rows each, plus one second of padding before and after
+    assert_eq!((table.scans[0].len(), delays.len()), (123, 242));
+    let column = |name: &str| -> Vec<f64> { delays[..121].iter().map(|row| row[name].as_f64().unwrap()).collect() };
+    let (delay, ionosphere) = (column("delay"), column("ionosphere"));
+    assert!(ionosphere.iter().all(|&i| i > 1e-11), "the choice below must matter: {ionosphere:?}");
+    // the default: no dispersive terms (and no ionosphere map read, so equal to rounding only)
+    for k in 0..121 {
+        assert!((table.scans[0].delay[k + 1] - (delay[k] - ionosphere[k])).abs() < 1e-17, "row {k}");
+        assert_eq!(table.scans[0].u[k + 1], column("u")[k]);
+        assert_eq!(table.scans[0].time[k + 1], column("sec")[k]);
+    }
+    // the record beside the tables says what they are and has no ionosphere map
+    let record = json(&std::fs::read_to_string(dir.join("GR035.provenance.json")).unwrap());
+    let note = record["notes"].as_array().unwrap().last().unwrap().as_str().unwrap().to_string();
+    assert!(note.contains("dispersive terms Off") && note.contains("(\"M36*\", \"mex\")"), "{note}");
+    assert!(!record["files"].as_array().unwrap().iter().any(|f| f["role"].as_str().unwrap().contains("IONEX")));
+    // group sign (the `delay` column): on request, and with the legacy id as pypride did by default
+    for choice in [&["--ionosphere", "group"], &["--legacy", "iono-group-sign-for-phase"]] {
+        on_gr035(&store, "sfxc", &cat(&[&select, choice]));
+        assert_eq!(hh().scans[0].delay[1..122], delay[..], "{choice:?}");
+    }
+    let record = json(&std::fs::read_to_string(dir.join("GR035.provenance.json")).unwrap());
+    assert!(record["notes"].as_array().unwrap().last().unwrap().as_str().unwrap().contains("dispersive terms Group"));
+    // pypride's configuration as a whole (`--legacy all`) writes its own group-sign delays
+    on_gr035(&store, "sfxc", &cat(&[&select, &["--legacy", "all"]]));
+    let legacy = rows(&on_gr035(&store, "delay", &cat(&[&args, &["--legacy", "all"]])).out);
+    let legacy: Vec<f64> = legacy[..121].iter().map(|row| row["delay"].as_f64().unwrap()).collect();
+    assert_eq!(hh().scans[0].delay[1..122], legacy[..]);
+    assert!(legacy.iter().zip(&delay).all(|(old, new)| (old - new).abs() > 1e-11), "legacy delays differ");
+    // phase sign (the `phase_delay` column); an explicit choice wins over the legacy id
+    on_gr035(&store, "sfxc", &cat(&[&select, &["--ionosphere", "phase", "--legacy", "iono-group-sign-for-phase"]]));
+    assert_eq!(hh().scans[0].delay[1..122], column("phase_delay")[..]);
+    // the other flavours
+    let v0 = on_gr035(
+        &store,
+        "sfxc",
+        &["--scan", "No0123", "--stations", "Ur", "-d", path(&dir), "--format", "v0", "--json"],
+    );
+    assert_eq!(json(&v0.out)["tables"][0]["rows"], 121);
+    let table = DelTable::parse(&std::fs::read(dir.join("GR035_Ur.del")).unwrap()).unwrap();
+    assert_eq!((table.format, table.scans.len()), (DelFormat::V0, 1));
+    let vex = sample("GR035.vix");
+    let coarse = expect(2, &["sfxc", &vex, "-d", path(&dir), "--step", "2", "--data-dir", &store, "--offline"]);
+    assert!(coarse.err.contains("1 s grid"), "{}", coarse.err);
+}
+
+#[test]
+fn doppler_links() {
+    let Some(store) = store() else { return };
+    let (ctx, exp, plan) = library(&store);
+    let ramps = sample("ramp.mex");
+    let table = UplinkTable::parse(&std::fs::read_to_string(&ramps).unwrap()).unwrap();
+    let link = DopplerLink::from_table(&table, 880.0 / 749.0).unwrap();
+    let expected = doppio::doppler(&ctx, &exp, &plan, &link, Some(10.0)).unwrap();
+    // three-way from the real uplink history: only the spacecraft scan has rows
+    let three = on_gr035(&store, "doppler", &cat(&[&SELECT, &["--uplink", &ramps, "--count", "10", "--json"]]));
+    let lines = rows(&three.out);
+    assert_eq!((lines.len(), expected.num_rows()), (10, 10));
+    let tx: &StringArray = expected.column_by_name("tx_station").unwrap().as_any().downcast_ref().unwrap();
+    for (i, row) in lines.iter().enumerate() {
+        same(row, &expected, i, &["frequency", "vacuum", "troposphere_down", "light_time_up", "uplink_frequency"]);
+        assert_eq!((row["tx_station"].as_str(), row["scan"].as_str()), (Some(tx.value(i)), Some("No0123")));
+    }
+    assert!(three.err.contains("10 Doppler predictions (10 s counts)"), "{}", three.err);
+    // the same uplink as a constant from New Norcia (its frequency on that evening, from the table)
+    let nno = table.rows.iter().find(|r| r.station == "NWNORCIA" && r.segment.end > exp.scans[1].start).unwrap();
+    let f0 = format!("{}", nno.segment.f0);
+    let args = ["--uplink", &f0, "--tx", "NWNORCIA", "--count", "10", "--json"];
+    let constant = rows(&on_gr035(&store, "doppler", &cat(&[&SELECT, &args])).out);
+    for (a, b) in constant.iter().zip(&lines) {
+        assert!((a["frequency"].as_f64().unwrap() - b["frequency"].as_f64().unwrap()).abs() < 1e-3);
+    }
+    // one-way: no transmitter, and the X-band downlink within its Doppler shift of the carrier
+    let one = rows(&on_gr035(&store, "doppler", &cat(&[&SELECT, &["--downlink", "8.42e9", "--json"]])).out);
+    assert_eq!(one.len(), 10);
+    assert!(one.iter().all(|r| r["tx_station"].is_null() && (r["frequency"].as_f64().unwrap() - 8.42e9).abs() < 1e6));
+    // a turn-around ratio of 1 scales the received frequency by 749/880
+    let args = ["--uplink", &ramps, "--turnaround", "1", "--json"];
+    let unity = rows(&on_gr035(&store, "doppler", &cat(&[&SELECT, &args])).out);
+    let plain = rows(&on_gr035(&store, "doppler", &cat(&[&SELECT, &["--uplink", &ramps, "--json"]])).out);
+    let ratio = plain[0]["vacuum"].as_f64().unwrap() / unity[0]["vacuum"].as_f64().unwrap();
+    assert!((ratio / (880.0 / 749.0) - 1.0).abs() < 1e-14, "{ratio}");
+}
+
+#[test]
+fn museum_measures_defects_on_an_experiment() {
+    let Some(store) = store() else { return };
+    let vex = sample("GR035.vix");
+    let select = ["--experiment", &vex, "--scan", "No0122,No0123", "--stations", "Hh,Ur"];
+    let common = cat(&[&select, &MEX, &["--data-dir", &store, "--offline", "--json"]]);
+    let measure = |id: &str| json(&expect(0, &cat(&[&["museum", id], &common])).out)[0].clone();
+    // counted twice in the near field only: hundreds of ps there, nothing on the calibrator
+    let twice = measure("double-shapiro");
+    let near = twice["delay_near_field_ps"]["max"].as_f64().unwrap();
+    assert!((100.0..1000.0).contains(&near), "{twice}");
+    assert_eq!(twice["delay_far_field_ps"]["max"], 0.0);
+    assert_eq!(twice["doppler_mhz"]["unavailable"], "no link given");
+    // the Earth's own term: both kinds of rows
+    let earth = measure("earth-shapiro");
+    assert!(earth["delay_far_field_ps"]["mean"].as_f64().unwrap().abs() > 1.0, "{earth}");
+    // a Doppler defect, with the real uplink
+    let ramps = sample("ramp.mex");
+    let args = cat(&[&["museum", "shapiro-rate-bracket"], &common, &["--uplink", &ramps, "--count", "10"]]);
+    let bracket = json(&expect(0, &args).out)[0].clone();
+    let shift = bracket["doppler_mhz"]["mean"].as_f64().unwrap();
+    assert!((1.0..3.0).contains(&shift) && bracket["delay_near_field_ps"]["max"] == 0.0, "{bracket}");
+    // 05 C04 ends in 2012: not measured, and the reason is given
+    let old = measure("eop-c04-05");
+    assert!(old["delay_near_field_ps"]["unavailable"].as_str().unwrap().contains("EOP"), "{old}");
+}
+
+#[test]
+fn info_body_and_the_real_store() {
+    let Some(store) = store() else { return };
+    let common = ["--epoch", "2013-12-29T07:16:00", "--data-dir", &store, "--offline", "--json"];
+    let mex = json(&expect(0, &cat(&[&["info", "body", "mex", "--spacecraft", "mex"], &common])).out);
+    // the schedule points at 12h40m59.6s, -02d04'55" for the fly-by scan that starts then
+    let (ra, dec) = (mex["ra_rad"].as_f64().unwrap(), mex["dec_rad"].as_f64().unwrap());
+    let arcsec = (1.0f64 / 3600.0).to_radians();
+    assert!((ra - (12.0 + 40.0 / 60.0 + 59.6 / 3600.0f64).to_radians() * 15.0).abs() < 20.0 * arcsec, "{ra}");
+    assert!((dec + (2.0 + 4.0 / 60.0 + 55.0 / 3600.0f64).to_radians()).abs() < 20.0 * arcsec, "{dec}");
+    let light = mex["light_time_s"].as_f64().unwrap();
+    assert!((mex["distance_m"].as_f64().unwrap() / 299_792_458.0 / light - 1.0).abs() < 1e-4, "{mex}");
+    // Mars is 12 000 km from its orbiter at most
+    let mars = json(&expect(0, &cat(&[&["info", "body", "mars"], &common])).out);
+    let apart: f64 = (0..3)
+        .map(|k| (mars["bcrs_position_m"][k].as_f64().unwrap() - mex["bcrs_position_m"][k].as_f64().unwrap()).powi(2))
+        .sum();
+    assert!(apart.sqrt() < 2e7, "{}", apart.sqrt());
+    expect(2, &cat(&[&["info", "body", "3C273B"], &common]));
+    // the store: listed, and complete for this experiment
+    assert!(expect(0, &["data", "ls", "--data-dir", &store]).out.contains("eop/eopc04.1962-now"));
+    let ready =
+        expect(0, &["data", "fetch", &sample("GR035.vix"), "--spacecraft", "mex", "--data-dir", &store, "--offline"]);
+    assert!(
+        ready.out.contains("kernels/de440s.bsp") && ready.out.contains("ready (spacecraft orbit)"),
+        "{}",
+        ready.out
+    );
+    let t: Epoch<Utc> = Epoch::parse("2013-12-29T07:16:00").unwrap();
+    assert_eq!(mex["epoch"].as_str().unwrap(), t.to_string().trim_end_matches(" UTC"));
+}
+
+/// `doppio plan`: the plan as JSON is the library's, and the VEX file it writes goes through
+/// `doppio delay` with the near-field mapping the plan names.
+#[test]
+fn plan_writes_a_schedule_the_pipeline_runs() {
+    let Some(store) = store() else { return };
+    let dir = scratch("plan");
+    let vex = dir.join("mex.vex");
+    let range = ["--from", "2013-12-28T22:00", "--to", "2013-12-29T06:00", "--duration", "3"];
+    let common = ["--data-dir", &store, "--offline"];
+    let plan = ["plan", "mex", "--stations", "Hh,On,Ur,Hb,Ys"];
+    let run = expect(0, &cat(&[&plan, &range, &["--json", "-o", path(&vex)], &common]));
+    let out = json(&run.out);
+    assert!(
+        run.err.contains("TEMPLATE frequency set-up") && run.err.contains("--near-field 'MEX*=mex'"),
+        "{}",
+        run.err
+    );
+    assert_eq!((out["slug"].as_str(), out["setup"]["carrier"].as_f64()), (Some("mex"), Some(8_420_432_000.0)));
+    let (from, to) = (out["window"]["start"].as_str().unwrap(), out["window"]["stop"].as_str().unwrap());
+    let seconds = |t: &str| Epoch::<Utc>::parse(t.trim_end_matches('Z')).unwrap();
+    assert_eq!(seconds(to).since(seconds(from)), 3.0 * 3600.0);
+    assert!(out["calibrators"].as_array().unwrap().iter().take(3).any(|c| c["name"] == "J1232-0224"), "{}", run.out);
+    let scans = out["scans"].as_array().unwrap();
+    let text = std::fs::read_to_string(&vex).unwrap();
+    assert!(text.contains("NOT VALIDATED") && text.matches("\nscan No").count() == scans.len());
+    let delays = expect(
+        0,
+        &cat(&[&["delay", path(&vex), "--spacecraft", "mex", "--near-field", "MEX*", "--step", "60"], &common]),
+    );
+    assert!(delays.err.contains("near field") && !delays.err.contains("(0 near field)"), "{}", delays.err);
+    // the table for people names the scheduled calibrator and the rule of thumb
+    let table = expect(0, &cat(&[&plan, &range, &common])).out;
+    assert!(table.contains("windows, by baseline-hours") && table.contains("RULE OF THUMB"), "{table}");
+    // mistakes
+    expect(3, &cat(&[&["plan", "no-such-craft", "--stations", "Hh"], &range, &common]));
+    expect(2, &cat(&[&["plan", "mex"], &range, &common]));
+}

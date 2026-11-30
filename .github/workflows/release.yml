@@ -1,0 +1,168 @@
+name: release
+
+# A tag v<workspace version> builds the wheels, the sdist and the archives of the two programs, creates
+# the GitHub release and publishes to PyPI: at once, unless the `pypi` environment has a required
+# reviewer, in which case it waits for the click.
+# A manual run builds and checks the same and publishes nothing; with the input `testpypi` it uploads
+# to TestPyPI. It creates no release. The manual is docs/RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      testpypi:
+        description: upload wheels and sdist to TestPyPI
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: the tag is the workspace version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - if: github.event_name == 'push'
+        run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)" = "$GITHUB_REF_NAME"
+
+  wheels-linux:
+    name: wheel ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    # wheel and programs are built against the glibc of this image and need 2.28 or later
+    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, arch: x86_64, runner: ubuntu-latest }
+          - { target: aarch64-unknown-linux-gnu, arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/wheel
+        with:
+          target: ${{ matrix.target }}
+          maturin-args: --compatibility manylinux_2_28
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-wheel-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  wheels-macos:
+    name: wheel ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, runner: macos-15 }
+          # ponytail: the Intel image is the last of its kind; when GitHub retires it, build this wheel
+          # on the arm64 runner with CARGO_BUILD_TARGET=x86_64-apple-darwin (tools/build_wheel.sh reads it)
+          - { target: x86_64-apple-darwin, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/wheel
+        with:
+          target: ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-wheel-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # Windows: no wheel. The workspace has never been built or run there (docs/RELEASING.md, "Platforms").
+
+  sdist:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uvx "maturin>=1.9,<2" sdist -m crates/doppio-py/Cargo.toml -o dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  github-release:
+    if: github.event_name == 'push'
+    needs: [wheels-linux, wheels-macos, sdist]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0    # the notes are the commits since the previous tag
+          fetch-tags: true
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums, notes, release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum * > SHA256SUMS)
+          previous=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2> /dev/null || true)
+          git log --no-merges --pretty='- %s (%h)' ${previous:+"$previous.."}"$GITHUB_REF_NAME" > notes.md
+          case "$GITHUB_REF_NAME" in *-*) prerelease=--prerelease ;; *) prerelease= ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag $prerelease \
+            --title "doppio ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
+
+  # Trusted Publishing: PyPI accepts the upload because of who runs this job (repository, workflow file
+  # and environment, by OIDC). No token is stored anywhere.
+  pypi:
+    if: github.event_name == 'push'
+    needs: github-release
+    runs-on: ubuntu-latest
+    environment:               # with a required reviewer the release waits here for a click
+      name: pypi
+      url: https://pypi.org/project/vlbi/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  testpypi:
+    if: github.event_name == 'workflow_dispatch' && inputs.testpypi
+    needs: [wheels-linux, wheels-macos, sdist]
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/vlbi/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true   # TestPyPI keeps a version for ever: a second rehearsal of it uploads nothing

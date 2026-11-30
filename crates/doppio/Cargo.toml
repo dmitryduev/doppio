@@ -1,0 +1,34 @@
+[package]
+name = "doppio"
+description = "doppio: VLBI delays (far and near field), Doppler, pointings and uvw for spacecraft tracking - the pipeline from an experiment to products"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+doppio-earth.workspace = true
+doppio-ephem.workspace = true
+doppio-station.workspace = true
+doppio-media.workspace = true
+doppio-io.workspace = true
+doppio-data.workspace = true
+doppio-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+rayon.workspace = true
+sha2.workspace = true
+arrow-array.workspace = true
+arrow-schema.workspace = true
+parquet.workspace = true
+
+[dev-dependencies]
+doppio-validate.workspace = true
+
+[lints]
+workspace = true

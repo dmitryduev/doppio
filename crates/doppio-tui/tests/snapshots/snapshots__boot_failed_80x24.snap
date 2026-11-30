@@ -1,0 +1,27 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+
+
+
+
+
+
+                     ████   ██ ███   ████   ██  ██   ████
+                    ██  ██   ███ ██ ██  ██  ███████     ██
+                    ██       ██  ██ ██████  ███████  █████
+                    ██  ██   ██     ██      ██ █ ██ ██  ██
+                     ████   ████     ████   ██   ██  ███ ██
+
+
+                           the layer on top of doppio
+                     delays · Doppler · pointings for PRIDE
+
+                 ✓ GR035.vix: GR035 · 579 scans · 29 stations
+
+  error: missing planetary ephemeris: kernels/de440s.bsp is not available in
+  the data store
+  hint: run `doppio data fetch GR035.vix --spacecraft mex` once with the
+  network
+  any key leaves

@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan                                           explore · 31 spacecraft · 238 stations
+╭ spacecraft · 31 curated ─╮╭ solar system from the ecliptic north ────────╮╭ Mars Express ────────────────────────────╮
+│● Mars Express        ESA ││       ∙                 ·                    ││                                          │
+│● ExoMars Trace Gas … ESA ││                                             ∙││                    ┆                     │
+│● BepiColombo MPO     ESA ││     ✦                ∙   ✦                   ││                    │ MARSIS              │
+│● JUICE               ESA ││         ·                                    ││                  ╔═╧═╗                   │
+│● Solar Orbiter       ESA ││ ·      .                ·                    ││    ▒▒░▒▒░▒▒░▒▒═══╣   ╠═══▒▒░▒▒░▒▒░▒▒     │
+│● Hera                ESA ││                 ·                            ││    ▒▒░▒▒░▒▒░▒▒═══╣   ╠═══▒▒░▒▒░▒▒░▒▒     │
+│○ Venus Express       ESA ││                     .                        ││                  ╚╤═╤╝                   │
+│○ Rosetta             ESA ││                                       .∙ ·   ││                  ╱▔▔▔╲ HGA               │
+│○ Huygens             ESA ││                                              ││                    │                     │
+│○ Cassini            NASA ││                                              ││                    ┆                     │
+│● Voyager 1          NASA ││                         .    ∙               ││                                          │
+│● Voyager 2          NASA ││         ·      ∙        .                  · ││ schematic, not to scale                  │
+│● New Horizons       NASA ││  no positions                                ││ agency       ESA                         │
+│● Juno               NASA ││  there is no data store: no ephemeris to     ││ launch       2003-06-02                  │
+│● Mars Reconnaissan… NASA ││  compute positions from                      ││ status       active · orbiting Mars      │
+│● Mars Odyssey       NASA ││  set DOPPIO_DATA or --data-dir and run       ││ NAIF id      -41                         │
+│● Parker Solar Probe NASA ││  `doppio data fetch plan` once with the      ││ mass         1223 kg (launch)            │
+│● Lucy               NASA ││  network                                     ││ bus          1.7 × 1.7 × 1.4 m           │
+│● Psyche             NASA ││                    .               ·         ││ antenna      1.6 m high-gain dish        │
+│● Europa Clipper     NASA ││.   .        ·✦                 ✦             ││ downlink     X 8420.432 MHz · S 2296.482 │
+│● OSIRIS-APEX        NASA ││           ∙                                  ││              MHz                         │
+│● Lunar Reconnaissa… NASA ││          .                                   ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 │
+│● Hayabusa2          JAXA ││.                                             ││              · X↑S↓ 240/749 · X↑X↓       │
+│● Martian Moons eXp… JAXA ││                       ·   .                  ││              880/749                     │
+│● Tianwen-1          CNSA ││      ∙            .    .                     ││ ephemeris    esa:MEX, horizons:-41       │
+│● Chandrayaan-2 orb… ISRO ││  ·                .            .             ││                                          │
+│● Aditya-L1          ISRO ││  .                      .        ·           ││ no positions                             │
+│● Emirates Mars Mi… MBRSC ││                                              ││ there is no data store: no ephemeris to  │
+│● Danuri (KPLO)      KARI ││                                              ││ compute positions from                   │
+│● ESCAPADE Blue      NASA ││   ✦                   .                      ││ set DOPPIO_DATA or --data-dir and run    │
+│● ESCAPADE Gold      NASA ││           ∙                                  ││ `doppio data fetch plan` once with the   │
+│                          ││   .                                          ││ network                                  │
+│                          ││      ·                                       ││                                          │
+│                          ││                                              ││ PRIDE near-field VLBI and Doppler        │
+│                          ││                  ·                  ·        ││ tracking of the Phobos fly-by of         │
+│                          ││      .                    ✦                  ││ 2013-12-28/29, EVN experiment GR035      │
+╰──────────────────────────╯╰──────────────────────────────────────────────╯╰──────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ✗ there is no data store: no ephemeris …  ━━━━●─────────── v V view  ? help  q quit

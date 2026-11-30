@@ -1,0 +1,23 @@
+[package]
+name = "doppio-validate"
+description = "doppio: netCDF-3 / vgosDB / NGS readers and validation harnesses against real geodetic VLBI data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+
+[dev-dependencies]
+# the verification experiments under examples/ run the whole pipeline
+doppio.workspace = true
+# float_roundtrip: fixtures carry f64 values that are compared bit-for-bit
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+flate2.workspace = true
+
+[lints]
+workspace = true

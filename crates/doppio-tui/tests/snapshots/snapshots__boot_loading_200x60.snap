@@ -1,0 +1,42 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                 ████   ██ ███   ████   ██  ██   ████
+                                                                                ██  ██   ███ ██ ██  ██  ███████     ██
+                                                                                ██       ██  ██ ██████  ███████  █████
+                                                                                ██  ██   ██     ██      ██ █ ██ ██  ██
+                                                                                 ████   ████     ████   ██   ██  ███ ██
+
+
+                                                                                       the layer on top of doppio
+                                                                                 delays · Doppler · pointings for PRIDE
+
+                                                                     ✓ GR035.vix: GR035 · 579 scans · 29 stations
+                                                                     ✓ 29 stations × 746 epochs: near-field and plane-wave delays
+                                                                     ▸ 8/29 KVNUS
+
+                                                                                          building the scene.

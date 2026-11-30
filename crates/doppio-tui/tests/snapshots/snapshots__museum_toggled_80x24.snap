@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO   L2   1  2  3  4  5  6  7  8  9
+╭ bug museum · legacy − modern · 9 defe╮╭ ephemeris-de405 ─────────────────────╮
+│   defect           |Δτ| ps  |Δf| mHz ││ DE405 a priori ephemeris             │
+│ ■ double-shapiro       618     0.355 ││ pypride  classes.py:812 constants,   │
+│ □ no-simultaneity     1.69     0.002 ││pleph                                 │
+│ □ earth-shapiro       20.2         0 ││ affects  delay, Doppler              │
+│ □ f64-delay           7.27         0 ││ demo     ESOC orbits of the era were │
+│ □ iono-group-sig…     2774      6.13 ││tied to DE405. Against DE440 the      │
+│▸■ ephemeris-de405     86.0     0.040 ││geocentric direction of Mars on       │
+│ □ shapiro-rate-b…        0      1.81 ││2013-12-29 differs by a fraction of a │
+│ □ point-mass-ear…        0      4.69 ││mas (the measured value is on the     │
+│ □ receiver-veloc…        0     0.123 ││Papers screen).                       │
+│                                      ││ here Δτ  +85.95 ps at La 18:18 · mean│
+│ |Δτ|, |Δf|: largest change of the    ││+20.94 ps                             │
+│ delay geocentre → station and of the ││ Δτ Ys→Hh · legacy − modern ━ all enab│
+│ Doppler shift, over the array, while ││ 410.9 ps           ⣀⣠⠤⠾⠚⠉⠉⠉⠉⠉⠓⠒⠦⣄⣀   │
+│ a station observes the target. Each  ││-182.2 ps ⠓⠺⠶⠷⠾⠶⠷⠚⠚⠛⠛⠒⠓⠺⠛⠓⠚⠒⠓⠚⠒⠓⠚⠒⠛⠛⠓⠓│
+│ defect is switched on alone.         ││               00:00        12:00     │
+│                                      ││ Δf Hh · legacy − modern ━ all enabled│
+│ synthetic series of the demo         ││356.8 µHz ⣉⣉⣉⣉⣙⣒⣦⣤⣀⣀⣀⣀⣀⣨⣀⣀⣀⣀⣀⣀⣀⣀⣤⣴⣒⣚⣉⣉│
+│ ■ on  double-shapiro + ephemeris-de… ││-355.8 µHz         ⠉⠙⠒⠦⠬⠤⠤⠤⠴⠒⠚⠉⠁      │
+│ together, 746 epochs: |Δτ| 646 ps · |││               00:00        12:00     │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━●──────── ↑↓ defect  ? help  q quit

@@ -1,0 +1,1985 @@
+VEX_rev = 1.5;
+*    SCHED vers: Release near March 23, 2010
+*    VEX/SCHED:  1.5.87
+*    Other versions: Sched:   9.3  Plot: 1.06  JPL-ephem: 1.01
+*------------------------------------------------------------------------------
+$GLOBAL;
+     ref $EXPER = EM081C;
+*                                                      +------------+
+*                         PI revision number:          |    3.0000  |
+*                                                      +------------+
+*    mode:       Mk5 at 16 GHz, src - VEX
+*** KVZR station patching manually adjusted to resemble the RCP-only X-band
+***    mode from N11X1
+*** DASes also changed to avoid 'NONE' (would choke vex-parser at correlation)
+***
+*** There was also an inconsistency in the $IF & $BBC links for Ft: 
+***   $IF pointed to the one for Wz,Ma(+Sv) using IF_3O
+***   $BBC pointed to a block the in turn referred to IF_1N, which would 
+***      not have existed for Ft given the existing $IF link
+***   Not sure which half is wrong -- have fixed things assuming IF_1N is right
+***     (Ft seems different enough from Wz,Ma in not using only the odd BBCs),
+***     but of course the other way may be the correct one
+***  Also changed the name of IF_3 to IF_3O for clarity ($IF block, $BBC 
+***     pointers)
+*------------------------------------------------------------------------------
+$EXPER;
+*
+def EM081C;
+     exper_name = EM081C;
+     exper_description = "Venus Express tracking test";
+     PI_name = "xxxxxx xxxxxx";
+     PI_email = xxxxxxx@xxxxx.xxx;
+*    address:   Metsahovi Radio Observatory
+*                
+*                
+*                
+*    phone:     +xxx xxxxxxxxx
+*    during obs: 
+*    fax:        
+*    notes:     VEX signal on X band
+*               Single pol RCP
+*               Phase cal ON
+*
+*    year, doy: 2011,  87
+*    date     : Mon 28 Mar 2011
+*    MJD      : 55648
+     exper_nominal_start=2011y087d08h45m00s;
+     exper_nominal_stop=2011y087d11h29m10s;
+*
+     target_correlator = "JIVE + METSAHOVI";
+*
+*    integr_time    :     2.000 s
+*    number_channels:   256
+*    number_antenna :  2
+*    cross_polarize : No
+*    weight_func    : UNIFORM
+*    distrib_medium : DAT
+*    source_pos_cat : STANDARD
+*    distribute_to  : 
+*                     JIVE
+*                     Postbus 2
+*                     7990AA Dwingeloo
+*                     the Netherlands
+*
+enddef;
+*------------------------------------------------------------------------------
+$MODE;
+*
+def vex.x;
+     ref $PROCEDURES = Mode_01;
+     ref $FREQ = 8411.99MHz4x16MHz:On:Mc:Ys:Mh:Zc:Hh:Sc;
+*     ref $FREQ = 8411.99MHz4x16MHz#02:Wz:Ma:Ft;
+     ref $FREQ = 8411.99MHz4x16MHz#03:Wz:Ma:Ft:Sv;
+     ref $IF = LO@8080MHzRPolTone/1:On:Mc:Hh;
+     ref $IF = LO@8080MHzRPolTone/1#02:Wz:Ma:Ft:Sv;
+*     ref $IF = LO@8080MHzRPolTone/1#03:Ft;
+     ref $IF = LO@7650MHzRPolTone/1:Ys:Mh;
+     ref $IF = LO@7600MHzRPolTone/1#02:Zc;
+     ref $IF = LO@7600MHzRPolTone/1:Sc;
+     ref $BBC = 4BBCs:On:Mc:Hh;
+*     ref $BBC = 4BBCs#02:Wz:Ma:Ft;
+     ref $BBC = 4BBCs#03:Ys:Mh;
+*     ref $BBC = 4BBCs#05:Ft;
+     ref $BBC = 4BBCs#04:Sc;
+     ref $BBC = 4BBCs#06:Wz:Ma:Ft:Sv;
+     ref $BBC = 4BBCs#07:Zc;
+     ref $TRACKS = MKIV.4Ch2bit1to4:On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc;
+*    ref $HEAD_POS = DiskVoid <= obsolete definition
+     ref $ROLL = NoRoll:On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc;
+*    ref $PASS_ORDER = DiskVoid <= obsolete definition
+     ref $PHASE_CAL_DETECT = UsbDetect:On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc;
+enddef;
+*------------------------------------------------------------------------------
+$STATION;
+*
+def On;
+     ref $SITE = ONSALA60;
+     ref $ANTENNA = ONSALA60;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Wz;
+     ref $SITE = WETTZELL;
+     ref $ANTENNA = WETTZELL;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Ma;
+     ref $SITE = MATERA;
+     ref $ANTENNA = MATERA;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Mc;
+     ref $SITE = MEDICINA;
+     ref $ANTENNA = MEDICINA;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Ys;
+     ref $SITE = YEBES40M;
+     ref $ANTENNA = YEBES40M;
+     ref $DAS = 2VLBA4+NONE<Mark5A;
+enddef;
+*
+def Ft;
+     ref $SITE = FORTLEZA;
+     ref $ANTENNA = FORTLEZA;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Mh;
+     ref $SITE = METSAHOV;
+     ref $ANTENNA = METSAHOV;
+     ref $DAS = 2VLBA4+NONE<Mark5A;
+enddef;
+*
+def Sv;
+     ref $SITE = SVETLOE;
+     ref $ANTENNA = SVETLOE;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Zc;
+     ref $SITE = ZELENCHK;
+     ref $ANTENNA = ZELENCHK;
+     ref $DAS = 2VLBA4+NONE<Mark5A;
+enddef;
+*
+def Hh;
+     ref $SITE = HART;
+     ref $ANTENNA = HART;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Sc;
+     ref $SITE = VLBA_SC;
+     ref $ANTENNA = VLBA_SC;
+     ref $DAS = 2VLBA+NONE<Mark5A;
+enddef;
+*------------------------------------------------------------------------------
+$PROCEDURES;
+*
+def Mode_01;
+     procedure_name_prefix =  "01";
+     tape_change =  420 sec;
+     headstack_motion =    6 sec;
+     new_source_command =    5 sec;
+     new_tape_setup =   20 sec;
+     setup_always = on :  20 sec;
+     parity_check = off : 100 sec;
+     tape_prepass = off : 600 sec;
+     preob_cal  = on :  10 sec : preob;
+     midob_cal  = on :  15 sec : midob;
+     postob_cal = on :   0 sec : postob;
+enddef;
+*------------------------------------------------------------------------------
+$SITE;
+*
+def ONSALA60;
+     site_type = fixed;
+     site_name = ONSALA60;
+     site_ID = On;
+*    elev=   59.28 long=-011:55:34. lat= 57:23:45.0
+     site_position = 3370605.98130 m:  711917.52750 m: 5349830.76890 m;
+     site_velocity = -0.013830   m/yr:  0.014760   m/yr:  0.010730  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def WETTZELL;
+     site_type = fixed;
+     site_name = WETTZELL;
+     site_ID = Wz;
+*    elev=  669.13 long=-012:52:38. lat= 49:08:42.0
+     site_position = 4075539.83550 m:  931735.31250 m: 4801629.40170 m;
+     site_velocity = -0.015660   m/yr:  0.017260   m/yr:  0.010310  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def MATERA;
+     site_type = fixed;
+     site_name = MATERA;
+     site_ID = Ma;
+*    elev=  543.37 long=-016:42:14. lat= 40:38:58.3
+     site_position = 4641938.71420 m: 1393003.07440 m: 4133325.58910 m;
+     site_velocity = -0.018550   m/yr:  0.019070   m/yr:  0.014590  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def MEDICINA;
+     site_type = fixed;
+     site_name = MEDICINA;
+     site_ID = Mc;
+*    elev=   67.17 long=-011:38:49. lat= 44:31:13.8
+     site_position = 4461369.92530 m:  919596.87760 m: 4449559.23540 m;
+     site_velocity = -0.018010   m/yr:  0.018990   m/yr:  0.011370  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def YEBES40M;
+     site_type = fixed;
+     site_name = YEBES40M;
+     site_ID = Ys;
+*    elev=  989.00 long= 003:05:12. lat= 40:31:28.8
+     site_position = 4848761.97780 m: -261484.46700 m: 4123084.91510 m;
+     site_velocity = -0.013880   m/yr:  0.022390   m/yr:  0.008610  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def FORTLEZA;
+     site_type = fixed;
+     site_name = FORTLEZA;
+     site_ID = Ft;
+*    elev=   23.08 long= 038:25:33. lat=-03:52:40.3
+     site_position = 4985370.03540 m:-3955020.33970 m: -428472.24730 m;
+     site_velocity = -0.002270   m/yr: -0.003630   m/yr:  0.012810  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def METSAHOV;
+     site_type = fixed;
+     site_name = METSAHOV;
+     site_ID = Mh;
+*    elev=   79.87 long=-024:23:35. lat= 60:13:04.1
+     site_position = 2892585.03790 m: 1311715.39630 m: 5512639.98690 m;
+     site_velocity = -0.012550   m/yr:  0.016330   m/yr:  0.017640  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def SVETLOE;
+     site_type = fixed;
+     site_name = SVETLOE;
+     site_ID = Sv;
+*    elev=   86.02 long=-029:46:55. lat= 60:31:56.4
+     site_position = 2730173.90810 m: 1562442.62440 m: 5529969.04260 m;
+     site_velocity = -0.018170   m/yr:  0.012610   m/yr:  0.008210  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def ZELENCHK;
+     site_type = fixed;
+     site_name = ZELENCHK;
+     site_ID = Zc;
+*    elev= 1175.02 long=-041:33:54. lat= 43:47:16.1
+     site_position = 3451207.79150 m: 3060375.21120 m: 4391914.92170 m;
+     site_velocity = -0.018120   m/yr:  0.016790   m/yr:  0.011400  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def HART;
+     site_type = fixed;
+     site_name = HART;
+     site_ID = Hh;
+*    elev= 1415.71 long=-027:41:07. lat=-25:53:23.1
+     site_position = 5085442.77660 m: 2668263.54060 m:-2768696.95970 m;
+     site_velocity = -0.001100   m/yr:  0.019720   m/yr:  0.016660  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def VLBA_SC;
+     site_type = fixed;
+     site_name = VLBA_SC;
+     site_ID = Sc;
+*    elev=  -15.01 long= 064:35:01. lat= 17:45:23.7
+     site_position = 2607848.54080 m:-5488069.65880 m: 1932739.57150 m;
+     site_velocity =  0.007510   m/yr:  0.009740   m/yr:  0.012270  m/yr;
+     site_position_epoch =   51544;
+     horizon_map_az =  0.0 deg:  5.0: 10.0: 20.0: 25.0: 40.0: 45.0: 50.0: 55.0:
+                                60.0: 65.0: 70.0: 75.0: 80.0: 85.0: 95.0:100.0:
+                               105.0:110.0:115.0:120.0:125.0:130.0:135.0:140.0:
+                               145.0:150.0:155.0:160.0:165.0:175.0:180.0:185.0:
+                               190.0:200.0:205.0:210.0:215.0:220.0:230.0:235.0:
+                               240.0:245.0:250.0:260.0:265.0:270.0:275.0:280.0:
+                               360.0;
+     horizon_map_el =  2.0 deg:  2.0:  3.0:  3.0:  2.0:  2.0:  3.0:  3.0:  4.0:
+                                 6.0:  6.0:  8.0:  9.0:  9.0:  8.0:  8.0:  9.0:
+                                10.0: 12.0: 14.0: 16.0: 16.0: 15.0: 13.0: 13.0:
+                                12.0: 11.0: 11.0: 10.0:  9.0:  9.0: 11.0: 13.0:
+                                14.0: 14.0: 15.0: 13.0: 12.0: 10.0: 10.0:  9.0:
+                                 8.0:  8.0:  7.0:  7.0:  6.0:  4.0:  3.0:  2.0:
+                                 2.0;
+enddef;
+*------------------------------------------------------------------------------
+$ANTENNA;
+*
+def ONSALA60;
+     axis_type = az : el;
+     antenna_motion = el :  57.0 deg/min :  5 sec;  *    0.400 deg/sec/sec
+     antenna_motion = az : 180.0 deg/min :  5 sec;  *    0.300 deg/sec/sec
+     axis_offset =   -0.00770 m;
+enddef;
+*
+def WETTZELL;
+     axis_type = az : el;
+     antenna_motion = el :  90.0 deg/min :  2 sec;  * 1000.000 deg/sec/sec
+     antenna_motion = az : 180.0 deg/min :  2 sec;  * 1000.000 deg/sec/sec
+     axis_offset =    0.00130 m;
+enddef;
+*
+def MATERA;
+     axis_type = az : el;
+     antenna_motion = el : 120.0 deg/min :  2 sec;  * 1000.000 deg/sec/sec
+     antenna_motion = az : 120.0 deg/min :  2 sec;  * 1000.000 deg/sec/sec
+     axis_offset =   -0.00150 m;
+enddef;
+*
+def MEDICINA;
+     axis_type = az : el;
+     antenna_motion = el :  30.0 deg/min :  3 sec;  *    0.310 deg/sec/sec
+     antenna_motion = az :  45.0 deg/min :  3 sec;  *    0.820 deg/sec/sec
+     axis_offset =    1.82740 m;
+enddef;
+*
+def YEBES40M;
+     axis_type = az : el;
+     antenna_motion = el :  60.0 deg/min : 15 sec;  * 1000.000 deg/sec/sec
+     antenna_motion = az :  60.0 deg/min : 15 sec;  * 1000.000 deg/sec/sec
+     axis_offset =    2.01940 m;
+enddef;
+*
+def FORTLEZA;
+     axis_type = az : el;
+     antenna_motion = el :  20.0 deg/min :  2 sec;  * 1000.000 deg/sec/sec
+     antenna_motion = az :  40.0 deg/min :  2 sec;  * 1000.000 deg/sec/sec
+     axis_offset =    0.00430 m;
+enddef;
+*
+def METSAHOV;
+     axis_type = az : el;
+     antenna_motion = el :  60.0 deg/min :  2 sec;  *    0.250 deg/sec/sec
+     antenna_motion = az :  60.0 deg/min :  2 sec;  *    0.250 deg/sec/sec
+     axis_offset =    0.00000 m;
+enddef;
+*
+def SVETLOE;
+     axis_type = az : el;
+     antenna_motion = el :  48.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     antenna_motion = az :  72.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     axis_offset =   -0.00680 m;
+enddef;
+*
+def ZELENCHK;
+     axis_type = az : el;
+     antenna_motion = el :  48.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     antenna_motion = az :  72.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     axis_offset =   -0.00860 m;
+enddef;
+*
+def HART;
+     axis_type = ha : dec;
+     antenna_motion = dec :  30.0 deg/min : 20 sec;  *    0.071 deg/sec/sec
+     antenna_motion = ha :  30.0 deg/min : 20 sec;  *    0.071 deg/sec/sec
+     axis_offset =    6.69160 m;
+enddef;
+*
+def VLBA_SC;
+     axis_type = az : el;
+     antenna_motion = el :  30.0 deg/min :  4 sec;  *    0.250 deg/sec/sec
+     antenna_motion = az :  90.0 deg/min :  4 sec;  *    0.750 deg/sec/sec
+     axis_offset =    2.13360 m;
+enddef;
+*------------------------------------------------------------------------------
+$DAS;
+*
+def 2MKIV+NONE<Mark5A;
+     record_transport_type = Mark5A;
+     electronics_rack_type = Mark4;
+     number_drives = 2;
+     headstack = 1 :            : 0 ;
+     headstack = 2 :            : 1 ;
+     tape_motion = adaptive : 0 min: 0 min: 10 sec;
+enddef;
+*
+def 2VLBA4+NONE<Mark5A;
+     record_transport_type = Mark5A;
+     electronics_rack_type = VLBA4;
+     number_drives = 2;
+     headstack = 1 :            : 0 ;
+     headstack = 2 :            : 1 ;
+     tape_motion = adaptive : 0 min: 0 min: 10 sec;
+enddef;
+*
+def 2VLBA+NONE<Mark5A;
+     record_transport_type = Mark5A;
+     electronics_rack_type = VLBA;
+     number_drives = 2;
+     headstack = 1 :            : 0 ;
+     headstack = 2 :            : 1 ;
+     tape_motion = adaptive : 0 min: 0 min: 10 sec;
+enddef;
+*------------------------------------------------------------------------------
+$SOURCE;
+*
+def V0853;
+     source_name = V0853;
+*    this source had calibrator code:  
+     ra = 22h13m44.8600000s; dec = -11d43'44.100000"; ref_coord_frame = J2000;
+*    ra = 22h11m04.7370804s; dec = -11d58'37.907987"; ref_coord_frame = B1950;
+*    ra = 22h14m20.8285782s; dec = -11d40'22.341158"; ref_coord_frame = Date;
+enddef;
+*
+def V0857;
+     source_name = V0857;
+*    this source had calibrator code:  
+     ra = 22h13m45.6300000s; dec = -11d43'40.300000"; ref_coord_frame = J2000;
+*    ra = 22h11m05.5083616s; dec = -11d58'34.133391"; ref_coord_frame = B1950;
+*    ra = 22h14m21.5982492s; dec = -11d40'18.535748"; ref_coord_frame = Date;
+enddef;
+*
+def V0901;
+     source_name = V0901;
+*    this source had calibrator code:  
+     ra = 22h13m46.4000000s; dec = -11d43'36.400000"; ref_coord_frame = J2000;
+*    ra = 22h11m06.2796580s; dec = -11d58'30.258791"; ref_coord_frame = B1950;
+*    ra = 22h14m22.3679169s; dec = -11d40'14.630345"; ref_coord_frame = Date;
+enddef;
+*
+def V0905;
+     source_name = V0905;
+*    this source had calibrator code:  
+     ra = 22h13m47.1700000s; dec = -11d43'32.600000"; ref_coord_frame = J2000;
+*    ra = 22h11m07.0509390s; dec = -11d58'26.484188"; ref_coord_frame = B1950;
+*    ra = 22h14m23.1375881s; dec = -11d40'10.824936"; ref_coord_frame = Date;
+enddef;
+*
+def V0909;
+     source_name = V0909;
+*    this source had calibrator code:  
+     ra = 22h13m47.9400000s; dec = -11d43'28.800000"; ref_coord_frame = J2000;
+*    ra = 22h11m07.8222198s; dec = -11d58'22.709583"; ref_coord_frame = B1950;
+*    ra = 22h14m23.9072592s; dec = -11d40'07.019529"; ref_coord_frame = Date;
+enddef;
+*
+def V0913;
+     source_name = V0913;
+*    this source had calibrator code:  
+     ra = 22h13m48.7100000s; dec = -11d43'25.000000"; ref_coord_frame = J2000;
+*    ra = 22h11m08.5935006s; dec = -11d58'18.934975"; ref_coord_frame = B1950;
+*    ra = 22h14m24.6769304s; dec = -11d40'03.214121"; ref_coord_frame = Date;
+enddef;
+*
+def V0917;
+     source_name = V0917;
+*    this source had calibrator code:  
+     ra = 22h13m49.4800000s; dec = -11d43'21.100000"; ref_coord_frame = J2000;
+*    ra = 22h11m09.3647965s; dec = -11d58'15.060364"; ref_coord_frame = B1950;
+*    ra = 22h14m25.4465983s; dec = -11d39'59.308720"; ref_coord_frame = Date;
+enddef;
+*
+def V0921;
+     source_name = V0921;
+*    this source had calibrator code:  
+     ra = 22h13m50.2500000s; dec = -11d43'17.300000"; ref_coord_frame = J2000;
+*    ra = 22h11m10.1360771s; dec = -11d58'11.285750"; ref_coord_frame = B1950;
+*    ra = 22h14m26.2162695s; dec = -11d39'55.503314"; ref_coord_frame = Date;
+enddef;
+*
+def V0925;
+     source_name = V0925;
+*    this source had calibrator code:  
+     ra = 22h13m51.0200000s; dec = -11d43'13.500000"; ref_coord_frame = J2000;
+*    ra = 22h11m10.9073575s; dec = -11d58'07.511133"; ref_coord_frame = B1950;
+*    ra = 22h14m26.9859408s; dec = -11d39'51.697909"; ref_coord_frame = Date;
+enddef;
+*
+def V0929;
+     source_name = V0929;
+*    this source had calibrator code:  
+     ra = 22h13m51.7900000s; dec = -11d43'09.700000"; ref_coord_frame = J2000;
+*    ra = 22h11m11.6786378s; dec = -11d58'03.736514"; ref_coord_frame = B1950;
+*    ra = 22h14m27.7556121s; dec = -11d39'47.892504"; ref_coord_frame = Date;
+enddef;
+*
+def V0933;
+     source_name = V0933;
+*    this source had calibrator code:  
+     ra = 22h13m52.5600000s; dec = -11d43'05.800000"; ref_coord_frame = J2000;
+*    ra = 22h11m12.4499333s; dec = -11d57'59.861892"; ref_coord_frame = B1950;
+*    ra = 22h14m28.5252801s; dec = -11d39'43.987106"; ref_coord_frame = Date;
+enddef;
+*
+def V0937;
+     source_name = V0937;
+*    this source had calibrator code:  
+     ra = 22h13m53.3300000s; dec = -11d43'02.000000"; ref_coord_frame = J2000;
+*    ra = 22h11m13.2212133s; dec = -11d57'56.087267"; ref_coord_frame = B1950;
+*    ra = 22h14m29.2949515s; dec = -11d39'40.181702"; ref_coord_frame = Date;
+enddef;
+*
+def V0941;
+     source_name = V0941;
+*    this source had calibrator code:  
+     ra = 22h13m54.1000000s; dec = -11d42'58.200000"; ref_coord_frame = J2000;
+*    ra = 22h11m13.9924933s; dec = -11d57'52.312639"; ref_coord_frame = B1950;
+*    ra = 22h14m30.0646229s; dec = -11d39'36.376299"; ref_coord_frame = Date;
+enddef;
+*
+def V0945;
+     source_name = V0945;
+*    this source had calibrator code:  
+     ra = 22h13m54.8700000s; dec = -11d42'54.300000"; ref_coord_frame = J2000;
+*    ra = 22h11m14.7637885s; dec = -11d57'48.438008"; ref_coord_frame = B1950;
+*    ra = 22h14m30.8342909s; dec = -11d39'32.470903"; ref_coord_frame = Date;
+enddef;
+*
+def V0949;
+     source_name = V0949;
+*    this source had calibrator code:  
+     ra = 22h13m55.6400000s; dec = -11d42'50.500000"; ref_coord_frame = J2000;
+*    ra = 22h11m15.5350682s; dec = -11d57'44.663375"; ref_coord_frame = B1950;
+*    ra = 22h14m31.6039624s; dec = -11d39'28.665501"; ref_coord_frame = Date;
+enddef;
+*
+def V0953;
+     source_name = V0953;
+*    this source had calibrator code:  
+     ra = 22h13m56.4100000s; dec = -11d42'46.700000"; ref_coord_frame = J2000;
+*    ra = 22h11m16.3063478s; dec = -11d57'40.888738"; ref_coord_frame = B1950;
+*    ra = 22h14m32.3736339s; dec = -11d39'24.860100"; ref_coord_frame = Date;
+enddef;
+*
+def V0957;
+     source_name = V0957;
+*    this source had calibrator code:  
+     ra = 22h13m57.1800000s; dec = -11d42'42.900000"; ref_coord_frame = J2000;
+*    ra = 22h11m17.0776273s; dec = -11d57'37.114099"; ref_coord_frame = B1950;
+*    ra = 22h14m33.1433054s; dec = -11d39'21.054700"; ref_coord_frame = Date;
+enddef;
+*
+def V1001;
+     source_name = V1001;
+*    this source had calibrator code:  
+     ra = 22h13m57.9500000s; dec = -11d42'39.000000"; ref_coord_frame = J2000;
+*    ra = 22h11m17.8489220s; dec = -11d57'33.239458"; ref_coord_frame = B1950;
+*    ra = 22h14m33.9129735s; dec = -11d39'17.149306"; ref_coord_frame = Date;
+enddef;
+*
+def V1005;
+     source_name = V1005;
+*    this source had calibrator code:  
+     ra = 22h13m58.7200000s; dec = -11d42'35.200000"; ref_coord_frame = J2000;
+*    ra = 22h11m18.6202013s; dec = -11d57'29.464813"; ref_coord_frame = B1950;
+*    ra = 22h14m34.6826451s; dec = -11d39'13.343906"; ref_coord_frame = Date;
+enddef;
+*
+def V1009;
+     source_name = V1009;
+*    this source had calibrator code:  
+     ra = 22h13m59.4900000s; dec = -11d42'31.400000"; ref_coord_frame = J2000;
+*    ra = 22h11m19.3914805s; dec = -11d57'25.690165"; ref_coord_frame = B1950;
+*    ra = 22h14m35.4523167s; dec = -11d39'09.538508"; ref_coord_frame = Date;
+enddef;
+*
+def V1013;
+     source_name = V1013;
+*    this source had calibrator code:  
+     ra = 22h14m00.2600000s; dec = -11d42'27.500000"; ref_coord_frame = J2000;
+*    ra = 22h11m20.1627748s; dec = -11d57'21.815515"; ref_coord_frame = B1950;
+*    ra = 22h14m36.2219850s; dec = -11d39'05.633116"; ref_coord_frame = Date;
+enddef;
+*
+def V1017;
+     source_name = V1017;
+*    this source had calibrator code:  
+     ra = 22h14m01.0300000s; dec = -11d42'23.700000"; ref_coord_frame = J2000;
+*    ra = 22h11m20.9340538s; dec = -11d57'18.040862"; ref_coord_frame = B1950;
+*    ra = 22h14m36.9916567s; dec = -11d39'01.827718"; ref_coord_frame = Date;
+enddef;
+*
+def V1021;
+     source_name = V1021;
+*    this source had calibrator code:  
+     ra = 22h14m01.8000000s; dec = -11d42'19.900000"; ref_coord_frame = J2000;
+*    ra = 22h11m21.7053326s; dec = -11d57'14.266206"; ref_coord_frame = B1950;
+*    ra = 22h14m37.7613284s; dec = -11d38'58.022322"; ref_coord_frame = Date;
+enddef;
+*
+def V1025;
+     source_name = V1025;
+*    this source had calibrator code:  
+     ra = 22h14m02.5700000s; dec = -11d42'16.000000"; ref_coord_frame = J2000;
+*    ra = 22h11m22.4766266s; dec = -11d57'10.391547"; ref_coord_frame = B1950;
+*    ra = 22h14m38.5309967s; dec = -11d38'54.116931"; ref_coord_frame = Date;
+enddef;
+*
+def V1029;
+     source_name = V1029;
+*    this source had calibrator code:  
+     ra = 22h14m03.3400000s; dec = -11d42'12.200000"; ref_coord_frame = J2000;
+*    ra = 22h11m23.2479052s; dec = -11d57'06.616886"; ref_coord_frame = B1950;
+*    ra = 22h14m39.3006685s; dec = -11d38'50.311536"; ref_coord_frame = Date;
+enddef;
+*
+def V1033;
+     source_name = V1033;
+*    this source had calibrator code:  
+     ra = 22h14m04.1100000s; dec = -11d42'08.400000"; ref_coord_frame = J2000;
+*    ra = 22h11m24.0191837s; dec = -11d57'02.842221"; ref_coord_frame = B1950;
+*    ra = 22h14m40.0703403s; dec = -11d38'46.506141"; ref_coord_frame = Date;
+enddef;
+*
+def V1037;
+     source_name = V1037;
+*    this source had calibrator code:  
+     ra = 22h14m04.8800000s; dec = -11d42'04.500000"; ref_coord_frame = J2000;
+*    ra = 22h11m24.7904773s; dec = -11d56'58.967554"; ref_coord_frame = B1950;
+*    ra = 22h14m40.8400087s; dec = -11d38'42.600753"; ref_coord_frame = Date;
+enddef;
+*
+def V1041;
+     source_name = V1041;
+*    this source had calibrator code:  
+     ra = 22h14m05.6500000s; dec = -11d42'00.700000"; ref_coord_frame = J2000;
+*    ra = 22h11m25.5617556s; dec = -11d56'55.192884"; ref_coord_frame = B1950;
+*    ra = 22h14m41.6096805s; dec = -11d38'38.795359"; ref_coord_frame = Date;
+enddef;
+*
+def V1045;
+     source_name = V1045;
+*    this source had calibrator code:  
+     ra = 22h14m06.4200000s; dec = -11d41'56.900000"; ref_coord_frame = J2000;
+*    ra = 22h11m26.3330338s; dec = -11d56'51.418211"; ref_coord_frame = B1950;
+*    ra = 22h14m42.3793524s; dec = -11d38'34.989966"; ref_coord_frame = Date;
+enddef;
+*
+def V1049;
+     source_name = V1049;
+*    this source had calibrator code:  
+     ra = 22h14m07.1900000s; dec = -11d41'53.000000"; ref_coord_frame = J2000;
+*    ra = 22h11m27.1043271s; dec = -11d56'47.543536"; ref_coord_frame = B1950;
+*    ra = 22h14m43.1490210s; dec = -11d38'31.084580"; ref_coord_frame = Date;
+enddef;
+*
+def V1053;
+     source_name = V1053;
+*    this source had calibrator code:  
+     ra = 22h14m07.9600000s; dec = -11d41'49.200000"; ref_coord_frame = J2000;
+*    ra = 22h11m27.8756050s; dec = -11d56'43.768857"; ref_coord_frame = B1950;
+*    ra = 22h14m43.9186929s; dec = -11d38'27.279188"; ref_coord_frame = Date;
+enddef;
+*
+def V1057;
+     source_name = V1057;
+*    this source had calibrator code:  
+     ra = 22h14m08.7300000s; dec = -11d41'45.300000"; ref_coord_frame = J2000;
+*    ra = 22h11m28.6468981s; dec = -11d56'39.894176"; ref_coord_frame = B1950;
+*    ra = 22h14m44.6883615s; dec = -11d38'23.373803"; ref_coord_frame = Date;
+enddef;
+*
+def V1101;
+     source_name = V1101;
+*    this source had calibrator code:  
+     ra = 22h14m09.5000000s; dec = -11d41'41.500000"; ref_coord_frame = J2000;
+*    ra = 22h11m29.4181758s; dec = -11d56'36.119492"; ref_coord_frame = B1950;
+*    ra = 22h14m45.4580335s; dec = -11d38'19.568412"; ref_coord_frame = Date;
+enddef;
+*
+def V1105;
+     source_name = V1105;
+*    this source had calibrator code:  
+     ra = 22h14m10.2700000s; dec = -11d41'37.700000"; ref_coord_frame = J2000;
+*    ra = 22h11m30.1894534s; dec = -11d56'32.344805"; ref_coord_frame = B1950;
+*    ra = 22h14m46.2277055s; dec = -11d38'15.763022"; ref_coord_frame = Date;
+enddef;
+*
+def V1109;
+     source_name = V1109;
+*    this source had calibrator code:  
+     ra = 22h14m11.0400000s; dec = -11d41'33.800000"; ref_coord_frame = J2000;
+*    ra = 22h11m30.9607461s; dec = -11d56'28.470115"; ref_coord_frame = B1950;
+*    ra = 22h14m46.9973742s; dec = -11d38'11.857639"; ref_coord_frame = Date;
+enddef;
+*
+def V1113;
+     source_name = V1113;
+*    this source had calibrator code:  
+     ra = 22h14m11.8100000s; dec = -11d41'30.000000"; ref_coord_frame = J2000;
+*    ra = 22h11m31.7320234s; dec = -11d56'24.695423"; ref_coord_frame = B1950;
+*    ra = 22h14m47.7670463s; dec = -11d38'08.052250"; ref_coord_frame = Date;
+enddef;
+*
+def V1117;
+     source_name = V1117;
+*    this source had calibrator code:  
+     ra = 22h14m12.5800000s; dec = -11d41'26.100000"; ref_coord_frame = J2000;
+*    ra = 22h11m32.5033159s; dec = -11d56'20.820728"; ref_coord_frame = B1950;
+*    ra = 22h14m48.5367150s; dec = -11d38'04.146868"; ref_coord_frame = Date;
+enddef;
+*
+def V1121;
+     source_name = V1121;
+*    this source had calibrator code:  
+     ra = 22h14m13.3500000s; dec = -11d41'22.300000"; ref_coord_frame = J2000;
+*    ra = 22h11m33.2745931s; dec = -11d56'17.046029"; ref_coord_frame = B1950;
+*    ra = 22h14m49.3063872s; dec = -11d38'00.341481"; ref_coord_frame = Date;
+enddef;
+*
+def J2211-1328;
+     source_name = J2211-1328;
+*    this source had calibrator code: V
+*    alternate source name: 2208-137
+*    GSFC Nov. 2009 Solution 2009a        74 Observations
+     ra = 22h11m24.0994725s; dec = -13d28'09.723984"; ref_coord_frame = J2000;
+*    ra = 22h08m42.8639973s; dec = -13d42'58.833104"; ref_coord_frame = B1950;
+*    ra = 22h12m00.3224010s; dec = -13d24'48.638511"; ref_coord_frame = Date;
+enddef;
+*
+def J2225-0457;
+     source_name = J2225-0457;
+*    this source had calibrator code: V
+*    alternate source name: 3C446
+*    alternate source name: 2223-052
+*    alternate source name: J2225-04
+*    GSFC Nov. 2009 Solution 2009a     41441 Observations
+     ra = 22h25m47.2592944s; dec = -04d57'01.390756"; ref_coord_frame = J2000;
+*    ra = 22h23m11.0777677s; dec = -05d12'17.799395"; ref_coord_frame = B1950;
+*    ra = 22h26m22.3110878s; dec = -04d53'35.897771"; ref_coord_frame = Date;
+enddef;
+*------------------------------------------------------------------------------
+$FREQ;
+*
+def 8411.99MHz4x16MHz;
+* mode =  1    stations =On:Mc:Ys:Mh:Zc:Hh:Sc
+     sample_rate =  32.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8411.99 MHz : U :  16.00 MHz : &CH01 : &BBC01 : &U_Cal; *Rcp
+     chan_def = :  8427.99 MHz : U :  16.00 MHz : &CH02 : &BBC02 : &U_Cal; *Rcp
+     chan_def = :  8443.99 MHz : U :  16.00 MHz : &CH03 : &BBC03 : &U_Cal; *Rcp
+     chan_def = :  8459.99 MHz : U :  16.00 MHz : &CH04 : &BBC04 : &U_Cal; *Rcp
+enddef;
+*
+*def 8411.99MHz4x16MHz#02;
+** mode =  1    stations =Wz:Ma:Ft
+*     sample_rate =  32.000 Ms/sec;  * (2bits/sample)
+*     chan_def = :  8411.99 MHz : U :  16.00 MHz : &CH01 : &BBC01 : &U_Cal; *Rcp
+*     chan_def = :  8427.99 MHz : U :  16.00 MHz : &CH02 : &BBC03 : &U_Cal; *Rcp
+*     chan_def = :  8443.99 MHz : U :  16.00 MHz : &CH03 : &BBC05 : &U_Cal; *Rcp
+*     chan_def = :  8459.99 MHz : U :  16.00 MHz : &CH04 : &BBC07 : &U_Cal; *Rcp
+*enddef;
+*
+def 8411.99MHz4x16MHz#03;
+* mode =  1    stations =Sv:Wz:Ma:Ft
+     sample_rate =  32.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8411.99 MHz : U :  16.00 MHz : &CH01 : &BBC05 : &U_Cal; *Rcp
+     chan_def = :  8427.99 MHz : U :  16.00 MHz : &CH02 : &BBC06 : &U_Cal; *Rcp
+     chan_def = :  8443.99 MHz : U :  16.00 MHz : &CH03 : &BBC07 : &U_Cal; *Rcp
+     chan_def = :  8459.99 MHz : U :  16.00 MHz : &CH04 : &BBC08 : &U_Cal; *Rcp
+enddef;
+*------------------------------------------------------------------------------
+$IF;
+*
+def LO@8080MHzRPolTone/1;
+* mode =  1    stations =On:Mc:Hh
+     if_def = &IF_1N : 1N : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_2A : 2A : R :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzRPolTone/1#02;
+* mode =  1    stations =Wz:Ma:Ft:Sv
+     if_def = &IF_3O : 3O : R :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@7650MHzRPolTone/1;
+* mode =  1    stations =Ys:Mh
+     if_def = &IF_A : A : R :  7650.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@7600MHzRPolTone/1;
+* mode =  1    stations =Sc
+     if_def = &IF_B : B : R :  7600.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@7600MHzRPolTone/1#02;
+* mode =  1    stations =Zc
+     if_def = &IF_A : A : R :  7600.1 MHz : U : 1 MHz ;
+enddef;
+*
+*def LO@8080MHzRPolTone/1#03;
+** mode =  1    stations =Ft
+*     if_def = &IF_1N : 1N : R :  8080.0 MHz : U : 1 MHz ;
+*enddef;
+*------------------------------------------------------------------------------
+$BBC;
+*
+def 4BBCs;
+* mode =  1    stations =On:Mc:Hh
+     BBC_assign = &BBC01 :  1 : &IF_1N;
+     BBC_assign = &BBC02 :  2 : &IF_2A;
+     BBC_assign = &BBC03 :  3 : &IF_1N;
+     BBC_assign = &BBC04 :  4 : &IF_2A;
+enddef;
+*
+*def 4BBCs#02;
+** mode =  1    stations =Wz:Ma:Ft
+*     BBC_assign = &BBC01 :  1 : &IF_3O;
+*     BBC_assign = &BBC03 :  3 : &IF_3O;
+*     BBC_assign = &BBC05 :  5 : &IF_3O;
+*     BBC_assign = &BBC07 :  7 : &IF_3O;
+*enddef;
+*
+def 4BBCs#03;
+* mode =  1    stations =Ys:Mh
+     BBC_assign = &BBC01 :  1 : &IF_A;
+     BBC_assign = &BBC02 :  2 : &IF_A;
+     BBC_assign = &BBC03 :  3 : &IF_A;
+     BBC_assign = &BBC04 :  4 : &IF_A;
+enddef;
+*
+def 4BBCs#04;
+* mode =  1    stations =Sc
+     BBC_assign = &BBC01 :  1 : &IF_B;
+     BBC_assign = &BBC02 :  2 : &IF_B;
+     BBC_assign = &BBC03 :  3 : &IF_B;
+     BBC_assign = &BBC04 :  4 : &IF_B;
+enddef;
+*
+*def 4BBCs#05;
+** mode =  1    stations =Ft
+*     BBC_assign = &BBC01 :  1 : &IF_1N;
+*     BBC_assign = &BBC02 :  2 : &IF_1N;
+*     BBC_assign = &BBC03 :  3 : &IF_1N;
+*     BBC_assign = &BBC04 :  4 : &IF_1N;
+*enddef;
+*
+def 4BBCs#06;
+* mode =  1    stations =Sv:Wz:Ma:Ft
+     BBC_assign = &BBC05 :  5 : &IF_3O;
+     BBC_assign = &BBC06 :  6 : &IF_3O;
+     BBC_assign = &BBC07 :  7 : &IF_3O;
+     BBC_assign = &BBC08 :  8 : &IF_3O;
+enddef;
+*
+def 4BBCs#07;
+* mode =  1    stations =Zc
+     BBC_assign = &BBC01 :  1 : &IF_A;
+     BBC_assign = &BBC02 :  2 : &IF_A;
+     BBC_assign = &BBC03 :  3 : &IF_A;
+     BBC_assign = &BBC04 :  4 : &IF_A;
+enddef;
+*------------------------------------------------------------------------------
+$PHASE_CAL_DETECT;
+*
+def UsbDetect;
+* mode =  1    stations =On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc
+     phase_cal_detect = &U_Cal : 1 :16 : 0;
+enddef;
+*------------------------------------------------------------------------------
+$TRACKS;
+*
+def MKIV.4Ch2bit1to4;
+* mode =  1    stations =On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc
+*    format = MKIV1:4, and fan-out = 4
+*    mode requires   8.00Mb/s/tr; stations using disks
+     track_frame_format = Mark4;
+     data_modulation = off;
+     fanout_def =   : &CH01 : sign : 1:  2:  4:  6:  8;
+     fanout_def =   : &CH01 :  mag : 1: 10: 12: 14: 16;
+     fanout_def =   : &CH02 : sign : 1: 18: 20: 22: 24;
+     fanout_def =   : &CH02 :  mag : 1: 26: 28: 30: 32;
+     fanout_def =   : &CH03 : sign : 1:  3:  5:  7:  9;
+     fanout_def =   : &CH03 :  mag : 1: 11: 13: 15: 17;
+     fanout_def =   : &CH04 : sign : 1: 19: 21: 23: 25;
+     fanout_def =   : &CH04 :  mag : 1: 27: 29: 31: 33;
+enddef;
+*------------------------------------------------------------------------------
+$HEAD_POS;
+def DiskVoid;
+* mode =  1    stations =On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc
+*     Head positions irrelevant for Disk: empty def
+enddef;
+*------------------------------------------------------------------------------
+$PASS_ORDER;
+*
+def DiskVoid;
+* mode =  1    stations =On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc
+*     Pass orders irrelevant for Disk: empty def
+enddef;
+*------------------------------------------------------------------------------
+$ROLL;
+*
+def NoRoll;
+* mode =  1    stations =On:Wz:Ma:Mc:Ys:Ft:Mh:Sv:Zc:Hh:Sc
+*    barrel-roll set to 'roll_off', so reverse-roll by  0 (1 head)
+     roll = off;
+enddef;
+*------------------------------------------------------------------------------
+$SCHED;
+* schedule section for experiment EM081C  
+* Venus Express tracking test                                             
+scan No0001;
+     start=2011y087d08h45m00s; mode=vex.x; source=J2225-0457;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Wz:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Ma:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Mc:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Ys:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Ft:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Mh:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Sv:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Zc:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+     station=Hh:    0 sec:  270 sec:    0.000 GB:   :       : 1;
+endscan;
+scan No0002;
+     start=2011y087d08h50m00s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Wz:    0 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Ma:    0 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Mc:    0 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Ys:    0 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Ft:    0 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Mh:    0 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Sv:    2 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Zc:    2 sec:  110 sec:    8.709 GB:   :       : 1;
+     station=Hh:   14 sec:  110 sec:    8.709 GB:   :       : 1;
+endscan;
+scan No0003;
+     start=2011y087d08h52m10s; mode=vex.x; source=V0853;
+     station=On:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   12.257 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   12.257 GB:   :       : 1;
+endscan;
+scan No0004;
+     start=2011y087d08h54m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   16.128 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   16.128 GB:   :       : 1;
+endscan;
+scan No0005;
+     start=2011y087d08h56m10s; mode=vex.x; source=V0857;
+     station=On:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   18.708 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   18.708 GB:   :       : 1;
+endscan;
+scan No0006;
+     start=2011y087d08h58m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   22.579 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   22.579 GB:   :       : 1;
+endscan;
+scan No0007;
+     start=2011y087d09h00m10s; mode=vex.x; source=V0901;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   25.160 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   25.160 GB:   :       : 1;
+endscan;
+scan No0008;
+     start=2011y087d09h02m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   29.030 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   29.030 GB:   :       : 1;
+endscan;
+scan No0009;
+     start=2011y087d09h04m10s; mode=vex.x; source=V0905;
+     station=On:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   31.611 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   31.611 GB:   :       : 1;
+endscan;
+scan No0010;
+     start=2011y087d09h06m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   35.482 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   35.482 GB:   :       : 1;
+endscan;
+scan No0011;
+     start=2011y087d09h08m10s; mode=vex.x; source=V0909;
+     station=On:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   38.062 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   38.062 GB:   :       : 1;
+endscan;
+scan No0012;
+     start=2011y087d09h10m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   41.933 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   41.933 GB:   :       : 1;
+endscan;
+scan No0013;
+     start=2011y087d09h12m10s; mode=vex.x; source=V0913;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   44.513 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   44.513 GB:   :       : 1;
+endscan;
+scan No0014;
+     start=2011y087d09h14m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   48.384 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   48.384 GB:   :       : 1;
+endscan;
+scan No0015;
+     start=2011y087d09h16m10s; mode=vex.x; source=V0917;
+     station=On:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   50.964 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:    0.000 GB:   :       : 1;
+endscan;
+scan No0016;
+     start=2011y087d09h18m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   54.835 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:    3.871 GB:   :       : 1;
+endscan;
+scan No0017;
+     start=2011y087d09h20m10s; mode=vex.x; source=V0921;
+     station=On:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   57.416 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:    6.451 GB:   :       : 1;
+endscan;
+scan No0018;
+     start=2011y087d09h22m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   61.286 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   10.322 GB:   :       : 1;
+endscan;
+scan No0019;
+     start=2011y087d09h24m10s; mode=vex.x; source=V0925;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   63.867 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   12.902 GB:   :       : 1;
+endscan;
+scan No0020;
+     start=2011y087d09h26m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   67.738 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   16.773 GB:   :       : 1;
+endscan;
+scan No0021;
+     start=2011y087d09h28m10s; mode=vex.x; source=V0929;
+     station=On:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   70.318 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   19.354 GB:   :       : 1;
+endscan;
+scan No0022;
+     start=2011y087d09h30m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   74.189 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   23.224 GB:   :       : 1;
+endscan;
+scan No0023;
+     start=2011y087d09h32m10s; mode=vex.x; source=V0933;
+     station=On:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   76.769 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   25.805 GB:   :       : 1;
+endscan;
+scan No0024;
+     start=2011y087d09h34m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   80.640 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   29.676 GB:   :       : 1;
+endscan;
+scan No0025;
+     start=2011y087d09h36m10s; mode=vex.x; source=V0937;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   83.220 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   32.256 GB:   :       : 1;
+endscan;
+scan No0026;
+     start=2011y087d09h38m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   87.091 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   36.127 GB:   :       : 1;
+endscan;
+scan No0027;
+     start=2011y087d09h40m10s; mode=vex.x; source=V0941;
+     station=On:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   89.672 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   38.707 GB:   :       : 1;
+endscan;
+scan No0028;
+     start=2011y087d09h42m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   93.542 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   42.578 GB:   :       : 1;
+endscan;
+scan No0029;
+     start=2011y087d09h44m10s; mode=vex.x; source=V0945;
+     station=On:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:   96.123 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   45.158 GB:   :       : 1;
+endscan;
+scan No0030;
+     start=2011y087d09h46m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:   99.994 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   49.029 GB:   :       : 1;
+endscan;
+scan No0031;
+     start=2011y087d09h48m10s; mode=vex.x; source=V0949;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  102.574 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   51.610 GB:   :       : 1;
+endscan;
+scan No0032;
+     start=2011y087d09h50m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  106.445 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   55.480 GB:   :       : 1;
+endscan;
+scan No0033;
+     start=2011y087d09h52m10s; mode=vex.x; source=V0953;
+     station=On:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  109.025 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   58.061 GB:   :       : 1;
+endscan;
+scan No0034;
+     start=2011y087d09h54m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  112.896 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   61.932 GB:   :       : 1;
+endscan;
+scan No0035;
+     start=2011y087d09h56m10s; mode=vex.x; source=V0957;
+     station=On:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  115.476 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   64.512 GB:   :       : 1;
+endscan;
+scan No0036;
+     start=2011y087d09h58m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  119.347 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   68.383 GB:   :       : 1;
+endscan;
+scan No0037;
+     start=2011y087d10h00m10s; mode=vex.x; source=V1001;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  121.928 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   70.963 GB:   :       : 1;
+endscan;
+scan No0038;
+     start=2011y087d10h02m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  125.798 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   74.834 GB:   :       : 1;
+endscan;
+scan No0039;
+     start=2011y087d10h04m10s; mode=vex.x; source=V1005;
+     station=On:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  128.379 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   77.414 GB:   :       : 1;
+endscan;
+scan No0040;
+     start=2011y087d10h06m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  132.250 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   81.285 GB:   :       : 1;
+endscan;
+scan No0041;
+     start=2011y087d10h08m10s; mode=vex.x; source=V1009;
+     station=On:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  134.830 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   83.866 GB:   :       : 1;
+endscan;
+scan No0042;
+     start=2011y087d10h10m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  138.701 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   87.736 GB:   :       : 1;
+endscan;
+scan No0043;
+     start=2011y087d10h12m10s; mode=vex.x; source=V1013;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  141.281 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   90.317 GB:   :       : 1;
+endscan;
+scan No0044;
+     start=2011y087d10h14m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  145.152 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:   94.188 GB:   :       : 1;
+endscan;
+scan No0045;
+     start=2011y087d10h16m10s; mode=vex.x; source=V1017;
+     station=On:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  147.732 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:   96.768 GB:   :       : 1;
+endscan;
+scan No0046;
+     start=2011y087d10h18m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  151.603 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  100.639 GB:   :       : 1;
+endscan;
+scan No0047;
+     start=2011y087d10h20m10s; mode=vex.x; source=V1021;
+     station=On:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  154.184 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  103.219 GB:   :       : 1;
+endscan;
+scan No0048;
+     start=2011y087d10h22m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Sv:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  158.054 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  107.090 GB:   :       : 1;
+endscan;
+scan No0049;
+     start=2011y087d10h24m10s; mode=vex.x; source=V1025;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  160.635 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  109.670 GB:   :       : 1;
+endscan;
+scan No0050;
+     start=2011y087d10h26m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  164.506 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  113.541 GB:   :       : 1;
+endscan;
+scan No0051;
+     start=2011y087d10h28m10s; mode=vex.x; source=V1029;
+     station=On:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  164.506 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  167.086 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  116.122 GB:   :       : 1;
+endscan;
+scan No0052;
+     start=2011y087d10h30m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  170.957 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  119.992 GB:   :       : 1;
+endscan;
+scan No0053;
+     start=2011y087d10h32m10s; mode=vex.x; source=V1033;
+     station=On:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  168.376 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  173.537 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  122.573 GB:   :       : 1;
+endscan;
+scan No0054;
+     start=2011y087d10h34m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  177.408 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  126.444 GB:   :       : 1;
+endscan;
+scan No0055;
+     start=2011y087d10h36m10s; mode=vex.x; source=V1037;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  172.247 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  129.024 GB:   :       : 1;
+endscan;
+scan No0056;
+     start=2011y087d10h38m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  183.859 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  132.895 GB:   :       : 1;
+endscan;
+scan No0057;
+     start=2011y087d10h40m10s; mode=vex.x; source=V1041;
+     station=On:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  176.118 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  186.440 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  135.475 GB:   :       : 1;
+endscan;
+scan No0058;
+     start=2011y087d10h42m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  190.310 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  139.346 GB:   :       : 1;
+endscan;
+scan No0059;
+     start=2011y087d10h44m10s; mode=vex.x; source=V1045;
+     station=On:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Sv:    0 sec:  120 sec:  179.989 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  192.891 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  141.926 GB:   :       : 1;
+endscan;
+scan No0060;
+     start=2011y087d10h46m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  196.762 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  145.797 GB:   :       : 1;
+endscan;
+scan No0061;
+     start=2011y087d10h48m10s; mode=vex.x; source=V1049;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  199.342 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  148.378 GB:   :       : 1;
+endscan;
+scan No0062;
+     start=2011y087d10h50m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  203.213 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  152.248 GB:   :       : 1;
+endscan;
+scan No0063;
+     start=2011y087d10h52m10s; mode=vex.x; source=V1053;
+     station=On:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  205.793 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  154.829 GB:   :       : 1;
+endscan;
+scan No0064;
+     start=2011y087d10h54m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  209.664 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  158.700 GB:   :       : 1;
+endscan;
+scan No0065;
+     start=2011y087d10h56m10s; mode=vex.x; source=V1057;
+     station=On:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  212.245 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  161.280 GB:   :       : 1;
+endscan;
+scan No0066;
+     start=2011y087d10h58m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  216.115 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  165.151 GB:   :       : 1;
+endscan;
+scan No0067;
+     start=2011y087d11h00m10s; mode=vex.x; source=V1101;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  218.696 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  167.731 GB:   :       : 1;
+endscan;
+scan No0068;
+     start=2011y087d11h02m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  222.566 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  171.602 GB:   :       : 1;
+endscan;
+scan No0069;
+     start=2011y087d11h04m10s; mode=vex.x; source=V1105;
+     station=On:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  225.147 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  174.182 GB:   :       : 1;
+endscan;
+scan No0070;
+     start=2011y087d11h06m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Zc:    0 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  229.018 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  178.053 GB:   :       : 1;
+endscan;
+scan No0071;
+     start=2011y087d11h08m10s; mode=vex.x; source=V1109;
+     station=On:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  231.598 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  180.634 GB:   :       : 1;
+endscan;
+scan No0072;
+     start=2011y087d11h10m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  235.469 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  184.504 GB:   :       : 1;
+endscan;
+scan No0073;
+     start=2011y087d11h12m10s; mode=vex.x; source=V1113;
+     station=On:    0 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  235.469 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  238.049 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  187.085 GB:   :       : 1;
+endscan;
+scan No0074;
+     start=2011y087d11h14m30s; mode=vex.x; source=J2211-1328;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=On:    0 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  241.920 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  190.956 GB:   :       : 1;
+endscan;
+scan No0075;
+     start=2011y087d11h16m10s; mode=vex.x; source=V1117;
+     station=On:    0 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  239.340 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  244.501 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  193.536 GB:   :       : 1;
+endscan;
+scan No0076;
+     start=2011y087d11h18m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  248.371 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  197.407 GB:   :       : 1;
+endscan;
+scan No0077;
+     start=2011y087d11h20m10s; mode=vex.x; source=V1121;
+     station=On:    0 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Wz:    0 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Ma:    0 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Mc:    0 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Ys:    0 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Ft:    0 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Mh:    0 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Zc:    0 sec:  120 sec:  243.210 GB:   :       : 1;
+     station=Hh:   10 sec:  120 sec:  250.952 GB:   :       : 1;
+     station=Sc:    0 sec:  120 sec:  199.987 GB:   :       : 1;
+endscan;
+scan No0078;
+     start=2011y087d11h22m30s; mode=vex.x; source=J2211-1328;
+     station=On:    0 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Wz:    0 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Ma:    0 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Mc:    0 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Ys:    0 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Ft:    0 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Mh:    0 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Hh:   10 sec:   80 sec:  254.822 GB:   :       : 1;
+     station=Sc:    0 sec:   80 sec:  203.858 GB:   :       : 1;
+endscan;
+scan No0079;
+     start=2011y087d11h24m10s; mode=vex.x; source=J2225-0457;
+     station=On:    0 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Wz:    0 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Ma:    0 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Mc:    3 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Ys:    4 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Ft:   27 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Mh:    0 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Sv:    0 sec:  300 sec:  183.859 GB:   :       : 1;
+     station=Zc:    0 sec:  300 sec:  247.081 GB:   :       : 1;
+     station=Hh:   24 sec:  300 sec:  257.403 GB:   :       : 1;
+     station=Sc:    0 sec:  300 sec:  206.438 GB:   :       : 1;
+endscan;

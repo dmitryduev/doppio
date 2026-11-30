@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wave  5 Obs  6 uv  7 Bugs  8 Data  9 Papers
+╭ EM081c, Venus Express, EVN, 2011-03-28 (Duev et al. 2012, A&A 541, A43) ─────────────────────────────────────────────╮
+│ N ↑  E ←        ⠁                 measured − a priori, mas · 08:52–11:22 UTC                                         │
+│       ✕ double Shapiro            Fig. 10, read by eye      RA·cδ   Dec                                              │
+│        ⠁⠄⡀ ⠐  ⠁✚⠁  ⠁ ⠄            ✚ published               +0.06 +1.34  about 1.2 km at Venus                       │
+│        ⠄⠈⠄   ⠈⠄ ⠁      ⠈                                                                                             │
+│      ⠐    ⠡⡠⠐⠐⠩⠈⠉⠈⠐⠠⡀    ⠁⢀       a priori and model errors RA·cδ   Dec                                              │
+│     ⠄   ⢀⠠⠁⠁⠄ ● ⠁    ⠁⢂           ● mixed DE405 and DE421   +0.15 -0.82  spacecraft on DE405, Earth on DE421: the wro│
+│    ⠠    ⡂   ⠈⡄ ◇⠁⠠     ⠡    ⠁     ◇ DE405 throughout        -0.58 -0.25  south                                       │
+│    ⡀   ⡐   ⢀  ⠡⢱⠁  ⠐    ⠅   ⠐     ◇ DE421 throughout        +0.18 -0.21  south                                       │
+│⠄ ⠄ ⠄ ⠄ ⠆ ⠄ ⠄ ⠄ ⢽+ a priori ⠄ ⠄ ⠄  ◇ Earth's term dropped    +0.10 +0.37  north, a quarter of it, if the 2012 code did│
+│    ⠁   ⠡   ⠈  ◇⡸⠁  ⠠ ◇ 1⡂   ⠠     ✕ double-counted Shapiro  +5.78 +8.68  excluded by its size and by the paper's equa│
+│    ⠐    ⠅    ⠁ ⡇⠁⠐     ⡐    ⡀                                                                                        │
+│     ⠂   ⠈⠐⡀   ⢰⠁⠁    ⡀⠌           the paper's explanation   RA·cδ   Dec                                              │
+│      ⠠     ⠑⠠⠠●⢀⢁⢀⠠⠐⠁    ⡀⠈       ● troposphere, 1 cm short +0.12 +0.63  under-modelled at every station             │
+│        ⠂        ⠁      ⢀          ╌ the same × 2.1 cm       +0.25 +1.30  what the published offset needs             │
+│          ⠁ ⠠  ⡀ ⠁  ⡀ ⠂                                                                                               │
+│                 ⠉                                                                                                    │
+│                 ⠁      mas · ±1.9                                                                                    │
+│ Dec ▪ Fig. 9 peaks, by eye ━ tropo 1 cm ╌ 2.1 cm ━ DE405 + DE421 █ best range                                        │
+│ +2.2             ⢠⡄                                                                                       ⢀ ⡀⢀⢀ ⠄    │
+│          ⠄⠠⠠ ⠂⠐ ⠂⠐⠐ ⠂⠐ ⠂⠂⠠ ⠄⠠ ⠄⠄⠐ ⠂⠶ ⠂⠂⠐ ⠂⠈ ⠂⠂⠠ ⠄⠠⠠ ⣄⠐ ⠂⠐⠐ ⠂⠐ ⠁⢀     ⠘⠃         ⡀⢀ ⡀⠄⠠ ⠄⠠ ⠄⠄⠠ ⠂⠐ ⠂⠂⠐ ⠁⠈⠈ ⠁           │
+│          ⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠭⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢄⡐ ⠂⠈ ⣁⣈⣈⣀⣁⣈⣀⣁⣁⣈⣀⣀⣀⣀⣀⣀⣀⢤⡤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠂    │
+│ +0.0 ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠⠈⠍⠩⠉⠍⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄⠠ ⠄│
+│                                                                                                                      │
+│ -1.2     ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁    │
+│UTC          09:00                09:30                10:00                10:30               11:00                 │
+│ No a priori or model error reproduces the published (+0.06, +1.34) mas. The mixed ephemeris (spacecraft on DE405,    │
+│ Earth on DE421) gives (+0.15, -0.82): 61 % of the size, the wrong sign; every ephemeris variant points south, so     │
+│ correcting for it makes the unexplained offset larger. A zenith troposphere under-modelled by 1 cm at every station  │
+│ gives (+0.12, +0.63) mas per cm, north and almost nothing in RA: the paper's own explanation, a differential         │
+│ troposphere error, is supported in sign and size, not proven. The 2011 phases and ray-traced delays are not          │
+│ available.                                                                                                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│ source: docs/verification/em081c_offsets.json · against de440s, ICRF3 S/X 2208-137, ESOC orbit                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━━━━━━━━━━━●────────────────── z paper  space play  ←→ scrub  ? help  q quit

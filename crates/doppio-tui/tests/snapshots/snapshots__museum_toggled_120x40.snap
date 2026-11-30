@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO synthetic   LEGACY 2   1 Mission  2 Orrery  3 Globe  4 Wave  5 Obs  6 uv  7 Bugs  8 Data  9 Papers
+╭ bug museum · legacy − modern · 9 defects ──────────╮╭ ephemeris-de405 ───────────────────────────────────────────────╮
+│   defect                         |Δτ| ps  |Δf| mHz ││ DE405 a priori ephemeris                                       │
+│ ■ double-shapiro                     618     0.355 ││ pypride  classes.py:812 constants, pleph                       │
+│ □ no-simultaneity                   1.69     0.002 ││ affects  delay, Doppler                                        │
+│ □ earth-shapiro                     20.2         0 ││ demo     ESOC orbits of the era were tied to DE405. Against    │
+│ □ f64-delay                         7.27         0 ││DE440 the geocentric direction of Mars on 2013-12-29 differs by │
+│ □ iono-group-sign-for-phase         2774      6.13 ││a fraction of a mas (the measured value is on the Papers        │
+│▸■ ephemeris-de405                   86.0     0.040 ││screen).                                                        │
+│ □ shapiro-rate-bracket                 0      1.81 ││ here Δτ  +85.95 ps at La 18:18 · mean +20.94 ps                │
+│ □ point-mass-earth-clock               0      4.69 ││ Δτ Ys→Hh · legacy − modern ━ all enabled                       │
+│ □ receiver-velocity                    0     0.123 ││ 410.9 ps                           ⠨   ⢀⣀⡤⠤⠤⢤⣀                 │
+│                                                    ││                                    ⠨⢀⡤⠞⠉     ⠈⠙⠲⣄              │
+│ |Δτ|, |Δf|: largest change of the delay geocentre  ││                                   ⢀⡼⠋           ⠈⠓⢦            │
+│ → station and of the Doppler shift, over the       ││                                 ⢀⡴⠋⠨              ⠈⠳⣄          │
+│ array, while a station observes the target. Each   ││                                ⣠⠞  ⠨                ⠈⢳⡀        │
+│ defect is switched on alone.                       ││                              ⢀⡼⠁   ⠨                  ⠙⢦       │
+│                                                    ││                             ⣰⠋     ⠨                   ⠈⠳⣄     │
+│                                                    ││          ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀⢠⡞⢁ ⡀⢀ ⡀⢀⠨⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡘⢦⡀⡀⢀ │
+│                                                    ││-28.02 ps ⡀            ⢀⣀⣀⣴⣫⠤⠤⠤⠤⠖⠒⠒⠒⠺⠒⠒⠒⠒⠒⠲⠤⠤⠤⠤⢤⣀⣀⣀⡀        ⠙⣆  │
+│                                                    ││          ⠛⢦⣖⠒⠒⠒⠒⠒⠒⠚⠉⠉⠉⢉⡴⠋          ⠨              ⠉⠉⠉⠉⠓⠒⠒⠒⠒⠒⠚⠳⢤│
+│                                                    ││            ⠈⠓⢦⣀⡀  ⢀⣀⡤⠞⠉            ⠨                           │
+│                                                    ││-182.2 ps       ⠉⠉⠉⠉                ⠨                           │
+│                                                    ││                      00:00       06:00        12:00            │
+│                                                    ││ Δf Hh · legacy − modern ━ all enabled                          │
+│                                                    ││356.8 µHz ⣀⣠⠤⠤⠤⣄⡀                   ⠨                         ⣀⡤│
+│                                                    ││                ⠉⠓⢦⡀                ⠨                      ⣠⠖⠋⠁ │
+│                                                    ││                   ⠉⠳⣄              ⠨                   ⢀⡴⠋⠁    │
+│                                                    ││                     ⠘⢦⡀            ⠨                  ⣠⠏       │
+│                                                    ││                       ⠙⢦           ⠨                ⢠⠞⠁        │
+│                                                    ││          ⡒⢒⠒⡲⢤⠤⡤⢤⣄⣀⣀⣀⡀⢀⠈⡳⣄ ⡀⢀ ⡀⢀ ⡀⢀⠨⡀⢀ ⡀⢀ ⡀⣀⣀⣀⣠⠤⡤⢤⢤⡶⢛⠒⡒⢒⠒⡒⢒⠒⡒⢒⠒│
+│                                                    ││-33.17 µHz           ⠈⠉⠉⠉⠉⠛⢶⡒⠒⠒⠒⠒⠒⠒⠒⠺⠒⠒⠚⠉⠉⠉⠉⠁     ⣠⠞            │
+│                                                    ││                            ⠳⣄      ⠨           ⢀⡼⠁             │
+│                                                    ││                             ⠈⠳⣄    ⠨         ⢀⡴⠋               │
+│                                                    ││                               ⠈⠳⣄  ⠨       ⢀⡴⠋                 │
+│ synthetic series of the demo                       ││                                 ⠈⠓⠦⣬⡀  ⢀⣀⡤⠖⠋                   │
+│ ■ on  double-shapiro + ephemeris-de405             ││-355.8 µHz                          ⠨⠉⠉⠉⠉                       │
+│ together, 746 epochs: |Δτ| 646 ps · |Δf| 0.383 mHz ││                      00:00       06:00        12:00            │
+╰────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━●───── ↑↓ defect  enter toggle  t matrix  space play  ←→ scrub  ? help  q quit

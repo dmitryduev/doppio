@@ -1,0 +1,1358 @@
+VEX_rev = 1.5;
+*    SCHED vers: Release near March 23, 2010
+*    VEX/SCHED:  1.5.87
+*    Other versions: Sched:   9.3  Plot: 1.06  JPL-ephem: 1.01
+*------------------------------------------------------------------------------
+$GLOBAL;
+     ref $EXPER = N11X1;
+*                                                      +------------+
+*                         PI revision number:          |    1.0000  |
+*                                                      +------------+
+*    mode:       (1) 512-16-2, RCP & LCP. (2) 1024-16-2, RCP only.
+*------------------------------------------------------------------------------
+$EXPER;
+*
+def N11X1;
+     exper_name = N11X1;
+     exper_description = "3.6cm NME and ftp fringe-test experiment";
+     PI_name = "xxx xxxx";
+     PI_email = xxxx@xxxx.xx;
+*    address:   JIVE
+*               Postbus 2, 7990 AA Dwingeloo
+*               The Netherlands
+*                
+*    phone:     +xx xxx xxx xxx
+*    during obs: 
+*    fax:       +xxx xx xxxxxx
+*    notes:     See my cover letter.
+*
+*    year, doy: 2011,  73
+*    date     : Mon 14 Mar 2011
+*    MJD      : 55634
+     exper_nominal_start=2011y073d12h00m00s;
+     exper_nominal_stop=2011y073d15h00m00s;
+*
+*-------------------- cover  letter --------------------
+*
+*Dear EVN friends,
+*
+*N11X1 is 3.6cm (8.4GHz) NME and ftp fringe-test experiment.
+*
+*(1) Make sure that your auto-ftp setting is OK, please.
+*
+*(2) A test mode is used in last scan. The mode is: 1024 Mbps,
+*RCP ONLY,8 BBCs, USB & LSB, 16 MHz filter, 2 bit sampling.
+*Before the scan, I leave a long gap for ONSALA60 to insert
+*attenuators for several BBCs. Furthermore, ZELENCHK and SVETLOE
+*need to reconnect IF cables.
+*
+*(3) Note that the next user experiment EM085 will use both RCP and LCP
+*to observe at 1 Gbps recording rate. If you reconnect IF cables
+*because of the above test mode, you may need to get them back after N11X1.
+*
+*(4) The Kunming 40m radio telescope will participate in N11X1 to test
+*its MK4 backend. Via the backend donated by the Westerbork Observatory
+*and a new MK5B recorder, the new Chinese station is fully compatible
+*with the EVN and other VLBI networks now.
+*
+*Four ftp tests are scheduled:
+*~12:07 UT (scan  1, 2 sec, J0237+2848)
+*~13:09 UT (scan  7, 2 sec, J0530+1331)
+*~14:09 UT (scan 13, 2 sec, J0530+1331)
+*~15:59 UT (scan 18, 2 sec, J0530+1331)
+*
+*See you in skype group chat!
+*
+*xxx xxxx
+*skype account: xxxxxx
+*
+*------------------------- end -------------------------
+*
+     target_correlator = JIVE;
+*
+*    integr_time    :     2.000 s
+*    number_channels:    32
+*    number_antenna : 12
+*    cross_polarize : Yes
+*    weight_func    : UNIFORM
+*    distrib_medium : DAT
+*    source_pos_cat : FROM SCHEDULE
+*    distribute_to  : 
+*                     JIVE
+*
+enddef;
+*------------------------------------------------------------------------------
+$MODE;
+*
+def kvsr.X512;
+     ref $PROCEDURES = Mode_01;
+     ref $FREQ = 8391.49MHz16x8MHz:Wb:Hh;
+     ref $FREQ = 8391.49MHz16x8MHz#02:Ef:Ys:Mc:On:Sh:Ur:Km;
+     ref $FREQ = 8391.49MHz16x8MHz#05:Bd;
+     ref $FREQ = 8391.49MHz16x8MHz#04:Zc;
+     ref $FREQ = 8391.49MHz16x8MHz#03:Sv;
+     ref $IF = LO@8080MHzDPolTone/1:Wb:Hh;
+     ref $IF = LO@8260MHzDPolTone/1:Ef;
+     ref $IF = LO@7650MHzDPolTone/1:Ys;
+     ref $IF = LO@8080MHzDPolTone/1#02:Mc:On;
+     ref $IF = LO@8080MHzDPolTone/1#04:Bd;
+     ref $IF = LO@7600MHzDPolTone/1:Zc;
+     ref $IF = LO@8080MHzDPolTone/1#03:Sv;
+     ref $IF = LO@9100MHzDPolTone/1:Sh;
+     ref $IF = LO@8100MHzDPolTone/1:Ur:Km;
+     ref $BBC = 16BBCs:Wb:Hh;
+     ref $BBC = 16BBCs#02:Ef:Mc:On:Ur:Km;
+     ref $BBC = 16BBCs#03:Ys:Sh;
+     ref $BBC = 16BBCs#06:Bd;
+     ref $BBC = 16BBCs#05:Zc;
+     ref $BBC = 16BBCs#04:Sv;
+     ref $TRACKS = MKIV.16Ch2bit1to2:Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km;
+*    ref $HEAD_POS = DiskVoid <= obsolete definition
+     ref $ROLL = NoRoll:Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km;
+*    ref $PASS_ORDER = DiskVoid <= obsolete definition
+     ref $PHASE_CAL_DETECT = DsbDetect:Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km;
+enddef;
+*
+def X1024rcp;
+     ref $PROCEDURES = Mode_02;
+     ref $FREQ = 8340.49MHz16x16MHz:Wb:Ef:Ys:Mc:Bd:On:Hh:Sh:Ur:Km;
+     ref $FREQ = 8340.49MHz16x16MHz#03:Zc;
+     ref $FREQ = 8340.49MHz16x16MHz#02:Sv;
+     ref $IF = LO@8080MHzRPolTone/1:Wb;
+     ref $IF = LO@8110MHzRPolTone/1:Ef;
+     ref $IF = LO@7650MHzRPolTone/1:Ys;
+     ref $IF = LO@8080MHzRPolTone/1#02:Mc:On:Hh;
+     ref $IF = LO@8080MHzRPolTone/1#03:Bd;
+     ref $IF = LO@7600MHzRPolTone/1:Zc;
+     ref $IF = LO@8080MHzRPolTone/1#04:Sv;
+     ref $IF = LO@9100MHzRPolTone/1:Sh;
+     ref $IF = LO@8100MHzRPolTone/1:Ur:Km;
+     ref $BBC = 8BBCs:Wb;
+     ref $BBC = 8BBCs#02:Ef:Mc:On:Hh:Ur:Km;
+     ref $BBC = 8BBCs#03:Ys:Bd:Sh;
+     ref $BBC = 8BBCs#05:Zc;
+     ref $BBC = 8BBCs#04:Sv;
+     ref $TRACKS = MKIV.16Ch2bit1to2#02:Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km;
+*    ref $HEAD_POS = DiskVoid <= obsolete definition
+     ref $ROLL = NoRoll:Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km;
+*    ref $PASS_ORDER = DiskVoid <= obsolete definition
+     ref $PHASE_CAL_DETECT = DsbDetect#02:Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km;
+enddef;
+*------------------------------------------------------------------------------
+$STATION;
+*
+def Wb;
+     ref $SITE = WSTRBORK;
+     ref $ANTENNA = WSTRBORK;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Ef;
+     ref $SITE = EFLSBERG;
+     ref $ANTENNA = EFLSBERG;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Ys;
+     ref $SITE = YEBES40M;
+     ref $ANTENNA = YEBES40M;
+     ref $DAS = 2VLBA4+NONE<Mark5A;
+enddef;
+*
+def Mc;
+     ref $SITE = MEDICINA;
+     ref $ANTENNA = MEDICINA;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Bd;
+     ref $SITE = BADARY;
+     ref $ANTENNA = BADARY;
+     ref $DAS = 2NONE<Mark5A;
+enddef;
+*
+def On;
+     ref $SITE = ONSALA60;
+     ref $ANTENNA = ONSALA60;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Zc;
+     ref $SITE = ZELENCHK;
+     ref $ANTENNA = ZELENCHK;
+     ref $DAS = 2NONE<Mark5A;
+enddef;
+*
+def Sv;
+     ref $SITE = SVETLOE;
+     ref $ANTENNA = SVETLOE;
+     ref $DAS = 2NONE<Mark5A;
+enddef;
+*
+def Hh;
+     ref $SITE = HART;
+     ref $ANTENNA = HART;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Sh;
+     ref $SITE = SHANGHAI;
+     ref $ANTENNA = SHANGHAI;
+     ref $DAS = 2VLBA4+NONE<Mark5A;
+enddef;
+*
+def Ur;
+     ref $SITE = URUMQI;
+     ref $ANTENNA = URUMQI;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*
+def Km;
+     ref $SITE = KUNMING;
+     ref $ANTENNA = KUNMING;
+     ref $DAS = 2MKIV+NONE<Mark5A;
+enddef;
+*------------------------------------------------------------------------------
+$PROCEDURES;
+*
+def Mode_01;
+     procedure_name_prefix =  "01";
+     tape_change =  420 sec;
+     headstack_motion =    6 sec;
+     new_source_command =    5 sec;
+     new_tape_setup =   20 sec;
+     setup_always = on :  20 sec;
+     parity_check = off : 100 sec;
+     tape_prepass = off : 600 sec;
+     preob_cal  = on :  10 sec : preob;
+     midob_cal  = on :  15 sec : midob;
+     postob_cal = on :   0 sec : postob;
+enddef;
+*
+def Mode_02;
+     procedure_name_prefix =  "02";
+     tape_change =  420 sec;
+     headstack_motion =    6 sec;
+     new_source_command =    5 sec;
+     new_tape_setup =   20 sec;
+     setup_always = on :  20 sec;
+     parity_check = off : 100 sec;
+     tape_prepass = off : 600 sec;
+     preob_cal  = on :  10 sec : preob;
+     midob_cal  = on :  15 sec : midob;
+     postob_cal = on :   0 sec : postob;
+enddef;
+*------------------------------------------------------------------------------
+$SITE;
+*
+def WSTRBORK;
+     site_type = fixed;
+     site_name = WSTRBORK;
+     site_ID = Wb;
+*    elev=   71.21 long=-006:38:00. lat= 52:54:55.1
+     site_position = 3828445.65900 m:  445223.60000 m: 5064921.56800 m;
+     site_velocity = -0.013530   m/yr:  0.017040   m/yr:  0.008730  m/yr;
+     site_position_epoch =   50449;
+enddef;
+*
+def EFLSBERG;
+     site_type = fixed;
+     site_name = EFLSBERG;
+     site_ID = Ef;
+*    elev=  416.69 long=-006:53:01. lat= 50:31:29.4
+     site_position = 4033947.42420 m:  486990.56010 m: 4900430.83860 m;
+     site_velocity = -0.013390   m/yr:  0.017090   m/yr:  0.011220  m/yr;
+     site_position_epoch =   51544;
+     horizon_map_az =  0.0 deg: 10.0: 20.0: 30.0: 40.0: 50.0: 60.0: 70.0: 80.0:
+                                90.0:100.0:110.0:120.0:130.0:140.0:145.0:150.0:
+                               155.0:190.0:195.0:200.0:210.0:220.0:245.0:255.0:
+                               260.0:270.0:280.0:290.0:300.0:310.0:320.0:330.0:
+                               340.0:350.0:360.0;
+     horizon_map_el = 10.0 deg: 11.0: 13.0: 15.0: 17.0: 17.0: 15.0: 13.0: 12.0:
+                                11.0: 11.0: 11.0: 11.0: 11.0: 10.0:  9.0:  8.0:
+                                 7.0:  7.0:  8.0:  9.0: 10.0: 10.0: 10.0: 11.0:
+                                12.0: 12.0: 13.0: 13.0: 12.0: 11.0: 11.0: 10.0:
+                                 9.0: 10.0: 10.0;
+enddef;
+*
+def YEBES40M;
+     site_type = fixed;
+     site_name = YEBES40M;
+     site_ID = Ys;
+*    elev=  989.14 long= 003:05:12. lat= 40:31:28.8
+     site_position = 4848762.09000 m: -261484.48380 m: 4123085.00930 m;
+     site_velocity = -0.027310   m/yr:  0.024500   m/yr: -0.002980  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def MEDICINA;
+     site_type = fixed;
+     site_name = MEDICINA;
+     site_ID = Mc;
+*    elev=   67.17 long=-011:38:49. lat= 44:31:13.8
+     site_position = 4461369.92720 m:  919596.87910 m: 4449559.23560 m;
+     site_velocity = -0.017980   m/yr:  0.019070   m/yr:  0.011380  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def BADARY;
+     site_type = fixed;
+     site_name = BADARY;
+     site_ID = Bd;
+*    elev=  821.60 long=-102:14:02. lat= 51:46:12.9
+     site_position = -838200.71750 m: 3865751.57690 m: 4987670.93590 m;
+     site_velocity = -0.026650   m/yr: -0.001490   m/yr: -0.003300  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def ONSALA60;
+     site_type = fixed;
+     site_name = ONSALA60;
+     site_ID = On;
+*    elev=   59.28 long=-011:55:34. lat= 57:23:45.0
+     site_position = 3370605.98230 m:  711917.52860 m: 5349830.76780 m;
+     site_velocity = -0.013820   m/yr:  0.014860   m/yr:  0.010690  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def ZELENCHK;
+     site_type = fixed;
+     site_name = ZELENCHK;
+     site_ID = Zc;
+*    elev= 1175.04 long=-041:33:54. lat= 43:47:16.1
+     site_position = 3451207.81730 m: 3060375.22160 m: 4391914.93150 m;
+     site_velocity = -0.021990   m/yr:  0.015480   m/yr:  0.009820  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def SVETLOE;
+     site_type = fixed;
+     site_name = SVETLOE;
+     site_ID = Sv;
+*    elev=   86.02 long=-029:46:55. lat= 60:31:56.4
+     site_position = 2730173.90970 m: 1562442.62530 m: 5529969.04190 m;
+     site_velocity = -0.018220   m/yr:  0.012730   m/yr:  0.008150  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def HART;
+     site_type = fixed;
+     site_name = HART;
+     site_ID = Hh;
+*    elev= 1415.71 long=-027:41:07. lat=-25:53:23.1
+     site_position = 5085442.77790 m: 2668263.54300 m:-2768696.95980 m;
+     site_velocity = -0.000930   m/yr:  0.019810   m/yr:  0.016410  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def SHANGHAI;
+     site_type = fixed;
+     site_name = SHANGHAI;
+     site_ID = Sh;
+*    elev=   29.43 long=-121:11:58. lat= 31:05:57.0
+     site_position =-2831687.00460 m: 4675733.63190 m: 3275327.65760 m;
+     site_velocity = -0.029370   m/yr: -0.010770   m/yr: -0.011380  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def URUMQI;
+     site_type = fixed;
+     site_name = URUMQI;
+     site_ID = Ur;
+*    elev= 2033.20 long=-087:10:41. lat= 43:28:17.4
+     site_position =  228310.62590 m: 4631922.78090 m: 4367064.00000 m;
+     site_velocity = -0.031420   m/yr: -0.001100   m/yr:  0.006060  m/yr;
+     site_position_epoch =   51544;
+enddef;
+*
+def KUNMING;
+     site_type = fixed;
+     site_name = KUNMING;
+     site_ID = Km;
+*    elev= 1973.78 long=-102:47:45. lat= 25:01:38.4
+     site_position =-1281152.49800 m: 5640863.96900 m: 2682653.34900 m;
+     site_velocity = -0.031800   m/yr: -0.002400   m/yr: -0.020300  m/yr;
+     site_position_epoch =   50449;
+enddef;
+*------------------------------------------------------------------------------
+$ANTENNA;
+*
+def WSTRBORK;
+     axis_type = ha : dec;
+     antenna_motion = dec :  18.0 deg/min : 10 sec;  *    0.100 deg/sec/sec
+     antenna_motion = ha :  18.0 deg/min : 10 sec;  *    0.100 deg/sec/sec
+     axis_offset =    4.95000 m;
+enddef;
+*
+def EFLSBERG;
+     axis_type = az : el;
+     antenna_motion = el :  15.0 deg/min :  9 sec;  *    0.020 deg/sec/sec
+     antenna_motion = az :  25.0 deg/min :  9 sec;  *    0.020 deg/sec/sec
+     axis_offset =    0.01320 m;
+enddef;
+*
+def YEBES40M;
+     axis_type = az : el;
+     antenna_motion = el :  60.0 deg/min : 15 sec;  * 1000.000 deg/sec/sec
+     antenna_motion = az :  60.0 deg/min : 15 sec;  * 1000.000 deg/sec/sec
+     axis_offset =    2.00510 m;
+enddef;
+*
+def MEDICINA;
+     axis_type = az : el;
+     antenna_motion = el :  30.0 deg/min :  3 sec;  *    0.310 deg/sec/sec
+     antenna_motion = az :  45.0 deg/min :  3 sec;  *    0.820 deg/sec/sec
+     axis_offset =    1.82760 m;
+enddef;
+*
+def BADARY;
+     axis_type = az : el;
+     antenna_motion = el :  48.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     antenna_motion = az :  72.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     axis_offset =   -0.00480 m;
+enddef;
+*
+def ONSALA60;
+     axis_type = az : el;
+     antenna_motion = el :  57.0 deg/min :  5 sec;  *    0.400 deg/sec/sec
+     antenna_motion = az : 180.0 deg/min :  5 sec;  *    0.300 deg/sec/sec
+     axis_offset =   -0.00830 m;
+enddef;
+*
+def ZELENCHK;
+     axis_type = az : el;
+     antenna_motion = el :  48.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     antenna_motion = az :  72.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     axis_offset =   -0.00790 m;
+enddef;
+*
+def SVETLOE;
+     axis_type = az : el;
+     antenna_motion = el :  48.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     antenna_motion = az :  72.0 deg/min :  5 sec;  *    0.050 deg/sec/sec
+     axis_offset =   -0.00700 m;
+enddef;
+*
+def HART;
+     axis_type = ha : dec;
+     antenna_motion = dec :  30.0 deg/min : 20 sec;  *    0.071 deg/sec/sec
+     antenna_motion = ha :  30.0 deg/min : 20 sec;  *    0.071 deg/sec/sec
+     axis_offset =    6.69220 m;
+enddef;
+*
+def SHANGHAI;
+     axis_type = az : el;
+     antenna_motion = el :  36.0 deg/min :  2 sec;  *    0.280 deg/sec/sec
+     antenna_motion = az :  60.0 deg/min :  2 sec;  *    0.500 deg/sec/sec
+     axis_offset =   -0.00220 m;
+enddef;
+*
+def URUMQI;
+     axis_type = az : el;
+     antenna_motion = el :  30.0 deg/min :  2 sec;  *    0.500 deg/sec/sec
+     antenna_motion = az :  60.0 deg/min :  2 sec;  *    0.500 deg/sec/sec
+     axis_offset =   -0.00260 m;
+enddef;
+*
+def KUNMING;
+     axis_type = az : el;
+     antenna_motion = el :  30.0 deg/min :  2 sec;  *    0.300 deg/sec/sec
+     antenna_motion = az :  60.0 deg/min :  2 sec;  *    0.500 deg/sec/sec
+     axis_offset =    0.00400 m;
+enddef;
+*------------------------------------------------------------------------------
+$DAS;
+*
+def 2MKIV+NONE<Mark5A;
+     record_transport_type = Mark5A;
+     electronics_rack_type = Mark4;
+     number_drives = 2;
+     headstack = 1 :            : 0 ;
+     headstack = 2 :            : 1 ;
+     tape_motion = adaptive : 0 min: 0 min: 10 sec;
+enddef;
+*
+def 2VLBA4+NONE<Mark5A;
+     record_transport_type = Mark5A;
+     electronics_rack_type = VLBA4;
+     number_drives = 2;
+     headstack = 1 :            : 0 ;
+     headstack = 2 :            : 1 ;
+     tape_motion = adaptive : 0 min: 0 min: 10 sec;
+enddef;
+*
+def 2NONE<Mark5A;
+     record_transport_type = Mark5A;
+     electronics_rack_type = none;
+     number_drives = 2;
+     headstack = 1 :            : 0 ;
+     headstack = 2 :            : 1 ;
+     tape_motion = adaptive : 0 min: 0 min: 10 sec;
+enddef;
+*------------------------------------------------------------------------------
+$SOURCE;
+*
+def J0237+2848;
+     source_name = J0237+2848;
+*    this source had calibrator code: V
+*    alternate source name: 0234+285
+*    alternate source name: J0237+28
+*    GSFC Nov. 2009 Solution 2009a     53148 Observations
+     ra = 02h37m52.4056779s; dec =  28d48'08.990070"; ref_coord_frame = J2000;
+*    ra = 02h34m55.5895914s; dec =  28d35'11.407817"; ref_coord_frame = B1950;
+*    ra = 02h38m32.3506357s; dec =  28d51'07.310791"; ref_coord_frame = Date;
+enddef;
+*
+def J0530+1331;
+     source_name = J0530+1331;
+*    this source had calibrator code: V
+*    alternate source name: 0528+134
+*    alternate source name: J0530+13
+*    GSFC Nov. 2009 Solution 2009a    129534 Observations
+     ra = 05h30m56.4167474s; dec =  13d31'55.149554"; ref_coord_frame = J2000;
+*    ra = 05h28m06.7592166s; dec =  13d29'42.288887"; ref_coord_frame = B1950;
+*    ra = 05h31m35.6393904s; dec =  13d32'20.953101"; ref_coord_frame = Date;
+enddef;
+*------------------------------------------------------------------------------
+$FREQ;
+*
+def 8391.49MHz16x8MHz;
+* mode =  1    stations =Wb:Hh
+     sample_rate =  16.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH01 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH02 : &BBC01 : &L_Cal; *Lcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH03 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH04 : &BBC01 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH05 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH06 : &BBC03 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH07 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH08 : &BBC03 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH09 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH10 : &BBC05 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH11 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH12 : &BBC05 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH13 : &BBC08 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH14 : &BBC07 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH15 : &BBC08 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH16 : &BBC07 : &L_Cal; *Lcp
+enddef;
+*
+def 8391.49MHz16x8MHz#02;
+* mode =  1    stations =Ef:Ys:Mc:On:Sh:Ur:Km
+     sample_rate =  16.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH01 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH02 : &BBC02 : &L_Cal; *Lcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH03 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH04 : &BBC02 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH05 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH06 : &BBC04 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH07 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH08 : &BBC04 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH09 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH10 : &BBC06 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH11 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH12 : &BBC06 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH13 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH14 : &BBC08 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH15 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH16 : &BBC08 : &L_Cal; *Lcp
+enddef;
+*
+def 8391.49MHz16x8MHz#03;
+* mode =  1    stations =Sv
+     sample_rate =  16.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH01 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH02 : &BBC10 : &L_Cal; *Lcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH03 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH04 : &BBC10 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH05 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH06 : &BBC11 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH07 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH08 : &BBC11 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH09 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH10 : &BBC12 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH11 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH12 : &BBC12 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH13 : &BBC08 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH14 : &BBC13 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH15 : &BBC08 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH16 : &BBC13 : &L_Cal; *Lcp
+enddef;
+*
+def 8391.49MHz16x8MHz#04;
+* mode =  1    stations =Zc
+     sample_rate =  16.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH01 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH02 : &BBC09 : &L_Cal; *Lcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH03 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH04 : &BBC09 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH05 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH06 : &BBC10 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH07 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH08 : &BBC10 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH09 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH10 : &BBC11 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH11 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH12 : &BBC11 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH13 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH14 : &BBC12 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH15 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH16 : &BBC12 : &L_Cal; *Lcp
+enddef;
+*
+def 8391.49MHz16x8MHz#05;
+* mode =  1    stations =Bd
+     sample_rate =  16.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH01 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : L :   8.00 MHz : &CH02 : &BBC02 : &L_Cal; *Lcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH03 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8391.49 MHz : U :   8.00 MHz : &CH04 : &BBC02 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH05 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : L :   8.00 MHz : &CH06 : &BBC06 : &L_Cal; *Lcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH07 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8407.49 MHz : U :   8.00 MHz : &CH08 : &BBC06 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH09 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : L :   8.00 MHz : &CH10 : &BBC07 : &L_Cal; *Lcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH11 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8423.49 MHz : U :   8.00 MHz : &CH12 : &BBC07 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH13 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : L :   8.00 MHz : &CH14 : &BBC08 : &L_Cal; *Lcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH15 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8439.49 MHz : U :   8.00 MHz : &CH16 : &BBC08 : &L_Cal; *Lcp
+enddef;
+*
+def 8340.49MHz16x16MHz;
+* mode =  2    stations =Wb:Ef:Ys:Mc:Bd:On:Hh:Sh:Ur:Km
+     sample_rate =  32.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8340.49 MHz : L :  16.00 MHz : &CH01 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8340.49 MHz : U :  16.00 MHz : &CH02 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8372.49 MHz : L :  16.00 MHz : &CH03 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8372.49 MHz : U :  16.00 MHz : &CH04 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8404.49 MHz : L :  16.00 MHz : &CH05 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8404.49 MHz : U :  16.00 MHz : &CH06 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8436.49 MHz : L :  16.00 MHz : &CH07 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8436.49 MHz : U :  16.00 MHz : &CH08 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8468.49 MHz : L :  16.00 MHz : &CH09 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8468.49 MHz : U :  16.00 MHz : &CH10 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8500.49 MHz : L :  16.00 MHz : &CH11 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8500.49 MHz : U :  16.00 MHz : &CH12 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8532.49 MHz : L :  16.00 MHz : &CH13 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8532.49 MHz : U :  16.00 MHz : &CH14 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8564.49 MHz : L :  16.00 MHz : &CH15 : &BBC08 : &L_Cal; *Rcp
+     chan_def = :  8564.49 MHz : U :  16.00 MHz : &CH16 : &BBC08 : &L_Cal; *Rcp
+enddef;
+*
+def 8340.49MHz16x16MHz#02;
+* mode =  2    stations =Sv
+     sample_rate =  32.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8340.49 MHz : L :  16.00 MHz : &CH01 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8340.49 MHz : U :  16.00 MHz : &CH02 : &BBC05 : &L_Cal; *Rcp
+     chan_def = :  8372.49 MHz : L :  16.00 MHz : &CH03 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8372.49 MHz : U :  16.00 MHz : &CH04 : &BBC06 : &L_Cal; *Rcp
+     chan_def = :  8404.49 MHz : L :  16.00 MHz : &CH05 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8404.49 MHz : U :  16.00 MHz : &CH06 : &BBC07 : &L_Cal; *Rcp
+     chan_def = :  8436.49 MHz : L :  16.00 MHz : &CH07 : &BBC08 : &L_Cal; *Rcp
+     chan_def = :  8436.49 MHz : U :  16.00 MHz : &CH08 : &BBC08 : &L_Cal; *Rcp
+     chan_def = :  8468.49 MHz : L :  16.00 MHz : &CH09 : &BBC10 : &L_Cal; *Rcp
+     chan_def = :  8468.49 MHz : U :  16.00 MHz : &CH10 : &BBC10 : &L_Cal; *Rcp
+     chan_def = :  8500.49 MHz : L :  16.00 MHz : &CH11 : &BBC11 : &L_Cal; *Rcp
+     chan_def = :  8500.49 MHz : U :  16.00 MHz : &CH12 : &BBC11 : &L_Cal; *Rcp
+     chan_def = :  8532.49 MHz : L :  16.00 MHz : &CH13 : &BBC12 : &L_Cal; *Rcp
+     chan_def = :  8532.49 MHz : U :  16.00 MHz : &CH14 : &BBC12 : &L_Cal; *Rcp
+     chan_def = :  8564.49 MHz : L :  16.00 MHz : &CH15 : &BBC13 : &L_Cal; *Rcp
+     chan_def = :  8564.49 MHz : U :  16.00 MHz : &CH16 : &BBC13 : &L_Cal; *Rcp
+enddef;
+*
+def 8340.49MHz16x16MHz#03;
+* mode =  2    stations =Zc
+     sample_rate =  32.000 Ms/sec;  * (2bits/sample)
+     chan_def = :  8340.49 MHz : L :  16.00 MHz : &CH01 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8340.49 MHz : U :  16.00 MHz : &CH02 : &BBC01 : &L_Cal; *Rcp
+     chan_def = :  8372.49 MHz : L :  16.00 MHz : &CH03 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8372.49 MHz : U :  16.00 MHz : &CH04 : &BBC02 : &L_Cal; *Rcp
+     chan_def = :  8404.49 MHz : L :  16.00 MHz : &CH05 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8404.49 MHz : U :  16.00 MHz : &CH06 : &BBC03 : &L_Cal; *Rcp
+     chan_def = :  8436.49 MHz : L :  16.00 MHz : &CH07 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8436.49 MHz : U :  16.00 MHz : &CH08 : &BBC04 : &L_Cal; *Rcp
+     chan_def = :  8468.49 MHz : L :  16.00 MHz : &CH09 : &BBC09 : &L_Cal; *Rcp
+     chan_def = :  8468.49 MHz : U :  16.00 MHz : &CH10 : &BBC09 : &L_Cal; *Rcp
+     chan_def = :  8500.49 MHz : L :  16.00 MHz : &CH11 : &BBC10 : &L_Cal; *Rcp
+     chan_def = :  8500.49 MHz : U :  16.00 MHz : &CH12 : &BBC10 : &L_Cal; *Rcp
+     chan_def = :  8532.49 MHz : L :  16.00 MHz : &CH13 : &BBC11 : &L_Cal; *Rcp
+     chan_def = :  8532.49 MHz : U :  16.00 MHz : &CH14 : &BBC11 : &L_Cal; *Rcp
+     chan_def = :  8564.49 MHz : L :  16.00 MHz : &CH15 : &BBC12 : &L_Cal; *Rcp
+     chan_def = :  8564.49 MHz : U :  16.00 MHz : &CH16 : &BBC12 : &L_Cal; *Rcp
+enddef;
+*------------------------------------------------------------------------------
+$IF;
+*
+def LO@8080MHzDPolTone/1;
+* mode =  1    stations =Wb:Hh
+     if_def = &IF_2N : 2N : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_1N : 1N : L :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8260MHzDPolTone/1;
+* mode =  1    stations =Ef
+     if_def = &IF_1N : 1N : R :  8260.0 MHz : U : 1 MHz ;
+     if_def = &IF_2N : 2N : L :  8260.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@7650MHzDPolTone/1;
+* mode =  1    stations =Ys
+     if_def = &IF_A : A : R :  7650.0 MHz : U : 1 MHz ;
+     if_def = &IF_C : C : L :  7650.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzDPolTone/1#02;
+* mode =  1    stations =Mc:On
+     if_def = &IF_1N : 1N : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_2N : 2N : L :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@9100MHzDPolTone/1;
+* mode =  1    stations =Sh
+     if_def = &IF_A : A : R :  9100.0 MHz : L : 1 MHz ;
+     if_def = &IF_C : C : L :  9100.0 MHz : L : 1 MHz ;
+enddef;
+*
+def LO@8100MHzDPolTone/1;
+* mode =  1    stations =Ur:Km
+     if_def = &IF_1N : 1N : R :  8100.0 MHz : U : 1 MHz ;
+     if_def = &IF_2N : 2N : L :  8100.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzDPolTone/1#03;
+* mode =  1    stations =Sv
+     if_def = &IF_3O : 3O : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_2N : 2N : L :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@7600MHzDPolTone/1;
+* mode =  1    stations =Zc
+     if_def = &IF_A : A : R :  7600.1 MHz : U : 1 MHz ;
+     if_def = &IF_B : B : L :  7600.1 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzDPolTone/1#04;
+* mode =  1    stations =Bd
+     if_def = &IF_A : A : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_B : B : L :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzRPolTone/1;
+* mode =  2    stations =Wb
+     if_def = &IF_1A : 1A : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_2N : 2N : R :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8110MHzRPolTone/1;
+* mode =  2    stations =Ef
+     if_def = &IF_1N : 1N : R :  8110.0 MHz : U : 1 MHz ;
+     if_def = &IF_2A : 2A : R :  8110.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@7650MHzRPolTone/1;
+* mode =  2    stations =Ys
+     if_def = &IF_A : A : R :  7650.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzRPolTone/1#02;
+* mode =  2    stations =Mc:On:Hh
+     if_def = &IF_1N : 1N : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_2A : 2A : R :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@9100MHzRPolTone/1;
+* mode =  2    stations =Sh
+     if_def = &IF_A : A : R :  9100.0 MHz : L : 1 MHz ;
+enddef;
+*
+def LO@8100MHzRPolTone/1;
+* mode =  2    stations =Ur:Km
+     if_def = &IF_1N : 1N : R :  8100.0 MHz : U : 1 MHz ;
+     if_def = &IF_2A : 2A : R :  8100.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzRPolTone/1#04;
+* mode =  2    stations =Sv
+     if_def = &IF_3O : 3O : R :  8080.0 MHz : U : 1 MHz ;
+     if_def = &IF_2N : 2N : R :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@7600MHzRPolTone/1;
+* mode =  2    stations =Zc
+     if_def = &IF_A : A : R :  7600.1 MHz : U : 1 MHz ;
+     if_def = &IF_B : B : R :  7600.1 MHz : U : 1 MHz ;
+enddef;
+*
+def LO@8080MHzRPolTone/1#03;
+* mode =  2    stations =Bd
+     if_def = &IF_A : A : R :  8080.0 MHz : U : 1 MHz ;
+enddef;
+*------------------------------------------------------------------------------
+$BBC;
+*
+def 16BBCs;
+* mode =  1    stations =Wb:Hh
+     BBC_assign = &BBC02 :  2 : &IF_2N;
+     BBC_assign = &BBC01 :  1 : &IF_1N;
+     BBC_assign = &BBC04 :  4 : &IF_2N;
+     BBC_assign = &BBC03 :  3 : &IF_1N;
+     BBC_assign = &BBC06 :  6 : &IF_2N;
+     BBC_assign = &BBC05 :  5 : &IF_1N;
+     BBC_assign = &BBC08 :  8 : &IF_2N;
+     BBC_assign = &BBC07 :  7 : &IF_1N;
+enddef;
+*
+def 16BBCs#02;
+* mode =  1    stations =Ef:Mc:On:Ur:Km
+     BBC_assign = &BBC01 :  1 : &IF_1N;
+     BBC_assign = &BBC02 :  2 : &IF_2N;
+     BBC_assign = &BBC03 :  3 : &IF_1N;
+     BBC_assign = &BBC04 :  4 : &IF_2N;
+     BBC_assign = &BBC05 :  5 : &IF_1N;
+     BBC_assign = &BBC06 :  6 : &IF_2N;
+     BBC_assign = &BBC07 :  7 : &IF_1N;
+     BBC_assign = &BBC08 :  8 : &IF_2N;
+enddef;
+*
+def 16BBCs#03;
+* mode =  1    stations =Ys:Sh
+     BBC_assign = &BBC01 :  1 : &IF_A;
+     BBC_assign = &BBC02 :  2 : &IF_C;
+     BBC_assign = &BBC03 :  3 : &IF_A;
+     BBC_assign = &BBC04 :  4 : &IF_C;
+     BBC_assign = &BBC05 :  5 : &IF_A;
+     BBC_assign = &BBC06 :  6 : &IF_C;
+     BBC_assign = &BBC07 :  7 : &IF_A;
+     BBC_assign = &BBC08 :  8 : &IF_C;
+enddef;
+*
+def 16BBCs#04;
+* mode =  1    stations =Sv
+     BBC_assign = &BBC05 :  5 : &IF_3O;
+     BBC_assign = &BBC10 : 10 : &IF_2N;
+     BBC_assign = &BBC06 :  6 : &IF_3O;
+     BBC_assign = &BBC11 : 11 : &IF_2N;
+     BBC_assign = &BBC07 :  7 : &IF_3O;
+     BBC_assign = &BBC12 : 12 : &IF_2N;
+     BBC_assign = &BBC08 :  8 : &IF_3O;
+     BBC_assign = &BBC13 : 13 : &IF_2N;
+enddef;
+*
+def 16BBCs#05;
+* mode =  1    stations =Zc
+     BBC_assign = &BBC01 :  1 : &IF_A;
+     BBC_assign = &BBC09 :  9 : &IF_B;
+     BBC_assign = &BBC02 :  2 : &IF_A;
+     BBC_assign = &BBC10 : 10 : &IF_B;
+     BBC_assign = &BBC03 :  3 : &IF_A;
+     BBC_assign = &BBC11 : 11 : &IF_B;
+     BBC_assign = &BBC04 :  4 : &IF_A;
+     BBC_assign = &BBC12 : 12 : &IF_B;
+enddef;
+*
+def 16BBCs#06;
+* mode =  1    stations =Bd
+     BBC_assign = &BBC01 :  1 : &IF_A;
+     BBC_assign = &BBC02 :  2 : &IF_B;
+     BBC_assign = &BBC03 :  3 : &IF_A;
+     BBC_assign = &BBC06 :  6 : &IF_B;
+     BBC_assign = &BBC04 :  4 : &IF_A;
+     BBC_assign = &BBC07 :  7 : &IF_B;
+     BBC_assign = &BBC05 :  5 : &IF_A;
+     BBC_assign = &BBC08 :  8 : &IF_B;
+enddef;
+*
+def 8BBCs;
+* mode =  2    stations =Wb
+     BBC_assign = &BBC01 :  1 : &IF_1A;
+     BBC_assign = &BBC02 :  2 : &IF_2N;
+     BBC_assign = &BBC03 :  3 : &IF_1A;
+     BBC_assign = &BBC04 :  4 : &IF_2N;
+     BBC_assign = &BBC05 :  5 : &IF_1A;
+     BBC_assign = &BBC06 :  6 : &IF_2N;
+     BBC_assign = &BBC07 :  7 : &IF_1A;
+     BBC_assign = &BBC08 :  8 : &IF_2N;
+enddef;
+*
+def 8BBCs#02;
+* mode =  2    stations =Ef:Mc:On:Hh:Ur:Km
+     BBC_assign = &BBC01 :  1 : &IF_1N;
+     BBC_assign = &BBC02 :  2 : &IF_2A;
+     BBC_assign = &BBC03 :  3 : &IF_1N;
+     BBC_assign = &BBC04 :  4 : &IF_2A;
+     BBC_assign = &BBC05 :  5 : &IF_1N;
+     BBC_assign = &BBC06 :  6 : &IF_2A;
+     BBC_assign = &BBC07 :  7 : &IF_1N;
+     BBC_assign = &BBC08 :  8 : &IF_2A;
+enddef;
+*
+def 8BBCs#03;
+* mode =  2    stations =Ys:Bd:Sh
+     BBC_assign = &BBC01 :  1 : &IF_A;
+     BBC_assign = &BBC02 :  2 : &IF_A;
+     BBC_assign = &BBC03 :  3 : &IF_A;
+     BBC_assign = &BBC04 :  4 : &IF_A;
+     BBC_assign = &BBC05 :  5 : &IF_A;
+     BBC_assign = &BBC06 :  6 : &IF_A;
+     BBC_assign = &BBC07 :  7 : &IF_A;
+     BBC_assign = &BBC08 :  8 : &IF_A;
+enddef;
+*
+def 8BBCs#04;
+* mode =  2    stations =Sv
+     BBC_assign = &BBC05 :  5 : &IF_3O;
+     BBC_assign = &BBC06 :  6 : &IF_3O;
+     BBC_assign = &BBC07 :  7 : &IF_3O;
+     BBC_assign = &BBC08 :  8 : &IF_3O;
+     BBC_assign = &BBC10 : 10 : &IF_2N;
+     BBC_assign = &BBC11 : 11 : &IF_2N;
+     BBC_assign = &BBC12 : 12 : &IF_2N;
+     BBC_assign = &BBC13 : 13 : &IF_2N;
+enddef;
+*
+def 8BBCs#05;
+* mode =  2    stations =Zc
+     BBC_assign = &BBC01 :  1 : &IF_A;
+     BBC_assign = &BBC02 :  2 : &IF_A;
+     BBC_assign = &BBC03 :  3 : &IF_A;
+     BBC_assign = &BBC04 :  4 : &IF_A;
+     BBC_assign = &BBC09 :  9 : &IF_B;
+     BBC_assign = &BBC10 : 10 : &IF_B;
+     BBC_assign = &BBC11 : 11 : &IF_B;
+     BBC_assign = &BBC12 : 12 : &IF_B;
+enddef;
+*------------------------------------------------------------------------------
+$PHASE_CAL_DETECT;
+*
+def DsbDetect;
+* mode =  1    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+     phase_cal_detect = &L_Cal : 1;
+enddef;
+*
+def DsbDetect#02;
+* mode =  2    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+     phase_cal_detect = &L_Cal : 1;
+enddef;
+*------------------------------------------------------------------------------
+$TRACKS;
+*
+def MKIV.16Ch2bit1to2;
+* mode =  1    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+*    format = MKIV1:2, and fan-out = 2
+*    mode requires   8.00Mb/s/tr; stations using disks
+     track_frame_format = Mark4;
+     data_modulation = off;
+     fanout_def =   : &CH01 : sign : 1:  2:  4;
+     fanout_def =   : &CH01 :  mag : 1:  6:  8;
+     fanout_def =   : &CH02 : sign : 1: 10: 12;
+     fanout_def =   : &CH02 :  mag : 1: 14: 16;
+     fanout_def =   : &CH03 : sign : 1: 18: 20;
+     fanout_def =   : &CH03 :  mag : 1: 22: 24;
+     fanout_def =   : &CH04 : sign : 1: 26: 28;
+     fanout_def =   : &CH04 :  mag : 1: 30: 32;
+     fanout_def =   : &CH05 : sign : 1:  3:  5;
+     fanout_def =   : &CH05 :  mag : 1:  7:  9;
+     fanout_def =   : &CH06 : sign : 1: 11: 13;
+     fanout_def =   : &CH06 :  mag : 1: 15: 17;
+     fanout_def =   : &CH07 : sign : 1: 19: 21;
+     fanout_def =   : &CH07 :  mag : 1: 23: 25;
+     fanout_def =   : &CH08 : sign : 1: 27: 29;
+     fanout_def =   : &CH08 :  mag : 1: 31: 33;
+     fanout_def =   : &CH09 : sign : 2:  2:  4;
+     fanout_def =   : &CH09 :  mag : 2:  6:  8;
+     fanout_def =   : &CH10 : sign : 2: 10: 12;
+     fanout_def =   : &CH10 :  mag : 2: 14: 16;
+     fanout_def =   : &CH11 : sign : 2: 18: 20;
+     fanout_def =   : &CH11 :  mag : 2: 22: 24;
+     fanout_def =   : &CH12 : sign : 2: 26: 28;
+     fanout_def =   : &CH12 :  mag : 2: 30: 32;
+     fanout_def =   : &CH13 : sign : 2:  3:  5;
+     fanout_def =   : &CH13 :  mag : 2:  7:  9;
+     fanout_def =   : &CH14 : sign : 2: 11: 13;
+     fanout_def =   : &CH14 :  mag : 2: 15: 17;
+     fanout_def =   : &CH15 : sign : 2: 19: 21;
+     fanout_def =   : &CH15 :  mag : 2: 23: 25;
+     fanout_def =   : &CH16 : sign : 2: 27: 29;
+     fanout_def =   : &CH16 :  mag : 2: 31: 33;
+enddef;
+*
+def MKIV.16Ch2bit1to2#02;
+* mode =  2    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+*    format = MKIV1:2, and fan-out = 2
+*    mode requires  16.00Mb/s/tr; stations using disks
+     track_frame_format = Mark4;
+     data_modulation = off;
+     fanout_def =   : &CH01 : sign : 1:  2:  4;
+     fanout_def =   : &CH01 :  mag : 1:  6:  8;
+     fanout_def =   : &CH02 : sign : 1: 10: 12;
+     fanout_def =   : &CH02 :  mag : 1: 14: 16;
+     fanout_def =   : &CH03 : sign : 1: 18: 20;
+     fanout_def =   : &CH03 :  mag : 1: 22: 24;
+     fanout_def =   : &CH04 : sign : 1: 26: 28;
+     fanout_def =   : &CH04 :  mag : 1: 30: 32;
+     fanout_def =   : &CH05 : sign : 1:  3:  5;
+     fanout_def =   : &CH05 :  mag : 1:  7:  9;
+     fanout_def =   : &CH06 : sign : 1: 11: 13;
+     fanout_def =   : &CH06 :  mag : 1: 15: 17;
+     fanout_def =   : &CH07 : sign : 1: 19: 21;
+     fanout_def =   : &CH07 :  mag : 1: 23: 25;
+     fanout_def =   : &CH08 : sign : 1: 27: 29;
+     fanout_def =   : &CH08 :  mag : 1: 31: 33;
+     fanout_def =   : &CH09 : sign : 2:  2:  4;
+     fanout_def =   : &CH09 :  mag : 2:  6:  8;
+     fanout_def =   : &CH10 : sign : 2: 10: 12;
+     fanout_def =   : &CH10 :  mag : 2: 14: 16;
+     fanout_def =   : &CH11 : sign : 2: 18: 20;
+     fanout_def =   : &CH11 :  mag : 2: 22: 24;
+     fanout_def =   : &CH12 : sign : 2: 26: 28;
+     fanout_def =   : &CH12 :  mag : 2: 30: 32;
+     fanout_def =   : &CH13 : sign : 2:  3:  5;
+     fanout_def =   : &CH13 :  mag : 2:  7:  9;
+     fanout_def =   : &CH14 : sign : 2: 11: 13;
+     fanout_def =   : &CH14 :  mag : 2: 15: 17;
+     fanout_def =   : &CH15 : sign : 2: 19: 21;
+     fanout_def =   : &CH15 :  mag : 2: 23: 25;
+     fanout_def =   : &CH16 : sign : 2: 27: 29;
+     fanout_def =   : &CH16 :  mag : 2: 31: 33;
+enddef;
+*------------------------------------------------------------------------------
+$HEAD_POS;
+def DiskVoid;
+* mode =  1    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+* mode =  2    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+*     Head positions irrelevant for Disk: empty def
+enddef;
+*------------------------------------------------------------------------------
+$PASS_ORDER;
+*
+def DiskVoid;
+* mode =  1    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+* mode =  2    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+*     Pass orders irrelevant for Disk: empty def
+enddef;
+*------------------------------------------------------------------------------
+$ROLL;
+*
+def NoRoll;
+* mode =  1    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+* mode =  2    stations =Wb:Ef:Ys:Mc:Bd:On:Zc:Sv:Hh:Sh:Ur:Km
+*    barrel-roll set to 'roll_off', so reverse-roll by  0 (2 head)
+     roll = off;
+enddef;
+*------------------------------------------------------------------------------
+$SCHED;
+* schedule section for experiment N11X1   
+* 3.6cm NME and ftp fringe-test experiment                                
+scan No0001;
+     start=2011y073d12h00m00s; mode=kvsr.X512; source=J0237+2848;
+* ftp scan
+     data_transfer=Wb: disk2file: N11X1_wb_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ef: disk2file: N11X1_ef_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ys: disk2file: N11X1_ys_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Mc: disk2file: N11X1_mc_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Bd: disk2file: N11X1_bd_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=On: disk2file: N11X1_on_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Zc: disk2file: N11X1_zc_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sv: disk2file: N11X1_sv_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Hh: disk2file: N11X1_hh_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sh: disk2file: N11X1_sh_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ur: disk2file: N11X1_ur_No0001.m5a:  420 sec:  422 sec: ;
+     data_transfer=Km: disk2file: N11X1_km_No0001.m5a:  420 sec:  422 sec: ;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=Wb:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:    0.000 GB:   :       : 1;
+endscan;
+scan No0002;
+     start=2011y073d12h10m00s; mode=kvsr.X512; source=J0237+2848;
+     station=Wb:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:   30.966 GB:   :       : 1;
+endscan;
+scan No0003;
+     start=2011y073d12h20m00s; mode=kvsr.X512; source=J0237+2848;
+     station=Wb:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:   61.932 GB:   :       : 1;
+endscan;
+scan No0004;
+     start=2011y073d12h30m00s; mode=kvsr.X512; source=J0237+2848;
+     station=Wb:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:   92.897 GB:   :       : 1;
+endscan;
+scan No0005;
+     start=2011y073d12h40m00s; mode=kvsr.X512; source=J0237+2848;
+     station=Wb:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  123.863 GB:   :       : 1;
+endscan;
+scan No0006;
+     start=2011y073d12h50m00s; mode=kvsr.X512; source=J0237+2848;
+     station=Wb:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  154.829 GB:   :       : 1;
+endscan;
+scan No0007;
+     start=2011y073d13h02m00s; mode=kvsr.X512; source=J0530+1331;
+* ftp scan
+     data_transfer=Wb: disk2file: N11X1_wb_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ef: disk2file: N11X1_ef_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ys: disk2file: N11X1_ys_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Mc: disk2file: N11X1_mc_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Bd: disk2file: N11X1_bd_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=On: disk2file: N11X1_on_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Zc: disk2file: N11X1_zc_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sv: disk2file: N11X1_sv_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Hh: disk2file: N11X1_hh_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sh: disk2file: N11X1_sh_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ur: disk2file: N11X1_ur_No0007.m5a:  420 sec:  422 sec: ;
+     data_transfer=Km: disk2file: N11X1_km_No0007.m5a:  420 sec:  422 sec: ;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=Wb:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Sh:   87 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  185.795 GB:   :       : 1;
+     station=Km:   84 sec:  480 sec:  185.795 GB:   :       : 1;
+endscan;
+scan No0008;
+     start=2011y073d13h12m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  216.760 GB:   :       : 1;
+endscan;
+scan No0009;
+     start=2011y073d13h22m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  247.726 GB:   :       : 1;
+endscan;
+scan No0010;
+     start=2011y073d13h32m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  278.692 GB:   :       : 1;
+endscan;
+scan No0011;
+     start=2011y073d13h42m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  309.658 GB:   :       : 1;
+endscan;
+scan No0012;
+     start=2011y073d13h52m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  340.623 GB:   :       : 1;
+endscan;
+scan No0013;
+     start=2011y073d14h02m00s; mode=kvsr.X512; source=J0530+1331;
+* ftp scan
+     data_transfer=Wb: disk2file: N11X1_wb_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ef: disk2file: N11X1_ef_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ys: disk2file: N11X1_ys_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Mc: disk2file: N11X1_mc_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Bd: disk2file: N11X1_bd_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=On: disk2file: N11X1_on_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Zc: disk2file: N11X1_zc_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sv: disk2file: N11X1_sv_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Hh: disk2file: N11X1_hh_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sh: disk2file: N11X1_sh_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ur: disk2file: N11X1_ur_No0013.m5a:  420 sec:  422 sec: ;
+     data_transfer=Km: disk2file: N11X1_km_No0013.m5a:  420 sec:  422 sec: ;
+*              :data_good:data_stop:goto_foot: pass:  wrap :driv:tape at
+     station=Wb:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  371.589 GB:   :       : 1;
+endscan;
+scan No0014;
+     start=2011y073d14h12m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  402.555 GB:   :       : 1;
+endscan;
+scan No0015;
+     start=2011y073d14h22m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  433.521 GB:   :       : 1;
+endscan;
+scan No0016;
+     start=2011y073d14h32m00s; mode=kvsr.X512; source=J0530+1331;
+     station=Wb:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  464.486 GB:   :       : 1;
+endscan;
+scan No0017;
+     start=2011y073d14h52m00s; mode=X1024rcp; source=J0530+1331;
+* ftp scan
+     data_transfer=Wb: disk2file: N11X1_wb_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ef: disk2file: N11X1_ef_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ys: disk2file: N11X1_ys_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Mc: disk2file: N11X1_mc_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Bd: disk2file: N11X1_bd_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=On: disk2file: N11X1_on_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Zc: disk2file: N11X1_zc_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sv: disk2file: N11X1_sv_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Hh: disk2file: N11X1_hh_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Sh: disk2file: N11X1_sh_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Ur: disk2file: N11X1_ur_No0017.m5a:  420 sec:  422 sec: ;
+     data_transfer=Km: disk2file: N11X1_km_No0017.m5a:  420 sec:  422 sec: ;
+     station=Wb:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Ef:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Ys:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Mc:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Bd:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=On:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Zc:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Sv:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Hh:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Sh:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Ur:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+     station=Km:    0 sec:  480 sec:  495.452 GB:   :       : 1;
+endscan;

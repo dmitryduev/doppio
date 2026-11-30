@@ -1,0 +1,52 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, 160, 48))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan                                                                                   explore · 31 spacecraft · 238 stations
+╭ plan · 6 stations ─────────────╮╭ Mars Express from 6 stations · 2013-12-28 18:00 to 12-29 18:00 UTC ──────────╮╭ the plan ──────────────────────────────────╮
+│── request · h l change ────────││win  1━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━                    2━━━││ spacecraft   Mars Express (mex)            │
+│  spacecraft       Mars Express ││On                    ····░░░░▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░░░····                     ││ carrier      X band, 8420.432 MHz (on      │
+│  band                        X ││Ys                       ··░░░▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒░░░···                 ││              record)                       │
+│  from         2013-12-28 18:00 ││Ur     ··░░░▒▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒░░░···                                    ││ orbit        esa:MEX                       │
+│  range                    24 h ││T6   ▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▒▒▒▒▒▒░░··                                     ···░░▒││ range        2013-12-28 18:00 to 12-29     │
+│  observe           each window ││Hh                ··░░▒▒▒▒▒▓▓▓▓▓▓███████▓▓▓▓▓▓▒▒▒▒░░░··                       ││              18:00 UTC                     │
+│  elevation ≥               10° ││Hb   ▒▓▓▓▓▓▓▓▓▓▓▓▓▓▒▒▒▒▒▒░░░···                                   ···░░░▒▒▒▒▒▒││ target       1.397 au, 87.0° from the Sun, │
+│  Sun ≥                     10° ││up   22223333333333344444456555554444443333333333333311111           111111222││              1.11″/min on the sky          │
+│  calibrator ≤               5° ││     ▲               00:00             06:00             12:00                ││                                            │
+│  unresolved ≥          0.05 Jy ││                                                                              ││ windows, by baseline-hours                 │
+│  stations ≥                  2 ││      station    dish      SEFD el ≥  slew az/el     up (UTC)                 ││ 1 scheduled  12-28 18:00 to 09:52 · 15.9 h │
+│  calibrator           the best ││ On   ONSALA60   20 m   879~ Jy 10°*  -              12-29 00:52-09:52        ││              · 2-6 stations · 73.4         │
+│  mode         phase-referenced ││ Ys   YEBES40M   40 m   220~ Jy 10°*  -              12-29 01:23-11:21        ││              baseline-h · longest 12255 km │
+│── array · x takes out ─────────││ Ur   URUMQI     25 m   563~ Jy 10°*  -              12-28 19:26-05:17        ││ 2            12-29 16:58 to 18:00 · 1.0 h ·│
+│● On ONSALA60              20 m ││ T6   TIANMA65   65 m    83~ Jy 10°*  -              12-28 18:00-03:13, 12-29…││              2-2 stations · 1.0 baseline-h │
+│● Ys YEBES40M              40 m ││ Hh   HARTRAO    26 m   520~ Jy 10°*  -              12-28 23:00-09:38        ││              · longest 7823 km             │
+│● Ur URUMQI                25 m ││ Hb   HOBART12   12 m  2442~ Jy 10°*  -              12-28 18:00-01:34, 12-29…││                                            │
+│● T6 TIANMA65              65 m ││ ~ estimated from the dish diameter · * no limit of its own on record         ││ calibrator   J1243-0218 (1241-020), 0.86°  │
+│● Hh HARTRAO               26 m ││                                                                              ││              away, 0.078 Jy unresolved,    │
+│● Hb HOBART12              12 m ││                                                                              ││              path 0.40 mm                  │
+│── stations · x takes in ───────││                                                                              ││ fringe find. J1229+0203, J1159+2914,       │
+│· Gr GRASSE                 5 m ││                                                                              ││              J1224+2122, J1222+0413,       │
+│· Bs BREST                  5 m ││                                                                              ││              J1043+2408                    │
+│· Tn TROMSONO               5 m ││                                                                              ││ schedule     12-28 18:00 to 09:51 · 372    │
+│· Ny NYALES20              20 m ││                                                                              ││              scans (11 fringe finder, 186  │
+│· Tl TRYSILNO               4 m ││                                                                              ││              calibrator, 175 target) · 5.8 │
+│· Ns NYALE13S              13 m ││                                                                              ││              h on the target               │
+│· Nn NYALE13N              13 m ││                                                                              ││                                            │
+│· Oe ONSA13NE              13 m ││                                                                              ││ RULE OF THUMB (Reid & Honma 2014)          │
+│· Ow ONSA13SW              13 m ││                                                                              ││ beam 0.59 mas (longest baseline 12501 km); │
+│· Mv METSHOVI               5 m ││                                                                              ││ systematic 5 µas (separation × 2 cm /      │
+│· Mh METSAHOV              14 m ││                                                                              ││ baseline); thermal 0.36 µas (calibrator    │
+│· Sm CRIMEA                22 m ││                                                                              ││ alone, SNR 818: the spacecraft's own SNR   │
+│· Bd BADARY                32 m ││                                                                              ││ is not known here). Not an error budget.   │
+│· Sv SVETLOE               32 m ││                                                                              ││                                            │
+│· Sw SVERT13V              13 m ││                                                                              ││ VEX file                                   │
+│· Zc ZELENCHK              32 m ││                                                                              ││ e writes it · o writes it and opens it on  │
+│· Mc MEDICINA              32 m ││                                                                              ││ the experiment screens                     │
+│· Nt NOTO                  32 m ││                                                                              ││                                            │
+│· Ma MATERA                20 m ││                                                                              ││ notes of the planner                       │
+│· Ch CHLBOLTN              26 m ││                                                                              ││ orbit of mex: ESA SPICE Service kernels of │
+│· Cn CARNUSTY               5 m ││                                                                              ││ MEX, release not known, upstream last      │
+│· 65 DSS65                 34 m ││                                                                              ││ asked never                                │
+│· 6a DSS65A                34 m ││ ░▒▓█ up: <20° <40° <60° ≥60° · · outside its limits · ━ windows, 1 scheduled ││ planning context: troposphere from the     │
+╰────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────╯
+ ▸ ×1      2013-12-28 18:00:00 UTC  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━●───────────── h l change  x pick  o open  space play  ←→ time  0 now  ? help  q quit

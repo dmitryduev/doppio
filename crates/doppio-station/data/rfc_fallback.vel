@@ -1,0 +1,68 @@
+# GETPAR_VEL format version 1.1  of 2023.03.11
+# Solution ID:      rfc_2026c aligned to ITRF2020-u2024 (14-parameter similarity on 36 stations, rms 9.0 mm)
+# Position reference date: 2000.01.01-00:00:00
+# L. Petrov, Radio Fundamental Catalogue station solution rfc_2026c (astrogeo.org); only the stations
+# absent from ITRF2020-u2024, transformed by tools/oracle/station_build_data.py: X' = X + T + D X + R x X at 2000.0,
+# V' = V + Tdot + Ddot X + Rdot x X. Units: mm, mm/yr. The sigma repeated on each axis is the largest
+# of the three RFC formal errors.
+STA_GVX:  ASKAP-29  X:    -44.50 -+    2.749  Y:      6.45 -+    2.749  Z:     57.56 -+    2.749
+STA_GVX:  ASKAP-32  X:    -42.45 -+    2.741  Y:      7.12 -+    2.741  Z:     56.91 -+    2.741
+STA_GVX:  ATCA-100  X:    -31.64 -+    1.809  Y:     -5.07 -+    1.809  Z:     47.87 -+    1.809
+STA_GVX:  ATCA-104  X:    -31.64 -+    1.808  Y:     -5.07 -+    1.808  Z:     47.87 -+    1.808
+STA_GVX:  ATCA-109  X:    -31.64 -+    1.809  Y:     -5.07 -+    1.809  Z:     47.87 -+    1.809
+STA_GVX:  ATCA-128  X:    -31.64 -+    1.809  Y:     -5.07 -+    1.809  Z:     47.87 -+    1.809
+STA_GVX:  AZORES    X:      0.45 -+    2.819  Y:     14.18 -+    2.819  Z:     15.41 -+    2.819
+STA_GVX:  BEIJING   X:    -24.68 -+    2.816  Y:     -6.13 -+    2.816  Z:     -7.09 -+    2.816
+STA_GVX:  CAMBRIDG  X:    -11.09 -+    3.000  Y:     16.34 -+    3.000  Z:     13.72 -+    3.000
+STA_GVX:  CEDUNA    X:    -38.14 -+    1.655  Y:     -2.59 -+    1.655  Z:     54.82 -+    1.655
+STA_GVX:  CTVASBAY  X:    -18.27 -+    2.743  Y:      4.94 -+    2.743  Z:     13.75 -+    2.743
+STA_GVX:  DARNHALL  X:    -11.12 -+    2.999  Y:     16.37 -+    2.999  Z:     13.72 -+    2.999
+STA_GVX:  DSS34     X:    -36.76 -+    0.120  Y:      0.30 -+    0.120  Z:     45.20 -+    0.120
+STA_GVX:  DSS35     X:    -36.76 -+    0.120  Y:      0.29 -+    0.120  Z:     45.20 -+    0.120
+STA_GVX:  DSS63     X:     -8.63 -+    0.107  Y:     19.36 -+    0.107  Z:     13.50 -+    0.107
+STA_GVX:  GBT-VLBA  X:    -15.03 -+    0.114  Y:      0.21 -+    0.114  Z:      1.51 -+    0.114
+STA_GVX:  HALEAKAL  X:     -9.84 -+    0.279  Y:     64.47 -+    0.279  Z:     30.67 -+    0.279
+STA_GVX:  HOFN      X:     -4.65 -+    2.980  Y:     14.21 -+    2.980  Z:     16.57 -+    2.980
+STA_GVX:  HOHENFRG  X:     -8.48 -+    2.982  Y:     17.06 -+    2.982  Z:     10.01 -+    2.982
+STA_GVX:  HOHNBERG  X:     -8.63 -+    2.975  Y:     18.15 -+    2.975  Z:      9.89 -+    2.975
+STA_GVX:  IRBENE32  X:    -13.27 -+    0.767  Y:     15.77 -+    0.767  Z:      8.91 -+    0.767
+STA_GVX:  JIAMIS66  X:    -15.76 -+    2.662  Y:     -5.70 -+    2.662  Z:     -2.24 -+    2.662
+STA_GVX:  JODRELL2  X:    -13.35 -+    1.285  Y:     17.85 -+    1.285  Z:      9.02 -+    1.285
+STA_GVX:  KAINAN    X:    -18.00 -+    2.483  Y:     -7.41 -+    2.483  Z:     -8.27 -+    2.483
+STA_GVX:  KANOZAN   X:      1.69 -+    2.553  Y:      6.67 -+    2.553  Z:     -6.73 -+    2.553
+STA_GVX:  KARLBURG  X:      7.61 -+    2.971  Y:     22.98 -+    2.971  Z:     -6.17 -+    2.971
+STA_GVX:  KASHI35   X:    -28.64 -+    2.937  Y:      5.63 -+    2.937  Z:      5.64 -+    2.937
+STA_GVX:  KNOCKIN   X:    -11.13 -+    2.998  Y:     16.36 -+    2.998  Z:     13.72 -+    2.998
+STA_GVX:  KOGANEI3  X:    -12.99 -+    0.938  Y:     -0.45 -+    0.938  Z:      1.45 -+    0.938
+STA_GVX:  KVNPC     X:    -26.03 -+    2.610  Y:    -10.50 -+    2.610  Z:     -7.28 -+    2.610
+STA_GVX:  KVNTN     X:    -29.33 -+    0.188  Y:    -12.71 -+    0.188  Z:     -8.71 -+    0.188
+STA_GVX:  KVNUS     X:    -27.28 -+    0.176  Y:    -14.48 -+    0.176  Z:     -7.10 -+    0.176
+STA_GVX:  KVNYS     X:    -28.61 -+    0.170  Y:    -12.38 -+    0.170  Z:     -8.29 -+    0.170
+STA_GVX:  MATVGOS   X:    -18.52 -+    0.106  Y:     19.24 -+    0.106  Z:     14.77 -+    0.106
+STA_GVX:  MCD_7850  X:    -12.26 -+    2.934  Y:      0.13 -+    2.934  Z:     -2.07 -+    2.934
+STA_GVX:  MISASA54  X:   -103.82 -+  454.929  Y:    -41.99 -+  454.929  Z:    -40.25 -+  454.929
+STA_GVX:  MIYAZAKI  X:     -9.16 -+    2.250  Y:     -5.25 -+    2.250  Z:    -14.22 -+    2.250
+STA_GVX:  MOJ_7288  X:    -13.76 -+    0.247  Y:      8.36 -+    0.247  Z:     -7.08 -+    0.247
+STA_GVX:  MOPRA     X:    -36.39 -+    0.494  Y:     -2.61 -+    0.494  Z:     46.67 -+    0.494
+STA_GVX:  MV2ONSLA  X:    -14.17 -+    0.065  Y:     14.51 -+    0.065  Z:     10.46 -+    0.065
+STA_GVX:  NOBEY_6M  X:      5.25 -+    2.288  Y:      5.69 -+    2.288  Z:      3.05 -+    2.288
+STA_GVX:  ONSALA85  X:    -14.18 -+    0.063  Y:     14.56 -+    0.063  Z:     10.46 -+    0.063
+STA_GVX:  OVR_7853  X:    -16.87 -+    0.619  Y:     10.36 -+    0.619  Z:     -7.51 -+    0.619
+STA_GVX:  PICKMERE  X:    -11.12 -+    2.999  Y:     16.37 -+    2.999  Z:     13.72 -+    2.999
+STA_GVX:  ROBLED32  X:     -8.63 -+    0.107  Y:     19.36 -+    0.107  Z:     13.50 -+    0.107
+STA_GVX:  SAGARA    X:      4.60 -+    2.503  Y:     12.23 -+    2.503  Z:     -3.98 -+    2.503
+STA_GVX:  SARDINIA  X:    -14.93 -+    1.055  Y:     21.36 -+    1.055  Z:     12.11 -+    1.055
+STA_GVX:  SINTOTU   X:    -37.90 -+   17.815  Y:      2.92 -+   17.815  Z:     -1.64 -+   17.815
+STA_GVX:  SUWON     X:    -24.91 -+    2.633  Y:     -6.00 -+    2.633  Z:     -5.42 -+    2.633
+STA_GVX:  TAKAHAGI  X:    -10.61 -+    2.347  Y:      0.46 -+    2.347  Z:     -9.65 -+    2.347
+STA_GVX:  TIANMA13  X:    -30.56 -+    0.080  Y:    -12.32 -+    0.080  Z:    -11.28 -+    0.080
+STA_GVX:  TITIJIMA  X:     21.64 -+    2.507  Y:     22.26 -+    2.507  Z:      9.10 -+    2.507
+STA_GVX:  TORUN     X:    -17.92 -+    1.460  Y:     15.07 -+    1.460  Z:      8.69 -+    1.460
+STA_GVX:  TOULOUSE  X:    -12.58 -+    2.999  Y:     17.95 -+    2.999  Z:     13.28 -+    2.999
+STA_GVX:  TSUKUBA   X:     -2.37 -+    0.101  Y:      4.83 -+    0.101  Z:     -5.45 -+    0.101
+STA_GVX:  VERAIRIK  X:    -27.78 -+    0.294  Y:     -8.79 -+    0.294  Z:    -17.01 -+    0.294
+STA_GVX:  VERAOGSW  X:     25.86 -+    0.155  Y:     24.13 -+    0.155  Z:      8.45 -+    0.155
+STA_GVX:  WARK30M   X:    -23.91 -+    0.114  Y:     -2.51 -+    0.114  Z:     33.08 -+    0.114
+STA_GVX:  WSTRB-01  X:    -12.23 -+    2.962  Y:     18.54 -+    2.962  Z:     12.65 -+    2.962
+STA_GVX:  WSTRB-07  X:    -12.51 -+    2.993  Y:     16.12 -+    2.993  Z:     13.07 -+    2.993
+STA_GVX:  YELLOWKN  X:    -20.69 -+    0.224  Y:     -4.79 -+    0.224  Z:      0.79 -+    0.224

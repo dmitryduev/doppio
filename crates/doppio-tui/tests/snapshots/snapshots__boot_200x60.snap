@@ -1,0 +1,42 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+                                                                                                   ▐▌
+
+                                                                                 ████   ██ ███   ████   ██  ██   ████
+                                                                                ██  ██   ███ ██ ██  ██  ███████     ██
+                                                                                ██       ██  ██ ██████  ███████  █████
+                                                                                ██  ██   ██     ██      ██ █ ██ ██  ██
+                                                                                 ████   ████     ████   ██   ██  ███ ██
+
+
+                                                                                       the layer on top of doppio
+                                                                                 delays · Doppler · pointings for PRIDE
+
+                                                                DEMO · synthetic scene, not the pipeline · crema <VEX> runs on real data
+
+                                                                                              press any key

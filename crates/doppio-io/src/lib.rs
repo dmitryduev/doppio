@@ -1,0 +1,36 @@
+//! File formats of doppio: everything is parsed from `&str` / `&[u8]` into plain data in SI units
+//! (m, s, rad, Hz) with typed [`doppio_core::Epoch`]s; nothing here touches the disk or the network.
+//!
+//! | module | format | direction |
+//! |---|---|---|
+//! | [`vex`] / [`experiment`] | VEX 1.5 schedule files (`.vex`, JIVE `.vix`): generic tree and typed view | read |
+//! | [`vex_write`] | VEX 1.5 schedule file from the typed view (a template set-up, see the module) | write |
+//! | [`del`] | SFXC correlator delay tables (`.del`), all three header flavours | read + write |
+//! | [`ramp`] | legacy pypride uplink ramp tables (`ramp.<sc>`, `ramp1w.<sc>`, `sc.freq`) | read |
+//! | [`odf`] | DSN Orbit Data File (TRK-2-18): Doppler observables and ramp groups | read |
+//! | [`mars_l2`] | ESA MaRS / VeRa level-2 closed-loop Doppler tables | read |
+//! | [`fdets`] | PRIDE SDtracker frequency detections (`Fdets.*.txt`) | read |
+//! | [`text`] | sign-safe sexagesimal angles | parse + format |
+//!
+//! Legacy pypride defects that live in the I/O layer are reproduced only on request:
+//! [`text::parse_sexagesimal_legacy_sign`], [`del::DelTable::to_bytes`] (`legacy_negate_phase`),
+//! [`experiment::Experiment::legacy_mode_frequency`], [`ramp::UplinkTable::row_at`] (`legacy_first_match`).
+
+pub mod del;
+pub mod experiment;
+pub mod fdets;
+pub mod mars_l2;
+pub mod odf;
+pub mod ramp;
+pub mod text;
+pub mod vex;
+pub mod vex_write;
+
+pub use del::{DelFormat, DelScan, DelTable};
+pub use experiment::{ClockRateUnit, Experiment};
+pub use fdets::Fdets;
+pub use mars_l2::MarsL2;
+pub use odf::Odf;
+pub use ramp::{OnboardRamp, UplinkTable};
+pub use vex::Vex;
+pub use vex_write::{VexAntenna, VexExtra, write_vex};

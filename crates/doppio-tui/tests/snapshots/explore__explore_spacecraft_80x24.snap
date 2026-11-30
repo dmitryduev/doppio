@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan
+╭ spacecraft · 31 curat╮╭ Mars Express ────────────────────────────────────────╮
+│● Mars Express    ESA ││                                                      │
+│● ExoMars Trace … ESA ││                          │ MARSIS                    │
+│● BepiColombo MPO ESA ││                        ╔═╧═╗                         │
+│● JUICE           ESA ││            ▒▒░▒▒░▒▒░▒▒═╣   ╠═▒▒░▒▒░▒▒░▒▒             │
+│● Solar Orbiter   ESA ││            ▒▒░▒▒░▒▒░▒▒═╣   ╠═▒▒░▒▒░▒▒░▒▒             │
+│● Hera            ESA ││                        ╚╤═╤╝                         │
+│○ Venus Express   ESA ││                        ╱▔▔▔╲ HGA                     │
+│○ Rosetta         ESA ││                                                      │
+│○ Huygens         ESA ││ schematic, not to scale                              │
+│○ Cassini        NASA ││ agency       ESA                                     │
+│● Voyager 1      NASA ││ launch       2003-06-02                              │
+│● Voyager 2      NASA ││ status       active · orbiting Mars                  │
+│● New Horizons   NASA ││ NAIF id      -41                                     │
+│● Juno           NASA ││ mass         1223 kg (launch)                        │
+│● Mars Reconnai… NASA ││ bus          1.7 × 1.7 × 1.4 m                       │
+│● Mars Odyssey   NASA ││ antenna      1.6 m high-gain dish                    │
+│● Parker Solar … NASA ││ downlink     X 8420.432 MHz · S 2296.482 MHz         │
+│● Lucy           NASA ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 · X↑S↓      │
+│● Psyche         NASA ││              240/749 · X↑X↓ 880/749                  │
+│● Europa Clipper NASA ││ ephemeris    esa:MEX, horizons:-41                   │
+╰──────────────────────╯╰──────────────────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ✗ there is no data store:…  ━━━━●───────────

@@ -1,0 +1,40 @@
+# The full design grid, for a cluster:
+#   wandb sweep sweep.yaml          (prints a sweep id; needs a wandb server, none is contacted by this repository)
+#   wandb agent <entity>/<project>/<sweep id>     one agent per GPU; every agent pulls the next design
+# Each design is one run of `run.py one` and logs the metrics of evaluate() (visibility, detection, T_b limit,
+# double-versus-single, image fidelity, GPU seconds). Combinations that cannot work (EVN at 15 GHz, a source
+# the site never sees) return at once with zeros or fail fast.
+program: run.py
+project: moon-vlbi
+method: grid
+metric:
+  name: dmin_gain
+  goal: maximize
+parameters:
+  site:
+    values: [pole, artemis84, nearside, farside, orbiter]
+  source:
+    values: [BL Lac, 3C 273, 3C 279, M87, OJ 287, 3C 84, 3C 454.3, AO 0235+164, 1334-127, 3C 120, 0454-234]
+  dish_m:
+    values: [4.2, 12, 25]
+  tsys_k:
+    values: [40, 90]
+  freq:
+    values: [8.4, 15, 22, 43]
+  bw_mhz:
+    values: [64, 512, 2048]
+  days:
+    values: [1, 7, 27]
+  array:
+    values: [VLBA, EVN, EVN+VLBA]
+  tb_max:
+    values: [2.0e+12, 2.0e+13]
+  clock:
+    values: [lovex, x10]
+command:
+  - ${env}
+  - .venv/bin/python
+  - -I
+  - ${program}
+  - one
+  - ${args}

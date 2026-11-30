@@ -1,0 +1,20 @@
+[package]
+name = "doppio-ephem"
+description = "doppio ephemerides: native DAF/SPK reader, kernel pool, GMs, time ephemeris, tabulated and Kepler orbits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+sofars.workspace = true
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["float_roundtrip"] } # exact f64 from the JSON fixtures
+
+[lints]
+workspace = true

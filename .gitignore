@@ -1,0 +1,13 @@
+/target
+/.notes
+/.reference
+/.venv
+/.cache
+__pycache__/
+*.pyc
+.DS_Store
+/data
+*.so
+/dist
+/out
+/crates/doppio-py/doppio.data

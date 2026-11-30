@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+╭ ti╭ help ────────────────────────────────────────────────────────────────╮───╮
+│ ↑ │                                                                      │   │
+│ Ku│  Who can see the target when, who observes, who is transmitting,     │▆▆▆│
+│ Bd│  and what the link is doing right now.                               │───│
+│ Ur│                                                                      │   │
+│ Zc│  this screen · Mission                                               │   │
+│▸Hh│  z         timeline over the whole window / 6 h around now           │   │
+│ Wz│  t         colour the timeline by elevation / by what the station is │   │
+│ Sv│  enter     timeline and elevation tracks on the full screen          │   │
+│ Mc│                                                                      │   │
+│UTC│  everywhere                                                          │   │
+╰───│  1-9  Tab  switch screen (Shift-Tab: back)                           │───╯
+╭ li│  space     play / pause the simulated clock                          │───╮
+│ ra│  [  ]      slower / faster: ×14400 down through ×0 to ×−14400        │   │
+│ li│  ←  →      scrub time (Shift: ×10; Home / End: the ends; 0: now)     │   │
+│ ra│  ↑  ↓      select a station, defect or row                           │   │
+│ po│  r         swap the selected and the reference station               │   │
+│ li│  enter     maximise the main view, esc to restore                    │ars│
+│ Do│  mouse     wheel scrubs, click a tab                                 │   │
+│ az│  ?         this help; any key closes it                              │   │
+│ al│  q         quit                                                      │, …│
+╰───╰──────────────────────────────────────────────────────────────────────╯───╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━●──── z span  t colours  ? help  q quit

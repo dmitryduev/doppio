@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+╭ EM081c, Venus Express, EVN, 2011-03-28 (Duev et al. 2012, A&A 541, A43) ─────╮
+│ N ↑  E ←     ⠁              measured − a priori, mas · 08:52–11:22 UTC       │
+│      ✕ double Shapiro       Fig. 10, read by eye      RA·cδ   Dec            │
+│       ⠁⠔   ⠄✚⠁   ⠁ ⠄        ✚ published               +0.06 +1.34            │
+│      ⠈ ⠈⠄⡀⠄⠬⠂⠃⠄⠄⡀    ⠄                                                       │
+│     ⠁  ⡠⠈⠡ ⠈●⠁  ⠈⠐⠄   ⠠     a priori and model errors RA·cδ   Dec            │
+│   ⠈   ⡐   ⠁⠆◇⠑ ⢀   ⠅   ⡀    ● mixed DE405 and DE421   +0.15 -0.82            │
+│   ⠂  ⢀⠂  ⠐ ⠈⢼⠁     ⠈⠄       ◇ DE405 throughout        -0.58 -0.25            │
+│⠁ ⠁⠄⠁ ⠉⠄⠁ ⠡ ◇⢸+ ⠁⠈◇ ⢁⠃⠁ ⠉ ⠁  ◇ DE421 throughout        +0.18 -0.21            │
+│   ⢀   ⠡    ⠄⡎⠡ ⠈   1   ⠁    ◇ Earth's term dropped    +0.10 +0.37            │
+│     ⡀  ⠑⢀  ●⠇⠁  ⢀⠠⠂   ⠐     ✕ double-counted Shapiro  +5.78 +8.68            │
+│      ⢀   ⠁⠂⠂⠄⠅⠂⠂⠁    ⠂                                                       │
+│        ⠠     ⠁   ⡀ ⠂        the paper's explanation   RA·cδ   Dec            │
+│          ⠈  ⠂⠁⠈             ● troposphere, 1 cm short +0.12 +0.63            │
+│              ⠁   mas · ±1.9 ╌ the same × 2.1 cm       +0.25 +1.30            │
+│ No a priori or model error reproduces the published (+0.06, +1.34) mas. The  │
+│ mixed ephemeris (spacecraft on DE405, Earth on DE421) gives (+0.15, -0.82):  │
+│ 61 % of the size, the wrong sign; every ephemeris variant points south, so   │
+│ correcting for it makes the unexplained offset larger. A zenith troposphere  │
+│ under-modelled by 1 cm at every station gives (+0.12, +0.63) mas per cm,     │
+│ source: docs/verification/em081c_offsets.json · against de440s, ICRF3 S/X 2… │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━━●───────── z paper  ? help  q quit

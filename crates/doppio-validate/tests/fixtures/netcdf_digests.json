@@ -1,0 +1,3192 @@
+{
+"20110325-i11084": {
+"Apriori/Antenna.nc": [
+12,
+"17621f6f8170caaf"
+],
+"Apriori/Eccentricity.nc": [
+12,
+"6d19785296046be6"
+],
+"Apriori/Source.nc": [
+11,
+"d75da9f2d48d1d1d"
+],
+"Apriori/Station.nc": [
+11,
+"511cdaa080545d11"
+],
+"CrossReference/ObsCrossRef.nc": [
+12,
+"d0c6460f5a0b94c5"
+],
+"CrossReference/SourceCrossRef.nc": [
+10,
+"cbb7d728e9895aba"
+],
+"CrossReference/StationCrossRef.nc": [
+12,
+"d70b70d93cd4fdc1"
+],
+"Head.nc": [
+16,
+"503fd437ef3e2670"
+],
+"KOKEE/AzEl.nc": [
+13,
+"14d53736f6873746"
+],
+"KOKEE/Cal-AxisOffset.nc": [
+13,
+"6cf52952ee297fae"
+],
+"KOKEE/Cal-Cable.nc": [
+13,
+"53cf3ed2c0126412"
+],
+"KOKEE/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"1b44392038d069f7"
+],
+"KOKEE/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"0611f5b7c5aec6ee"
+],
+"KOKEE/Cal-StationOceanLoad.nc": [
+14,
+"711c8b572bba7fdf"
+],
+"KOKEE/Dis-OceanLoad.nc": [
+13,
+"21934f1b6cc16271"
+],
+"KOKEE/FeedRotation.nc": [
+13,
+"4a9b6290ddd1d7d4"
+],
+"KOKEE/Met.nc": [
+14,
+"821e4fc54ff262e5"
+],
+"KOKEE/Part-AxisOffset.nc": [
+13,
+"4ce0c95701e613ce"
+],
+"KOKEE/Part-HorizonGrad_kNMF.nc": [
+14,
+"e510314de7dd0951"
+],
+"KOKEE/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"050b99a07357759e"
+],
+"KOKEE/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"a0e68c2b11a12144"
+],
+"KOKEE/TimeUTC.nc": [
+11,
+"ff9c945020dc0d6b"
+],
+"ObsCalTheo/Cal-Bend.nc": [
+12,
+"c59061aa70bcdbe7"
+],
+"ObsCalTheo/Cal-BendSun.nc": [
+12,
+"a7d5d4b24cc466f1"
+],
+"ObsCalTheo/Cal-BendSunHigher.nc": [
+12,
+"e28c109c450a8c4c"
+],
+"ObsCalTheo/Cal-EarthTide_kIERS2003.nc": [
+13,
+"73819e7b70d2f5c1"
+],
+"ObsCalTheo/Cal-FeedCorrection_bS.nc": [
+12,
+"1d564b8a9eb50969"
+],
+"ObsCalTheo/Cal-FeedCorrection_bX.nc": [
+12,
+"c60875369b03c4f1"
+],
+"ObsCalTheo/Cal-HiFreqERP_kIERS2003.nc": [
+14,
+"9d8509c69c76a5ac"
+],
+"ObsCalTheo/Cal-HiFreqLibration_kIERS2006.nc": [
+13,
+"3921def40eb4fceb"
+],
+"ObsCalTheo/Cal-NutationEQX_kWahr.nc": [
+13,
+"532de94cf37f09ef"
+],
+"ObsCalTheo/Cal-OceanLoad.nc": [
+12,
+"dbb7edb91f85cfc9"
+],
+"ObsCalTheo/Cal-Parallax.nc": [
+12,
+"25f92e87063b5605"
+],
+"ObsCalTheo/Cal-PoleTideOldRestore.nc": [
+12,
+"622ef3a33af4bb41"
+],
+"ObsCalTheo/Cal-PoleTide_kIERS2003.nc": [
+13,
+"b0c494eead195673"
+],
+"ObsCalTheo/Cal-TiltRemover.nc": [
+12,
+"b6e4106844d0c7a5"
+],
+"ObsCalTheo/Cal-Unphase.nc": [
+12,
+"f69a426103770c41"
+],
+"ObsCalTheo/Cal-Wobble.nc": [
+13,
+"eb3522d6a5a80913"
+],
+"ObsDerived/Cal-SlantPathIonoGroup_bX.nc": [
+13,
+"bd45e0c210f4e06a"
+],
+"ObsDerived/EffFreq_bS.nc": [
+14,
+"4846ac88634b1a6e"
+],
+"ObsDerived/EffFreq_bX.nc": [
+14,
+"cae2b368e84d43f4"
+],
+"ObsDerived/EffFreq_kDB_bS.nc": [
+15,
+"3bf68eda4ed96431"
+],
+"ObsDerived/EffFreq_kEqWt_bS.nc": [
+15,
+"298fff5e4d6f1c75"
+],
+"ObsDerived/EffFreq_kEqWt_bX.nc": [
+15,
+"29ec9815a23d1c42"
+],
+"ObsDerived/FeedRotNet.nc": [
+11,
+"fca1b60b4aa3f71a"
+],
+"ObsDerived/UVFperAsec_bS.nc": [
+12,
+"bccf59d8e6f6a4a4"
+],
+"ObsDerived/UVFperAsec_bX.nc": [
+12,
+"67f8fb13cb2e392b"
+],
+"ObsEdit/Edit_iIVS.nc": [
+13,
+"f425a47133410354"
+],
+"ObsEdit/GroupDelayFull_iIVS_bS.nc": [
+12,
+"e0deec571e083603"
+],
+"ObsEdit/GroupDelayFull_iIVS_bX.nc": [
+12,
+"e0deffe1931a5e9b"
+],
+"ObsEdit/NumGroupAmbig_iIVS_bS.nc": [
+12,
+"35ac215b0e9d47c9"
+],
+"ObsEdit/NumGroupAmbig_iIVS_bX.nc": [
+12,
+"35ac215b0e9d47ce"
+],
+"ObsPart/Part-Bend.nc": [
+12,
+"047060eb8111e68b"
+],
+"ObsPart/Part-ERP.nc": [
+13,
+"f5ad4095d2363ab9"
+],
+"ObsPart/Part-Gamma.nc": [
+12,
+"cf0846f0c74faf8d"
+],
+"ObsPart/Part-NutationEQX_kIAU2000.nc": [
+13,
+"a76f7a07070131bd"
+],
+"ObsPart/Part-NutationNRO_kIAU2000.nc": [
+13,
+"ed4d7a71bb93e0fa"
+],
+"ObsPart/Part-Parallax.nc": [
+12,
+"a0493737a21aac2e"
+],
+"ObsPart/Part-Poletide_kIERS2006.nc": [
+13,
+"4fdccea0dabe0b65"
+],
+"ObsPart/Part-Precession.nc": [
+12,
+"926e34aa0dfab9d1"
+],
+"ObsPart/Part-RaDec.nc": [
+12,
+"e8edef8f05bae4ef"
+],
+"ObsPart/Part-XYZ.nc": [
+12,
+"9f5cac40d8c086f9"
+],
+"ObsTheoretical/DelayTheoretical.nc": [
+12,
+"42d7de1051ca3d2a"
+],
+"ObsTheoretical/RateTheoretical.nc": [
+12,
+"1384267c03263dc0"
+],
+"Observables/AmbigSize_bS.nc": [
+12,
+"5ad62544a21e13cf"
+],
+"Observables/AmbigSize_bX.nc": [
+12,
+"5ab62544a21e154b"
+],
+"Observables/Baseline.nc": [
+11,
+"8469789dd2d6b7be"
+],
+"Observables/ChannelInfo_bS.nc": [
+24,
+"ac035d6e83136e2d"
+],
+"Observables/ChannelInfo_bX.nc": [
+24,
+"6055f4f1a0a4d261"
+],
+"Observables/CorrInfo-MK4_bS.nc": [
+51,
+"8c4903f73d0b4eb3"
+],
+"Observables/CorrInfo-MK4_bX.nc": [
+51,
+"7b6b87377604742b"
+],
+"Observables/Correlation_bS.nc": [
+12,
+"2e235d186662e3d7"
+],
+"Observables/Correlation_bX.nc": [
+12,
+"350ccd734662e553"
+],
+"Observables/DataFlag_bS.nc": [
+12,
+"1ee8882651f940fe"
+],
+"Observables/DataFlag_bX.nc": [
+12,
+"1ee8882651f9427a"
+],
+"Observables/GroupDelay_bS.nc": [
+13,
+"17fd15909d3755cc"
+],
+"Observables/GroupDelay_bX.nc": [
+13,
+"cf8a077a43317f08"
+],
+"Observables/GroupRate_bS.nc": [
+13,
+"1ce47ddb3de5b325"
+],
+"Observables/GroupRate_bX.nc": [
+13,
+"e3333ae5358a1e9f"
+],
+"Observables/PhaseCalInfo_bS.nc": [
+16,
+"4a3801a78538fd22"
+],
+"Observables/PhaseCalInfo_bX.nc": [
+16,
+"d12cbb9e64fbf4fc"
+],
+"Observables/Phase_bS.nc": [
+13,
+"30609bb64352cc66"
+],
+"Observables/Phase_bX.nc": [
+13,
+"9cfefda3f80ac67e"
+],
+"Observables/QualityCode_bS.nc": [
+12,
+"c1425ab42532a215"
+],
+"Observables/QualityCode_bX.nc": [
+12,
+"7cb275acc73a5eb8"
+],
+"Observables/RefFreq_bS.nc": [
+12,
+"925d29e41af4d762"
+],
+"Observables/RefFreq_bX.nc": [
+12,
+"927bd6e6aa5101d4"
+],
+"Observables/SBDelay_bS.nc": [
+13,
+"3c410144a23b6d37"
+],
+"Observables/SBDelay_bX.nc": [
+13,
+"1f7875e5f0c3db2d"
+],
+"Observables/SNR_bS.nc": [
+12,
+"3a459f560c84c907"
+],
+"Observables/SNR_bX.nc": [
+12,
+"494beb6dac84ca83"
+],
+"Observables/Source.nc": [
+11,
+"962bd660a9853252"
+],
+"Observables/TimeUTC.nc": [
+10,
+"27bd4a5648b6b303"
+],
+"Scan/CorrRootFile-MK4.nc": [
+11,
+"cc1a64232048482d"
+],
+"Scan/ERPApriori.nc": [
+13,
+"d751c7c4b78dd9e7"
+],
+"Scan/Ephemeris_kDE405JPL.nc": [
+13,
+"8c1d322505fdebfa"
+],
+"Scan/NutationEQX_kIAU2000.nc": [
+12,
+"26fd87068d33f386"
+],
+"Scan/NutationEQX_kWahr.nc": [
+12,
+"223c139e2b04f1f9"
+],
+"Scan/NutationNRO_kIAU2000.nc": [
+12,
+"fbb1823752798e23"
+],
+"Scan/Rot-CF2J2K.nc": [
+11,
+"3bb1f8bfe4a0d436"
+],
+"Scan/ScanName.nc": [
+12,
+"8c0d79a151b920d6"
+],
+"Scan/TimeUTC.nc": [
+10,
+"27bd4a5648b6ba1f"
+],
+"Session/GroupBLWeights.nc": [
+10,
+"c8ccd215bb2edd4c"
+],
+"Session/LeapSecond.nc": [
+9,
+"5cc0fe5ff087f696"
+],
+"Session/MiscCable.nc": [
+10,
+"1daaca1393d14c30"
+],
+"Solve/AtmSetup.nc": [
+10,
+"9a9d19e7df548b19"
+],
+"Solve/CalcERP.nc": [
+18,
+"124750d96ed9ae86"
+],
+"Solve/CalcInfo.nc": [
+12,
+"82163271df5efa04"
+],
+"Solve/CalcInfo_V004.nc": [
+53,
+"e163609ac6046df0"
+],
+"Solve/CalibrationSetup.nc": [
+15,
+"c349ace60d077595"
+],
+"Solve/ClockSetup.nc": [
+10,
+"2619c56bf77c3c06"
+],
+"Solve/ERPSetup.nc": [
+10,
+"fcc9a23e9ff2bc6a"
+],
+"Solve/FractC.nc": [
+11,
+"ff105cbac6b153e5"
+],
+"Solve/IonoBits.nc": [
+11,
+"a17eac74c0c204c9"
+],
+"Solve/IonoSetup.nc": [
+10,
+"37c0ee1318a23653"
+],
+"Solve/ScanTimeMJD.nc": [
+12,
+"0c1cf23a6b171255"
+],
+"Solve/SelectionStatus.nc": [
+10,
+"62795e8c3ffeccc0"
+],
+"Solve/UnPhaseCalFlag.nc": [
+11,
+"de4b70d8e3918ac7"
+],
+"Solve/UserSup.nc": [
+11,
+"3e3aea7a37441ac9"
+],
+"WETTZELL/AzEl.nc": [
+13,
+"50445035e1a9ee02"
+],
+"WETTZELL/Cal-AxisOffset.nc": [
+13,
+"9b08e30553c3d994"
+],
+"WETTZELL/Cal-Cable.nc": [
+13,
+"40f38a47d84a06a4"
+],
+"WETTZELL/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"ab4c943255f1a8af"
+],
+"WETTZELL/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"a9f85c935e8595c4"
+],
+"WETTZELL/Cal-StationOceanLoad.nc": [
+14,
+"3fd8bd5cb4943d11"
+],
+"WETTZELL/Dis-OceanLoad.nc": [
+13,
+"71d0c0d9290b48ef"
+],
+"WETTZELL/FeedRotation.nc": [
+13,
+"9a9ac61374cecce6"
+],
+"WETTZELL/Met.nc": [
+14,
+"65fb36224d9ebc0b"
+],
+"WETTZELL/Part-AxisOffset.nc": [
+13,
+"9c8fa6e2381f9217"
+],
+"WETTZELL/Part-HorizonGrad_kNMF.nc": [
+14,
+"f60fb506d33ac7eb"
+],
+"WETTZELL/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"8dc9c62830b92771"
+],
+"WETTZELL/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"2a17ab3ff40512c9"
+],
+"WETTZELL/TimeUTC.nc": [
+11,
+"ffa6c65020e4c36e"
+]
+},
+"20131229-i13363": {
+"Apriori/Antenna.nc": [
+12,
+"173cb88536c3e662"
+],
+"Apriori/Eccentricity.nc": [
+12,
+"6cf4165295e39ce6"
+],
+"Apriori/Source.nc": [
+11,
+"56dc536ba83c356a"
+],
+"Apriori/Station.nc": [
+11,
+"50f778a3541afa9f"
+],
+"CrossReference/ObsCrossRef.nc": [
+12,
+"d0c9b80f5a0dbdfc"
+],
+"CrossReference/SourceCrossRef.nc": [
+10,
+"97c25b28cc142ade"
+],
+"CrossReference/StationCrossRef.nc": [
+12,
+"a6c996d9b275f70e"
+],
+"Head.nc": [
+16,
+"1c175e37d19d9c4a"
+],
+"KOKEE/AzEl.nc": [
+13,
+"db15bbd7f71e7fe2"
+],
+"KOKEE/Cal-AxisOffset.nc": [
+13,
+"5ea414818c83329c"
+],
+"KOKEE/Cal-Cable.nc": [
+13,
+"7fea45d7af6658eb"
+],
+"KOKEE/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"6cb08355799740c8"
+],
+"KOKEE/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"8b418e378a24903d"
+],
+"KOKEE/Cal-StationOceanLoad.nc": [
+14,
+"29a93c8e0608962d"
+],
+"KOKEE/Dis-OceanLoad.nc": [
+13,
+"a22afcf4990cfda2"
+],
+"KOKEE/FeedRotation.nc": [
+13,
+"3e3dd67a820a1ccc"
+],
+"KOKEE/Met.nc": [
+14,
+"0ae92e04b6380550"
+],
+"KOKEE/Part-AxisOffset.nc": [
+13,
+"ccf1d89a4e20948d"
+],
+"KOKEE/Part-HorizonGrad_kNMF.nc": [
+14,
+"5a8f3e2bdd5c9de3"
+],
+"KOKEE/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"3fbaee1bb455ca5f"
+],
+"KOKEE/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"dd04801b1303ce7b"
+],
+"KOKEE/TimeUTC.nc": [
+11,
+"e43cf935581c5e40"
+],
+"ObsCalTheo/Cal-Bend.nc": [
+12,
+"dd7796efe3674d27"
+],
+"ObsCalTheo/Cal-BendSun.nc": [
+12,
+"2e674aa6460892d0"
+],
+"ObsCalTheo/Cal-BendSunHigher.nc": [
+12,
+"c9b06551bdfa363b"
+],
+"ObsCalTheo/Cal-EarthTide_kIERS2003.nc": [
+13,
+"548ca1567dae4ca5"
+],
+"ObsCalTheo/Cal-FeedCorrection_bS.nc": [
+12,
+"6291ac76e2455640"
+],
+"ObsCalTheo/Cal-FeedCorrection_bX.nc": [
+12,
+"7c7d09da7dea919d"
+],
+"ObsCalTheo/Cal-HiFreqERP_kIERS2003.nc": [
+14,
+"4a9c2c9b87a9bd27"
+],
+"ObsCalTheo/Cal-HiFreqLibration_kIERS2010.nc": [
+14,
+"e1da943d1244b034"
+],
+"ObsCalTheo/Cal-OceanLoad.nc": [
+12,
+"46bb39a37482bc02"
+],
+"ObsCalTheo/Cal-OceanLoadOld.nc": [
+12,
+"910a493092094d18"
+],
+"ObsCalTheo/Cal-OceanPoleTideLoad.nc": [
+12,
+"cff348cd0a8ca94f"
+],
+"ObsCalTheo/Cal-Parallax.nc": [
+12,
+"6095526654b4210e"
+],
+"ObsCalTheo/Cal-PoleTideOldRestore.nc": [
+12,
+"9e119c0fbe6417f0"
+],
+"ObsCalTheo/Cal-PoleTide_kIERS2003.nc": [
+13,
+"a7f6ae1f33292d9b"
+],
+"ObsCalTheo/Cal-TiltRemover.nc": [
+12,
+"6d4072687f8fe88e"
+],
+"ObsCalTheo/Cal-Wobble.nc": [
+13,
+"33f8f206d341557d"
+],
+"ObsDerived/Cal-SlantPathIonoGroup_bS.nc": [
+13,
+"238ae6a18bca13bd"
+],
+"ObsDerived/Cal-SlantPathIonoGroup_bX.nc": [
+13,
+"54336760d4a948ab"
+],
+"ObsDerived/EffFreq_bS.nc": [
+14,
+"ba38fb3e09e69e8c"
+],
+"ObsDerived/EffFreq_bX.nc": [
+14,
+"15184b41900dbd62"
+],
+"ObsDerived/EffFreq_kDB_bS.nc": [
+15,
+"ae31369b7094c813"
+],
+"ObsDerived/EffFreq_kEqWt_bS.nc": [
+15,
+"296b3b951902bde7"
+],
+"ObsDerived/EffFreq_kEqWt_bX.nc": [
+15,
+"29c7944dc09b6d40"
+],
+"ObsDerived/FeedRotNet.nc": [
+11,
+"0650fc2dfa5d9e81"
+],
+"ObsDerived/UVFperAsec_bS.nc": [
+12,
+"b891003753756bdf"
+],
+"ObsDerived/UVFperAsec_bX.nc": [
+12,
+"7ebbb49b94dbdf0b"
+],
+"ObsEdit/Edit_iGSFC.nc": [
+13,
+"bb87b8b6ff93da6b"
+],
+"ObsEdit/GroupDelayFull_iGSFC_bS.nc": [
+12,
+"8508028d2adb845c"
+],
+"ObsEdit/GroupDelayFull_iGSFC_bX.nc": [
+12,
+"8507ff0e0396e68c"
+],
+"ObsEdit/NumGroupAmbig_iGSFC_bS.nc": [
+12,
+"ac007bdd6b65e14f"
+],
+"ObsEdit/NumGroupAmbig_iGSFC_bX.nc": [
+12,
+"ac007bdd6b65e03d"
+],
+"ObsPart/Part-Bend.nc": [
+12,
+"8658e5368582bb6a"
+],
+"ObsPart/Part-ERP.nc": [
+13,
+"01150116b1e39a92"
+],
+"ObsPart/Part-Gamma.nc": [
+12,
+"2ffcdb17e91bd0bb"
+],
+"ObsPart/Part-NutationNRO_kIAU2006.nc": [
+13,
+"e12c50e0e6d7dae9"
+],
+"ObsPart/Part-Parallax.nc": [
+12,
+"34cc0d222daafd27"
+],
+"ObsPart/Part-Poletide_kIERS2006.nc": [
+13,
+"d80c32bb3b22b587"
+],
+"ObsPart/Part-RaDec.nc": [
+12,
+"a1f2feb5ac9b4ceb"
+],
+"ObsPart/Part-XYZ.nc": [
+12,
+"aeb332ba45204af3"
+],
+"ObsTheoretical/DelayTheoretical.nc": [
+12,
+"e93ba5b8d6c40166"
+],
+"ObsTheoretical/RateTheoretical.nc": [
+12,
+"7f72ea6b798691e8"
+],
+"Observables/AmbigSize_bS.nc": [
+12,
+"5aa0cf44a08aafc0"
+],
+"Observables/AmbigSize_bX.nc": [
+12,
+"5a90cf44a08aafc5"
+],
+"Observables/Baseline.nc": [
+11,
+"8444229dd2b5fe27"
+],
+"Observables/ChannelInfo_bS.nc": [
+17,
+"66c90e6955efa417"
+],
+"Observables/ChannelInfo_bX.nc": [
+17,
+"1fda1e4e53d6212a"
+],
+"Observables/CorrInfo-K5_bS.nc": [
+39,
+"a728a3837148ada9"
+],
+"Observables/CorrInfo-K5_bX.nc": [
+39,
+"f7251909d94a61dc"
+],
+"Observables/Correlation_bS.nc": [
+12,
+"790766bb2664bb93"
+],
+"Observables/Correlation_bX.nc": [
+12,
+"85053933a664bd44"
+],
+"Observables/DataFlag_bS.nc": [
+12,
+"1ec3322651d88732"
+],
+"Observables/DataFlag_bX.nc": [
+12,
+"1ec3322651d888e3"
+],
+"Observables/GroupDelay_bS.nc": [
+13,
+"bf37c071e3f8e3fa"
+],
+"Observables/GroupDelay_bX.nc": [
+13,
+"030c5557aa8f17d6"
+],
+"Observables/GroupRate_bS.nc": [
+13,
+"4935406e70354a73"
+],
+"Observables/GroupRate_bX.nc": [
+13,
+"b3cb368e4281f172"
+],
+"Observables/PhaseCalInfo_bS.nc": [
+15,
+"3cf55b1046faa702"
+],
+"Observables/PhaseCalInfo_bX.nc": [
+15,
+"fec461c21c2916e9"
+],
+"Observables/Phase_bS.nc": [
+13,
+"d85a8bdda6b80438"
+],
+"Observables/Phase_bX.nc": [
+13,
+"1e69cf42dc92b5f7"
+],
+"Observables/QualityCode_bS.nc": [
+12,
+"7cb5dbacc73cb97c"
+],
+"Observables/QualityCode_bX.nc": [
+12,
+"7cb5dbacc73cb80a"
+],
+"Observables/RefFreq_bS.nc": [
+12,
+"9237ede41ad41d96"
+],
+"Observables/RefFreq_bX.nc": [
+12,
+"92569467f1de5cb8"
+],
+"Observables/SBDelay_bS.nc": [
+13,
+"746f033b8eb4dd2b"
+],
+"Observables/SBDelay_bX.nc": [
+13,
+"5080228f47c2c9e9"
+],
+"Observables/SNR_bS.nc": [
+12,
+"bfad0269ec86a0c3"
+],
+"Observables/SNR_bX.nc": [
+12,
+"e35496676c86a274"
+],
+"Observables/Source.nc": [
+11,
+"fdf83860e461be71"
+],
+"Observables/TimeUTC.nc": [
+10,
+"0c5daf3b7ff703d8"
+],
+"Scan/ERPApriori.nc": [
+13,
+"ab24c9843070d1e7"
+],
+"Scan/Ephemeris_kDE405JPL.nc": [
+13,
+"15071986ff6bbc25"
+],
+"Scan/NutationEQX_kIAU2006.nc": [
+12,
+"3c76575e92443d85"
+],
+"Scan/NutationEQX_kWahr.nc": [
+12,
+"3c68a46fcf6412e7"
+],
+"Scan/NutationNRO_kIAU2006.nc": [
+12,
+"9a5d556f439d83d4"
+],
+"Scan/Rot-CF2J2K.nc": [
+11,
+"a6f5fb94d7c22f95"
+],
+"Scan/ScanName.nc": [
+11,
+"97a722a831411fcb"
+],
+"Scan/TimeUTC.nc": [
+10,
+"0c5daf3b7ff70af4"
+],
+"Session/GroupBLWeights.nc": [
+10,
+"c90e26078411bc28"
+],
+"Session/LeapSecond.nc": [
+9,
+"5c9b9c5ff0672797"
+],
+"Session/MiscCable.nc": [
+10,
+"1d85681393b07d2e"
+],
+"Solve/AtmSetup.nc": [
+10,
+"9a77b7e7df33bc18"
+],
+"Solve/CalcERP.nc": [
+18,
+"a31cb7a3fab0d03b"
+],
+"Solve/CalcInfo.nc": [
+54,
+"4b4c00e7230b33d6"
+],
+"Solve/CalibrationSetup.nc": [
+15,
+"c3244ae60ce6a695"
+],
+"Solve/ClockSetup.nc": [
+11,
+"1c0ae2fef800bb66"
+],
+"Solve/ERPSetup.nc": [
+10,
+"fca4403e9fd1ed6a"
+],
+"Solve/FractC.nc": [
+11,
+"70e9ac4a0d1b64b0"
+],
+"Solve/IonoBits.nc": [
+11,
+"8d4e3d479d2e453d"
+],
+"Solve/IonoSetup.nc": [
+10,
+"379b8c1318816753"
+],
+"Solve/ScanTimeMJD.nc": [
+12,
+"7dcf54033344fa4a"
+],
+"Solve/SelectionStatus.nc": [
+10,
+"623f988c3fcca90e"
+],
+"Solve/UserSup.nc": [
+11,
+"3e3e507a3619f472"
+],
+"WETTZELL/AzEl.nc": [
+13,
+"0b11634e9f770ee0"
+],
+"WETTZELL/Cal-AxisOffset.nc": [
+13,
+"02d545058e82fa7d"
+],
+"WETTZELL/Cal-Cable.nc": [
+13,
+"b7dfb80658bf8057"
+],
+"WETTZELL/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"184afb277806f10f"
+],
+"WETTZELL/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"6b59a6f3ba85368c"
+],
+"WETTZELL/Cal-StationOceanLoad.nc": [
+14,
+"e8c3b932e47370ce"
+],
+"WETTZELL/Dis-OceanLoad.nc": [
+13,
+"811a3e73b915b3a5"
+],
+"WETTZELL/FeedRotation.nc": [
+13,
+"6e948523d48c4b4f"
+],
+"WETTZELL/Met.nc": [
+14,
+"8352fabc29e9c747"
+],
+"WETTZELL/Part-AxisOffset.nc": [
+13,
+"eac8ea0318385a6f"
+],
+"WETTZELL/Part-HorizonGrad_kNMF.nc": [
+14,
+"f7d807ef6474b3e6"
+],
+"WETTZELL/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"d7103004179965c5"
+],
+"WETTZELL/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"766f42d16c9fb55d"
+],
+"WETTZELL/TimeUTC.nc": [
+11,
+"e4472b3558251443"
+]
+},
+"20131230-r1618": {
+"Apriori/Antenna.nc": [
+12,
+"ac005526c9f6d77e"
+],
+"Apriori/Eccentricity.nc": [
+12,
+"1a53ae52f8279bd5"
+],
+"Apriori/Source.nc": [
+11,
+"3b1fa788c237388d"
+],
+"Apriori/Station.nc": [
+11,
+"139b47aa0ccebbeb"
+],
+"CrossReference/ObsCrossRef.nc": [
+12,
+"ddd21b4d392c6bf6"
+],
+"CrossReference/SourceCrossRef.nc": [
+10,
+"fbc5a729997c54bc"
+],
+"CrossReference/StationCrossRef.nc": [
+12,
+"9deba2f0a2010af4"
+],
+"FORTLEZA/AzEl.nc": [
+13,
+"483873aa18dd2a5e"
+],
+"FORTLEZA/Cal-AxisOffset.nc": [
+13,
+"457124091a47e35c"
+],
+"FORTLEZA/Cal-Cable.nc": [
+13,
+"aa587aee8eb0351c"
+],
+"FORTLEZA/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"925eb40d66c51fad"
+],
+"FORTLEZA/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"5aa6cdb138e44602"
+],
+"FORTLEZA/Cal-StationOceanLoad.nc": [
+14,
+"c26b217def0cf2e7"
+],
+"FORTLEZA/Dis-OceanLoad.nc": [
+13,
+"a13df2511ff3619f"
+],
+"FORTLEZA/FeedRotation.nc": [
+13,
+"64cb472a45983d0f"
+],
+"FORTLEZA/Part-AxisOffset.nc": [
+13,
+"35c5472d64d52df6"
+],
+"FORTLEZA/Part-HorizonGrad_kNMF.nc": [
+14,
+"54c418fa3066bec1"
+],
+"FORTLEZA/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"0ccb927ca5fede09"
+],
+"FORTLEZA/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"30611fe62c90f425"
+],
+"FORTLEZA/TimeUTC.nc": [
+11,
+"fd6a45540674fa61"
+],
+"Head.nc": [
+19,
+"9b200d1a67432b7d"
+],
+"NYALES20/AzEl.nc": [
+13,
+"c3958019d6959b89"
+],
+"NYALES20/Cal-AxisOffset.nc": [
+13,
+"026ba7099901fa3f"
+],
+"NYALES20/Cal-Cable.nc": [
+13,
+"42d639beeae25966"
+],
+"NYALES20/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"f4994c234ac12a61"
+],
+"NYALES20/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"32f0f9f337c21e56"
+],
+"NYALES20/Cal-StationOceanLoad.nc": [
+14,
+"8699e88af2425f11"
+],
+"NYALES20/Dis-OceanLoad.nc": [
+13,
+"021cda2020ce857f"
+],
+"NYALES20/FeedRotation.nc": [
+13,
+"de22216090a61896"
+],
+"NYALES20/Met.nc": [
+14,
+"898ac69eab5735be"
+],
+"NYALES20/Part-AxisOffset.nc": [
+13,
+"d0083e5a63847f3b"
+],
+"NYALES20/Part-HorizonGrad_kNMF.nc": [
+14,
+"96db00610067066f"
+],
+"NYALES20/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"bcd10f109cc12201"
+],
+"NYALES20/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"421082bfd480066b"
+],
+"NYALES20/TimeUTC.nc": [
+11,
+"2553285811ab92bb"
+],
+"ObsCalTheo/Cal-Bend.nc": [
+12,
+"e1f4c8dd0f8865c5"
+],
+"ObsCalTheo/Cal-BendSun.nc": [
+12,
+"263c10423d14fbdf"
+],
+"ObsCalTheo/Cal-BendSunHigher.nc": [
+12,
+"f6f2748a457389f5"
+],
+"ObsCalTheo/Cal-EarthTide_kIERS2003.nc": [
+13,
+"d843d55423cce5e8"
+],
+"ObsCalTheo/Cal-FeedCorrection_bS.nc": [
+12,
+"8c97484e687db2cf"
+],
+"ObsCalTheo/Cal-FeedCorrection_bX.nc": [
+12,
+"cd6bf80542e7ba6b"
+],
+"ObsCalTheo/Cal-HiFreqERP_kIERS2003.nc": [
+14,
+"43b4698eec132d90"
+],
+"ObsCalTheo/Cal-HiFreqLibration_kIERS2006.nc": [
+13,
+"a04b58d89f292b53"
+],
+"ObsCalTheo/Cal-NutationEQX_kWahr.nc": [
+13,
+"c50407f8a2bb12ff"
+],
+"ObsCalTheo/Cal-OceanLoad.nc": [
+12,
+"ff852b5cd800b0bd"
+],
+"ObsCalTheo/Cal-Parallax.nc": [
+12,
+"413be481328c7213"
+],
+"ObsCalTheo/Cal-PoleTideOldRestore.nc": [
+12,
+"96b7e185e180171a"
+],
+"ObsCalTheo/Cal-PoleTide_kIERS2003.nc": [
+13,
+"0f00b437d990e37b"
+],
+"ObsCalTheo/Cal-TiltRemover.nc": [
+12,
+"97b84ca47c2d7f02"
+],
+"ObsCalTheo/Cal-Unphase.nc": [
+12,
+"f45e6f304a756659"
+],
+"ObsCalTheo/Cal-Wobble.nc": [
+13,
+"38f3f2536b9f7441"
+],
+"ObsDerived/Cal-SlantPathIonoGroup_bX.nc": [
+14,
+"36f831947b5ab731"
+],
+"ObsDerived/EffFreq_bS.nc": [
+14,
+"7546ac1a8e245d4c"
+],
+"ObsDerived/EffFreq_bX.nc": [
+14,
+"86e4f16c80738ad9"
+],
+"ObsDerived/EffFreq_kDB_bS.nc": [
+15,
+"cb82d718a6554484"
+],
+"ObsDerived/EffFreq_kEqWt_bS.nc": [
+15,
+"47304b1ab603fcfc"
+],
+"ObsDerived/EffFreq_kEqWt_bX.nc": [
+15,
+"2a0e3e4dc0f7a070"
+],
+"ObsDerived/FeedRotNet.nc": [
+11,
+"cf1abbc2e0c252d8"
+],
+"ObsDerived/UVFperAsec_bS.nc": [
+12,
+"37baab4629b6bfe2"
+],
+"ObsDerived/UVFperAsec_bX.nc": [
+12,
+"3de504e80d16f904"
+],
+"ObsEdit/Edit_iIVS.nc": [
+13,
+"7143ea719e08ab3b"
+],
+"ObsEdit/GroupDelayFull_iIVS_bS.nc": [
+12,
+"ec7990b30c6e34a5"
+],
+"ObsEdit/GroupDelayFull_iIVS_bX.nc": [
+12,
+"9849ce91202a85ab"
+],
+"ObsEdit/NumGroupAmbig_iIVS_bS.nc": [
+12,
+"d5af93dd8ee28a2b"
+],
+"ObsEdit/NumGroupAmbig_iIVS_bX.nc": [
+12,
+"d5af93dd8ee0ae06"
+],
+"ObsPart/Part-Bend.nc": [
+12,
+"ca6175346c5c05b7"
+],
+"ObsPart/Part-ERP.nc": [
+13,
+"d4cbbecb06655d91"
+],
+"ObsPart/Part-Gamma.nc": [
+12,
+"93ee5e28351554d4"
+],
+"ObsPart/Part-NutationEQX_kIAU2000.nc": [
+13,
+"51ee9471c31b85ab"
+],
+"ObsPart/Part-NutationNRO_kIAU2000.nc": [
+13,
+"0d2e996fc98c95a4"
+],
+"ObsPart/Part-Parallax.nc": [
+12,
+"6007698a7d92ce0d"
+],
+"ObsPart/Part-Poletide_kIERS2006.nc": [
+13,
+"f84a2723d1b957bc"
+],
+"ObsPart/Part-Precession.nc": [
+12,
+"89c9049688982ce8"
+],
+"ObsPart/Part-RaDec.nc": [
+12,
+"5bd603dfcec2c50f"
+],
+"ObsPart/Part-XYZ.nc": [
+12,
+"0cb7401f302bf961"
+],
+"ObsTheoretical/DelayTheoretical.nc": [
+12,
+"f9175b72de4d2d0a"
+],
+"ObsTheoretical/RateTheoretical.nc": [
+12,
+"b3425342b3b7ebf4"
+],
+"Observables/AmbigSize_bS.nc": [
+12,
+"980577e6992abd02"
+],
+"Observables/AmbigSize_bX.nc": [
+12,
+"5abf0544a2300054"
+],
+"Observables/Baseline.nc": [
+11,
+"6ec25ea9705e643a"
+],
+"Observables/ChannelInfo_bS.nc": [
+21,
+"33bceb16175f9b47"
+],
+"Observables/ChannelInfo_bX.nc": [
+21,
+"bafe7518bddb780e"
+],
+"Observables/CorrInfo-difx_bS.nc": [
+48,
+"bb9d7d04bbe109b9"
+],
+"Observables/CorrInfo-difx_bX.nc": [
+48,
+"3b1786d4bf785a61"
+],
+"Observables/Correlation_bS.nc": [
+12,
+"48bc1f66a9cffd24"
+],
+"Observables/Correlation_bX.nc": [
+12,
+"ff61aaa529cffea0"
+],
+"Observables/DataFlag_bS.nc": [
+12,
+"3921e73c2f8fe73b"
+],
+"Observables/DataFlag_bX.nc": [
+12,
+"1ef16826520b2d83"
+],
+"Observables/GroupDelay_bS.nc": [
+13,
+"01ffe65bf541d5ca"
+],
+"Observables/GroupDelay_bX.nc": [
+13,
+"4be2b5006724ffbd"
+],
+"Observables/GroupRate_bS.nc": [
+13,
+"2df86d72b25b7e86"
+],
+"Observables/GroupRate_bX.nc": [
+13,
+"87ff8e2e4e89c338"
+],
+"Observables/PhaseCalInfo_bS.nc": [
+16,
+"d3e32049456b5f6d"
+],
+"Observables/PhaseCalInfo_bX.nc": [
+16,
+"edd4bfb877134ceb"
+],
+"Observables/Phase_bS.nc": [
+14,
+"7f6dd1384531034e"
+],
+"Observables/Phase_bX.nc": [
+13,
+"c1046c6d183a91cd"
+],
+"Observables/QualityCode_bS.nc": [
+12,
+"a664f3ad0bf9881c"
+],
+"Observables/QualityCode_bX.nc": [
+12,
+"a664f3ad0c57da97"
+],
+"Observables/RefFreq_bS.nc": [
+12,
+"926623e41b06c26b"
+],
+"Observables/RefFreq_bX.nc": [
+12,
+"9284ca67f2110158"
+],
+"Observables/SBDelay_bS.nc": [
+13,
+"ba924e7385820c1a"
+],
+"Observables/SBDelay_bX.nc": [
+13,
+"50b697ff7971578b"
+],
+"Observables/SNR_bS.nc": [
+12,
+"ebe1d5590ff1e254"
+],
+"Observables/SNR_bX.nc": [
+12,
+"5e3d2d7e8ff1e3d0"
+],
+"Observables/Source.nc": [
+11,
+"e64412a451cfd2ec"
+],
+"Observables/TimeUTC.nc": [
+10,
+"2d512aab0495e889"
+],
+"Scan/CorrRootFile-MK4.nc": [
+11,
+"28c0ee33383c3b4f"
+],
+"Scan/ERPApriori.nc": [
+13,
+"de1541ba9d0c5e21"
+],
+"Scan/Ephemeris_kDE405JPL.nc": [
+13,
+"d5853ce11cf3a0dd"
+],
+"Scan/NutationEQX_kIAU2000.nc": [
+12,
+"c02dab6defaf1db3"
+],
+"Scan/NutationEQX_kWahr.nc": [
+12,
+"ca4464dee5a295e2"
+],
+"Scan/NutationNRO_kIAU2000.nc": [
+12,
+"fb78a3e00d027da0"
+],
+"Scan/Rot-CF2J2K.nc": [
+11,
+"3299a5d29b7dbc21"
+],
+"Scan/ScanName.nc": [
+12,
+"455df3c332cebdde"
+],
+"Scan/TimeUTC.nc": [
+10,
+"39f5746571e32b93"
+],
+"Session/ClockBreak.nc": [
+13,
+"28630862b1dfd52a"
+],
+"Session/GroupBLWeights.nc": [
+10,
+"bbcffccdb18fb09f"
+],
+"Session/LeapSecond.nc": [
+9,
+"5cbd985ff085071d"
+],
+"Session/MiscCable.nc": [
+10,
+"4911fb13ac7049a0"
+],
+"Session/MiscFourFit.nc": [
+12,
+"8cc85e9119987aaa"
+],
+"Solve/AtmSetup.nc": [
+10,
+"9a99b3e7df519b9f"
+],
+"Solve/BaselineClockSetup.nc": [
+9,
+"b6a066d0d75bc2d7"
+],
+"Solve/CalcERP.nc": [
+18,
+"a283ad9d2a45964d"
+],
+"Solve/CalcInfo.nc": [
+12,
+"8212cc71df5c0a1b"
+],
+"Solve/CalcInfo_V004.nc": [
+53,
+"20efc8da6d10b827"
+],
+"Solve/CalibrationSetup.nc": [
+15,
+"19f612e63e26be99"
+],
+"Solve/ClockSetup.nc": [
+11,
+"1c3710fef8274dc3"
+],
+"Solve/ERPSetup.nc": [
+10,
+"fcc63c3e9fefccf0"
+],
+"Solve/FractC.nc": [
+11,
+"0e0d54aae410e331"
+],
+"Solve/IonoBits.nc": [
+11,
+"b6fd5547c5cadfe6"
+],
+"Solve/IonoSetup.nc": [
+10,
+"631ded133138f8f0"
+],
+"Solve/ScanTimeMJD.nc": [
+12,
+"954a0722524b91ad"
+],
+"Solve/SelectionStatus.nc": [
+10,
+"8e49e98c58f4f264"
+],
+"Solve/UnPhaseCalFlag.nc": [
+11,
+"de5450d8e3a3763f"
+],
+"Solve/UserSup.nc": [
+11,
+"67ed682e20286e91"
+],
+"Solve/UserSup_V004.nc": [
+11,
+"67ed682e2023707d"
+],
+"TIGOCONC/AzEl.nc": [
+13,
+"5d8a68e84c96b539"
+],
+"TIGOCONC/Cal-AxisOffset.nc": [
+13,
+"c57124091a47e29d"
+],
+"TIGOCONC/Cal-Cable.nc": [
+13,
+"e1c6cf8b0a52f5e4"
+],
+"TIGOCONC/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"f655991f18c88500"
+],
+"TIGOCONC/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"d1fa5a7abc34def2"
+],
+"TIGOCONC/Cal-StationOceanLoad.nc": [
+14,
+"b235522886113802"
+],
+"TIGOCONC/Dis-OceanLoad.nc": [
+13,
+"0d0015f16d17716e"
+],
+"TIGOCONC/FeedRotation.nc": [
+13,
+"2b1b06e28cfccc03"
+],
+"TIGOCONC/Met.nc": [
+14,
+"3f54074c0ee942b6"
+],
+"TIGOCONC/Part-AxisOffset.nc": [
+13,
+"203504cb530d9796"
+],
+"TIGOCONC/Part-HorizonGrad_kNMF.nc": [
+14,
+"57fef8e5662cec80"
+],
+"TIGOCONC/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"a97619b9c1ddeb35"
+],
+"TIGOCONC/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"d00b3fd00fe7d7bc"
+],
+"TIGOCONC/TimeUTC.nc": [
+11,
+"52e64554067233dc"
+],
+"TSUKUB32/AzEl.nc": [
+13,
+"da51265e09cf4449"
+],
+"TSUKUB32/Cal-AxisOffset.nc": [
+13,
+"59bcc40d6546b63a"
+],
+"TSUKUB32/Cal-Cable.nc": [
+13,
+"275d94f3cf2d1b0f"
+],
+"TSUKUB32/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"650ed11d9dcab6cf"
+],
+"TSUKUB32/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"e9bcc48ffdd470bc"
+],
+"TSUKUB32/Cal-StationOceanLoad.nc": [
+14,
+"439a3e1342225e6f"
+],
+"TSUKUB32/Dis-OceanLoad.nc": [
+13,
+"7338afaa0d45e722"
+],
+"TSUKUB32/FeedRotation.nc": [
+13,
+"2f31af2275eab786"
+],
+"TSUKUB32/Met.nc": [
+14,
+"86a8045df44566db"
+],
+"TSUKUB32/Part-AxisOffset.nc": [
+13,
+"6860596775d720be"
+],
+"TSUKUB32/Part-HorizonGrad_kNMF.nc": [
+14,
+"29a4c44602988fd4"
+],
+"TSUKUB32/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"42de11d83c7e4f88"
+],
+"TSUKUB32/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"fecbbde83421a0e3"
+],
+"TSUKUB32/TimeUTC.nc": [
+11,
+"bc892558afab7f2b"
+],
+"URUMQI/AzEl.nc": [
+13,
+"bb59762c36d4d2af"
+],
+"URUMQI/Cal-AxisOffset.nc": [
+13,
+"4f1e480d16c0ffe8"
+],
+"URUMQI/Cal-Cable.nc": [
+13,
+"2458dbc7d0e46525"
+],
+"URUMQI/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"203d6c920ddae04b"
+],
+"URUMQI/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"bc6edf8e082a6a3b"
+],
+"URUMQI/Cal-StationOceanLoad.nc": [
+14,
+"559c2ef7be86e148"
+],
+"URUMQI/Dis-OceanLoad.nc": [
+13,
+"5b854230141a72fa"
+],
+"URUMQI/FeedRotation.nc": [
+13,
+"71f029f1519ebd28"
+],
+"URUMQI/Met.nc": [
+14,
+"77324c257fc7a23d"
+],
+"URUMQI/Part-AxisOffset.nc": [
+13,
+"6efce6e6778507ca"
+],
+"URUMQI/Part-HorizonGrad_kNMF.nc": [
+14,
+"0e71fb940d9e07bd"
+],
+"URUMQI/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"5d54f672f9876ea6"
+],
+"URUMQI/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"ed0ea3393f02ffd4"
+],
+"URUMQI/TimeUTC.nc": [
+11,
+"774fc958585ab0ff"
+],
+"WESTFORD/AzEl.nc": [
+13,
+"dc3296ed7cd8ec4b"
+],
+"WESTFORD/Cal-AxisOffset.nc": [
+13,
+"5108a05204e8f294"
+],
+"WESTFORD/Cal-Cable.nc": [
+13,
+"494db0c4a5c4333c"
+],
+"WESTFORD/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"b062762dd1c07565"
+],
+"WESTFORD/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"33751fb9c427cbed"
+],
+"WESTFORD/Cal-StationOceanLoad.nc": [
+14,
+"df9918a3e3046479"
+],
+"WESTFORD/Dis-OceanLoad.nc": [
+13,
+"6b9170bd2828fb9d"
+],
+"WESTFORD/FeedRotation.nc": [
+13,
+"835311d9b68435b4"
+],
+"WESTFORD/Met.nc": [
+14,
+"bb9f5bdc90a8edaf"
+],
+"WESTFORD/Part-AxisOffset.nc": [
+13,
+"786120c4e1dd137c"
+],
+"WESTFORD/Part-HorizonGrad_kNMF.nc": [
+14,
+"917780de6182e7f6"
+],
+"WESTFORD/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"89fd4b9005fafda8"
+],
+"WESTFORD/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"547a545d7fd8f3ac"
+],
+"WESTFORD/TimeUTC.nc": [
+11,
+"af284556a8a2efe1"
+],
+"WETTZELL/AzEl.nc": [
+13,
+"9a85210399ec4cb3"
+],
+"WETTZELL/Cal-AxisOffset.nc": [
+13,
+"3ec2c50beb7f1ff7"
+],
+"WETTZELL/Cal-Cable.nc": [
+13,
+"a84862cf11b7c7c2"
+],
+"WETTZELL/Cal-SlantPathTropDry_kNMF.nc": [
+14,
+"1801dee28fde0450"
+],
+"WETTZELL/Cal-SlantPathTropWet_kNMF.nc": [
+14,
+"6300b18853f0d6a6"
+],
+"WETTZELL/Cal-StationOceanLoad.nc": [
+14,
+"9d448cbf9ee54d1f"
+],
+"WETTZELL/Dis-OceanLoad.nc": [
+13,
+"d477deb26501a20e"
+],
+"WETTZELL/FeedRotation.nc": [
+13,
+"853c4f7d42ecd0b1"
+],
+"WETTZELL/Met.nc": [
+14,
+"4c82fb86660e4a9e"
+],
+"WETTZELL/Part-AxisOffset.nc": [
+13,
+"bd94fba8cfcf01a0"
+],
+"WETTZELL/Part-HorizonGrad_kNMF.nc": [
+14,
+"095dd3bd8e9b40bd"
+],
+"WETTZELL/Part-ZenithPathTropDry_kNMF.nc": [
+14,
+"487509b862da4642"
+],
+"WETTZELL/Part-ZenithPathTropWet_kNMF.nc": [
+14,
+"f5d17b7cd3a33bd8"
+],
+"WETTZELL/TimeUTC.nc": [
+11,
+"1b2bf8570e73b77c"
+]
+},
+"20261109-r11285": {
+"Apriori/Antenna.nc": [
+12,
+"b534f9120a08334d"
+],
+"Apriori/Eccentricity.nc": [
+12,
+"cd71a752ccf8da76"
+],
+"Apriori/Source.nc": [
+11,
+"71ae7585ef0fcf85"
+],
+"Apriori/Station.nc": [
+11,
+"901fcbd30b7ffd66"
+],
+"CrossReference/ObsCrossRef.nc": [
+10,
+"e2b1812fdf483724"
+],
+"CrossReference/SourceCrossRef.nc": [
+10,
+"df91ac2988bc7d7d"
+],
+"CrossReference/StationCrossRef.nc": [
+12,
+"8554c6e98039a193"
+],
+"FORTLEZA/AzEl.nc": [
+13,
+"2327ab59bd18345f"
+],
+"FORTLEZA/Cal-AxisOffset.nc": [
+12,
+"57f4c580c0a981ad"
+],
+"FORTLEZA/Cal-Cable.nc": [
+12,
+"418c886a903a6625"
+],
+"FORTLEZA/Cal-CblCorrections.nc": [
+12,
+"b29434645990dec2"
+],
+"FORTLEZA/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"dc5f63b3ae82237d"
+],
+"FORTLEZA/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"36cbf1f29089a656"
+],
+"FORTLEZA/Cal-StationOceanLoad.nc": [
+13,
+"50a919c4b39f9902"
+],
+"FORTLEZA/Dis-OceanLoad.nc": [
+12,
+"fbece0cfc3681005"
+],
+"FORTLEZA/FeedRotation.nc": [
+12,
+"d5ad70cc56253860"
+],
+"FORTLEZA/Part-AxisOffset.nc": [
+12,
+"043be2f9ab8ba8ec"
+],
+"FORTLEZA/Part-HorizonGrad_kNMF.nc": [
+12,
+"16886e577eaaffb1"
+],
+"FORTLEZA/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"fdbeb91e263a6f96"
+],
+"FORTLEZA/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"c8b88b598933a3a3"
+],
+"FORTLEZA/TimeUTC.nc": [
+11,
+"df9fe855a4a6a7ce"
+],
+"HART15M/AzEl.nc": [
+13,
+"3eddcd124bf021eb"
+],
+"HART15M/Cal-AxisOffset.nc": [
+12,
+"4906e7f77370de8f"
+],
+"HART15M/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"28eb6ef0830932bd"
+],
+"HART15M/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"4cb021d793a41949"
+],
+"HART15M/Cal-StationOceanLoad.nc": [
+13,
+"2b2aa570db377217"
+],
+"HART15M/Dis-OceanLoad.nc": [
+12,
+"bdb5b13764dd325c"
+],
+"HART15M/FeedRotation.nc": [
+12,
+"3381f933500a5e88"
+],
+"HART15M/Met.nc": [
+14,
+"1b73d98220fb1cda"
+],
+"HART15M/Part-AxisOffset.nc": [
+12,
+"4ea71ee06b9a88b7"
+],
+"HART15M/Part-HorizonGrad_kNMF.nc": [
+12,
+"2927b60992c9d728"
+],
+"HART15M/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"69d882a4e6bda7e5"
+],
+"HART15M/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"70db841604e75c55"
+],
+"HART15M/TimeUTC.nc": [
+11,
+"95e442562e77609a"
+],
+"Head.nc": [
+23,
+"4722b0b65e5249fc"
+],
+"MATERA/AzEl.nc": [
+13,
+"e4fd068fde1e77be"
+],
+"MATERA/Cal-AxisOffset.nc": [
+12,
+"deb00b807bf98efa"
+],
+"MATERA/Cal-Cable.nc": [
+12,
+"bf6f8cb56a427b84"
+],
+"MATERA/Cal-CblCorrections.nc": [
+12,
+"8543be3390478b4f"
+],
+"MATERA/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"330379b3c07eb780"
+],
+"MATERA/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"5bfc129cd7e8a300"
+],
+"MATERA/Cal-StationOceanLoad.nc": [
+13,
+"c5014118e481a604"
+],
+"MATERA/Dis-OceanLoad.nc": [
+12,
+"891d6e0acc77babe"
+],
+"MATERA/FeedRotation.nc": [
+12,
+"f496a034efdced76"
+],
+"MATERA/Met.nc": [
+14,
+"bb34e6dbd5b65b39"
+],
+"MATERA/Part-AxisOffset.nc": [
+12,
+"5593db6c300fb948"
+],
+"MATERA/Part-HorizonGrad_kNMF.nc": [
+12,
+"4a66fb072af109e2"
+],
+"MATERA/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"ed18e018dc56a472"
+],
+"MATERA/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"e1f31e62f3541c2d"
+],
+"MATERA/TimeUTC.nc": [
+11,
+"fb8d9a555acbea7c"
+],
+"NOTO/AzEl.nc": [
+13,
+"6d74913f452fe61b"
+],
+"NOTO/Cal-AxisOffset.nc": [
+12,
+"176c6fda5a03f793"
+],
+"NOTO/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"83b3c1b80a5c3ca5"
+],
+"NOTO/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"3554de0500b0095c"
+],
+"NOTO/Cal-StationOceanLoad.nc": [
+13,
+"7e8536897c8bfd5e"
+],
+"NOTO/Dis-OceanLoad.nc": [
+12,
+"5b6f4f8fde971826"
+],
+"NOTO/FeedRotation.nc": [
+12,
+"beafb14d1239830f"
+],
+"NOTO/Met.nc": [
+14,
+"85bf19f657ad8366"
+],
+"NOTO/Part-AxisOffset.nc": [
+12,
+"31fc47e0faa026ec"
+],
+"NOTO/Part-HorizonGrad_kNMF.nc": [
+12,
+"0c8b780354000ac2"
+],
+"NOTO/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"262ca23a0f3521e9"
+],
+"NOTO/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"9e8ac067f55550eb"
+],
+"NOTO/TimeUTC.nc": [
+11,
+"cad7fe54c7dab3e2"
+],
+"NYALE13S/AzEl.nc": [
+13,
+"c20d0c0c9493ef86"
+],
+"NYALE13S/Cal-AxisOffset.nc": [
+12,
+"522a267fe3e1bb2f"
+],
+"NYALE13S/Cal-Cable_kCDMS.nc": [
+12,
+"69debbc232b980ca"
+],
+"NYALE13S/Cal-CblCorrections.nc": [
+12,
+"efb0aade504d6b66"
+],
+"NYALE13S/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"8d11dbcd9913cc8d"
+],
+"NYALE13S/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"1493afa4cb04538e"
+],
+"NYALE13S/Cal-StationOceanLoad.nc": [
+13,
+"ba65bc70b07ae189"
+],
+"NYALE13S/Dis-OceanLoad.nc": [
+12,
+"2c8c9abb3bf5e819"
+],
+"NYALE13S/FeedRotation.nc": [
+12,
+"6ac7a34f0c699b32"
+],
+"NYALE13S/Met.nc": [
+14,
+"9ba7db3c74331792"
+],
+"NYALE13S/Part-AxisOffset.nc": [
+12,
+"e407e91032308bea"
+],
+"NYALE13S/Part-HorizonGrad_kNMF.nc": [
+12,
+"2d0cec5e44de610c"
+],
+"NYALE13S/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"ca8c41f7a4503837"
+],
+"NYALE13S/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"b24fa1c42b032c1f"
+],
+"NYALE13S/TimeUTC.nc": [
+11,
+"d7605b54b82b9e3e"
+],
+"ONSALA60/AzEl.nc": [
+13,
+"d5fb69a3fd39e598"
+],
+"ONSALA60/Cal-AxisOffset.nc": [
+12,
+"c0d7307fda11bccf"
+],
+"ONSALA60/Cal-Cable.nc": [
+12,
+"517f19bad173efa2"
+],
+"ONSALA60/Cal-CblCorrections.nc": [
+12,
+"252e936607a015e4"
+],
+"ONSALA60/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"8580f73d8495f2c9"
+],
+"ONSALA60/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"ed89ef87e3f7a60a"
+],
+"ONSALA60/Cal-StationOceanLoad.nc": [
+13,
+"45c9335395a7b9c0"
+],
+"ONSALA60/Dis-OceanLoad.nc": [
+12,
+"7d6663ebcf8a6ded"
+],
+"ONSALA60/FeedRotation.nc": [
+12,
+"9595ce30e69ae315"
+],
+"ONSALA60/Met.nc": [
+14,
+"609c76ecf43aa4ab"
+],
+"ONSALA60/Part-AxisOffset.nc": [
+12,
+"949e26c41692c6d2"
+],
+"ONSALA60/Part-HorizonGrad_kNMF.nc": [
+12,
+"029e72df950bd5fa"
+],
+"ONSALA60/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"801dbe014656cae6"
+],
+"ONSALA60/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"bff406c3bc537bf1"
+],
+"ONSALA60/TimeUTC.nc": [
+11,
+"08629954adafdf10"
+],
+"ObsCalTheo/Cal-Bend.nc": [
+11,
+"e84e455cbc5bde19"
+],
+"ObsCalTheo/Cal-BendSun.nc": [
+11,
+"18acdfa2a1b57edc"
+],
+"ObsCalTheo/Cal-BendSunHigher.nc": [
+11,
+"39a32699fe92978a"
+],
+"ObsCalTheo/Cal-EarthTide_kIERS2003.nc": [
+11,
+"21142ddab1f67869"
+],
+"ObsCalTheo/Cal-FeedCorrection_bS.nc": [
+12,
+"922efe40d5b8c7c6"
+],
+"ObsCalTheo/Cal-FeedCorrection_bX.nc": [
+12,
+"8d784044241e9298"
+],
+"ObsCalTheo/Cal-HiFreqERP_kIERS2003.nc": [
+12,
+"51982ad20adcdb45"
+],
+"ObsCalTheo/Cal-HiFreqLibration_kIERS2010.nc": [
+12,
+"81481e3cef5fb706"
+],
+"ObsCalTheo/Cal-OceanLoad.nc": [
+11,
+"6f6025fcd56db16f"
+],
+"ObsCalTheo/Cal-OceanLoadOld.nc": [
+11,
+"0db37c3e8844958d"
+],
+"ObsCalTheo/Cal-OceanPoleTideLoad.nc": [
+11,
+"9e1b85acdcb62d75"
+],
+"ObsCalTheo/Cal-Parallax.nc": [
+11,
+"72a2ebf236309262"
+],
+"ObsCalTheo/Cal-PoleTideOldRestore.nc": [
+11,
+"e8c93dc83419aa14"
+],
+"ObsCalTheo/Cal-PoleTide_kIERS2003.nc": [
+11,
+"89dd09b7903081d7"
+],
+"ObsCalTheo/Cal-TiltRemover.nc": [
+11,
+"a77eef194793db22"
+],
+"ObsCalTheo/Cal-Unphase_bS.nc": [
+12,
+"fc9ce5845ddd218e"
+],
+"ObsCalTheo/Cal-Unphase_bX.nc": [
+12,
+"15f295d796a4eca0"
+],
+"ObsCalTheo/Cal-Wobble.nc": [
+12,
+"d948ae6cb2e7a0bc"
+],
+"ObsDerived/UVFperAsec_bS.nc": [
+12,
+"6a3623f90631d977"
+],
+"ObsDerived/UVFperAsec_bX.nc": [
+12,
+"cf2d87f366aee234"
+],
+"ObsEdit/Edit.nc": [
+13,
+"b4b9323ffa384a57"
+],
+"ObsEdit/GroupDelayFull_bS.nc": [
+12,
+"c55a00af7643e63a"
+],
+"ObsEdit/GroupDelayFull_bX.nc": [
+12,
+"e96c91df04e3f7fb"
+],
+"ObsEdit/NumGroupAmbig_bS.nc": [
+12,
+"d59463dd8ed9d325"
+],
+"ObsEdit/NumGroupAmbig_bX.nc": [
+12,
+"d59463dd8edf06fb"
+],
+"ObsPart/Part-Bend.nc": [
+11,
+"d4dc590871a93069"
+],
+"ObsPart/Part-ERP.nc": [
+12,
+"9063a3f0574f03c2"
+],
+"ObsPart/Part-Gamma.nc": [
+11,
+"61a5d1e824e88615"
+],
+"ObsPart/Part-NutationNRO_kIAU2006.nc": [
+11,
+"0707e98e30be96b0"
+],
+"ObsPart/Part-Parallax.nc": [
+11,
+"b541d9fd99cd4d93"
+],
+"ObsPart/Part-Poletide_kIERS2006.nc": [
+11,
+"4105fcc6d569ff1c"
+],
+"ObsPart/Part-RaDec.nc": [
+11,
+"d1f5e18a8967a0fb"
+],
+"ObsPart/Part-XYZ.nc": [
+11,
+"23a79e5d18f2d04f"
+],
+"ObsTheoretical/DelayTheoretical.nc": [
+11,
+"a3b0d1bcea942b86"
+],
+"ObsTheoretical/RateTheoretical.nc": [
+11,
+"3322dbd673af7aae"
+],
+"Observables/AmbigSize_bS.nc": [
+12,
+"c48c48b6f8428c9e"
+],
+"Observables/AmbigSize_bX.nc": [
+12,
+"5bc86049a24774fe"
+],
+"Observables/Baseline.nc": [
+11,
+"b117a05ca2487e2d"
+],
+"Observables/ChannelInfo_bS.nc": [
+26,
+"f3f9c7948f5f39af"
+],
+"Observables/ChannelInfo_bX.nc": [
+26,
+"42c721bb79596a74"
+],
+"Observables/CorrInfo-difx_bS.nc": [
+53,
+"02fdd80977ffb4d2"
+],
+"Observables/CorrInfo-difx_bX.nc": [
+53,
+"60691fc286e29f28"
+],
+"Observables/Correlation_bS.nc": [
+12,
+"beca3e25a9da8b63"
+],
+"Observables/Correlation_bX.nc": [
+12,
+"1c9d9e7209da8b68"
+],
+"Observables/DataFlag_bS.nc": [
+12,
+"1f791226528f1ac3"
+],
+"Observables/DataFlag_bX.nc": [
+12,
+"1f791226528f1ac8"
+],
+"Observables/GroupDelay_bS.nc": [
+13,
+"272578af571aad9f"
+],
+"Observables/GroupDelay_bX.nc": [
+13,
+"b87e5dfbee087b1a"
+],
+"Observables/GroupRate_bS.nc": [
+13,
+"18db44e1f3b88eec"
+],
+"Observables/GroupRate_bX.nc": [
+13,
+"baa40534526d236f"
+],
+"Observables/PhaseCalInfo_bS.nc": [
+16,
+"f17e95c03bb1e658"
+],
+"Observables/PhaseCalInfo_bX.nc": [
+16,
+"7c1655f7d3f41435"
+],
+"Observables/Phase_bS.nc": [
+13,
+"c38e0c67cf8bacdd"
+],
+"Observables/Phase_bX.nc": [
+13,
+"bd12f616c1beae69"
+],
+"Observables/QualityCode_bS.nc": [
+12,
+"a65ac1ad09635bc8"
+],
+"Observables/QualityCode_bX.nc": [
+12,
+"a65ac1ad098823b6"
+],
+"Observables/RefFreq_bS.nc": [
+12,
+"93497be41bdaf6ee"
+],
+"Observables/RefFreq_bX.nc": [
+12,
+"93683667f2e53464"
+],
+"Observables/SBDelay_bS.nc": [
+13,
+"14b47c3c302fc9d8"
+],
+"Observables/SBDelay_bX.nc": [
+13,
+"68b8e16f8266e3f9"
+],
+"Observables/SNR_bS.nc": [
+12,
+"6fb0335c6ffc7093"
+],
+"Observables/SNR_bX.nc": [
+12,
+"f0f509f6affc7098"
+],
+"Observables/Source.nc": [
+11,
+"88ccbca2a48d73df"
+],
+"Observables/TimeUTC.nc": [
+10,
+"2c58f0a880555e8a"
+],
+"Scan/CorrRootFile.nc": [
+11,
+"1736372dd6082976"
+],
+"Scan/ERPApriori.nc": [
+12,
+"28bec49730ebaf14"
+],
+"Scan/Ephemeris_kDE421JPL.nc": [
+13,
+"a3181d0d5d248829"
+],
+"Scan/NutationEQX_kIAU2006.nc": [
+11,
+"6dca11e026da3b48"
+],
+"Scan/NutationEQX_kWahr.nc": [
+11,
+"2bb6ba8534091449"
+],
+"Scan/NutationNRO_kIAU2006.nc": [
+11,
+"45c9a7a34de2b4aa"
+],
+"Scan/Rot-CF2J2K.nc": [
+11,
+"aef7cb830a6f09df"
+],
+"Scan/ScanName.nc": [
+12,
+"218369b8216abae5"
+],
+"Scan/TimeUTC.nc": [
+10,
+"85ec0f60c8a26aa4"
+],
+"Session/GroupBLWeights.nc": [
+10,
+"c78041b620e5f0d5"
+],
+"Session/LeapSecond.nc": [
+9,
+"5df2da5ff1a35c3b"
+],
+"Session/MiscCable.nc": [
+10,
+"392e0d13a3f4617a"
+],
+"Session/MiscFourFit.nc": [
+14,
+"111235b8026df78b"
+],
+"Solve/AtmSetup.nc": [
+11,
+"ef0978fc6de4f2bb"
+],
+"Solve/CalcERP.nc": [
+18,
+"d45444754fe58311"
+],
+"Solve/CalcInfo.nc": [
+51,
+"4404cc8c680ec27a"
+],
+"Solve/CalibrationSetup.nc": [
+15,
+"2c3dbce648d975eb"
+],
+"Solve/ClockSetup.nc": [
+12,
+"177ab2cd4936edcf"
+],
+"Solve/ERPSetup.nc": [
+10,
+"fd958a3ea0ae42db"
+],
+"Solve/FractC.nc": [
+11,
+"f72c4c8a035c9f99"
+],
+"Solve/IonoSetup.nc": [
+10,
+"0573c7497facf173"
+],
+"Solve/ScanTimeMJD.nc": [
+10,
+"353f7c9de9f76ed1"
+],
+"Solve/SelectionStatus.nc": [
+10,
+"b5b923217bb5a6b8"
+],
+"Solve/UserSup.nc": [
+11,
+"67d90431779bf64e"
+],
+"WETTZELL/AzEl.nc": [
+13,
+"c46d7ac0c8ffce36"
+],
+"WETTZELL/Cal-AxisOffset.nc": [
+12,
+"90bab8804fd1a0ba"
+],
+"WETTZELL/Cal-Cable.nc": [
+12,
+"d234048ede1d93c0"
+],
+"WETTZELL/Cal-CblCorrections.nc": [
+12,
+"1fc447bc6146433a"
+],
+"WETTZELL/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"1de0334b538c2509"
+],
+"WETTZELL/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"6a8404a035cea09d"
+],
+"WETTZELL/Cal-StationOceanLoad.nc": [
+13,
+"872bfbca1556dc00"
+],
+"WETTZELL/Dis-OceanLoad.nc": [
+12,
+"bd4f4e0a04941f68"
+],
+"WETTZELL/FeedRotation.nc": [
+12,
+"47701974003f90bc"
+],
+"WETTZELL/Met.nc": [
+14,
+"138b549fe33d8937"
+],
+"WETTZELL/Part-AxisOffset.nc": [
+12,
+"83ad84bad26b6b12"
+],
+"WETTZELL/Part-HorizonGrad_kNMF.nc": [
+12,
+"d0b72c70a2a514ea"
+],
+"WETTZELL/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"00c83a898805a1ce"
+],
+"WETTZELL/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"90cc880b0d272616"
+],
+"WETTZELL/TimeUTC.nc": [
+11,
+"eead31552b699189"
+]
+},
+"20261120-i26324": {
+"Apriori/Antenna.nc": [
+12,
+"51e9b5e06092cf3c"
+],
+"Apriori/Eccentricity.nc": [
+12,
+"770c95529c19608f"
+],
+"Apriori/Source.nc": [
+11,
+"26a487da269187e0"
+],
+"Apriori/Station.nc": [
+11,
+"d2ad6c1eebbf640c"
+],
+"CrossReference/ObsCrossRef.nc": [
+10,
+"355808f3cbcc7f14"
+],
+"CrossReference/SourceCrossRef.nc": [
+10,
+"34a517292565505a"
+],
+"CrossReference/StationCrossRef.nc": [
+12,
+"e115de08fd6d74b9"
+],
+"Head.nc": [
+23,
+"777c54b5e87c1d66"
+],
+"ISHIOKA/AzEl.nc": [
+13,
+"2f10c77f30055f6a"
+],
+"ISHIOKA/Cal-AxisOffset.nc": [
+12,
+"c876367be762ce50"
+],
+"ISHIOKA/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"b2d2055ec3e82824"
+],
+"ISHIOKA/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"c74b67c6bd7d6141"
+],
+"ISHIOKA/Cal-StationOceanLoad.nc": [
+13,
+"390def499cb186c8"
+],
+"ISHIOKA/Dis-OceanLoad.nc": [
+12,
+"507188e9d04cb05a"
+],
+"ISHIOKA/FeedRotation.nc": [
+12,
+"21ac97d7e519432e"
+],
+"ISHIOKA/Met.nc": [
+14,
+"a49d712ab3af14cf"
+],
+"ISHIOKA/Part-AxisOffset.nc": [
+12,
+"5312e29c708b1dcb"
+],
+"ISHIOKA/Part-HorizonGrad_kNMF.nc": [
+12,
+"d0d192d317d76484"
+],
+"ISHIOKA/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"851d5f85c15e1b1a"
+],
+"ISHIOKA/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"2862c112a9bee164"
+],
+"ISHIOKA/TimeUTC.nc": [
+11,
+"9a04875093b997bb"
+],
+"ObsCalTheo/Cal-Bend.nc": [
+11,
+"e3b9e6d4179c0f3c"
+],
+"ObsCalTheo/Cal-BendSun.nc": [
+11,
+"2b6c652faa58bd39"
+],
+"ObsCalTheo/Cal-BendSunHigher.nc": [
+11,
+"3129e706ebc1d176"
+],
+"ObsCalTheo/Cal-EarthTide_kIERS2003.nc": [
+11,
+"3f109cc893f7c387"
+],
+"ObsCalTheo/Cal-FeedCorrection_bS.nc": [
+12,
+"e3456076fb03894c"
+],
+"ObsCalTheo/Cal-FeedCorrection_bX.nc": [
+12,
+"3f886489878441cb"
+],
+"ObsCalTheo/Cal-HiFreqERP_kIERS2003.nc": [
+12,
+"7427329831a2bfff"
+],
+"ObsCalTheo/Cal-HiFreqLibration_kIERS2010.nc": [
+12,
+"8fc1febf5755e9b4"
+],
+"ObsCalTheo/Cal-OceanLoad.nc": [
+11,
+"141be7afcc82f470"
+],
+"ObsCalTheo/Cal-OceanLoadOld.nc": [
+11,
+"65f91f62e40e083e"
+],
+"ObsCalTheo/Cal-OceanPoleTideLoad.nc": [
+11,
+"a47379877221e648"
+],
+"ObsCalTheo/Cal-Parallax.nc": [
+11,
+"487ceb6ce6d9d82e"
+],
+"ObsCalTheo/Cal-PoleTideOldRestore.nc": [
+11,
+"9d06c061a3d02b08"
+],
+"ObsCalTheo/Cal-PoleTide_kIERS2003.nc": [
+11,
+"d7c71800d7575531"
+],
+"ObsCalTheo/Cal-TiltRemover.nc": [
+11,
+"bbc17fde1447b680"
+],
+"ObsCalTheo/Cal-Unphase_bS.nc": [
+12,
+"8181a9fd7ff58ad4"
+],
+"ObsCalTheo/Cal-Unphase_bX.nc": [
+12,
+"d914e36d02b11919"
+],
+"ObsCalTheo/Cal-Wobble.nc": [
+12,
+"974593318c1c2423"
+],
+"ObsDerived/Cal-SlantPathIonoGroup_bS.nc": [
+14,
+"20bad36fb768054b"
+],
+"ObsDerived/Cal-SlantPathIonoGroup_bX.nc": [
+14,
+"0b5dc47b1063529d"
+],
+"ObsDerived/EffFreq_bS.nc": [
+14,
+"eeb70ea5508c03b4"
+],
+"ObsDerived/EffFreq_bX.nc": [
+14,
+"6aa13173da9cf001"
+],
+"ObsDerived/EffFreq_kEqWt_bS.nc": [
+14,
+"37074da509181efa"
+],
+"ObsDerived/EffFreq_kEqWt_bX.nc": [
+14,
+"3763a65db0b0cca7"
+],
+"ObsDerived/UVFperAsec_bS.nc": [
+12,
+"abdeeb26add77336"
+],
+"ObsDerived/UVFperAsec_bX.nc": [
+12,
+"eb34e557ad447a40"
+],
+"ObsEdit/Edit.nc": [
+13,
+"67dff01e29ff8bda"
+],
+"ObsEdit/GroupDelayFull_bS.nc": [
+12,
+"6233d7956f632c14"
+],
+"ObsEdit/GroupDelayFull_bX.nc": [
+12,
+"6233d6c3e6155d8e"
+],
+"ObsEdit/NumGroupAmbig_bS.nc": [
+12,
+"36b54c5b0f92430e"
+],
+"ObsEdit/NumGroupAmbig_bX.nc": [
+12,
+"36b54c5b0f924313"
+],
+"ObsPart/Part-Bend.nc": [
+11,
+"c3d7e9b54a4004d4"
+],
+"ObsPart/Part-ERP.nc": [
+12,
+"98f65e7843974a5b"
+],
+"ObsPart/Part-Gamma.nc": [
+11,
+"8b46275a372b2b11"
+],
+"ObsPart/Part-NutationNRO_kIAU2006.nc": [
+11,
+"5247056275e0cffb"
+],
+"ObsPart/Part-Parallax.nc": [
+11,
+"f67e018ff0cbc60d"
+],
+"ObsPart/Part-Poletide_kIERS2006.nc": [
+11,
+"6f0811c1fe5d871e"
+],
+"ObsPart/Part-RaDec.nc": [
+11,
+"fed8ebb5d96a59e7"
+],
+"ObsPart/Part-XYZ.nc": [
+11,
+"e75bd82d033ed34a"
+],
+"ObsTheoretical/DelayTheoretical.nc": [
+11,
+"a995d61dd0f7d73a"
+],
+"ObsTheoretical/RateTheoretical.nc": [
+11,
+"e9c40fd359cf5532"
+],
+"Observables/AmbigSize_bS.nc": [
+12,
+"5bc88444a3097891"
+],
+"Observables/AmbigSize_bX.nc": [
+12,
+"5bb88444a3097896"
+],
+"Observables/Baseline.nc": [
+11,
+"8568719dd3bf0af3"
+],
+"Observables/ChannelInfo_bS.nc": [
+26,
+"5aad2e23fdab8a5a"
+],
+"Observables/ChannelInfo_bX.nc": [
+26,
+"79bbd811ee2cf701"
+],
+"Observables/CorrInfo-difx_bS.nc": [
+53,
+"1fc4349740afd51b"
+],
+"Observables/CorrInfo-difx_bX.nc": [
+53,
+"f71f011b0a17ae5b"
+],
+"Observables/Correlation_bS.nc": [
+12,
+"8b987c0287908a33"
+],
+"Observables/Correlation_bX.nc": [
+12,
+"b3ad504227908a38"
+],
+"Observables/DataFlag_bS.nc": [
+12,
+"1f8f252652945ff9"
+],
+"Observables/DataFlag_bX.nc": [
+12,
+"1f8f252652945ffe"
+],
+"Observables/GroupDelay_bS.nc": [
+13,
+"a64bb36524321f43"
+],
+"Observables/GroupDelay_bX.nc": [
+13,
+"578b81730ccf4f61"
+],
+"Observables/GroupRate_bS.nc": [
+13,
+"156680b035335d41"
+],
+"Observables/GroupRate_bX.nc": [
+13,
+"06f2b9f49eaa44dc"
+],
+"Observables/PhaseCalInfo_bS.nc": [
+16,
+"2ba3c9da4328f2b6"
+],
+"Observables/PhaseCalInfo_bX.nc": [
+16,
+"ce3465fc2f49080c"
+],
+"Observables/Phase_bS.nc": [
+13,
+"968bb7b5e7d86b15"
+],
+"Observables/Phase_bX.nc": [
+13,
+"00454523145248a7"
+],
+"Observables/QualityCode_bS.nc": [
+12,
+"c244b9b4261e06d7"
+],
+"Observables/QualityCode_bX.nc": [
+12,
+"7e02e7acc8693c96"
+],
+"Observables/RefFreq_bS.nc": [
+12,
+"935fa2e41be03c24"
+],
+"Observables/RefFreq_bX.nc": [
+12,
+"937e4967f2ea799a"
+],
+"Observables/SBDelay_bS.nc": [
+13,
+"3c75a8bfa8ffaea4"
+],
+"Observables/SBDelay_bX.nc": [
+13,
+"fcbecce3fcb27509"
+],
+"Observables/SNR_bS.nc": [
+12,
+"42a109fe2db26f63"
+],
+"Observables/SNR_bX.nc": [
+12,
+"810a664c4db26f68"
+],
+"Observables/Source.nc": [
+11,
+"5e64c5611b89d61d"
+],
+"Observables/TimeUTC.nc": [
+10,
+"c228a356bb978257"
+],
+"Scan/CorrRootFile.nc": [
+11,
+"9445bb2393040099"
+],
+"Scan/ERPApriori.nc": [
+12,
+"3f19160d5c4dc994"
+],
+"Scan/Ephemeris_kDE421JPL.nc": [
+13,
+"f7467b2ee49bee22"
+],
+"Scan/NutationEQX_kIAU2006.nc": [
+11,
+"fae47dd474afd38a"
+],
+"Scan/NutationEQX_kWahr.nc": [
+11,
+"f76befefb0b23d11"
+],
+"Scan/NutationNRO_kIAU2006.nc": [
+11,
+"4080d5dbe5c7c1c4"
+],
+"Scan/Rot-CF2J2K.nc": [
+11,
+"2c1d912e5c3017c7"
+],
+"Scan/ScanName.nc": [
+12,
+"1b8075a23871ea7f"
+],
+"Scan/TimeUTC.nc": [
+10,
+"c228a356bb978257"
+],
+"Session/GroupBLWeights.nc": [
+10,
+"1f87fa1294a70538"
+],
+"Session/LeapSecond.nc": [
+9,
+"5df2da5ff1a35b24"
+],
+"Session/MiscCable.nc": [
+10,
+"166cf113903b93f3"
+],
+"Session/MiscFourFit.nc": [
+14,
+"fb65e05c48ae8bcc"
+],
+"Solve/AtmSetup.nc": [
+11,
+"c3f3d2fc55901713"
+],
+"Solve/CalcERP.nc": [
+18,
+"d09985fab1ab6f5b"
+],
+"Solve/CalcInfo.nc": [
+51,
+"c37e66ebde35a32c"
+],
+"Solve/CalibrationSetup.nc": [
+15,
+"011718e630762a5b"
+],
+"Solve/ClockSetup.nc": [
+12,
+"ec650ccd30e217ea"
+],
+"Solve/ERPSetup.nc": [
+10,
+"fdcf503ea0e46538"
+],
+"Solve/FractC.nc": [
+11,
+"3c177dc964a24682"
+],
+"Solve/IonoBits.nc": [
+11,
+"a287d774c1b7000e"
+],
+"Solve/IonoSetup.nc": [
+10,
+"da5e2149675815cb"
+],
+"Solve/ScanTimeMJD.nc": [
+10,
+"ac300c8666bbd995"
+],
+"Solve/SelectionStatus.nc": [
+10,
+"8a92712163551820"
+],
+"Solve/UserSup.nc": [
+11,
+"1f7a4471cfd5c6b3"
+],
+"WETTZELL/AzEl.nc": [
+13,
+"359ada44dbc126a4"
+],
+"WETTZELL/Cal-AxisOffset.nc": [
+12,
+"4876367be762d201"
+],
+"WETTZELL/Cal-Cable.nc": [
+12,
+"c39901b0f0bc192f"
+],
+"WETTZELL/Cal-CblCorrections.nc": [
+12,
+"ca1cc0b042a6531d"
+],
+"WETTZELL/Cal-SlantPathTropDry_kNMF.nc": [
+12,
+"c8fd5d857e0d3a1e"
+],
+"WETTZELL/Cal-SlantPathTropWet_kNMF.nc": [
+12,
+"8224d179f1a06541"
+],
+"WETTZELL/Cal-StationOceanLoad.nc": [
+13,
+"20c244ea5de02432"
+],
+"WETTZELL/Dis-OceanLoad.nc": [
+12,
+"7ad20e33704cb40b"
+],
+"WETTZELL/FeedRotation.nc": [
+12,
+"5458f85b5c816efb"
+],
+"WETTZELL/Met.nc": [
+14,
+"ce7c736c8e661bb1"
+],
+"WETTZELL/Part-AxisOffset.nc": [
+12,
+"a362323acac6ae5a"
+],
+"WETTZELL/Part-HorizonGrad_kNMF.nc": [
+12,
+"53b0ba0ec86f8ba4"
+],
+"WETTZELL/Part-ZenithPathTropDry_kNMF.nc": [
+12,
+"c08a0619d5a358db"
+],
+"WETTZELL/Part-ZenithPathTropWet_kNMF.nc": [
+12,
+"62ffd85a1fc69a39"
+],
+"WETTZELL/TimeUTC.nc": [
+11,
+"9a04875093b99b6c"
+]
+}
+}

@@ -1,0 +1,28 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan
+╭ stations · 238 ──────╮╭ EFLSBERG ────────────────────────────────────────────╮
+│● 65 DSS65       34 m ││ Eb EFLSBERG                                          │
+│● 6a DSS65A      34 m ││ also         Ef                                      │
+│● 56 DSS56       34 m ││ ids          DOMES 14209S001 · CDP 7203              │
+│• Yb YEBES       14 m ││                                                      │
+│● Ys YEBES40M    40 m ││ latitude     50.5248° N                              │
+│• Yj RAEGYEB     13 m ││ longitude    6.8836° E                               │
+│● Wz WETTZELL    20 m ││ height       416.8 m above GRS80                     │
+│• Wn WETTZ13N    13 m ││ ITRF X       +4033947.311 m                          │
+│• Ws WETTZ13S    13 m ││      Y       +486990.813 m                           │
+│• Tg TIGOWTZL     6 m ││      Z       +4900431.084 m                          │
+│● Eb EFLSBERG   100 m ││ on           2013-12-29                              │
+│• Ki KIRSBERG     4 m ││ source       ITRF2020-u2024 (14209S001, 2 solutions);│
+│● Sh SESHAN25    25 m ││              antenna: IVS antenna-info 2025-10-26    │
+│● Km KUNMING     40 m ││                                                      │
+│● Ur URUMQI      25 m ││ mount        azimuth-elevation                       │
+│· Um URUMQI13         ││ axis offset  0.0103 m                                │
+│● T6 TIANMA65    65 m ││ diameter     100 m (IVS antenna information)         │
+│• S6 SESHAN13    13 m ││ SEFD est.    35 Jy, an estimate from the dish (50 K, │
+│● Ka KASHIMA     26 m ││              50 % efficiency) that says nothing about│
+│● Kb KASHIM34    34 m ││              which receivers it has                  │
+╰──────────────────────╯╰──────────────────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ━━━━━●──────────── v V view  ? help  q quit

@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan                                           explore · 31 spacecraft · 238 stations
+╭ /mars o▏ 9 of 31 ────────╮╭ solar system from the ecliptic north ────────╮╭ Mars Express ────────────────────────────╮
+│● Mars Express        ESA ││       ∙                 ·                    ││                                          │
+│● ExoMars Trace Gas … ESA ││                                             ∙││                    ┆                     │
+│● Mars Reconnaissan… NASA ││     ✦                ∙   ✦                   ││                    │ MARSIS              │
+│● Mars Odyssey       NASA ││         ·                                    ││                  ╔═╧═╗                   │
+│● Martian Moons eXp… JAXA ││ ·      .                ·                    ││    ▒▒░▒▒░▒▒░▒▒═══╣   ╠═══▒▒░▒▒░▒▒░▒▒     │
+│● Tianwen-1          CNSA ││                 ·                            ││    ▒▒░▒▒░▒▒░▒▒═══╣   ╠═══▒▒░▒▒░▒▒░▒▒     │
+│● Emirates Mars Mi… MBRSC ││                     .                        ││                  ╚╤═╤╝                   │
+│● ESCAPADE Blue      NASA ││                                       .∙ ·   ││                  ╱▔▔▔╲ HGA               │
+│● ESCAPADE Gold      NASA ││                                              ││                    │                     │
+│                          ││                                              ││                    ┆                     │
+│                          ││                         .    ∙               ││                                          │
+│                          ││         ·      ∙        .                  · ││ schematic, not to scale                  │
+│                          ││  computing positions …                       ││ agency       ESA                         │
+│                          ││      ∙         .      ·               ✦      ││ launch       2003-06-02                  │
+│                          ││                                              ││ status       active · orbiting Mars      │
+│                          ││             ·       ·        ·               ││ NAIF id      -41                         │
+│                          ││                              ✦               ││ mass         1223 kg (launch)            │
+│                          ││    .                                         ││ bus          1.7 × 1.7 × 1.4 m           │
+│                          ││                    .               ·         ││ antenna      1.6 m high-gain dish        │
+│                          ││.   .        ·✦                 ✦             ││ downlink     X 8420.432 MHz · S 2296.482 │
+│                          ││           ∙                                  ││              MHz                         │
+│                          ││          .                                   ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 │
+│                          ││.                                             ││              · X↑S↓ 240/749 · X↑X↓       │
+│                          ││                       ·   .                  ││              880/749                     │
+│                          ││      ∙            .    .                     ││ ephemeris    esa:MEX, horizons:-41       │
+│                          ││  ·                .            .             ││                                          │
+│                          ││  .                      .        ·           ││ computing positions …                    │
+│                          ││                                              ││                                          │
+│                          ││                                              ││ PRIDE near-field VLBI and Doppler        │
+│                          ││   ✦                   .                      ││ tracking of the Phobos fly-by of         │
+│                          ││           ∙                                  ││ 2013-12-28/29, EVN experiment GR035      │
+│                          ││   .                                          ││ (Duev et al. 2016, A&A 593, A34). MaRS   │
+│                          ││      ·                                       ││ radio-science experiment: coherent X-    │
+│                          ││                                              ││ and S-band downlinks.                    │
+│                          ││                  ·                  ·        ││                                          │
+│                          ││      .                    ✦                  ││                                          │
+╰──────────────────────────╯╰──────────────────────────────────────────────╯╰──────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ━━━●────── v V view  z Z zoom  c centre  space play  ←→ time  0 now  ? help  q quit

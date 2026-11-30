@@ -1,0 +1,551 @@
+# Deep-space spacecraft that are plausible radio-tracking targets: a curated table.
+# Read by doppio::library (struct Spacecraft). The complete list of spacecraft with an ephemeris
+# is the JPL Horizons index (doppio::library::horizons_index); this file adds what Horizons has no
+# column for.
+#
+# Per [[spacecraft]]:
+#   slug        short name used on the command line and in configurations
+#   name        full name
+#   naif_id     NAIF / Horizons id
+#   agency      operating agency or agencies
+#   launch      ISO date, or year and month where the source gives no day
+#   status      "active", "ended" (the source reports the end of the mission) or "no-contact"
+#   location    where it is, or was, as of 2026-11-22
+#   ephemeris   orbit sources in order of preference: "esa:<MISSION>" (ESA SPICE Service, a name
+#               of doppio_data::esa::MISSIONS) and "horizons:<id>" (JPL Horizons vector tables)
+#   mass_kg     with mass_kind saying which mass the source quotes (launch, dry, ...)
+#   bus_m       body dimensions in metres, as many numbers as the source gives
+#   hga_m       diameter of the high-gain antenna in metres
+#   bands       downlink bands ("S", "X", "Ka")
+#   [spacecraft.downlink_hz]   carrier frequency per band (keys s, x, ka), in Hz
+#   [spacecraft.turnaround]    coherent turn-around ratios [downlink, uplink], keyed by uplink
+#                              band then downlink band: xx = X up and X down, sx = S up and X down
+#   radio       VLBI, PRIDE or radio-science history, where there is one
+#   [spacecraft.sources]       for every technical field present above, the public document the
+#                              value was read from. A field without a source is left out: absent
+#                              means unknown, not zero.
+#
+# Sources read on 2026-11-22: the object pages of JPL Horizons (launch dates, status and location
+# come from them as well), the PDS catalogue files of the Mars Express and MRO radio-science
+# archives, the live DSN Now feed (which bands the Deep Space Network was receiving that day) and,
+# for Huygens, the abstract of Witasse et al. 2006 in the Crossref record of its DOI.
+# The standard ratios of every band pair are in DSN 810-005, module 201, Rev. E, table 1
+# (https://deepspace.jpl.nasa.gov/dsndocs/810-005/201/201E.pdf); a ratio is listed here only where
+# a document of the mission states it.
+
+[[spacecraft]]
+slug = "mex"
+name = "Mars Express"
+naif_id = -41
+agency = "ESA"
+launch = "2003-06-02"
+status = "active"
+location = "orbiting Mars"
+ephemeris = ["esa:MEX", "horizons:-41"]
+mass_kg = 1223.0
+mass_kind = "launch"
+bus_m = [1.7, 1.7, 1.4]
+hga_m = 1.6
+bands = ["X", "S"]
+radio = "PRIDE near-field VLBI and Doppler tracking of the Phobos fly-by of 2013-12-28/29, EVN experiment GR035 (Duev et al. 2016, A&A 593, A34). MaRS radio-science experiment: coherent X- and S-band downlinks."
+[spacecraft.downlink_hz]
+x = 8420432000.0
+s = 2296482000.0
+[spacecraft.turnaround]
+xx = [880, 749]
+xs = [240, 749]
+sx = [880, 221]
+ss = [240, 221]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-41'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://pds-geosciences.wustl.edu/mex/mex-m-mrs-1_2_3-ext4-v1/mexmrs_3624/catalog/insthost.cat"
+hga_m = "https://pds-geosciences.wustl.edu/mex/mex-m-mrs-1_2_3-ext4-v1/mexmrs_3624/catalog/inst.cat"
+bands = "https://pds-geosciences.wustl.edu/mex/mex-m-mrs-1_2_3-ext4-v1/mexmrs_3624/catalog/inst.cat"
+downlink_hz = "https://pds-geosciences.wustl.edu/mex/mex-m-mrs-1_2_3-ext4-v1/mexmrs_3624/catalog/insthost.cat"
+turnaround = "https://pds-geosciences.wustl.edu/mex/mex-m-mrs-1_2_3-ext4-v1/mexmrs_3624/catalog/inst.cat"
+
+[[spacecraft]]
+slug = "tgo"
+name = "ExoMars Trace Gas Orbiter"
+naif_id = -143
+agency = "ESA/Roscosmos"
+launch = "2016-03-14"
+status = "active"
+location = "orbiting Mars"
+ephemeris = ["esa:TGO", "horizons:-143"]
+mass_kg = 4332.0
+mass_kind = "launch, with the 600 kg Schiaparelli lander"
+bus_m = [3.2, 2.0, 2.0]
+hga_m = 2.2
+bands = ["X"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-143'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-143'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-143'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-143'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "mpo"
+name = "BepiColombo MPO"
+naif_id = -121
+agency = "ESA/JAXA"
+launch = "2018-10-20"
+status = "active"
+location = "arriving at Mercury (orbit insertion November 2026)"
+ephemeris = ["esa:MPO", "horizons:-121"]
+mass_kg = 1150.0
+mass_kind = "MPO in Mercury orbit"
+hga_m = 1.0
+bands = ["X", "Ka"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-121'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-121'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-121'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "juice"
+name = "JUICE"
+naif_id = -28
+agency = "ESA"
+launch = "2023-04-14"
+status = "active"
+location = "cruise to Jupiter (arrival July 2031)"
+ephemeris = ["esa:JUICE", "horizons:-28"]
+mass_kg = 1800.0
+mass_kind = "dry, approximate"
+hga_m = 2.5
+bands = ["X", "Ka"]
+radio = "PRIDE (Planetary Radio Interferometry and Doppler Experiment) is one of the mission's eleven experiments (Gurvits et al. 2023); 3GM radio science with a Ka-band transponder."
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-28'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-28'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-28'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "solo"
+name = "Solar Orbiter"
+naif_id = -144
+agency = "ESA/NASA"
+launch = "2020-02-10"
+status = "active"
+location = "heliocentric orbit"
+ephemeris = ["horizons:-144"]
+mass_kg = 1800.0
+mass_kind = "launch"
+bus_m = [2.5, 3.0, 2.5]
+bands = ["X"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-144'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-144'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-144'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "hera"
+name = "Hera"
+naif_id = -91
+agency = "ESA"
+launch = "2024-10-07"
+status = "active"
+location = "at the Didymos-Dimorphos asteroid system (arrival November 2026)"
+ephemeris = ["horizons:-91"]
+mass_kg = 1801.0
+mass_kind = "fully fuelled"
+bus_m = [1.6, 1.6, 1.7]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-91'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-91'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "vex"
+name = "Venus Express"
+naif_id = -248
+agency = "ESA"
+launch = "2005-11-09"
+status = "ended"
+location = "orbited Venus from April 2006; contact lost 2014-11-28"
+ephemeris = ["esa:VEX", "horizons:-248"]
+mass_kg = 1270.0
+mass_kind = "launch"
+radio = "First PRIDE target: phase-referenced VLBI and Doppler tracking in the EVN experiments EM081a-c of 2010-2011 (Duev et al. 2012, A&A 541, A43)."
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-248'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "rosetta"
+name = "Rosetta"
+naif_id = -226
+agency = "ESA"
+launch = "2004-03-02"
+status = "ended"
+location = "mission ended 2016-09-30"
+ephemeris = ["esa:ROSETTA", "horizons:-226"]
+mass_kg = 3000.0
+mass_kind = "fully fuelled"
+bus_m = [2.8, 2.1, 2.0]
+hga_m = 2.2
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-226'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-226'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-226'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "huygens"
+name = "Huygens"
+naif_id = -150
+agency = "ESA"
+launch = "1997-10"
+status = "ended"
+location = "descended to the surface of Titan on 2005-01-14"
+ephemeris = ["horizons:-150"]
+mass_kg = 318.0
+mass_kind = "probe"
+bands = ["S"]
+radio = "A network of radio telescopes tracked the probe's 2040 MHz signal during the descent of 2005-01-14 and recovered the wind profile of Titan's atmosphere (Witasse et al. 2006, J. Geophys. Res. Planets 111, doi:10.1029/2005JE002640). The Horizons trajectory is the predicted descent, not the reconstructed one."
+[spacecraft.downlink_hz]
+s = 2040000000.0
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-150'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://api.crossref.org/works/10.1029/2005JE002640"
+downlink_hz = "https://api.crossref.org/works/10.1029/2005JE002640"
+
+[[spacecraft]]
+slug = "cassini"
+name = "Cassini"
+naif_id = -82
+agency = "NASA/ESA/ASI"
+launch = "1997-10"
+status = "ended"
+location = "orbited Saturn 2004-2017 (atmospheric entry 2017-09-15)"
+ephemeris = ["horizons:-82"]
+
+[[spacecraft]]
+slug = "voyager1"
+name = "Voyager 1"
+naif_id = -31
+agency = "NASA"
+launch = "1977-09-06"
+status = "active"
+location = "interstellar space (heliopause passed 2012-08-25)"
+ephemeris = ["horizons:-31"]
+
+[[spacecraft]]
+slug = "voyager2"
+name = "Voyager 2"
+naif_id = -32
+agency = "NASA"
+launch = "1977-08-20"
+status = "active"
+location = "interstellar space (heliopause crossed 2018-11-15)"
+ephemeris = ["horizons:-32"]
+bands = ["X"]
+[spacecraft.sources]
+bands = "https://eyes.nasa.gov/dsn/data/dsn.xml"
+
+[[spacecraft]]
+slug = "new-horizons"
+name = "New Horizons"
+naif_id = -98
+agency = "NASA"
+launch = "2006-01-19"
+status = "active"
+location = "Kuiper belt, outbound (Arrokoth fly-by 2019-01-01)"
+ephemeris = ["horizons:-98"]
+mass_kg = 465.0
+mass_kind = "total"
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-98'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "juno"
+name = "Juno"
+naif_id = -61
+agency = "NASA"
+launch = "2011-08-05"
+status = "active"
+location = "orbiting Jupiter"
+ephemeris = ["horizons:-61"]
+
+[[spacecraft]]
+slug = "mro"
+name = "Mars Reconnaissance Orbiter"
+naif_id = -74
+agency = "NASA"
+launch = "2005-08-12"
+status = "active"
+location = "orbiting Mars"
+ephemeris = ["horizons:-74"]
+mass_kg = 2180.0
+mass_kind = "launch"
+hga_m = 3.0
+bands = ["X", "Ka"]
+[spacecraft.turnaround]
+xx = [880, 749]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-74'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://pds-geosciences.wustl.edu/mro/mro-m-rss-1-magr-v1/mrors_0xxx/catalog/insthost.cat"
+bands = "https://pds-geosciences.wustl.edu/mro/mro-m-rss-1-magr-v1/mrors_0xxx/catalog/insthost.cat"
+turnaround = "https://pds-geosciences.wustl.edu/mro/mro-m-rss-1-magr-v1/mrors_0xxx/catalog/inst.cat"
+
+[[spacecraft]]
+slug = "odyssey"
+name = "Mars Odyssey"
+naif_id = -53
+agency = "NASA"
+launch = "2001-04-07"
+status = "active"
+location = "orbiting Mars"
+ephemeris = ["horizons:-53"]
+mass_kg = 725.0
+mass_kind = "launch"
+bus_m = [2.2, 1.7, 2.6]
+bands = ["X"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-53'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-53'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://eyes.nasa.gov/dsn/data/dsn.xml"
+
+[[spacecraft]]
+slug = "psp"
+name = "Parker Solar Probe"
+naif_id = -96
+agency = "NASA"
+launch = "2018-08-12"
+status = "active"
+location = "heliocentric orbit with perihelia in the solar corona"
+ephemeris = ["horizons:-96"]
+bands = ["X"]
+[spacecraft.sources]
+bands = "https://eyes.nasa.gov/dsn/data/dsn.xml"
+
+[[spacecraft]]
+slug = "lucy"
+name = "Lucy"
+naif_id = -49
+agency = "NASA"
+launch = "2021-10-16"
+status = "active"
+location = "cruise to the Jupiter Trojans (Eurybates fly-by 2027-08-11)"
+ephemeris = ["horizons:-49"]
+mass_kg = 1550.0
+mass_kind = "launch, fuelled"
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-49'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "psyche"
+name = "Psyche"
+naif_id = -255
+agency = "NASA"
+launch = "2023-10-13"
+status = "active"
+location = "cruise to asteroid (16) Psyche (arrival 2029)"
+ephemeris = ["horizons:-255"]
+bus_m = [3.1, 2.4]
+hga_m = 2.0
+bands = ["X"]
+[spacecraft.sources]
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-255'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-255'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-255'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "europa-clipper"
+name = "Europa Clipper"
+naif_id = -159
+agency = "NASA"
+launch = "2024-10-14"
+status = "active"
+location = "cruise to Jupiter (arrival 2030-04-11)"
+ephemeris = ["horizons:-159"]
+mass_kg = 3241.0
+mass_kind = "dry"
+bus_m = [3.0, 4.7, 4.0]
+bands = ["X"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-159'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-159'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://eyes.nasa.gov/dsn/data/dsn.xml"
+
+[[spacecraft]]
+slug = "osiris-apex"
+name = "OSIRIS-APEX"
+naif_id = -64
+agency = "NASA"
+launch = "2016-09-08"
+status = "active"
+location = "cruise to asteroid Apophis"
+ephemeris = ["horizons:-64"]
+mass_kg = 2110.0
+mass_kind = "launch, fuelled"
+bands = ["X"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-64'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://eyes.nasa.gov/dsn/data/dsn.xml"
+
+[[spacecraft]]
+slug = "lro"
+name = "Lunar Reconnaissance Orbiter"
+naif_id = -85
+agency = "NASA"
+launch = "2009-06-18"
+status = "active"
+location = "orbiting the Moon"
+ephemeris = ["horizons:-85"]
+mass_kg = 1000.0
+mass_kind = "total, approximate"
+bands = ["S", "Ka"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-85'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-85'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "hayabusa2"
+name = "Hayabusa2"
+naif_id = -37
+agency = "JAXA"
+launch = "2014-12-03"
+status = "active"
+location = "extended mission, cruise to asteroid 1998 KY26 (rendezvous July 2031)"
+ephemeris = ["horizons:-37"]
+mass_kg = 590.0
+mass_kind = "total"
+bus_m = [2.0, 1.6, 1.25]
+bands = ["Ka"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-37'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-37'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-37'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "mmx"
+name = "Martian Moons eXploration"
+naif_id = -239
+agency = "JAXA"
+launch = "2026-10-19"
+status = "active"
+location = "cruise to Mars (arrival August 2027)"
+ephemeris = ["horizons:-239"]
+mass_kg = 4480.0
+mass_kind = "launch"
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-239'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "tianwen1"
+name = "Tianwen-1"
+naif_id = -9901491
+agency = "CNSA"
+launch = "2020-07-23"
+status = "active"
+location = "orbiting Mars since February 2021; the Horizons trajectory covers the cruise only (ends 2021-02-10)"
+ephemeris = ["horizons:-9901491"]
+
+[[spacecraft]]
+slug = "chandrayaan2"
+name = "Chandrayaan-2 orbiter"
+naif_id = -152
+agency = "ISRO"
+launch = "2019-07-22"
+status = "active"
+location = "orbiting the Moon"
+ephemeris = ["horizons:-152"]
+mass_kg = 2379.0
+mass_kind = "orbiter in lunar orbit"
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-152'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "aditya-l1"
+name = "Aditya-L1"
+naif_id = -156
+agency = "ISRO"
+launch = "2023-09-02"
+status = "active"
+location = "Sun-Earth L1"
+ephemeris = ["horizons:-156"]
+mass_kg = 1472.0
+mass_kind = "launch"
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-156'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "emm"
+name = "Emirates Mars Mission (Hope)"
+naif_id = -62
+agency = "MBRSC"
+launch = "2020-07-19"
+status = "active"
+location = "orbiting Mars"
+ephemeris = ["horizons:-62"]
+mass_kg = 1350.0
+mass_kind = "launch"
+bus_m = [2.37, 2.9]
+hga_m = 1.5
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-62'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-62'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-62'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "danuri"
+name = "Danuri (KPLO)"
+naif_id = -155
+agency = "KARI"
+launch = "2022-08-04"
+status = "active"
+location = "orbiting the Moon"
+ephemeris = ["horizons:-155"]
+mass_kg = 678.0
+mass_kind = "total"
+bus_m = [1.82, 2.14, 2.29]
+bands = ["S", "X"]
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-155'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-155'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://eyes.nasa.gov/dsn/data/dsn.xml"
+
+[[spacecraft]]
+slug = "escapade-blue"
+name = "ESCAPADE Blue"
+naif_id = -9
+agency = "NASA"
+launch = "2025-11-13"
+status = "active"
+location = "leaving the Earth-Sun L2 region for Mars (trans-Mars injection November 2026)"
+ephemeris = ["horizons:-9"]
+mass_kg = 535.0
+mass_kind = "launch"
+bus_m = [1.2, 1.65, 1.09]
+hga_m = 0.6
+bands = ["X"]
+[spacecraft.downlink_hz]
+x = 8417165797.0
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-9'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-9'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-9'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-9'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+downlink_hz = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-9'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+
+[[spacecraft]]
+slug = "escapade-gold"
+name = "ESCAPADE Gold"
+naif_id = -10
+agency = "NASA"
+launch = "2025-11-13"
+status = "active"
+location = "leaving the Earth-Sun L2 region for Mars (trans-Mars injection November 2026)"
+ephemeris = ["horizons:-10"]
+mass_kg = 535.0
+mass_kind = "launch"
+bus_m = [1.2, 1.65, 1.09]
+hga_m = 0.6
+bands = ["X"]
+[spacecraft.downlink_hz]
+x = 8423148147.0
+[spacecraft.sources]
+mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-10'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bus_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-10'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+hga_m = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-10'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+bands = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-10'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
+downlink_hz = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-10'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"

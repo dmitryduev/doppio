@@ -1,0 +1,212 @@
+VERSION 1.004   2018May18   
+! This file contains the following: 
+! Information contained in NGS cards. 
+! Information required for normal solve processing. 
+! Other information in the super files.
+! Almost all information from the database 
+! 
+Begin History
+!
+Begin Process Calc/Solve Processing
+Version   Mixed
+CreatedBy John M. Gipson
+Default_dir History
+RunTimeTag 2018/09/14 22:39:18 UTC
+History    20131229-i13363_kMK3DB_V006.hist
+End Process Calc/Solve Processing
+!
+Begin Process db2vgosDB
+Version   2018Sep12
+CreatedBy John M. Gipson
+Default_dir History
+RunTimeTag 2018/09/14 22:39:18 UTC
+History    20131229-i13363_kdb2vgosDB_V20180914223918.hist
+End Process db2vgosDB
+End History
+!
+Begin Session
+Session I13363
+AltSessionId 20131229-i13363
+!
+Head.nc
+!
+Default_Dir Session
+LeapSecond.nc
+MiscCable.nc
+GroupBLWeights.nc
+!
+Default_Dir Apriori
+Eccentricity.nc
+Antenna.nc
+Station.nc
+Source.nc
+!
+Default_Dir CrossReference
+StationCrossRef.nc
+SourceCrossRef.nc
+End Session
+!
+Begin Station KOKEE
+Default_Dir KOKEE
+TimeUTC.nc  
+Cal-Cable.nc  
+FeedRotation.nc  
+Met.nc  
+AzEl.nc  
+Cal-SlantPathTropDry_kNMF.nc  
+Cal-SlantPathTropWet_kNMF.nc  
+Part-AxisOffset.nc  
+Part-ZenithPathTropWet_kNMF.nc  
+Part-ZenithPathTropDry_kNMF.nc  
+Cal-StationOceanLoad.nc  
+Cal-AxisOffset.nc  
+Part-HorizonGrad_kNMF.nc  
+Dis-OceanLoad.nc  
+End Station KOKEE
+!
+Begin Station WETTZELL
+Default_Dir WETTZELL
+TimeUTC.nc  
+Cal-Cable.nc  
+FeedRotation.nc  
+Met.nc  
+AzEl.nc  
+Cal-SlantPathTropDry_kNMF.nc  
+Cal-SlantPathTropWet_kNMF.nc  
+Part-AxisOffset.nc  
+Part-ZenithPathTropWet_kNMF.nc  
+Part-ZenithPathTropDry_kNMF.nc  
+Cal-StationOceanLoad.nc  
+Cal-AxisOffset.nc  
+Part-HorizonGrad_kNMF.nc  
+Dis-OceanLoad.nc  
+End Station WETTZELL
+!
+Begin Scan
+!
+Default_Dir Scan
+TimeUTC.nc
+ERPApriori.nc
+ScanName.nc
+NutationEQX_kIAU2006.nc
+NutationEQX_kWahr.nc
+NutationNRO_kIAU2006.nc
+Ephemeris_kDE405JPL.nc
+Rot-CF2J2K.nc
+End Scan
+!
+Begin Observation
+!
+Default_Dir Observables
+TimeUTC.nc
+DataFlag_bS.nc
+DataFlag_bX.nc
+ChannelInfo_bS.nc
+CorrInfo-K5_bX.nc
+ChannelInfo_bX.nc
+CorrInfo-K5_bS.nc
+AmbigSize_bX.nc
+RefFreq_bX.nc
+RefFreq_bS.nc
+AmbigSize_bS.nc
+Baseline.nc
+PhaseCalInfo_bS.nc
+QualityCode_bX.nc
+QualityCode_bS.nc
+PhaseCalInfo_bX.nc
+Phase_bX.nc
+GroupDelay_bS.nc
+Phase_bS.nc
+SBDelay_bX.nc
+Source.nc
+GroupRate_bX.nc
+SNR_bX.nc
+GroupRate_bS.nc
+Correlation_bX.nc
+GroupDelay_bX.nc
+SBDelay_bS.nc
+Correlation_bS.nc
+SNR_bS.nc
+!
+Default_Dir ObsEdit
+Edit_iGSFC.nc
+NumGroupAmbig_iGSFC_bS.nc
+NumGroupAmbig_iGSFC_bX.nc
+GroupDelayFull_iGSFC_bX.nc
+GroupDelayFull_iGSFC_bS.nc
+!
+Default_Dir CrossReference
+ObsCrossRef.nc
+!
+Default_Dir ObsDerived
+!  Following contains frequencies calculated using equal weighting of channels
+! EffFreq_kEqWt_bS.nc
+!  Following contains frequencies calculated using equal weighting of channels
+! EffFreq_kEqWt_bX.nc
+EffFreq_bS.nc
+FeedRotNet.nc
+!  Following contains frequencies from original database
+! EffFreq_kDB_bS.nc
+EffFreq_bX.nc
+Cal-SlantPathIonoGroup_bX.nc
+Cal-SlantPathIonoGroup_bS.nc
+UVFperAsec_bX.nc
+UVFperAsec_bS.nc
+!
+Default_Dir ObsTheoretical
+RateTheoretical.nc
+DelayTheoretical.nc
+!
+Default_Dir ObsCalTheo
+Cal-FeedCorrection_bS.nc
+Cal-EarthTide_kIERS2003.nc
+Cal-FeedCorrection_bX.nc
+Cal-HiFreqERP_kIERS2003.nc
+Cal-PoleTideOldRestore.nc
+Cal-Bend.nc
+Cal-OceanLoad.nc
+Cal-BendSunHigher.nc
+Cal-Wobble.nc
+Cal-PoleTide_kIERS2003.nc
+Cal-BendSun.nc
+Cal-HiFreqLibration_kIERS2010.nc
+Cal-OceanPoleTideLoad.nc
+Cal-OceanLoadOld.nc
+Cal-TiltRemover.nc
+Cal-Parallax.nc
+!
+Default_Dir ObsPart
+Part-Gamma.nc
+Part-Bend.nc
+Part-Parallax.nc
+Part-NutationNRO_kIAU2006.nc
+Part-ERP.nc
+Part-RaDec.nc
+Part-Poletide_kIERS2006.nc
+Part-XYZ.nc
+End Observation
+!
+Begin Program Solve
+Default_dir Solve
+!
+Begin Session
+CalcInfo.nc
+CalibrationSetup.nc
+IonoSetup.nc
+ClockSetup.nc
+AtmSetup.nc
+SelectionStatus.nc
+ERPSetup.nc
+CalcERP.nc
+End Session
+!
+Begin Scan
+ScanTimeMJD.nc
+End Scan
+!
+Begin Observation
+IonoBits.nc
+UserSup.nc
+FractC.nc
+End Observation
+End Program Solve

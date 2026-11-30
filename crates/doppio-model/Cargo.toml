@@ -1,0 +1,20 @@
+[package]
+name = "doppio-model"
+description = "doppio physics: BCRS station worldlines, light time, VLBI delays (far/near field), Doppler, clocks, pointing, uvw"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+
+[dev-dependencies]
+# float_roundtrip: fixture parameters must parse to exactly the f64 the oracle used
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

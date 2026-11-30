@@ -1,0 +1,6 @@
+.venv
+data
+out
+wandb
+wandb_superseded
+__pycache__

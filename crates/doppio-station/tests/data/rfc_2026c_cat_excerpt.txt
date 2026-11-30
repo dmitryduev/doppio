@@ -1,0 +1,92 @@
+# VLBI SOURCE POSITION CATALOGUE  Format version of 2024.10.14
+# Catalogue was created by Leonid Petrov on 2026.10.01_19:57:51
+#                          with using program rfc_fused version of 2026.07.29
+# The Radio Fundamental Catalogue, data release: rfc_2026c
+#
+# This table contains positions and estimates of flux density of 23866 compact
+# radio sources from reanalysis of 1236 VLBI experiments under 79 absolute
+# astrometry programs at the VLBA, LBA, EVN, and CVN in 1994-2026, as well as
+# 7958 24-hr and 14065 1-hr VLBI geodetic observing sessions since 1980.04.11
+# through 2026.09.03, in total, 23259 experiments. The positions were derived
+# from a single least square solution using 30,704,191 fused group delays.
+#
+# Home page: https://astrogeo.sciencecloud.nasa.gov/sol/rfc_2026c
+#            ====================================================
+#
+# If you use positions and/or estimates of correlated flux densities
+# from this catalogue in your work, for example, for scheduling phase
+# referencing observations, you are encouraged to include in your paper
+# the reference to
+#
+# Petrov, L., Kovalev, Y.Y., "The radio fundamental catalogue. I. Astrometry", (2025),
+# The Astrophysical Journal Supplement Series, 276:38 (51pp), doi: 10.3847/1538-4365/ad8c36
+#
+# Beginning_of_description: 29
+# End_of_description:       70
+# Beginning_of_data:        76
+# Number_of_data_records:   23866
+#
+# Title: Petrov, L., Kovalev, Y.Y., "The radio fundametal catalogue. I. Astrometry", (2025)
+#        The Astrophysical Journal Supplement Series, 276:38 (51pp).
+# Doi:   https://doir.org/10.3847/1538-4365/ad8c36
+# Table: Positions and flux densities derived from fused observables
+# ================================================================================
+# Byte-by-byte Description:
+# --------------------------------------------------------------------------------
+#    Bytes Format Units Label   Explanations
+# --------------------------------------------------------------------------------
+#    1- 14 A14   ---    Name    RFC source designator
+#   17- 24 A8    ---    Comnam  Common name
+#   27- 28 I2    h      RAh     Hours of Right Ascension (J2000)
+#   30- 31 I2    min    RAm     Minutes of Right Ascension (J2000)
+#   33- 41 F9.6  s      RAs     Seconds of Right Ascension (J2000)
+#   43- 43 A1    ---    DE-     Sign of the Declination (J2000)
+#   44- 45 I2    deg    DEd     Degrees of Declination (J2000)
+#   47- 48 I2    arcmin DEm     Arcminutes of Declination (J2000)
+#   50- 57 F8.5  arcsec DEs     Arcseconds of Declination (J2000)
+#   60- 65 F6.2  mas    eRA     Error in right ascension without cos(delta) factor
+#   67- 72 F6.2  mas    eDE     Error in declination
+#   76- 81 F6.3  ---    Corr    Correlation between right ascension and  declination
+#   83- 89 I7    ---    Nobs    Number of observations used in the fused solution
+#   91- 96 I6    ---    Nsca    Number of scans used in the fused solution
+#   98-102 I5    ---    Nses    Number of observing sessions used in the fused  solution
+#  105-110 F6.3  Jy     FsS     ?=-9.99 Median flux density at S-band at baseline projection lengths shorter than 1000 km (1,2)
+#  112-117 F6.3  Jy     FmS     ?=-9.99 Median flux density at S-band at baseline projection lengths in a range   1000 to 5000 km (1)
+#  119-124 F6.3  Jy     FlS     ?=-9.99 Median flux density at S-band at baseline projection lengths longer  than 5000 km (1)
+#  127-132 F6.3  Jy     FsC     ?=-9.99 Median flux density at C-band at baseline projection lengths shorter than 1000 km (1,2)
+#  134-139 F6.3  Jy     FmC     ?=-9.99 Median flux density at C-band at baseline projection lengths in a range   1000 to 5000 km (1)
+#  141-146 F6.3  Jy     FlC     ?=-9.99 Median flux density at C-band at baseline projection lengths longer  than 5000 km (1)
+#  149-154 F6.3  Jy     FsX     ?=-9.99 Median flux density at X-band at baseline projection lengths shorter than 1000 km (1,2)
+#  156-161 F6.3  Jy     FmX     ?=-9.99 Median flux density at X-band at baseline projection lengths in a range   1000 to 5000 km (1)
+#  163-168 F6.3  Jy     FlX     ?=-9.99 Median flux density at X-band at baseline projection lengths longer  than 5000 km (1)
+#  171-176 F6.3  Jy     FsU     ?=-9.99 Median flux density at U-band at baseline projection lengths shorter than 1000 km (1,2)
+#  178-183 F6.3  Jy     FmU     ?=-9.99 Median flux density at U-band at baseline projection lengths in a range   1000 to 5000 km (1)
+#  185-190 F6.3  Jy     FlU     ?=-9.99 Median flux density at U-band at baseline projection lengths longer  than 5000 km (1)
+#  193-198 F6.3  Jy     FsK     ?=-9.99 Median flux density at K-band at baseline projection lengths shorter than 1000 km (1,2)
+#  200-205 F6.3  Jy     FmK     ?=-9.99 Median flux density at K-band at baseline projection lengths in a range   1000 to 5000 km (1)
+#  207-212 F6.3  Jy     FlK     ?=-9.99 Median flux density at K-band at baseline projection lengths longer  than 5000 km (1)
+#  215-222 F8.3  yr     MeaEpo  Weighted mean epoch of observations
+# --------------------------------------------------------------------------------
+# Note (1): -9.99   indicates a Null value: no estimate is available.
+# Note (2): This value represents an estimate of the correlated flux density integrated over an image
+# --------------------------------------------------------------------------------
+#
+#   J2000 name Comm name  Right ascension Declination       D_alp   D_Del   Corr    #Obs   #Sca  #Ses       S-band flux           C-band Flux           X-band Flux           U-band flux           K-band Flux       Epoch
+#                                                                                                       Shr    Mid   Unres    Shr    Mid    Unres   Shr    Mid    Unres   Shr    Mid    Unres   Shr    Mid    Unres
+#                         hr mn seconds   deg mn seconds     mas    mas                                  Jy     Jy     Jy      Jy     Jy     Jy      Jy     Jy     Jy      Jy     Jy     Jy      Jy     Jy     Jy     Years
+#
+RFC J0000-0022  2357-006  00 00 01.659836 -00 22 10.02336    1.26   2.68    0.230      28      1     1  -9.99  -9.99  -9.99    0.071  0.035  0.026   0.039  0.023  0.018  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2022.703
+RFC J0000-1352  2357-141  00 00 03.124499 -13 52 00.75151    1.99   4.95    0.803      21      1     1  -9.99  -9.99  -9.99    0.021  0.013  0.009   0.019  0.014  0.015  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2015.997
+RFC J0000+0816  2357+080  00 00 07.031179 +08 16 45.05295    1.11   2.09    0.642      39      2     2  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99    0.029  0.024  0.025  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2011.864
+RFC J0000-3738  2357-379  00 00 08.414151 -37 38 20.67293    1.62   3.51    0.679      69      4     2  -9.99  -9.99  -9.99    0.019  0.019  0.019   0.019  0.020  0.020  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2015.693
+RFC J0000+0248  2357+025  00 00 19.282423 +02 48 14.69050    0.16   0.33   -0.148     645     19     7   0.050  0.042  0.035   0.039  0.022  0.018   0.042  0.035  0.029  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2020.786
+RFC J0000+1139  2357+113  00 00 19.563977 +11 39 20.72951    0.68   1.73   -0.096      29      1     1  -9.99  -9.99  -9.99    0.022  0.014  0.008   0.018  0.013  0.011  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2016.008
+RFC J0000-3221  2357-326  00 00 20.399967 -32 21 01.23353    0.17   0.31   -0.266     570     17     7   0.581  0.475  0.436  -9.99  -9.99  -9.99    0.278  0.210  0.133  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2017.822
+RFC J0000+0307  2357+028  00 00 27.022484 +03 07 15.64689    0.15   0.28   -0.126     612     22     9   0.108  0.080  0.036   0.080  0.061  0.047   0.080  0.047  0.033  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2019.544
+RFC J0000+2914  2358+289  00 00 35.127786 +29 14 35.83502    0.74   1.13    0.441      44      1     1  -9.99  -9.99  -9.99    0.056  0.050  0.047   0.028  0.027  0.027  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2020.732
+RFC J0000+3918  2358+390  00 00 41.527605 +39 18 04.14823    0.42   0.76   -0.153      45      1     1  -9.99  -9.99  -9.99    0.070  0.058  0.056   0.094  0.086  0.076  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2016.371
+RFC J0000+030B  2358+028  00 00 44.327710 +03 07 54.20415    0.70   1.92   -0.043      62     16     7   0.083 -9.99  -9.99    0.078  0.071  0.069   0.062  0.055  0.048  -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2020.608
+RFC J0000+5157  2358+516  00 00 51.385785 +51 57 19.89396    6.00   8.54    0.364      11      1     1  -9.99  -9.99  -9.99    0.037  0.008 -9.99    0.015  0.015 -9.99   -9.99  -9.99  -9.99   -9.99  -9.99  -9.99   2016.576
+RFC J0006-0623  0003-066  00 06 13.892886 -06 23 35.33533    0.08   0.18    0.178   93797  22705  2992   2.156  1.207  0.936   3.383  2.472  2.392   2.512  1.715  1.390   2.496  1.689  0.890  -9.99  -9.99  -9.99   2015.497
+RFC J0854+2006  OJ287     08 54 48.874926 +20 06 30.64077    0.12   0.14   -0.250  554988 100861  7980   1.848  1.669  1.315   2.819  2.022  1.350   4.008  3.371  2.471   4.401  3.697  2.706   4.040  2.471  1.896  2013.872
+RFC J1229+0203  3C273B    12 29 06.699755 +02 03 08.59833    0.09   0.17   -0.007   38515  12801  1379  31.517  8.793  2.103  28.029  4.595  3.397  23.528  8.025  2.404  16.578  5.213  2.229  18.370  9.118  5.060  1995.404

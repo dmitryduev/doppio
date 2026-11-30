@@ -1,0 +1,50 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+# The name of the distribution on PyPI, and the only place where it is set: `doppio` and `crema` are
+# taken there, so it is `pip install vlbi`. The import name stays `doppio` (module-name below) and the
+# programs stay `doppio` and `crema`. See docs/RELEASING.md, "Names".
+name = "vlbi"
+description = "VLBI delays, Doppler, pointings and uvw for spacecraft tracking: the Python package doppio with the programs doppio and crema"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+# links to the files of the repository (a licence file may not be named with `..`)
+license-files = ["LICENSE", "REFERENCES.md", "LICENSE-IERS-CONVENTIONS", "LICENSE-ERFA.txt"]
+authors = [{ name = "Dmitry Duev" }]
+keywords = ["VLBI", "Doppler", "spacecraft", "astrometry", "geodesy"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Programming Language :: Rust",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+]
+dependencies = ["numpy"]
+dynamic = ["version"]   # the workspace version of Cargo.toml
+
+[project.urls]
+Repository = "https://github.com/dmitryduev/doppio"
+Documentation = "https://github.com/dmitryduev/doppio/blob/main/docs/PYTHON.md"
+
+[project.optional-dependencies]
+test = ["pytest", "pyarrow", "polars"]
+
+[tool.maturin]
+# the extension is the whole package: maturin installs doppio.pyi as doppio/__init__.pyi with py.typed
+module-name = "doppio"
+# The two programs: maturin cannot build the binaries of other crates into the wheel of an extension
+# module, but it copies `doppio.data/scripts/*` (next to this file, named after the module) into the
+# wheel's scripts, which an installer puts on PATH. tools/build_wheel.sh compiles `doppio` and `crema`
+# into that directory first. Without it (maturin develop, a build from the sdist) the wheel is the
+# Python package alone.
+# the sdist carries sources and the bundled catalogues, not the test data (third-party files)
+exclude = [{ path = "**/tests/**/*", format = "sdist" }]
+# ... and the type stubs, which maturin otherwise leaves out of the sdist
+include = [{ path = "doppio.pyi", format = "sdist" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,100 @@
+VERSION 1.004   2018May18   
+! This file contains the following: 
+! Information contained in NGS cards. 
+! 
+Begin History
+!
+Begin Process Calc/Solve Processing
+Version   Mixed
+CreatedBy John M. Gipson
+Default_dir History
+RunTimeTag 2018/09/14 22:39:18 UTC
+History    20131229-i13363_kMK3DB_V006.hist
+End Process Calc/Solve Processing
+!
+Begin Process db2vgosDB
+Version   2018Sep12
+CreatedBy John M. Gipson
+Default_dir History
+RunTimeTag 2018/09/14 22:39:18 UTC
+History    20131229-i13363_kdb2vgosDB_V20180914223918.hist
+End Process db2vgosDB
+End History
+!
+Begin Session
+Session I13363
+AltSessionId 20131229-i13363
+!
+Head.nc
+!
+Default_Dir Apriori
+Eccentricity.nc
+Antenna.nc
+Station.nc
+Source.nc
+!
+Default_Dir CrossReference
+StationCrossRef.nc
+SourceCrossRef.nc
+End Session
+!
+Begin Station KOKEE
+Default_Dir KOKEE
+TimeUTC.nc  
+Cal-Cable.nc  
+Met.nc  
+AzEl.nc  
+Cal-SlantPathTropDry_kNMF.nc  
+End Station KOKEE
+!
+Begin Station WETTZELL
+Default_Dir WETTZELL
+TimeUTC.nc  
+Cal-Cable.nc  
+Met.nc  
+AzEl.nc  
+Cal-SlantPathTropDry_kNMF.nc  
+End Station WETTZELL
+!
+Begin Scan
+End Scan
+!
+Begin Observation
+!
+Default_Dir Observables
+TimeUTC.nc
+DataFlag_bS.nc
+DataFlag_bX.nc
+AmbigSize_bX.nc
+RefFreq_bX.nc
+RefFreq_bS.nc
+AmbigSize_bS.nc
+Baseline.nc
+Phase_bX.nc
+GroupDelay_bS.nc
+Phase_bS.nc
+Source.nc
+GroupRate_bX.nc
+GroupRate_bS.nc
+Correlation_bX.nc
+GroupDelay_bX.nc
+Correlation_bS.nc
+!
+Default_Dir ObsEdit
+Edit_iGSFC.nc
+NumGroupAmbig_iGSFC_bS.nc
+NumGroupAmbig_iGSFC_bX.nc
+GroupDelayFull_iGSFC_bX.nc
+GroupDelayFull_iGSFC_bS.nc
+!
+Default_Dir CrossReference
+ObsCrossRef.nc
+!
+Default_Dir ObsDerived
+EffFreq_bS.nc
+!  Following contains frequencies from original database
+! EffFreq_kDB_bS.nc
+EffFreq_bX.nc
+Cal-SlantPathIonoGroup_bX.nc
+Cal-SlantPathIonoGroup_bS.nc
+End Observation

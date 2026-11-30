@@ -1,0 +1,31 @@
+[package]
+name = "doppio-py"
+description = "Python bindings of doppio (the package `doppio`): a thin layer over the pipeline crate, built with maturin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "doppio_py"
+crate-type = ["cdylib"]
+# An extension module leaves the Python symbols unresolved until it is imported, so a Rust test
+# binary of this crate cannot link: the tests are the pytest suite in tests/ (see docs/PYTHON.md).
+test = false
+doctest = false
+
+[dependencies]
+doppio.workspace = true
+pyo3.workspace = true
+numpy.workspace = true
+pyo3-arrow.workspace = true
+arrow-array.workspace = true
+arrow-schema.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,665 @@
+{
+ "_generator": "tools/oracle/data_daf.py",
+ "_spice": "CSPICE_N0067",
+ "tests/data/ESTRACK_V07.BSP": {
+  "nd": 2,
+  "ni": 6,
+  "count": 18,
+  "sum_start_et": -28401840000.0,
+  "sum_stop_et": 28401840000.0,
+  "segments": [
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399500,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "KIRUNA1",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399513,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "KIRUNA2",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399501,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "KOUROU",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399502,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "MASPALOMAS",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399503,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "PERTH",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399504,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "REDU",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399505,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "SANTA_MARIA",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399506,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "VILLAFRANCA",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 398990,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "NEW_NORCIA",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 398991,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "NEW_NORCIA2",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 398992,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "NEW_NORCIA3",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399508,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "CEBREROS",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399509,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "MALINDI",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399510,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "SANTIAGO",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399511,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "SVALBARD",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399512,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "MALARGUE",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399514,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "GOONHILLY",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   },
+   {
+    "start_et": -1577880000.0,
+    "stop_et": 1577880000.0,
+    "target": 399515,
+    "center": 399,
+    "frame": 10081,
+    "type": 8,
+    "name": "BYALALU",
+    "start_tdb": "1950-01-01T00:00:00.000000",
+    "stop_tdb": "2050-01-01T00:00:00.000000"
+   }
+  ]
+ },
+ "tests/data/DE405_first11records.BSP": {
+  "nd": 2,
+  "ni": 6,
+  "count": 15,
+  "sum_start_et": -23668199382.24088,
+  "sum_stop_et": 23668200962.758698,
+  "segments": [
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 1,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 2,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 3,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 4,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 5,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 6,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 7,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 8,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 9,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 10,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 301,
+    "center": 3,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 399,
+    "center": 3,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 199,
+    "center": 1,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 299,
+    "center": 2,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   },
+   {
+    "start_et": -1577879958.8160586,
+    "stop_et": 1577880064.1839132,
+    "target": 499,
+    "center": 4,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-405",
+    "start_tdb": "1950-01-01T00:00:41.183941",
+    "stop_tdb": "2050-01-01T00:01:04.183913"
+   }
+  ]
+ },
+ "kernels/de440s.bsp": {
+  "nd": 2,
+  "ni": 6,
+  "count": 14,
+  "sum_start_et": -66277008000.0,
+  "sum_stop_et": 66295152000.0,
+  "segments": [
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 1,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 2,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 3,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 4,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 5,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 6,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 7,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 8,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 9,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 10,
+    "center": 0,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 301,
+    "center": 3,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 399,
+    "center": 3,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 199,
+    "center": 1,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   },
+   {
+    "start_et": -4734072000.0,
+    "stop_et": 4735368000.0,
+    "target": 299,
+    "center": 2,
+    "frame": 1,
+    "type": 2,
+    "name": "DE-0440LE-0440",
+    "start_tdb": "1849-12-26T00:00:00.000000",
+    "stop_tdb": "2150-01-22T00:00:00.000000"
+   }
+  ]
+ },
+ "esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP": {
+  "nd": 2,
+  "ni": 6,
+  "count": 1,
+  "sum_start_et": 439116887.183,
+  "sum_stop_et": 441805584.184,
+  "segments": [
+   {
+    "start_et": 439116887.183,
+    "stop_et": 441805584.184,
+    "target": -41,
+    "center": 499,
+    "frame": 1,
+    "type": 19,
+    "name": "Type 19 segment 1 created from /home/adc",
+    "start_tdb": "2013-11-30T20:54:47.183000",
+    "stop_tdb": "2013-12-31T23:46:24.184000"
+   }
+  ]
+ },
+ "esa/VENUS-EXPRESS/spk/ORVV_T19_110301000000_00357.BSP": {
+  "nd": 2,
+  "ni": 6,
+  "count": 1,
+  "sum_start_et": 352207983.18799996,
+  "sum_stop_et": 354886611.18700004,
+  "segments": [
+   {
+    "start_et": 352207983.18799996,
+    "stop_et": 354886611.18700004,
+    "target": -248,
+    "center": 299,
+    "frame": 1,
+    "type": 19,
+    "name": "Type 19 segment 1 created from /Users/mc",
+    "start_tdb": "2011-02-28T23:33:03.188000",
+    "stop_tdb": "2011-03-31T23:36:51.187000"
+   }
+  ]
+ },
+ "esa/VENUS-EXPRESS/spk/ORVV__110301000000_00357.BSP": {
+  "nd": 2,
+  "ni": 6,
+  "count": 1814,
+  "sum_start_et": 641285422340.4039,
+  "sum_stop_et": 641288100968.403,
+  "first": [
+   {
+    "start_et": 352207983.18799996,
+    "stop_et": 352210083.18399996,
+    "target": -248,
+    "center": 299,
+    "frame": 1,
+    "type": 18,
+    "name": "/home/adcs/adcs/ADCS/incoming/ORVV_FDLVM",
+    "start_tdb": "2011-02-28T23:33:03.188000",
+    "stop_tdb": "2011-03-01T00:08:03.184000"
+   },
+   {
+    "start_et": 352210083.18399996,
+    "stop_et": 352210262.188,
+    "target": -248,
+    "center": 299,
+    "frame": 1,
+    "type": 18,
+    "name": "/home/adcs/adcs/ADCS/incoming/ORVV_FDLVM",
+    "start_tdb": "2011-03-01T00:08:03.184000",
+    "stop_tdb": "2011-03-01T00:11:02.188000"
+   },
+   {
+    "start_et": 352210262.188,
+    "stop_et": 352211393.18399996,
+    "target": -248,
+    "center": 299,
+    "frame": 1,
+    "type": 18,
+    "name": "/home/adcs/adcs/ADCS/incoming/ORVV_FDLVM",
+    "start_tdb": "2011-03-01T00:11:02.188000",
+    "stop_tdb": "2011-03-01T00:29:53.184000"
+   }
+  ],
+  "last": [
+   {
+    "start_et": 354885111.1829999,
+    "stop_et": 354885223.187,
+    "target": -248,
+    "center": 299,
+    "frame": 1,
+    "type": 18,
+    "name": "/home/adcs/adcs/ADCS/incoming/ORVV_FDLVM",
+    "start_tdb": "2011-03-31T23:11:51.183000",
+    "stop_tdb": "2011-03-31T23:13:43.187000"
+   },
+   {
+    "start_et": 354885223.187,
+    "stop_et": 354886495.18299997,
+    "target": -248,
+    "center": 299,
+    "frame": 1,
+    "type": 18,
+    "name": "/home/adcs/adcs/ADCS/incoming/ORVV_FDLVM",
+    "start_tdb": "2011-03-31T23:13:43.187000",
+    "stop_tdb": "2011-03-31T23:34:55.183000"
+   },
+   {
+    "start_et": 354886495.18299997,
+    "stop_et": 354886611.18700004,
+    "target": -248,
+    "center": 299,
+    "frame": 1,
+    "type": 18,
+    "name": "/home/adcs/adcs/ADCS/incoming/ORVV_FDLVM",
+    "start_tdb": "2011-03-31T23:34:55.183000",
+    "stop_tdb": "2011-03-31T23:36:51.187000"
+   }
+  ]
+ }
+}

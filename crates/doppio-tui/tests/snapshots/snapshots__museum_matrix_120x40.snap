@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wave  5 Obs  6 uv  7 Bugs  8 Data  9 Papers
+╭ bug museum · legacy − modern · 9 defects ──────────╮╭ stations · peak |Δf| · t ──────────────────────────────────────╮
+│   defect                         |Δτ| ps  |Δf| mHz ││ CdHbYgKeWwYmT6KmKuBdUrZcHhWzSvMcWbOnYsScHnNlFdLaKpPtBrOvMk     │
+│▸□ double-shapiro                     618     0.355 ││▸▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇     │
+│ □ no-simultaneity                   1.69     0.002 ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇     │
+│ □ earth-shapiro                     20.2         0 ││ · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·      │
+│ □ f64-delay                         7.27         0 ││ · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·      │
+│ □ iono-group-sign-for-phase         2774      6.13 ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇     │
+│ □ ephemeris-de405                   86.0     0.040 ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇     │
+│ □ shapiro-rate-bracket                 0      1.81 ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇     │
+│ □ point-mass-earth-clock               0      4.69 ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇     │
+│ □ receiver-velocity                    0     0.123 ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇     │
+│                                                    ││                                                                │
+│ |Δτ|, |Δf|: largest change of the delay geocentre  ││                                                                │
+│ → station and of the Doppler shift, over the       ││                                                                │
+│ array, while a station observes the target. Each   ││                                                                │
+│ defect is switched on alone.                       ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│                                                    ││                                                                │
+│ synthetic series of the demo                       ││                                                                │
+│ enter switches the selected defect on              ││                                                                │
+│ then every screen shows legacy against modern      ││ 1 µHz ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇ 10 mHz  · 0  ✕ NaN  mHz                 │
+╰────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━●───── ↑↓ defect  enter toggle  t matrix  space play  ←→ scrub  ? help  q quit

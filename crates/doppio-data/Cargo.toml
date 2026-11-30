@@ -1,0 +1,22 @@
+[package]
+name = "doppio-data"
+description = "doppio: download cache, manifest and registry of external resources (EOP, kernels, IONEX, VMF3, catalogues)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+ureq.workspace = true
+flate2.workspace = true
+newtua-lzw-z.workspace = true
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

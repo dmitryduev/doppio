@@ -1,0 +1,52 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, 160, 48))"
+---
+ crema   PLANNING GRADE   1 Spacecraft  2 Sites  3 Plan                                                                  explore · 31 spacecraft · 238 stations
+╭ spacecraft · 31 curated ───────╮╭ solar system from the ecliptic north · ±5.64 au about the Sun · fit ───────────╮╭ Rosetta ─────────────────────────────────╮
+│● Mars Express              ESA ││ no orbit for this day · the clock is 2.8 yr before its first real state        ││                                          │
+│● ExoMars Trace Gas Orbiter ESA ││ (2016-09-30 10:39 UTC, horizons:-226) · not an active mission: never           ││                  ╲▁▁▁▁▁╱ HGA             │
+│● BepiColombo MPO           ESA ││⠂    ✦                ∙⠄⠐ ⠁                    ✦     ⠈ ⠂⠠                      ⠁││                     │                    │
+│● JUICE                     ESA ││         ·         ⠄⠐⠈                          .         ⠁⠂⠠                   ││                 ╔═══╧═╗                  │
+│● Solar Orbiter             ESA ││ ·      .      ⡀⠐⠈       ·                                  ✦ ⠁⠂⢀               ││ ▒▒░▒▒░▒▒░▒▒░▒▒══╣     ╠══▒▒░▒▒░▒▒░▒▒░▒▒  │
+│● Hera                      ESA ││             ⡀⠂  ·                               .              ·⠐⢀             ││ ▒▒░▒▒░▒▒░▒▒░▒▒══╣     ╠══▒▒░▒▒░▒▒░▒▒░▒▒  │
+│○ Venus Express             ESA ││          ⢀⠐         .                                              ⠂⡀          ││                 ╚══╤══╝                  │
+│○ Rosetta                   ESA ││        ⢀⠐                       4 au · 33.3 min                      ⠂⡀·       ││                    ▣ Philae              │
+│○ Huygens                   ESA ││       ⠐                      ⡀⠠ ⠂⠈ ⠁⠈    ⠁⠈ ⠁⠐ ⠄⢀                 .    ⠂       ││                                          │
+│○ Cassini                  NASA ││     ⠠⠈                   ⠄⠐ ⠁                    ⠈ ⠂⠠    ✦              ⠁⠄     ││ schematic, not to scale                  │
+│● Voyager 1                NASA ││    ⡀⠂                ⢀⠠ ⠁    ∙                       ⠈ ⠄⡀                ⠐⢀    ││ agency       ESA                         │
+│● Voyager 2                NASA ││   ⠠     ·      ∙   ⡀⠐   ○ROSETTA last seen 2016-09-30    ⠂⢀                ⠄   ││ launch       2004-03-02                  │
+│● New Horizons             NASA ││  ⡈   ·            ⠂                                        ⠐                ⢁  ││ status       ended · mission ended       │
+│● Juno                     NASA ││ ⠠    ∙         .⠠⠁    ·               ✦                     ⠈⠄               ⠄ ││              2016-09-30                  │
+│● Mars Reconnaissance Orb… NASA ││⡈              ⢀⠐                2 au · 16.6 min               ⠂⡀              ⢁││ NAIF id      -226                        │
+│● Mars Odyssey             NASA ││             · ⠄     ·        ·  ⠠ ⠂⠈ ⠁  ⠁⠈ ⠂⠄⢀                 ⠠               ││ mass         3000 kg (fully fuelled)     │
+│● Parker Solar Probe       NASA ││             ⢀⠁               ⡀⠂⠈  ▪juice⢀⡀     ⠂⠄  .            ⠈⡀             ││ bus          2.8 × 2.1 × 2 m             │
+│● Lucy                     NASA ││    .        ⠄               ⠄    ⡠⠒⠈⠁     ⠉⠂⠤⡀   ⠁⡀       ·      ⠠      ·      ││ antenna      2.2 m high-gain dish        │
+│● Psyche                   NASA ││            ⠐       .      ⢀⠁  ⢀⠔⠁  ⢀⡠⠤⠔⠢⠤⠤⡀  ⠈⠢⡀   ⠂              ⠂            ││ ephemeris    esa:ROSETTA, horizons:-226  │
+│● Europa Clipper           NASA ││.   .       ⡈·✦           ⠐   ⠠⠃✦ ⡠⠚⠁      ⠈⠑⢄  ⠈⡄  Mars           ⢁ .          ││                                          │
+│● OSIRIS-APEX              NASA ││           ∙⠄             ⡁   ⠇  ⡜⠁          ⠈⣦⣄.Earth             ⠠            ││ no orbit of Rosetta for this day         │
+│● Lunar Reconnaissance Or… NASA ││          . ⠂             ⠄  ⢘  ⢀⠇    ⢀⣴⣦⡀    ⠹⡋  ⠆  ⠐             ⠐            ││ horizons:-226: Horizons covers           │
+│● Hayabusa2                JAXA ││.          ⠈⠄             ⠂  ⢨  ⠈⡆    ⠈⠻⠟⠁Sun ⢰⠁  ⠇  ⠠⠁        ∙ . ⠠⠁           ││ 2004-03-02 .. 2016-09-30                 │
+│● Martian Moons eXplorati… JAXA ││            ⠂          ·  ⡁.  ⡆  ⢣⡀          ⢀⠎  ⢐⠁  ⠐   ✦   ·     ⠐         .  ││                                          │
+│● Tianwen-1                CNSA ││      ∙     ⢁      .    . ⠠   ⠐⡄  ⠑⢤⡀      ⢀⡠⠊  ⢀⠃  ⢀⠁             ⡈   .        ││ last known position: 3.70799 au from the │
+│● Chandrayaan-2 orbiter    ISRO ││  ·         ⠠      .       ⠈⡀  ⠈⠢⡀  ⠈⠑⠒⠢⠔⠒⠒⠁  ⢀⠔⠁   ⠄              ⠄            ││ Sun; the clock is 2.8 yr before its      │
+│● Aditya-L1                ISRO ││  .          ⠂           .   ⠂    ⠑⠤⢀⡀     ⣀⠄⠒⠁   ⡀⠁            ∙ ⠐ .           ││ first real state (2016-09-30 10:39 UTC,  │
+│● Emirates Mars Mission … MBRSC ││             ⠈⡀               ⠁⠄⢀     ⠉⠁⠉⠈⠁     ⠄⠂           ·   ⢀⠁             ││ horizons:-226): the mission is not       │
+│● Danuri (KPLO)            KARI ││⡀              ⠂                 ⠐ ⠄⢀ ⡀  ⡀⢀ ⠄⠂⠈                 ⠐              ⠠││ active, so it is not extrapolated        │
+│● ESCAPADE Blue            NASA ││⠠  ✦           ⠈⠠      .               ⠈      ·       .        ⠄⠁         ·    ⠂││                                          │
+│● ESCAPADE Gold            NASA ││ ⢁         ∙     ⠐⡀                              .           ⢀⠂·  ∙           ⠌ ││                                          │
+│                                ││  ⠠.               ⠄                                ✦       ⠠                ⠐  ││                                          │
+│                                ││   ⠂⡀ ·             ⠁⠠                                    ⠄⠈                ⠌   ││                                          │
+│                                ││    ⠠                 ⠈⠐ ⡀                            ⢀ ⠂⠁  · ·           ⢀⠂  . ││                                          │
+│                                ││     ⠈⢀           ·       ⠂⠠ ⡀       ·            ⢀ ⠄⠐      ∙            ⠠      ││                                          │
+│                                ││      .⠐⡀                  ✦  ⠁⠐ ⠄⢀ ⡀⢀    ⡀⢀ ⡀⠠ ⠂⠈ .                   ⠠⠈   .   ││                                          │
+│                                ││    .    ⠂⢀·             .             ⠁⠈                            ⢀⠐    ✦    ││                                          │
+│                                ││           ⠠           ✦    .                                  .   ⢀⠐           ││                                          │
+│                                ││  ·         ⠈⠐ ⡀                                                 ⡀⠂       .     ││                                          │
+│                                ││  ·             ⠂⢀                           .           .    ⠠.⠁               ││                                          │
+│                                ││                  ⠈ ⠄⡀    ·         .           ·  .      ⢀ ⠂⠈                  ││                                          │
+│                                ││                      ⠈ ⠂⠠ ⡀    ·                · . ⡀⠠ ⠂⠈                      ││                                          │
+│                                ││⠈⠠·   .    ·       ·     ·· ⠁⠐ ⠄⠠ ⡀⢀ ⡀     ⡀⢀ ⡀⠠ ⠄⠐∙⠁                    ·   ⠠ ⠁││                                          │
+│                                ││ ├────────────┤ 2 au                  ⠈ ⠁⠈       ·              ∙  . ▪ 1 others ││                                          │
+╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ✗ no orbit of rosetta: horizons:-226: Horizons cove…  ━━━●──────── v V view  z Z zoom  c centre  space play  ? help  q quit

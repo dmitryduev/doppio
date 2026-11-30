@@ -1,0 +1,64 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wavefront  5 Observables  6 uv-plane  7 Museum  8 Data  9 Papers                                           GR035 · Mars Express Phobos fly-by
+╭ GR035, 2013-12-28/29, Mars Express; Duev et al. 2016, A&A 593, A34, Fig. 14 ─────────────────────╮╭ EM081c, Venus Express, EVN, 2011-03-28 (Duev et al. 2012, A&A 541, A43) ─────────────────────────╮
+│ N ↑  E ←        ⠁                 measured − a priori, mas · 01:00–14:30 UTC                     ││ N ↑  E ←        ⠁                 measured − a priori, mas · 08:52–11:22 UTC                     │
+│          ⢀  ⠂ ⠐ ⠉  ⠂ ⢀            Fig. 14, digitized        RA·cδ   Dec                          ││       ✕ double Shapiro            Fig. 10, read by eye      RA·cδ   Dec                          │
+│        ⠠        ⠁      ⠐          ✚ published               -0.50 -1.16                          ││        ⠁⠄⡀ ⠐  ⠁✚⠁  ⠁ ⠄            ✚ published               +0.06 +1.34                          │
+│      ⠐      ⢀⢀⠠⠠⠡⠠⢀      ⠈                                                                       ││        ⠄⠈⠄   ⠈⠄ ⠁      ⠈                                                                         │
+│     ⠂    ⢀⠄⠂⠁   ⠁  ⠈⠈⠂⡀    ⠈      doppio vs DE440 + ICRF3   RA·cδ   Dec                          ││      ⠐    ⠡⡠⠐⠐⠩⠈⠉⠈⠐⠠⡀    ⠁⢀       a priori and model errors RA·cδ   Dec                          │
+│  ✕⠒⠄⡀⡀  ⠌       ⠁     ⠈⠠⡀   ⠈     ● DE405 instead of DE440  -0.66 -0.53                          ││     ⠄   ⢀⠠⠁⠁⠄ ● ⠁    ⠁⢂           ● mixed DE405 and DE421   +0.15 -0.82                          │
+│  ⠠    ⢁⠊⠄⡀   ⠄ ⠁⠁⠈ ⢀    ⠐⡀   ⠐    ● calibrator J1232-0224   +0.06 -0.35                          ││    ⠠    ⡂   ⠈⡄ ◇⠁⠠     ⠡    ⠁     ◇ DE405 throughout        -0.58 -0.25                          │
+│  ⢀    ⡐   ⠁⠪⠄⡀  ⠁        ⢂    ⠄     everything else         +0.05 -0.07                          ││    ⡀   ⡐   ⢀  ⠡⢱⠁  ⠐    ⠅   ⠐     ◇ DE421 throughout        +0.18 -0.21                          │
+│⠄ ⡄ ⠄ ⠄⡂⠄ ⠄ ⠄⠈⠄⠁⠆+ a priori ⠄ ⠄⠠⠄  ◆ predicted               -0.56 -0.95                          ││⠄ ⠄ ⠄ ⠄ ⠆ ⠄ ⠄ ⠄ ⢽+ a priori ⠄ ⠄ ⠄  ◇ Earth's term dropped    +0.10 +0.37                          │
+│       ⢂     ◇   ⠁⠑⠢⡀⠌ ⠁⠌1⡐    ⠄                                                                  ││    ⠁   ⠡   ⠈  ◇⡸⠁  ⠠ ◇ 1⡂   ⠠     ✕ double-counted Shapiro  +5.78 +8.68                          │
+│  ⠈    ⠐⡀     ⠠  ⡁ ⠠⠈⠒⢄⠰ ⡐⠁⠁⠃ ⢀    published − predicted     RA·cδ   Dec                          ││    ⠐    ⠅    ⠁ ⡇⠁⠐     ⡐    ⡀                                                                    │
+│   ⠐    ⠈⠠⡀      ⠁  ⡂⡊⡀●⡔  ⠁  ⠄⢀     IF the iono did no harm +0.06 -0.19                          ││     ⠂   ⠈⠐⡀   ⢰⠁⠁    ⡀⠌           the paper's explanation   RA·cδ   Dec                          │
+│    ⠐     ⠐⠠⢀    ⠁ ⠠⢂⣴●⣋⠠ ◇⠐⠂⠈     ◇ iono at the group sign  +0.44 -0.24                          ││      ⠠     ⠑⠠⠠●⢀⢁⢀⠠⠐⠁    ⡀⠈       ● troposphere, 1 cm short +0.12 +0.63                          │
+│      ⠂      ⠁⠁⠂⠂⠃⠂⠁⣿⣻◆⣧ ⠄⢀⠉⠁        no ionosphere at all    +0.25 -0.21                          ││        ⠂        ⠁      ⢀          ╌ the same × 2.1 cm       +0.25 +1.30                          │
+│        ⠂ ⡀      ⠁ ⢐⣷✚⣷⡇⠠⠡         ◇ if DE421 was used       -0.81 -0.94                          ││          ⠁ ⠠  ⡀ ⠁  ⡀ ⠂                                                                           │
+│            ⠐  ⠄ ⡁⠈⢰⠸⠯⠾⠁⠈⢂                                                                        ││                 ⠉                                                                                │
+│                 ⠁ ⢀⠨   mas · ±1.7 ✕ double-counted Shapiro  +1.45 +0.68                          ││                 ⠁      mas · ±1.9                                                                │
+│ RA cos Dec ▪ Fig. 14 ━ predicted ╌ double Shapiro █ best range                                   ││ Dec ▪ Fig. 9 peaks, by eye ━ tropo 1 cm ╌ 2.1 cm ━ DE405 + DE421 █ best range                    │
+│ +1.2    ⠠⠁                      ⠅     ⡀⠂                 ⡂          ⠄⠁                           ││ +2.2                                                                                             │
+│       ⠐⠈           ⠶ ⠰⠆   ⣀⠤⠒⠒⢄ ⠡ ⢀⢀⠠⠈                   ⢐        ⠄⠁                             ││                ⢠⡄                                                                           ⡀    │
+│ +0.0 ⠁⠈ ⠁⠈ ⠁⠈ ⠁⠈ ⠁⠈⠾⠳⠾⣀⠁⡨⠋⠁⠈ ⠁⠈⠙⢿⣌⣀⣁⣈⣠⣅⣈⣰⣧⣾⣤⣅⣈⣤⣁⣨⣄⣁⣈⣤⣁⣁⣀⡁⠘⣶⣥⣬⣀⣁⣬⣤⣁⣈⣤⣁⣈⣤⣅⣈⣀⣡⣬⣀⣁⣸⣦⣡⣌⣀⣁⣈⣀⡡⣬⣤⠥⠬⠤⠅⠈ ⠁⠈││                                    ⢀               ⢀      ⣀                        ⢀ ⡀⠄⠐⠐⠈⠈      │
+│        ⣀⣀⣀⣀⣀         ⠘⢫⡾⣦⣶⣼⡇     ⠉⠈⢩⡿⠶⣶⡈⠛⠈⠁⠉⠉⠉⠛⠛⠉⠿⠉⠉⠁⠛  ⠈⠉⡋⠉⠉⠙⠻⠛⠛⠋⠉⠉⠉⠙⠃⠙⠛⠉⠉⠉⠉⠉⠉⠘⠛⠃  ⢠⣤⣴⠏⠹⢦⡟⠃  ⣀  ││         ⠄⠠⠠ ⠤ ⠂⠂⠐⠈⠈⠈ ⠄⡀⢀⠄⠠⠠ ⠄⠚⠃⠂⠈⠈⠈  ⠁⠂⠠⡀⢀⠠ ⠄⠄⠂⠂⠈⠈⠈ ⠠     ⠉              ⢀⢀ ⠄⠄⠄⠂⠐⠈ ⠁             │
+│       ⠈  ⠈⠛⠈⠉⠑⠒⠒⠒⠒⠒⠒⠒⠢⠃               ⠉⠁                  ⢐ ⠠⠈                            ⠘⠃⢶⡜⠋  ││                                            ⠰⠆        ⠂          ⢀⢀ ⠔ ⠁⠁⠈⠁                        │
+│ -2.2                                                      ⠰⠈                                     ││                                                      ⠈⠂⠐⠂⠐⠐ ⠁⠁⠁⠁                    ⢀⣀⣀⣀⣠⠤⠤⠤⠒⠂   │
+│UTC            21:00      00:00      03:00       06:00      09:00      12:00      15:00           ││         ⠒⠒⠒⠒⠒⠒⠒⠉⠉⠉⠉⠉⠉⠒⠒⠒⠒⠒⠒⠒⠒⠒⠉⠉⠉⠉⠉⠉⠉⠉⠑⠒⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠢⣀           ⣀⣀⡠⠤⠤⠤⠤⠶⠔⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠁            │
+│ Dec ▪ Fig. 14 ━ predicted ╌ double Shapiro █ best range                                          ││                                                       ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉                                │
+│ +1.2                 ⢀                            ⢀⡀⡀  ⢀⠂              ⢂           ⠠⠁            ││ +0.0 ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⡀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀ ⡀⢀│
+│            ⢀⠄⠄⠂⠂⠂⠁⠉⣬⣈⣀⡈⠈⠐⠂⠄⠄⡀⡀⡀⠔⠐⠐⠈⠈⠈⠈⠂⠂⠂⠂⠂⠂⠒⠐⠐⠐⠈⣈   ⠁⠁⠂                ⢂         ⠠⠁             ││                                                                                                  │
+│ +0.0 ⠁⠈ ⢁⢘⡨⢅⠈ ⠁⠈ ⠁⠈⠛⠙⠛⠻⠷⠾⣶⣿⣏⣀⣁⡈ ⠁⠈ ⠁⠈ ⣽⠋ ⠁⠈ ⠁⠈ ⠁⠈⠉⠛⠈ ⠁⠁ ⠁⠈ ⠁⠈ ⠁⠈⢀⡁⠈ ⠁⠈ ⠁⠈⢂⠁⠈ ⠁⠈ ⠁⠨⠁⠁⠈ ⣁⣈⣀⡡⢾⡤⠅⢨⣄⠁⠈││                                                                                                  │
+│       ⢀⢐⠔⢡⣴⠆⠉⠒⠤⠤⠤⠤⣄⣀⣀⣀⠤⠔⠊⠉    ⠈⠙⠒⠒⠒⣶⣤⣤⠶⢲⣖⠒⠒⠒⣢⣴⣶⣼⣿⠧⠤⠤⠤⣤⠤⠤⠤⠤⣟⣰⣆⣀⣀⣤⣈⣙⣣⣼⣧⣀⣀⣀⣀⣨⣌⣬⣬⣬⣥⣥⢕⡓⠒⠊⠉⠉ ⣘⠛⢿⡶⠆⠛⠃⠉  ││                                                                                                  │
+│       ⠐⠁                        ⢰⡟⠘⢣⡟⠉  ⠹⠶⢶⡾⠋ ⠉⠛ ⠛ ⠛⣀     ⢶⡾⢣⡾⠛⠛⠙⠛⠋⠛⠃⠿⠙⠿⠿⠋⠾⠏⠉⠉⣽⡟⠻⠇  ⢀⡀⠿⠟         ││         ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁   │
+│ -2.2                                 ⠰⠆  ⠛⠈⠁       ⠛⠉       ⠶  ⠘⠃              ⠰⠆   ⠈⠁           ││ -1.2                                                                                             │
+│UTC            21:00      00:00      03:00       06:00      09:00      12:00      15:00           ││UTC         09:00            09:30            10:00            10:30            11:00             │
+│ The (-0.50, -1.16) mas of Fig. 14 are reproduced to (+0.06, -0.19) by two a priori inputs, not   ││ No a priori or model error reproduces the published (+0.06, +1.34) mas. The mixed ephemeris      │
+│ by a delay-model bug: the DE405 ephemeris and the catalogue position of the phase calibrator.    ││ (spacecraft on DE405, Earth on DE421) gives (+0.15, -0.82): 61 % of the size, the wrong sign;    │
+│ That holds IF the ionosphere did no harm in the original correlation: applied at the group sign, ││ every ephemeris variant points south, so correcting for it makes the unexplained offset larger.  │
+│ pypride's default, (+0.44, -0.24) are left; with DE421 instead of DE405, (-0.81, -0.94). That    ││ A zenith troposphere under-modelled by 1 cm at every station gives (+0.12, +0.63) mas per cm,    │
+│ DE405 was used is inferred from the code's defaults, not recorded. The double-counted Shapiro    ││ north and almost nothing in RA: the paper's own explanation, a differential troposphere error,   │
+│ delay of delay_nf_moyer would smear the image by several mas (baseline rms 80 ps, still 36 ps    ││ is supported in sign and size, not proven. The 2011 phases and ray-traced delays are not         │
+│ after the best offset) and is excluded by the figure. Not explained: 14:30–18:30 UTC, observed   ││ available.                                                                                       │
+│ (-0.86, -0.88) against predicted (-0.38, -0.46).                                                 ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│                                                                                                  ││                                                                                                  │
+│ source: docs/verification/gr035_offsets.json, fig14_digitized.csv · against de440s + mar099s, J… ││ source: docs/verification/em081c_offsets.json · against de440s, ICRF3 S/X 2208-137, ESOC orbit   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━●────────────────────────────────────────────────────────── z paper  space play  ←→ scrub  ? help  q quit

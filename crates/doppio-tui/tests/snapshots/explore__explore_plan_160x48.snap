@@ -1,0 +1,52 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, 160, 48))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan                                                                                   explore · 31 spacecraft · 238 stations
+╭ plan · 6 stations ─────────────╮╭ mock orbiter from 6 stations · 2013-12-28 18:00 to 12-28 23:00 UTC ──────────╮╭ the plan ──────────────────────────────────╮
+│── request · h l change ────────││win  1━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━││ spacecraft   mock orbiter (-41)            │
+│  spacecraft       Mars Express ││Ur            ·············░░░░░░░░░░░░░░░▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒││ carrier      X band, 8425.000 MHz (band    │
+│  band                        X ││T6   ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓││              centre)                       │
+│  from         2013-12-28 18:00 ││Hh                                                                ···········░││ orbit                                      │
+│  range                     5 h ││Yg   ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓█████████████████████████││ range        2013-12-28 18:00 to 12-28     │
+│  observe           each window ││Hb   ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▒▒▒▒▒││              23:00 UTC                     │
+│  elevation ≥               10° ││Ke   ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓████████████████████████████████████████████████████││ target       1.392 au, 86.7° from the Sun, │
+│  Sun ≥                     10° ││up   4444444444444444444444555555555555555555555555555555555555555555555555556││              1.22″/min on the sky          │
+│  calibrator ≤               5° ││                 19:00          20:00         21:00          22:00            ││                                            │
+│  unresolved ≥          0.05 Jy ││                                                                              ││ windows, by baseline-hours                 │
+│  stations ≥                  2 ││      station    dish      SEFD el ≥  slew az/el     up (UTC)                 ││ 1 scheduled  12-28 18:00 to 23:00 · 5.0 h ·│
+│  calibrator           the best ││ Ur   URUMQI     25 m   563~ Jy 10°*  -              12-28 19:31-23:00        ││              4-6 stations · 44.2 baseline-h│
+│  mode         phase-referenced ││ T6   TIANMA65   65 m    83~ Jy 10°*  -              12-28 18:00-23:00        ││              · longest 9858 km             │
+│── array · x takes out ─────────││ Hh   HARTRAO    26 m   520~ Jy 10°*  -              12-28 22:54-23:00        ││                                            │
+│● Ur URUMQI                25 m ││ Yg   YARRA12M   12 m  2442~ Jy 10°*  -              12-28 18:00-23:00        ││ calibrator   J-NEAR (J-NEAR), 1.45° away,  │
+│● T6 TIANMA65              65 m ││ Hb   HOBART12   12 m  2442~ Jy 10°*  -              12-28 18:00-23:00        ││              0.300 Jy unresolved, path 0.51│
+│● Hh HARTRAO               26 m ││ Ke   KATH12M    12 m  2442~ Jy 10°*  -              12-28 18:00-23:00        ││              mm                            │
+│● Yg YARRA12M              12 m ││ ~ estimated from the dish diameter · * no limit of its own on record         ││ fringe find. J-BRIGHT, J-FAR               │
+│● Hb HOBART12              12 m ││                                                                              ││ schedule     12-28 18:00 to 22:57 · 116    │
+│● Ke KATH12M               12 m ││                                                                              ││              scans (4 fringe finder, 58    │
+│── stations · x takes in ───────││                                                                              ││              calibrator, 54 target) · 1.8 h│
+│· Gr GRASSE                 5 m ││                                                                              ││              on the target                 │
+│· Bs BREST                  5 m ││                                                                              ││                                            │
+│· Tn TROMSONO               5 m ││                                                                              ││ RULE OF THUMB (Reid & Honma 2014)          │
+│· Ny NYALES20              20 m ││                                                                              ││ beam 0.74 mas (longest baseline 9860 km);  │
+│· Tl TRYSILNO               4 m ││                                                                              ││ systematic 11 µas (separation × 2 cm /     │
+│· Ns NYALE13S              13 m ││                                                                              ││ baseline); thermal 0.24 µas (calibrator    │
+│· Nn NYALE13N              13 m ││                                                                              ││ alone, SNR 1563: the spacecraft's own SNR  │
+│· On ONSALA60              20 m ││                                                                              ││ is not known here). Not an error budget.   │
+│· Oe ONSA13NE              13 m ││                                                                              ││                                            │
+│· Ow ONSA13SW              13 m ││                                                                              ││ VEX file                                   │
+│· Mv METSHOVI               5 m ││                                                                              ││ e writes it · o writes it and opens it on  │
+│· Mh METSAHOV              14 m ││                                                                              ││ the experiment screens                     │
+│· Sm CRIMEA                22 m ││                                                                              ││                                            │
+│· Bd BADARY                32 m ││                                                                              ││ notes of the planner                       │
+│· Sv SVETLOE               32 m ││                                                                              ││ no downlink carrier on record for mock     │
+│· Sw SVERT13V              13 m ││                                                                              ││ orbiter at X band: planned for the centre  │
+│· Zc ZELENCHK              32 m ││                                                                              ││ of the deep-space allocation, 8425.0 MHz   │
+│· Mc MEDICINA              32 m ││                                                                              ││ SEFD estimated from the dish diameter (50  │
+│· Nt NOTO                  32 m ││                                                                              ││ K, 50 % efficiency), not a catalogue       │
+│· Ma MATERA                20 m ││                                                                              ││ value: URUMQI, TIANMA65, HARTRAO,          │
+│· Ch CHLBOLTN              26 m ││                                                                              ││ YARRA12M, HOBART12, KATH12M                │
+│· Cn CARNUSTY               5 m ││                                                                              ││ no slew rates: the fixed allowance         │
+│· 65 DSS65                 34 m ││ ░▒▓█ up: <20° <40° <60° ≥60° · · outside its limits · ━ windows, 1 scheduled ││ applies: URUMQI, TIANMA65, HARTRAO,        │
+╰────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────╯
+ ▸ ×1      2013-12-28 19:00:00 UTC  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━●─────────── h l change  x pick  o open  space play  ←→ time  0 now  ? help  q quit

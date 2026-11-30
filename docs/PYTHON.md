@@ -1,0 +1,746 @@
+# doppio from Python
+
+`crates/doppio-py` is the Python package `doppio`: a thin layer over the pipeline crate
+(`crates/doppio`). No number is computed in Python or in the binding layer. The bindings convert
+arguments (configuration, epochs, station and target names), release the GIL while Rust computes,
+and hand the results back as frozen objects, numpy arrays or Arrow tables.
+
+Everything below is a transcript of real sessions on the repository's data store (Python 3.13.11,
+numpy 2.5.5, pyarrow 26.0.1, polars 2.1.0, maturin 1.16.0, macOS, Apple M4 Max with 16 cores).
+Timings were taken with the dev profile while other builds were loading the machine (load
+average 20 to 35): read them as orders of magnitude. Absolute paths are shortened and long output
+lines wrapped; nothing else is edited.
+
+## Build and install
+
+```
+uv pip install --python .venv/bin/python maturin pytest pyarrow polars
+cd crates/doppio-py
+VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --uv
+```
+
+```
+🐍 Found CPython 3.13 at /Users/.../doppio/.venv/bin/python
+🔗 Found pyo3 bindings with abi3-py3.11 support
+📖 Found type stub file at doppio.pyi
+📦 Built wheel for abi3 Python ≥ 3.11 to .../vlbi-0.1.0-cp311-abi3-macosx_11_0_arm64.whl
+🛠 Installed vlbi-0.1.0
+```
+
+One abi3 wheel serves Python 3.11 and later. `maturin develop` builds the dev profile (which the
+workspace already optimises); the installed package is
+
+```
+site-packages/doppio/__init__.py      from .doppio import *
+site-packages/doppio/__init__.pyi     the stub (crates/doppio-py/doppio.pyi)
+site-packages/doppio/py.typed
+site-packages/doppio/doppio.abi3.so
+```
+
+Data come from the store `$DOPPIO_DATA` (else `~/.doppio`) and are fetched on first use. The
+sessions below ran with
+
+```
+export DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1
+```
+
+## One observation at a time
+
+```python
+>>> import numpy as np, doppio
+>>> doppio.__version__
+'0.1.0'
+>>> config = {"spacecraft": [{"name": "mex", "mission": "mex"}]}
+>>> ctx = doppio.Context(config, start="2013-12-28T17:40:00", stop="2013-12-29T18:30:00")
+>>> ctx
+Context(2013-12-28T17:40:00.000 UTC .. 2013-12-29T18:30:00.000 UTC, ephemeris de440s)
+```
+
+A `Context` loads everything a time span needs (leap seconds, ephemerides, Earth orientation,
+catalogues, troposphere and ionosphere tables) once; afterwards it is immutable and thread safe.
+A station is a catalogue name, alias or code (`doppio.GEOCENTRE` is the geocentre); a target is a
+spacecraft of the configuration, a solar-system body, an ICRF3 source, or `(ra, dec)` in radians.
+
+```python
+>>> d = ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
+>>> d.total, d.geometric
+(-0.0160315931449569, -0.01603158084090133)
+>>> print(f"troposphere {d.troposphere*1e12:.1f} ps, ionosphere {d.ionosphere*1e12:.1f} ps, "
+...       f"axis offset {d.axis_offset*1e12:.1f} ps, thermal {d.thermal*1e12:.2f} ps")
+troposphere 9687.9 ps, ionosphere 323.4 ps, axis offset -22315.1 ps, thermal -0.19 ps
+>>> d.station2
+StationTerms(az=1.0554142808559568, el=0.8525914259917919, troposphere=9.687930606411012e-9,
+  troposphere_hydrostatic=8.714382428291169e-9, troposphere_wet=9.73548178119842e-10,
+  troposphere_gradient=0.0, troposphere_source="vmf3", ionosphere=3.2335457661139657e-10,
+  stec=1.7050242834251347e17, solar_plasma=None, axis_offset=-2.23151477242626e-8,
+  thermal=-1.9302906999354885e-13, antenna_gravity=None, clock=0.0)
+>>> d.model
+{'geometric': -0.016029885303816615, 'legacy_double_shapiro': 0.0, 'light_time': 695.5771742336894,
+ 'tdb_delay': -0.016029885714762247, 'time_scales': -1.6951261390847627e-06, 'total': -0.01603158084090133}
+>>> d.gravitational["Sun"], d.gravitational["Earth"]
+(-3.9424521368800164e-10, -1.6610153144865833e-11)
+>>> d.u, d.v, d.w
+(-3290829.722543334, -2591383.4633627343, 4806147.0259195175)
+>>> d.total = 0.0
+AttributeError: attribute 'total' of 'doppio.Delay' objects is not writable
+```
+
+Conventions are those of the Rust
+crates: SI units, a delay is `t2 - t1` for the wavefront that reaches station 1 at the given UTC,
+dispersive terms carry the group sign in a delay (`phase_delay` flips them) and the phase sign in
+Doppler, `clock` is reported but never part of `total`. `None` means "not modelled", never zero.
+
+Doppler: `frequency=` is a one-way link; `uplink=` with `turnaround=` is two-way, and three-way
+when `tx=` names the transmitting station. `count=` averages over the count interval.
+
+```python
+>>> f = ctx.doppler("HARTRAO", "mex", "2013-12-29T02:00:00", uplink=7_166_445_042.992,
+...                 turnaround=880 / 749, tx="NWNORCIA", count=10.0)
+>>> f.frequency, f.frequency - f.vacuum
+(8420891017.320104, -0.0037746429443359375)
+>>> f.downlink
+LegTerms(carrier=8420891017.323878, az=1.0554142825112127, el=0.8525914251555822,
+  az_rate=-6.872882945710589e-5, el_rate=5.702291220784563e-5, troposphere=0.004025398606096673,
+  ionosphere=-0.00033059516210957917, solar_plasma=None, axis_offset=-1.4513569707448604e-7,
+  total=0.0036946583082900194, light_time=695.561143347797)
+>>> f.utc_tx
+(56655, 5808.734075597949)
+>>> ctx.doppler("HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9).frequency
+8420525367.671983
+>>> p = ctx.pointing("HARTRAO", "mex", "2013-12-29T02:00:00", refraction=True)
+>>> print(f"az {np.degrees(p.az):.4f} deg, el {np.degrees(p.el):.4f} deg, "
+...       f"refraction {np.degrees(p.refraction)*3600:.1f} arcsec, light time {p.light_time:.3f} s")
+az 60.4708 deg, el 48.8499 deg, refraction 55.4 arcsec, light time 695.561 s
+```
+
+A natural source uses the consensus model; the result says which model it was:
+
+```python
+>>> far = ctx.delay("ONSALA60", "HARTRAO", "0923+392", "2013-12-29T02:00:00", frequency=8.42e9)
+>>> far.near_field, far.total, far.model
+(False, 0.011470476582844554, {'consensus': 0.011470483744843536, 'geometric': 0.011470483501492962,
+ 'higher_order': -1.2699059679354998e-14, 'total': 0.011470483744830836})
+>>> ctx.delay("ONSALA60", "HARTRAO", (2.4825, 0.6813), "2013-12-29T02:00:00").total
+0.01143734470543991
+```
+
+An uplink can also be a list of ramp segments `(start, stop, f0 [Hz], rate [Hz/s])` on the
+transmitting station's UTC clock; `doppio.read_uplink` reads pypride's `ramp.<spacecraft>` tables
+into exactly that form (see below).
+
+### Epochs
+
+One epoch is a `str` (ISO 8601 or VEX, parsed by doppio), `(mjd, sec)` (MJD day and seconds of
+day), a `datetime` or a `numpy.datetime64`; all are UTC.
+
+```python
+>>> import datetime
+>>> forms = ["2013-12-29T02:00:00.5", "2013y363d02h00m00.5s", (56655, 7200.5),
+...          np.datetime64("2013-12-29T02:00:00.500"), datetime.datetime(2013, 12, 29, 2, 0, 0, 500000)]
+>>> {ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", t).total for t in forms}
+{-0.016031992945907902}
+>>> ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", forms[0]).utc
+(56655, 7200.5)
+>>> ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", 56655.0833)
+TypeError: an epoch is a str, a datetime, a numpy.datetime64 or (mjd, sec), not a bare number (dtype kind "f")
+```
+
+`datetime64` goes through nanoseconds, which is exact to 1 ns. `(mjd, sec)` is the two-part epoch
+of the Rust core itself (about 1e-11 s) and the only form that can name a leap second
+(`(57753, 86400.5)` is 2016-12-31T23:59:60.5). Results give epochs back as `(mjd, sec)`. Naive
+datetimes are UTC; a timezone-aware one is converted to UTC by numpy, which warns about it.
+
+## Arrays of epochs
+
+`delays`, `uvws`, `dopplers` and `pointings` take a one-dimensional array of epochs (a
+`datetime64` array, or a tuple `(mjd, sec)` of an integer and a float array), compute on all cores
+with the GIL released, and return a dict of float64 arrays. The keys are the float attributes of
+the scalar result, nested ones joined with `_`; `None` becomes NaN.
+
+```python
+>>> utc = np.datetime64("2013-12-29T00:00:00") + np.arange(36_000) * np.timedelta64(100, "ms")
+>>> out = ctx.delays(doppio.GEOCENTRE, "HARTRAO", "mex", utc, frequency=8.42e9)   # 0.52 s
+>>> list(out)
+['total', 'geometric', 'troposphere', 'atmosphere_coupling', 'ionosphere', 'solar_plasma', 'axis_offset',
+ 'thermal', 'antenna_gravity', 'clock', 'phase_delay', 'u', 'v', 'w', 'd_range', 'station1_az', 'station1_el',
+ 'station1_troposphere', 'station1_troposphere_hydrostatic', 'station1_troposphere_wet',
+ 'station1_troposphere_gradient', 'station1_ionosphere', 'station1_stec', 'station1_solar_plasma',
+ 'station1_axis_offset', 'station1_thermal', 'station1_antenna_gravity', 'station1_clock', 'station2_az',
+ 'station2_el', 'station2_troposphere', 'station2_troposphere_hydrostatic', 'station2_troposphere_wet',
+ 'station2_troposphere_gradient', 'station2_ionosphere', 'station2_stec', 'station2_solar_plasma',
+ 'station2_axis_offset', 'station2_thermal', 'station2_antenna_gravity', 'station2_clock']
+>>> out["total"][:3], out["station2_troposphere"][:3]
+(array([-0.00842857, -0.0084287 , -0.00842882]), array([1.82900016e-08, 1.82897318e-08, 1.82894621e-08]))
+>>> out["station1_troposphere"][:3]          # the geocentre has no troposphere: not modelled
+array([nan, nan, nan])
+>>> dop = ctx.dopplers("HARTRAO", "mex", utc[::600], uplink=7_166_445_042.992, turnaround=880 / 749,
+...                    tx="NWNORCIA", count=10.0)
+>>> dop["frequency"][:3], dop["uplink_troposphere"][:3]
+(array([8.42082580e+09, 8.42082676e+09, 8.42082775e+09]), array([-0.00180241, -0.00183183, -0.00186144]))
+>>> sorted(ctx.pointings("HARTRAO", "mex", utc[::600], refraction=True))
+['az', 'dec', 'dec_apparent', 'el', 'light_time', 'ra', 'ra_apparent', 'refraction']
+```
+
+What the arrays do not carry: epochs (`utc`, `utc_tx`), strings (`troposphere_source`) and the
+per-model anatomy (`model`, `gravitational`, `gradient`). Ask the scalar call for those.
+
+## A whole experiment: Arrow tables
+
+```python
+>>> import pathlib, pyarrow as pa, polars as pl
+>>> exp = doppio.Experiment(pathlib.Path("crates/doppio-io/tests/data/GR035.vix"))
+>>> exp
+Experiment("GR035", 579 scans, 29 stations, 132 sources)
+>>> exp.start, exp.stop, exp.stations[:3]
+((56654, 63600.0), (56655, 66600.0), [('Cd', 'CEDUNA'), ('Hb', 'HOBART12'), ('Yg', 'YARRA12M')])
+>>> near_field = {"M36*": "mex", "MEXFLYBY": "mex"}      # VEX source names that are the spacecraft
+>>> delays = ctx.delay_table(exp, step=1.0, near_field=near_field)                # 6.1 s
+>>> delays
+Table(783648 rows: mjd, sec, scan, station, source, near_field, delay, geometric, troposphere,
+  atmosphere_coupling, ionosphere, solar_plasma, axis_offset, thermal, antenna_gravity, clock, az, el,
+  u, v, w, frequency, phase_delay)
+```
+
+`exp.start` and `exp.stop` are what `Context(start=, stop=)` needs for the experiment.
+`delay_table`, `uvw_table`, `pointing_table` and `doppler_table` run over scans x stations in Rust
+(rayon) and return a `doppio.Table`: an Arrow record batch plus the provenance of its numbers. The
+table speaks the Arrow PyCapsule interface, so pyarrow and polars take it as it is, sharing the
+buffers Rust filled:
+
+```python
+>>> frame = pl.DataFrame(delays)
+>>> frame.select("mjd", "sec", "scan", "station", "source", "near_field", "delay", "troposphere",
+...              "ionosphere", "el").filter(pl.col("station") == "Hh").head(4)
+shape: (4, 10)
+┌───────┬─────────┬────────┬─────────┬───┬───────────┬─────────────┬────────────┬──────────┐
+│ mjd   ┆ sec     ┆ scan   ┆ station ┆ … ┆ delay     ┆ troposphere ┆ ionosphere ┆ el       │
+│ ---   ┆ ---     ┆ ---    ┆ ---     ┆   ┆ ---       ┆ ---         ┆ ---        ┆ ---      │
+│ i32   ┆ f64     ┆ str    ┆ str     ┆   ┆ f64       ┆ f64         ┆ f64        ┆ f64      │
+╞═══════╪═════════╪════════╪═════════╪═══╪═══════════╪═════════════╪════════════╪══════════╡
+│ 56654 ┆ 82170.0 ┆ No0122 ┆ Hh      ┆ … ┆ -0.00354  ┆ 4.2164e-8   ┆ 9.7418e-10 ┆ 0.167133 │
+│ 56654 ┆ 82171.0 ┆ No0122 ┆ Hh      ┆ … ┆ -0.003541 ┆ 4.2149e-8   ┆ 9.7410e-10 ┆ 0.167199 │
+│ 56654 ┆ 82172.0 ┆ No0122 ┆ Hh      ┆ … ┆ -0.003542 ┆ 4.2133e-8   ┆ 9.7403e-10 ┆ 0.167264 │
+│ 56654 ┆ 82173.0 ┆ No0122 ┆ Hh      ┆ … ┆ -0.003544 ┆ 4.2118e-8   ┆ 9.7396e-10 ┆ 0.16733  │
+└───────┴─────────┴────────┴─────────┴───┴───────────┴─────────────┴────────────┴──────────┘
+>>> table = pa.table(delays)
+>>> table.num_rows, table.schema.field("delay")
+(783648, pyarrow.Field<delay: double>)
+>>> table["delay"].chunk(0).buffers()[1].address == frame["delay"].to_arrow().buffers()[1].address
+True
+```
+
+Use `pl.DataFrame(t)`, `pa.table(t)` or `pa.record_batch(t)`. (`pl.from_arrow(t)` returns a struct
+Series, because it prefers the array capsule.) Rows are ordered by scan, source, station, time;
+the epoch is `mjd` (int32) and `sec` (float64), so nothing is lost; null means "not modelled"
+(below the horizon the media columns are null). Feeding a table's epochs back into the
+vectorised call gives the same bits:
+
+```python
+>>> rows = pl.DataFrame(ctx.delay_table(exp, step=60.0, stations=["Hh"], frequency=8.42e9,
+...                                     near_field=near_field)).filter("near_field")
+>>> again = ctx.delays(doppio.GEOCENTRE, "HART", "mex", (rows["mjd"].to_numpy(), rows["sec"].to_numpy()),
+...                    frequency=8.42e9)
+>>> rows.height, np.array_equal(again["total"], rows["delay"].to_numpy())
+(283, True)
+```
+
+A table says what it was computed for in its schema metadata, key `doppio.product`: product,
+experiment, the plan (step, padding, stations, frequency, near-field mapping) and, for Doppler,
+count and link. It travels into pyarrow (`pa.table(t).schema.metadata`) and into the Parquet file;
+`table.provenance` says what it was computed with.
+
+```python
+>>> pa.table(delays).schema.metadata[b"doppio.product"].decode()
+'delays against the geocentre; experiment GR035; Plan { step: 1.0, padding: 0.0, stations: [], frequency: None,
+ near_field: [("M36*", "mex"), ("MEXFLYBY", "mex")] }'
+```
+
+Parquet (zstd, provenance in the file metadata) and SFXC delay tables:
+
+```python
+>>> delays.write_parquet("delays.parquet")                                   # 77 MB
+>>> [p.name for p in delays.write_del("del", exp.name)][:4]                  # 29 files, 43 MB
+['GR035_Cd.del', 'GR035_Hb.del', 'GR035_Yg.del', 'GR035_Ke.del']
+>>> back = doppio.read_parquet("delays.parquet")
+>>> back.provenance["ephemeris"], back.provenance["eop_kinds"], back.provenance["stations_on_gpt3"]
+('de440s', {'final': 5, 'rapid': 0, 'predicted': 0}, ['YAMAGU32'])
+>>> [(f["role"], f["path"]) for f in back.provenance["files"]][:6]
+[('leap seconds', 'time/leap-seconds.list'), ('planetary ephemeris', 'kernels/de440s.bsp'),
+ ('spacecraft orbit', 'esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP'),
+ ('planet centre (satellite ephemeris)', 'kernels/mar099s.bsp'), ('EOP', 'eop/eopc04.1962-now'),
+ ('troposphere (GPT3)', 'vmf3/gpt3_5.grd')]
+```
+
+`write_del(directory, experiment, *, format="v0", padding=0, ionosphere=None)`: the delay column of
+a `.del` table is geometry, troposphere and antenna terms. The dispersive terms (ionosphere, solar
+plasma) are left out unless `ionosphere=` asks for them: `"group"` writes the `delay` column,
+`"phase"` the `phase_delay` column, `"off"` (the default) `delay` minus the two terms. A correlator
+applies one delay to the sample shift and to the fringe phase, a dispersive delay has opposite signs
+for the two, and calibration after correlation (TECOR) assumes a correlator model without it; the
+group-sign choice moves the GR035 phase-referenced position by (-0.39, +0.05) mas with 0.25 mas
+scatter (docs/verification/gr035_offsets.md). pypride wrote the group sign: a table computed with
+the legacy defect `iono-group-sign-for-phase` (so with `doppio.config(legacy=True)`) defaults to
+`"group"`. Measured on the Hartebeesthoek table of GR035 (`del_delays` reads the delay column of
+a `.del` file with `struct`, as in `tests/test_data.py`):
+
+```python
+>>> hh = pl.DataFrame(delays).filter(pl.col("station") == "Hh")
+>>> for choice in ("off", "group", "phase"):
+...     paths = delays.write_del("del", exp.name, ionosphere=choice)
+...     written = del_delays(next(p for p in paths if p.name == "GR035_Hh.del"))
+...     print(choice, f"largest |.del - delay column| {np.abs(written - hh['delay'].to_numpy()).max() * 1e12:.1f} ps")
+off largest |.del - delay column| 2275.1 ps
+group largest |.del - delay column| 0.0 ps
+phase largest |.del - delay column| 4550.2 ps
+```
+
+Three-way Doppler over the experiment from the real uplink history:
+
+```python
+>>> uplink = doppio.read_uplink(pathlib.Path("crates/doppio-io/tests/data/ramp.mex"))
+>>> {station: len(segments) for station, segments in uplink.items()}
+{'NWNORCIA': 59, 'MALARGUE': 21, 'DSS63': 26, 'DSS14': 21, 'CEBREROS': 60}
+>>> uplink["DSS14"][0]
+((56655, 39745.0), (56655, 39755.0), 7166543597.365525, -1000.0)
+>>> doppler = pl.DataFrame(ctx.doppler_table(exp, step=10.0, near_field=near_field, uplink=uplink,
+...                                          turnaround=880 / 749, count=10.0))
+>>> doppler.group_by("tx_station").len().sort("len", descending=True)
+shape: (3, 2)
+┌────────────┬───────┐
+│ tx_station ┆ len   │
+│ ---        ┆ ---   │
+│ str        ┆ u32   │
+╞════════════╪═══════╡
+│ NWNORCIA   ┆ 13546 │
+│ DSS63      ┆ 10576 │
+│ DSS14      ┆ 7644  │
+└────────────┴───────┘
+```
+
+`delay_table(..., reference="On")` and `uvw_table(..., reference="On")` give baselines from a
+station of the VEX file instead of the geocentre (not an input for `write_del`: SFXC tables are
+geocentric). In an experiment table the VEX `$CLOCK` entry of each station is attached: its offset
+is the `clock` column, its rate enters Doppler. The observation-level calls have no clock model,
+so a three-way Doppler row and `ctx.doppler` at the same epoch differ by the receiving station's
+clock rate times the frequency (measured for Hh in GR035: 3.9 mHz). Where the receiving station is
+itself the transmitter the row is two-way: one frequency standard generates the uplink and
+measures the downlink, so its rate cancels.
+
+## Before an experiment exists: library, planner, proposals
+
+The functions of this section are `doppio::library`, `doppio::plan` and `doppio::proposals` as
+plain Python data: dicts and lists in, dicts and lists out, through the JSON form the Rust types
+have. They are what an agent (or a notebook) plans with; `docs/AGENT.md` shows the whole loop and
+`examples/agent_plan.py` is a program that runs it.
+
+Two vocabularies meet here, and the names say which is which:
+
+* a **request** is written in the units of the command line and of the proposals files (the
+  fields of `doppio::proposals::RequestSpec`): `min_elevation_deg`, `min_sun_deg`,
+  `max_separation_deg`, `min_flux_jy`, `cycle_s`, `duration_h`, `slew_s`; a name with a unit in
+  it is in that unit;
+* what **comes back** is what `doppio plan --json` prints: SI (radians, seconds, metres, hertz)
+  and Jy, epochs as ISO strings with a `Z`.
+
+### The library
+
+```python
+>>> lib = doppio.spacecraft()                 # the curated table; needs no data store
+>>> len(lib), [s["slug"] for s in lib[:6]]
+(31, ['mex', 'tgo', 'mpo', 'juice', 'solo', 'hera'])
+>>> juice = next(s for s in lib if s["slug"] == "juice")
+>>> {k: juice[k] for k in ("name", "naif_id", "status", "ephemeris", "bands", "downlink_hz")}
+{'name': 'JUICE', 'naif_id': -28, 'status': 'active', 'ephemeris': ['esa:JUICE', 'horizons:-28'],
+ 'bands': ['X', 'Ka'], 'downlink_hz': {}}
+>>> doppio.BAND_CENTRE                        # no carrier on record: the planner takes the band centre
+{'S': 2295000000.0, 'X': 8425000000.0, 'Ka': 32050000000.0}
+>>> len(doppio.spacecraft(horizons=True))     # plus everything JPL Horizons has a trajectory for
+261
+>>> stations = doppio.stations()              # the planner station catalogue joined to doppio's
+>>> len(stations)
+75
+>>> next(s for s in stations if s["station"] == "EFLSBERG")
+{'code': 'Ef', 'country': 'Germany', 'decommissioned': False, 'diameter': 100.0,
+ 'elevation_limits': [0.15707963267948966, 1.5533430342749532], 'mount': 'AzEl', 'name': 'Effelsberg',
+ 'networks': ['EVN', 'HSA', 'GMVA'], 'position': [4033947.2616, 486990.7943, 4900431.0017],
+ 'sefd': {'Ka': None, 'S': 300.0, 'X': 20.0}, 'slew': [0.00727220521664304, 0.004363323129985824],
+ 'station': 'EFLSBERG'}
+>>> sorted(s["station"] for s in stations if "EVN" in s["networks"] and s["country"] == "China" and s["sefd"]["X"])
+['KUNMING', 'SESHAN25', 'TIANMA65', 'URUMQI']
+```
+
+`station` is the name a request takes. `sefd` is the catalogue value at the centre of each
+deep-space band; `None` means no receiver is listed there (the planner then leaves the antenna
+out of a `network`, and estimates from the dish diameter if it is named anyway, flagged
+`sefd_estimated` in the plan).
+
+`track` follows a spacecraft from the geocentre over a long range, before any array is chosen
+(`doppio::plan::sky_track`); `calibrators` is the cone search of the Radio Fundamental Catalogue:
+
+```python
+>>> sky = doppio.track("juice", "2027-02-15T00:00:00", "2027-03-28T23:00:00", step=3600.0,
+...                    orbit="horizons:-28")                                    # 0.19 s, table in the store
+>>> len(sky["track"]), sky["orbit_source"], sky["orbit"]
+(1008, 'horizons:-28', {'name': 'juice', 'id': -28, 'kernels': [], 'mission': None,
+ 'horizons': 'horizons/sc28/vec_20270213T0000_20270330T0000_4m.txt', 'oem': None})
+>>> sky["notes"]
+['EOP predictions without dX, dY: celestial pole offsets taken as zero (< 0.3 mas)',
+ 'Earth orientation: 46 of the daily values used are IERS predictions',
+ 'planning context: troposphere from the GPT3 climatology, no ionosphere']
+>>> p = sky["track"][600]; p
+{'utc': '2027-03-12T00:00:00.000Z', 'ra': 3.269430087731668, 'dec': -0.05520464427391866,
+ 'distance': 87816011586.43262, 'sun_separation': 2.8419525652069106, 'rate': 1.1072410884012598e-07,
+ 'stations_up': 0}
+>>> near = doppio.calibrators(p["ra"], p["dec"], 2.0, min_flux_jy=0.05)          # 21 ms
+>>> [(c["name"], round(math.degrees(c["separation"]), 2), c["flux_unresolved"], c["flux_total"]) for c in near]
+[('J1228-0304', 0.19, 0.089, 0.122), ('J1232-0224', 1.02, 0.232, 0.712)]
+>>> near[0]
+{'dec': -0.053714019674434725, 'flux_total': 0.122, 'flux_unresolved': 0.089, 'icrf3': True,
+ 'ivs': '1226-028', 'name': 'J1228-0304', 'nobs': 2618, 'ra': 3.2664504032421897,
+ 'separation': 0.003327788097401326}
+```
+
+`orbit=` names the orbit source (default: the library's order of preference, which for JUICE
+starts with the ESA kernels and their download); the first call fetched one Horizons table for
+the six weeks (3.2 MB, a four-minute step). The `orbit` entry of the result is a `[[spacecraft]]`
+entry: handed to later calls as `config={"spacecraft": [sky["orbit"]]}` it makes them use this
+very orbit, and nothing more is fetched for it.
+
+### The planner
+
+`plan(request=None, *, vex=None, config=None, **fields)` is `doppio plan`: the request as a
+mapping, as keyword arguments, or both (the keywords win). `from` is a Python keyword, so as a
+keyword argument it is written `from_`; in a mapping it is `"from"`.
+
+```python
+>>> orbit = {"spacecraft": [sky["orbit"]]}
+>>> plan = doppio.plan(spacecraft="juice", network="EVN", from_="2027-03-11T12:00:00",
+...                    to="2027-03-12T12:00:00", min_stations=10, config=orbit)       # 1.1 s
+>>> sorted(plan)
+['calibrator', 'calibrators', 'fringe_finders', 'near_field', 'notes', 'orbit', 'orbit_source', 'precision',
+ 'request', 'scans', 'setup', 'slug', 'sources', 'spacecraft', 'stations', 'track', 'uv', 'window', 'windows']
+>>> plan["window"], plan["calibrator"], len(plan["scans"]), len(plan["stations"])
+({'start': '2027-03-11T19:26:00.000Z', 'stop': '2027-03-12T04:42:00.000Z'}, 'J1228-0304', 242, 20)
+>>> c = plan["calibrators"][0]
+>>> [round(math.degrees(x), 3) for x in c["separation"]], c["flux_unresolved"], c["snr"]["weakest"]
+([0.295, 0.189, 0.084], 0.089, {'stations': ['Mh', 'D0'], 'snr': 45.4974871100958, 'estimated': False})
+>>> c["in_beam"], c["detectable"], round(c["path_error"] * 1e3, 3)               # path error in mm
+(False, True, 0.141)
+>>> plan["setup"]["carrier"], plan["setup"]["carrier_documented"]
+(8425000000.0, False)
+>>> for note in plan["notes"]: print("note:", note)
+note: EOP predictions without dX, dY: celestial pole offsets taken as zero (< 0.3 mas)
+note: Earth orientation: 6 of the daily values used are IERS predictions
+note: planning context: troposphere from the GPT3 climatology, no ionosphere
+note: EVN antennas without a catalogue SEFD at 8.4 GHz, left out: JODRELL2, ONSALA85, SARDINIA, JODRELL1
+note: no downlink carrier on record for JUICE at X band: planned for the centre of the deep-space allocation, 8425.0 MHz
+```
+
+The dict is the `ObservingPlan` of `docs/CLI.md` ("plan") whole: per station the intervals in
+which the target is up and its elevation on the grid of `track`, every candidate window, every
+calibrator along the track with its separations, flux densities and SNRs, the fringe finders, the
+scans, the predicted (u, v, w) and the rule-of-thumb precision. `notes` says what was assumed,
+estimated or left out; read them.
+
+`complete_request` states every field, the planner's defaults filled in: the form a decision file
+records, and the form in which two requests compare field by field. `vex=` writes the schedule:
+
+```python
+>>> full = doppio.complete_request(spacecraft="juice", network="EVN", from_="2027-03-11T12:00:00",
+...                                to="2027-03-12T12:00:00", min_stations=10); full
+{'spacecraft': 'juice', 'network': 'EVN', 'from': '2027-03-11T12:00:00.000', 'to': '2027-03-12T12:00:00.000',
+ 'band': 'X', 'min_elevation_deg': 10.0, 'min_sun_deg': 10.0, 'max_separation_deg': 5.0, 'min_flux_jy': 0.05,
+ 'min_stations': 10, 'slew_s': 30.0}
+>>> doppio.plan(full, vex="juice.vex", config=orbit)["calibrator"]
+'J1228-0304'
+>>> doppio.Experiment("juice.vex")
+Experiment("JUIC27070", 242 scans, 20 stations, 118 sources)
+>>> doppio.plan(full, min_elev=5)
+ValueError: plan request: unknown field `min_elev`, expected one of `spacecraft`, `stations`, `network`,
+`from`, `to`, `band`, `min_elevation_deg`, `min_sun_deg`, `max_separation_deg`, `min_flux_jy`, `cycle_s`,
+`min_stations`, `duration_h`, `calibrator`, `slew_s`, `doppler_only` at line 1 column 265
+>>> doppio.plan(full, max_separation_deg=0.01, vex="none.vex", config=orbit)
+RuntimeError: no schedule to write: no schedule: no calibrator of at least 0.05 Jy within 0.0 deg of the
+track; widen the search or plan Doppler only
+>>> doppio.plan(full | {"spacecraft": "voyager 9"})
+doppio.MissingError: missing spacecraft "voyager 9" in the library
+```
+
+The VEX file is the one of `doppio plan -o`: a TEMPLATE frequency set-up, not validated against
+any field system (`docs/CLI.md`). Each `plan` call builds its own planning context (ephemeris,
+Earth orientation, the orbit: 0.16 s, measured as a `track` of three points) and reads the
+catalogues, of the 0.7 to 1.2 s a one-day EVN plan takes; the GIL is released for all of it.
+
+### Proposals and decisions
+
+Two JSON files carry candidate plans to a person and the decision back
+(`crates/doppio/src/proposals.rs`): the agent writes the proposals file, `crema --proposals FILE`
+shows it, and when the scientist chooses it writes `<FILE stem>.decision.json` beside it. From
+Python both go through the Rust types, so a key that is misspelt or missing is an error where the
+file is written, not in the reader on the other side; `version` may be left out.
+
+```python
+>>> doppio.write_proposals("plans.json", {
+...     "author": "an agent", "created": "2026-11-24T08:00:00",
+...     "question": "JUICE against a quasar, March 2027",
+...     "proposals": [{
+...         "id": "a", "title": "EVN, 11/12 March", "rationale": "J1228-0304 within 0.3 deg all night",
+...         "request": {"spacecraft": "juice", "network": "EVN", "from": "2027-03-11T12:00:00",
+...                     "to": "2027-03-12T12:00:00", "min_stations": 10, "calibrator": plan["calibrator"]},
+...         "claims": {"separation_deg": [0.295, 0.189, 0.084], "snr_weakest": 45.5}}]})
+>>> doppio.read_proposals("plans.json")["proposals"][0]["request"]
+{'spacecraft': 'juice', 'network': 'EVN', 'from': '2027-03-11T12:00:00', 'to': '2027-03-12T12:00:00',
+ 'min_stations': 10, 'calibrator': 'J1228-0304'}
+>>> doppio.decision_path("plans.json")
+PosixPath('plans.decision.json')
+>>> doppio.read_decision("plans.decision.json")        # written by examples/decide.rs for proposal a
+{'version': 1, 'chosen': 'a', 'edited': False, 'request': {'spacecraft': 'juice', 'network': 'EVN',
+ 'from': '2027-03-11T12:00:00.000', 'to': '2027-03-12T12:00:00.000', 'band': 'X', 'min_elevation_deg': 10.0,
+ 'min_sun_deg': 10.0, 'max_separation_deg': 5.0, 'min_flux_jy': 0.05, 'min_stations': 10,
+ 'calibrator': 'J1228-0304', 'slew_s': 30.0}, 'vex': None, 'decided': '2026-11-24T09:00:00'}
+```
+
+`claims` is free-form: the numbers the proposer computed, which whoever shows the proposal can
+put beside its own recomputation. In a decision `chosen` is `None` when the scientist planned
+something of their own, `edited` says the request differs from the chosen proposal's, `request`
+has every field stated, `vex` is the file crema wrote (or `None`) and `note` is there only when
+one was given. `write_decision` writes the same file (tests, and scripts that stand in for the
+terminal); `crates/doppio-py/examples/decide.rs` is the Rust side in thirty lines: it reads a
+proposals file with `Proposals::load`, checks every request, and writes the decision for an id.
+
+## Configuration
+
+`config` is `None` (the defaults: the correct modern physics), a mapping, TOML text, or the path
+of a TOML file (`pathlib.Path`, or a one-line `str` that names an existing file). Unknown keys are
+errors. `doppio.config()` returns the complete TOML, every key with its value;
+`crates/doppio/config.example.toml` documents them.
+
+```python
+>>> print("\n".join(doppio.config().splitlines()[:11]))
+spacecraft = []
+
+[data]
+dir = ""
+offline = false
+
+[ephemeris]
+planets = "de440s"
+extra = []
+allow_ssb_mixing = false
+legacy_single_f64_jd = false
+>>> doppio.config({"media": {"troposphere": "gpt3"}}) == doppio.config('[media]\ntroposphere = "gpt3"')
+True
+>>> doppio.config({"model": {"gama": 1.0}})
+ValueError: parse error in configuration: unknown field `gama`, expected one of `gamma`, `light_time_tol`,
+`bodies`, `clock`, `far_field`, `legacy_double_shapiro`, `legacy_shapiro_rate_bracket`,
+`legacy_point_mass_earth_clock`, `legacy_no_simultaneity`, `legacy_earth_shapiro`, `legacy_receiver_velocity`
+at line 1 column 17
+```
+
+`ctx.config` is the configuration in force; `ctx.provenance()` and `table.provenance` say where
+every number comes from (configuration and its SHA-256, each data file with its hash and URL, EOP
+kinds, stations that ran without a term). The recorded configuration and its hash leave `[data]`
+out (where the store is does not change what is computed), so the same job has the same
+`config_sha256` on every machine, online or offline.
+
+A count interval, a frequency or a turnaround ratio that is not a positive, finite number is a
+`ValueError` (`count=0` does not mean "instantaneous": leave `count` out for that).
+
+## The legacy-defect registry
+
+`doppio.DEFECTS` is the registry of pypride defects (and superseded inputs) that doppio can switch
+back on, one by one, to re-derive the residuals of the 2012/2016 papers.
+
+```python
+>>> len(doppio.DEFECTS), doppio.DEFECTS[0]
+(33, Defect(id="double-shapiro", title="Gravitational delay of all bodies but the Earth counted twice
+  in the near-field (Moyer) delay", location="vintlib.py:16923 (also 16561, 16894-16910)", affects="delay",
+  effect="+-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)"))
+>>> [d.id for d in doppio.DEFECTS if d.affects == "doppler"]
+['shapiro-rate-bracket', 'point-mass-earth-clock', 'receiver-velocity', 'frozen-eop-rate',
+ 'frozen-tide-rate', 'iono-group-sign-for-phase', 'ramp-first-match']
+>>> legacy = doppio.Context(config | {"legacy": {"enable": ["double-shapiro"]}},
+...                         start="2013-12-29T01:30:00", stop="2013-12-29T02:30:00")
+>>> args = (doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00")
+>>> print(f"{(legacy.delay(*args).total - ctx.delay(*args).total) * 1e12:+.1f} ps")
+-394.3 ps
+```
+
+`doppio.config(cfg, legacy=True)` switches on all of them in table order (pypride's behaviour; of
+the exclusive choices it ends on 14 C04 and DE405, which must be in the data store).
+
+An id sets the switches it stands for when the configuration is loaded, and `legacy.enable` keeps
+the ids in the order they were applied. A key that the configuration itself sets is never
+overridden by an id: the two contradict each other, and that is an error naming both, in a mapping
+as in a file. To change one switch of a legacy configuration, drop its id as well:
+
+```python
+>>> import tomllib
+>>> cfg = tomllib.loads(doppio.config(legacy=True))        # every key spelled out, 33 ids
+>>> cfg["model"]["legacy_double_shapiro"] = False
+>>> doppio.config(cfg)
+ValueError: parse error in configuration: [model] legacy_double_shapiro is set, but the legacy id
+"double-shapiro" in [legacy] enable sets it to true: drop the key or the id
+>>> cfg["legacy"]["enable"].remove("double-shapiro")
+>>> "legacy_double_shapiro = false" in doppio.config(cfg)
+True
+```
+
+## Errors
+
+| Rust (`doppio_core::Error`) | Python |
+|---|---|
+| `Missing` | `doppio.MissingError` (a `LookupError`) |
+| `Parse`, `OutOfRange` | `ValueError` |
+| `Io` | `OSError` (`FileNotFoundError`, ...) |
+| `Convergence` | `ArithmeticError` |
+| `Other` | `RuntimeError` |
+
+Wrong argument types or combinations are `TypeError`.
+
+```python
+>>> ctx.delay(doppio.GEOCENTRE, "NOWHERE", "mex", "2013-12-29T02:00:00")
+doppio.MissingError: missing station 'NOWHERE' in the catalogue
+>>> ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2014-06-01T00:00:00")
+ValueError: ephemeris out of range: no loaded SPK segment covers Mars Express at 2014-06-01T00:01:07.184 TDB
+>>> doppio.Context({"data": {"dir": "/tmp/empty-store", "offline": True}}, start="2013-12-29", stop="2013-12-30")
+doppio.MissingError: missing leap seconds: time/leap-seconds.list in the data store /tmp/empty-store (missing
+time/leap-seconds.list in /tmp/empty-store (offline: DOPPIO_OFFLINE is set; source
+https://hpiers.obspm.fr/iers/bul/bulc/ntp/leap-seconds.list)). Download
+https://hpiers.obspm.fr/iers/bul/bulc/ntp/leap-seconds.list to that path or run once online
+>>> ctx.doppler("HARTRAO", "mex", "2013-12-29T02:00:00", uplink=7.166e9)
+TypeError: give either frequency (one-way: the proper transmitted frequency), or uplink and turnaround
+(two-way; three-way with tx, the transmitting station)
+```
+
+## Threads and speed
+
+Every call that computes or reads files releases the GIL (`Context(...)`, the observation-level
+calls, the tables, Parquet and `.del` I/O, and `track`, `calibrators`, `stations` and `plan`). Scalar calls from four Python threads on one context:
+
+```python
+>>> def scalars(station):
+...     return [ctx.delay(doppio.GEOCENTRE, station, "mex", (56655, 7200.0 + k), frequency=8.42e9).total
+...             for k in range(3000)]
+>>> stations = ["HARTRAO", "ONSALA60", "URUMQI", "HOBART12"]
+>>> serial = [scalars(s) for s in stations]                 # 12000 scalar delays, one thread:   1.70 s
+>>> with ThreadPoolExecutor(4) as pool:
+...     threaded = list(pool.map(scalars, stations))        # 12000 scalar delays, four threads: 0.47 s
+>>> serial == threaded
+True
+```
+
+Measured in these sessions (dev profile, loaded machine):
+
+| call | time |
+|---|---|
+| `ctx.delay` near field with media, one call | 0.15 ms |
+| `ctx.delay` far field with media, `ctx.pointing`, one call | 0.05 ms |
+| `ctx.doppler` three-way, 10 s count, one call | 1.7 ms |
+| `ctx.delays`, 36 000 epochs | 0.52 s |
+| `ctx.delays`, 150 000 epochs (in the test suite) | 2.3 s |
+| `ctx.delay_table`, GR035 at 1 s: 783 648 rows, 23 columns | 6.1 s |
+
+The vectorised and experiment-level calls already use every core, so running several of them from
+Python threads gains nothing (four 100 000-epoch calls: 6.2 s one after the other, 6.3 s from four
+threads) but does not block the interpreter either. A station is built on its first use in a
+context (0.12 to 0.15 ms: catalogue entry and ocean-loading model) and reused afterwards.
+
+## Tests
+
+```
+cd crates/doppio-py
+../../.venv/bin/python -m pytest                                   # offline tests; the rest skip
+                                                                   # (only while DOPPIO_DATA is not set:
+                                                                   # with it, a missing file fails)
+DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1 ../../.venv/bin/python -m pytest
+```
+
+```
+ssssssss.............ssss                                                [100%]
+13 passed, 12 skipped in 0.23s        (no DOPPIO_DATA)
+.........................                                                [100%]
+25 passed in 21.10s                   (with the data store; 16 s of it is test_agent_example)
+```
+
+* `tests/test_offline.py` (always): the module surface, the legacy registry and `config(legacy=True)`,
+  every form of configuration against the Rust crate's `config.example.toml`, VEX and uplink-table
+  parsing, the missing-data error, every epoch form (through the message of a refused time span,
+  which quotes the epochs as doppio understood them), and the stub: every class, attribute and
+  function of `doppio.pyi` must exist in the module and vice versa, with the same parameter names.
+* `tests/test_data.py` (with `DOPPIO_DATA`):
+  * `test_bit_for_bit_against_rust`: `examples/reference.rs` is a Rust program without any Python
+    in it. It builds a context, computes a near-field delay, a far-field delay, a uvw, a
+    three-way count-averaged Doppler and a pointing, and writes every f64 as its bit pattern into
+    `tests/fixtures/reference.json` together with the configuration. The test builds the context
+    from that recorded configuration and requires the same bits from the scalar call for four
+    epoch forms and from the vectorised call for three (118 values per form). The set of names must
+    match too, so a contribution added to the bindings fails the test until the reference has it.
+  * scalar and vectorised calls agree bit for bit; a table row equals the vectorised call at its
+    epoch; pyarrow and polars see the same buffer addresses (no copy); Parquet round trip with
+    the `doppio.product` metadata; `.del` files under each `ionosphere=` choice against the
+    columns of the table; one legacy defect switched on from Python moves the delay by the -394 ps the
+    Rust registry test measures; the main thread keeps running while a 150 000-epoch call
+    computes (1259 turns of a 1 ms loop in 2.3 s).
+
+* `tests/test_plan.py`: without a store, the request vocabulary (mapping, keywords, `from_`,
+  defaults through `complete_request`, a misspelt field), the proposals and decision files
+  (the fixture of the Rust tests reads here, what Python writes reads back, a wrong version or
+  key is refused, nothing is left beside the file), the curated library, and the two pieces of
+  logic of `examples/agent_plan.py` that are not doppio's: the selection of the handful (`keep`)
+  and the shared hours of two regions (`joint`), on synthetic input. With `DOPPIO_DATA`: `plan`
+  gives the plan of `docs/CLI.md` (calibrator, window, 108 scans, longest baseline 12501 km) and
+  a VEX file that `Experiment` reads back; a request with the defaults stated and the scheduled
+  calibrator named is the same plan; a track point is the plan's track point; the cone search
+  and the station metadata; the main thread ticks while a plan computes; and the example end to
+  end on two days of Mars Express: every figure claimed in every proposal equals the figure of
+  the plan of its request, a decision for a proposal as it stands is acted on (VEX written,
+  "every figure claimed is reproduced"), and an edited one is reported with what changed.
+
+Regenerate the reference when the physics or the data behind it change (the test then fails and
+says so):
+
+```
+DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1 cargo run -p doppio-py --example reference \
+    > crates/doppio-py/tests/fixtures/reference.json
+```
+
+The stub was also checked once with `mypy --strict` (2.4.1) together with a usage script: no error
+in the stub, and the two deliberate mistakes of the script (assigning to `d.total`, a target of
+the wrong type) were the only ones reported. mypy is not part of the test suite.
+
+## How the crate sits in the workspace
+
+* `crates/doppio-py` is a workspace member (one line in the root `Cargo.toml`); `cargo build --workspace`
+  and `cargo test --workspace` include it.
+* The workspace enables pyo3's `extension-module` feature, which leaves the Python symbols
+  unresolved until the interpreter imports the module. On macOS the linker refuses that by default,
+  so `build.rs` passes `-undefined dynamic_lookup` for the cdylib (what maturin does itself); with
+  it plain `cargo build` links.
+* A Rust test binary of such a crate cannot link, so the lib has `test = false` and
+  `doctest = false`: `cargo test --workspace` builds the cdylib and the `reference` example and
+  runs no Rust test for this crate. Its tests are the pytest suite.
+* The lib is named `doppio_py` (the pipeline crate owns `doppio`); the Python module name comes
+  from `#[pyo3(name = "doppio")]` and `[tool.maturin] module-name`.
+* maturin and plain cargo share `target/`. Switching between them rebuilds only this crate
+  (measured: 1 to 2 s); the first `maturin develop` compiled pyo3, numpy, pyo3-arrow and the
+  bindings in 40 s.
+
+## What is not there
+
+* No clock model at observation level (`Observer::with_clock`); experiment tables take the VEX
+  `$CLOCK` entries.
+* No injection of providers (`Context::builder`): a Python context always loads through the data
+  store, so nothing computes without one. The offline Python tests therefore cover configuration,
+  parsing, argument handling and errors only; the numbers are tested with `DOPPIO_DATA`.
+* `near_field` and `uplink` of the table calls must be real `dict`s (their order matters).
+* The vectorised calls stop at the first epoch that fails (for example an epoch outside the
+  ephemeris) and raise; no partial result is returned.
+* Only what the pipeline crate has: no RadioAstron or GNSS targets, no pypride text products.
+* The planning functions return plain dicts (the JSON of the Rust types), not classes, and are
+  not in the type stub field by field: the fields are those of `doppio plan --json`
+  (`docs/CLI.md`, and the doc comments of `crates/doppio/src/plan.rs`).
+* `plan` builds a planning context per call and does not hand it back: for delays or pointings
+  on a planned schedule, write the VEX file and give it to a `Context` (or to `doppio delay`).
+* `calibrators` reads the catalogue on every call (21 ms): fine for the tens of calls a search
+  along a track makes, not for a loop over thousands of pointings.

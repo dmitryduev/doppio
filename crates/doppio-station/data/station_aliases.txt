@@ -1,0 +1,28 @@
+# canonical station name, then other names under which it appears in VEX files and schedules
+# (pypride cats/station.names, D. Duev 2013; ESA mnemonics). Two-letter IVS codes come from ns-codes.
+BR-VLBA   VLBA_BR BR_VLBA
+FD-VLBA   VLBA_FD FD_VLBA
+HN-VLBA   VLBA_HN HN_VLBA
+KP-VLBA   VLBA_KP KP_VLBA
+LA-VLBA   VLBA_LA LA_VLBA
+MK-VLBA   VLBA_MK MK_VLBA
+NL-VLBA   VLBA_NL NL_VLBA
+OV-VLBA   VLBA_OV OV_VLBA
+PIETOWN   VLBA_PT PT_VLBA PT-VLBA
+SC-VLBA   VLBA_SC SC_VLBA
+GBT-VLBA  GBT_VLBA VLBA_GBT
+HARTRAO   HART
+HOBART26  HOB_MK5
+# SHANGHAI is the EVN/VEX name of the Sheshan 25-m antenna (not the old Shanghai site of glo.sit)
+SESHAN25  SHANGHAI
+WARK12M   WARK
+ATCA-104  ATCA At
+TIDBIN64  DSS43
+PUSHCHIN  PUSH
+ONSALA85  ONS_DBBC
+IRBENE32  IRBENE Ir
+# the Miyun 50-m antenna is BEIJING in the RFC (the glo.sit row MIYUN50 is that position, 0.35 m away)
+BEIJING   MIYUN50
+NWNORCIA  NNO DSS32
+CEBREROS  CEB
+MALARGUE  MLG

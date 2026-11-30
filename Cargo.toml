@@ -1,0 +1,91 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/doppio-core",
+    "crates/doppio-earth",
+    "crates/doppio-ephem",
+    "crates/doppio-station",
+    "crates/doppio-media",
+    "crates/doppio-io",
+    "crates/doppio-data",
+    "crates/doppio-model",
+    "crates/doppio-validate",
+    "crates/doppio",
+    "crates/doppio-cli",
+    "crates/doppio-py",
+    "crates/doppio-tui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+authors = ["Dmitry Duev"]
+repository = "https://github.com/dmitryduev/doppio"
+# Not on crates.io: the crates are one application split into parts, not libraries with an API to keep,
+# and the names `doppio` and `doppio-cli` belong to another project there (docs/RELEASING.md).
+publish = false
+
+[workspace.lints.rustdoc]
+# unit brackets such as [m], [rad] in doc comments are not links
+broken_intra_doc_links = "allow"
+
+[workspace.dependencies]
+doppio-core = { path = "crates/doppio-core" }
+doppio-earth = { path = "crates/doppio-earth" }
+doppio-ephem = { path = "crates/doppio-ephem" }
+doppio-station = { path = "crates/doppio-station" }
+doppio-media = { path = "crates/doppio-media" }
+doppio-io = { path = "crates/doppio-io" }
+doppio-data = { path = "crates/doppio-data" }
+doppio-model = { path = "crates/doppio-model" }
+doppio-validate = { path = "crates/doppio-validate" }
+doppio = { path = "crates/doppio" }
+
+# numerics
+sofars = "0.6.3"
+thiserror = "2"
+rayon = "1.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }  # fixtures must read back bit-exactly
+toml = "1.2"
+
+# data in/out
+ureq = { version = "3.5", features = ["platform-verifier"] }   # DOPPIO_NATIVE_TLS=1
+flate2 = "1.1"
+newtua-lzw-z = "=0.1.0"            # lib name: lzw_z
+arrow-array = "60.1"
+arrow-schema = "60.1"
+parquet = { version = "60.1", default-features = false, features = ["arrow", "zstd"] }
+sha2 = "0.10"
+
+# binaries
+anyhow = "1"
+clap = { version = "4.6", features = ["derive", "env", "wrap_help"] }
+
+# TUI
+ratatui = "0.30.2"
+crossterm = "0.29"
+tachyonfx = "0.25.2"
+tui-big-text = "0.8.10"
+colorous = "1.0.16"
+
+# Python
+pyo3 = { version = "0.30.1", features = ["abi3-py311", "extension-module"] }
+numpy = "0.30"
+pyo3-arrow = "0.21"
+
+# dev only
+insta = "1.49"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+# workspace crates: light optimisation so that tests and examples on real data stay fast
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

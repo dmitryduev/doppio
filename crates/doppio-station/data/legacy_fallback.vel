@@ -1,0 +1,19 @@
+$$  VEL-MODFILE Format 2001.09.26
+$$  Rows of pypride cats/glo.vel, mm/yr
+    ARECIBO             2.03            4.13            9.10  ! NNR-NUVEL1A
+    ATCAPN5           -33.94           -4.75           46.23    NNR-NUVEL1A
+    CEBREROS           -9.90           20.00           11.10    from xxxxxx
+    DAITO              26.60           12.70           16.6     NNR-NUVEL1A
+    DSS14             -17.50            6.44           -4.42    as DSS15
+    DWINGELO          -13.52           17.05            8.73    NNR-NUVEL1A
+    EVPATORI            0.00            0.00            0.00    pima/petrov
+    HITA32              0.00            0.00            0.00    m131229.vex
+    JODRELL1          -11.70           17.04            9.31    xxxxx
+    KALYAZIN            0.00            0.00            0.00    ga035a.vex
+    MALARGUE          -19.93          -20.57           10.46    http://sideshow.jpl.nasa.gov/post/tables/table1.html
+    NWNORCIA          -45.00           10.00           47.00    iz ineta
+    PUSHCHIN          -14.50           14.50            9.90    dali
+    USSURISK          -21.40           -5.30          -10.7     NNR-NUVEL1A
+    VLA               -14.70           -0.60           -8.40    as PIETOWN
+    WSTRBORK          -13.53           17.04            8.73    raes05d.vex
+    YAMAGU32            0.00            0.00            0.00    m131229.vex

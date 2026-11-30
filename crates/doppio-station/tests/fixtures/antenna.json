@@ -1,0 +1,891 @@
+{
+ "cases": [
+  {
+   "station": "EFLSBERG",
+   "mount": "MO_AZEL",
+   "lat": 0.881824113911631,
+   "az": 3.927590651355011,
+   "el": 1.4026505959849,
+   "axis_offset": 0.0103,
+   "projection": 0.16735451979589883,
+   "axis_offset_delay": -5.749816274223143e-12,
+   "temp_antenna_k": 293.1774276098077,
+   "temp_foundation_k": 271.15828759962363,
+   "thermal_delay": -3.2648611083518493e-12
+  },
+  {
+   "station": "EFLSBERG",
+   "mount": "MO_AZEL",
+   "lat": 0.881824113911631,
+   "az": 1.8860003910648933,
+   "el": 1.3679627030013592,
+   "axis_offset": 0.0103,
+   "projection": 0.20144566945321896,
+   "axis_offset_delay": -6.921089373663147e-12,
+   "temp_antenna_k": 262.36061218262296,
+   "temp_foundation_k": 294.9991367353106,
+   "thermal_delay": 5.605905108729721e-12
+  },
+  {
+   "station": "EFLSBERG",
+   "mount": "MO_AZEL",
+   "lat": 0.881824113911631,
+   "az": 5.008134923536883,
+   "el": 0.7732949340318522,
+   "axis_offset": 0.0103,
+   "projection": 0.7156130570452743,
+   "axis_offset_delay": -2.4586390654184925e-11,
+   "temp_antenna_k": 274.27129707277254,
+   "temp_foundation_k": 273.2870244840309,
+   "thermal_delay": -2.1974038696488714e-12
+  },
+  {
+   "station": "EFLSBERG",
+   "mount": "MO_AZEL",
+   "lat": 0.881824113911631,
+   "az": 1.6013928483953153,
+   "el": 0.739782407262026,
+   "axis_offset": 0.0103,
+   "projection": 0.7386152613993165,
+   "axis_offset_delay": -2.5376679730925588e-11,
+   "temp_antenna_k": 282.3319303583181,
+   "temp_foundation_k": 284.2898940829797,
+   "thermal_delay": 5.961274807030505e-14
+  },
+  {
+   "station": "EFLSBERG",
+   "mount": "MO_AZEL",
+   "lat": 0.881824113911631,
+   "az": 6.25491275416809,
+   "el": 1.249369531618129,
+   "axis_offset": 0.0103,
+   "projection": 0.31592060448421666,
+   "axis_offset_delay": -1.0854116370690792e-11,
+   "temp_antenna_k": 287.0371691776465,
+   "temp_foundation_k": 301.7084059072754,
+   "thermal_delay": -1.0842424289648526e-12
+  },
+  {
+   "station": "HARTRAO",
+   "mount": "MO_EQUA",
+   "lat": -0.45186050735357597,
+   "az": 1.3528244492618786,
+   "el": 0.3221495719391422,
+   "axis_offset": 6.6945,
+   "projection": 0.998927799442907,
+   "axis_offset_delay": -2.230650563387602e-08,
+   "temp_antenna_k": 293.7515841709212,
+   "temp_foundation_k": 271.0076803184553,
+   "thermal_delay": 7.048555522602586e-13
+  },
+  {
+   "station": "HARTRAO",
+   "mount": "MO_EQUA",
+   "lat": -0.45186050735357597,
+   "az": 0.22418580334633095,
+   "el": 0.8421328990170742,
+   "axis_offset": 6.6945,
+   "projection": 0.9660671964710861,
+   "axis_offset_delay": -2.1572713636364013e-08,
+   "temp_antenna_k": 287.89824101301156,
+   "temp_foundation_k": 305.93671092771405,
+   "thermal_delay": 7.155014471275362e-14
+  },
+  {
+   "station": "HARTRAO",
+   "mount": "MO_EQUA",
+   "lat": -0.45186050735357597,
+   "az": 3.95354515710956,
+   "el": 0.8410022993640728,
+   "axis_offset": 6.6945,
+   "projection": 0.674640435782052,
+   "axis_offset_delay": -1.5065023408103707e-08,
+   "temp_antenna_k": 289.12493741574013,
+   "temp_foundation_k": 279.15059688109324,
+   "thermal_delay": -3.194609912522675e-15
+  },
+  {
+   "station": "HARTRAO",
+   "mount": "MO_EQUA",
+   "lat": -0.45186050735357597,
+   "az": 0.07410404800117357,
+   "el": 0.36934273823666597,
+   "axis_offset": 6.6945,
+   "projection": 0.7341026990713801,
+   "axis_offset_delay": -1.6392842407440932e-08,
+   "temp_antenna_k": 296.9312848352736,
+   "temp_foundation_k": 277.2742689594798,
+   "thermal_delay": 1.5744673340573893e-12
+  },
+  {
+   "station": "HARTRAO",
+   "mount": "MO_EQUA",
+   "lat": -0.45186050735357597,
+   "az": 2.321865117245137,
+   "el": 0.09274114738522948,
+   "axis_offset": 6.6945,
+   "projection": 0.7584524877050866,
+   "axis_offset_delay": -1.6936584104933358e-08,
+   "temp_antenna_k": 302.4519091920698,
+   "temp_foundation_k": 275.42844324245755,
+   "thermal_delay": 4.421164583126147e-12
+  },
+  {
+   "station": "HOBART26",
+   "mount": "MO_XYEA",
+   "lat": -0.7470637517066449,
+   "az": 1.681376018646652,
+   "el": 1.3779008088434064,
+   "axis_offset": 8.1905,
+   "projection": 0.98168124665521,
+   "axis_offset_delay": -2.6820088485112914e-08,
+   "temp_antenna_k": 286.7416323947369,
+   "temp_foundation_k": 300.23600985463474,
+   "thermal_delay": -2.2996225537193834e-13
+  },
+  {
+   "station": "HOBART26",
+   "mount": "MO_XYEA",
+   "lat": -0.7470637517066449,
+   "az": 4.019461504083831,
+   "el": 1.1747594700762805,
+   "axis_offset": 8.1905,
+   "projection": 0.9549397904586212,
+   "axis_offset_delay": -2.6089496733608078e-08,
+   "temp_antenna_k": 270.0098242025218,
+   "temp_foundation_k": 287.99575285505955,
+   "thermal_delay": 8.945301149115807e-12
+  },
+  {
+   "station": "HOBART26",
+   "mount": "MO_XYEA",
+   "lat": -0.7470637517066449,
+   "az": 3.1904270545160798,
+   "el": 1.3647167087472527,
+   "axis_offset": 8.1905,
+   "projection": 0.9999501114744151,
+   "axis_offset_delay": -2.7319204234388036e-08,
+   "temp_antenna_k": 280.8005623605663,
+   "temp_foundation_k": 290.2773626882885,
+   "thermal_delay": 3.2841752038839154e-12
+  },
+  {
+   "station": "HOBART26",
+   "mount": "MO_XYEA",
+   "lat": -0.7470637517066449,
+   "az": 0.3722890486115281,
+   "el": 0.6555643646444309,
+   "axis_offset": 8.1905,
+   "projection": 0.9575265863981904,
+   "axis_offset_delay": -2.616016946595227e-08,
+   "temp_antenna_k": 279.27145385032827,
+   "temp_foundation_k": 272.35798916281806,
+   "thermal_delay": 2.7149291610881307e-12
+  },
+  {
+   "station": "HOBART26",
+   "mount": "MO_XYEA",
+   "lat": -0.7470637517066449,
+   "az": 5.12920357960686,
+   "el": 0.6435636049214923,
+   "axis_offset": 8.1905,
+   "projection": 0.6818711993591206,
+   "axis_offset_delay": -1.86291079355668e-08,
+   "temp_antenna_k": 305.4999153764488,
+   "temp_foundation_k": 289.9496677204244,
+   "thermal_delay": -5.517861929777487e-12
+  },
+  {
+   "station": "WESTFORD",
+   "mount": "MO_AZEL",
+   "lat": 0.7437354088230917,
+   "az": 3.801680564080844,
+   "el": 1.0226183025023978,
+   "axis_offset": 0.3186,
+   "projection": 0.5211330832659529,
+   "axis_offset_delay": -5.538264752762146e-10,
+   "temp_antenna_k": 289.1080097525115,
+   "temp_foundation_k": 268.08152076673474,
+   "thermal_delay": 2.234867318987101e-12
+  },
+  {
+   "station": "WESTFORD",
+   "mount": "MO_AZEL",
+   "lat": 0.7437354088230917,
+   "az": 2.7665711075901207,
+   "el": 0.43848557445568137,
+   "axis_offset": 0.3186,
+   "projection": 0.9053956790627593,
+   "axis_offset_delay": -9.62195864678474e-10,
+   "temp_antenna_k": 278.14993192415926,
+   "temp_foundation_k": 265.9181637572698,
+   "thermal_delay": 2.9793684298361526e-12
+  },
+  {
+   "station": "WESTFORD",
+   "mount": "MO_AZEL",
+   "lat": 0.7437354088230917,
+   "az": 6.0810429902262095,
+   "el": 0.4024788445827596,
+   "axis_offset": 0.3186,
+   "projection": 0.9200928576365142,
+   "axis_offset_delay": -9.778150737967979e-10,
+   "temp_antenna_k": 288.92060650445137,
+   "temp_foundation_k": 274.0668032591628,
+   "thermal_delay": 1.969276574211807e-13
+  },
+  {
+   "station": "WESTFORD",
+   "mount": "MO_AZEL",
+   "lat": 0.7437354088230917,
+   "az": 5.491987928045793,
+   "el": 1.0581239758957708,
+   "axis_offset": 0.3186,
+   "projection": 0.4905077805287034,
+   "axis_offset_delay": -5.212798878230783e-10,
+   "temp_antenna_k": 267.31463263233223,
+   "temp_foundation_k": 295.8529728349821,
+   "thermal_delay": -3.622200011039876e-14
+  },
+  {
+   "station": "WESTFORD",
+   "mount": "MO_AZEL",
+   "lat": 0.7437354088230917,
+   "az": 5.937284464984357,
+   "el": 1.412477688517692,
+   "axis_offset": 0.3186,
+   "projection": 0.1576580960359364,
+   "axis_offset_delay": -1.6754880937348108e-10,
+   "temp_antenna_k": 284.83876591437104,
+   "temp_foundation_k": 267.86839815043703,
+   "thermal_delay": 4.057851074792083e-12
+  },
+  {
+   "station": "RICHMOND",
+   "mount": "MO_RICH",
+   "lat": 0.4470451439473236,
+   "az": 1.2092838037534581,
+   "el": 1.4476472477279319,
+   "axis_offset": 5.1848,
+   "projection": 0.7522214338218678,
+   "axis_offset_delay": -1.3009392284577152e-08,
+   "temp_antenna_k": 299.8430595066905,
+   "temp_foundation_k": 284.97209993795644,
+   "thermal_delay": 8.981153853863548e-13
+  },
+  {
+   "station": "RICHMOND",
+   "mount": "MO_RICH",
+   "lat": 0.4470451439473236,
+   "az": 5.554693288326078,
+   "el": 1.0278597086761267,
+   "axis_offset": 5.1848,
+   "projection": 0.5434774497830563,
+   "axis_offset_delay": -9.399242063771965e-09,
+   "temp_antenna_k": 300.53777097895227,
+   "temp_foundation_k": 292.8015134451968,
+   "thermal_delay": 1.3169818827184827e-12
+  },
+  {
+   "station": "RICHMOND",
+   "mount": "MO_RICH",
+   "lat": 0.4470451439473236,
+   "az": 2.5821081907575194,
+   "el": 0.43837598648151727,
+   "axis_offset": 5.1848,
+   "projection": 0.9442691813628489,
+   "axis_offset_delay": -1.6330787252593587e-08,
+   "temp_antenna_k": 279.27229146764955,
+   "temp_foundation_k": 312.7987523243708,
+   "thermal_delay": -7.19217830095104e-12
+  },
+  {
+   "station": "RICHMOND",
+   "mount": "MO_RICH",
+   "lat": 0.4470451439473236,
+   "az": 2.938835626010251,
+   "el": 0.8901415979916748,
+   "axis_offset": 5.1848,
+   "projection": 0.9999408581883391,
+   "axis_offset_delay": -1.729360837201215e-08,
+   "temp_antenna_k": 290.63653239120896,
+   "temp_foundation_k": 307.8029967941971,
+   "thermal_delay": -2.6866254592136757e-12
+  },
+  {
+   "station": "RICHMOND",
+   "mount": "MO_RICH",
+   "lat": 0.4470451439473236,
+   "az": 0.15831660840852302,
+   "el": 0.6329185710301243,
+   "axis_offset": 5.1848,
+   "projection": 0.13554403687691327,
+   "axis_offset_delay": -2.3441841302072378e-09,
+   "temp_antenna_k": 278.96401177536444,
+   "temp_foundation_k": 282.66568408820035,
+   "thermal_delay": -1.0465197609495588e-11
+  },
+  {
+   "station": "GILCREEK",
+   "mount": "MO_XYNO",
+   "lat": 1.1340870226778834,
+   "az": 6.0767715825134045,
+   "el": 1.0515940586771828,
+   "axis_offset": 7.2847,
+   "projection": 0.8741507217991304,
+   "axis_offset_delay": -2.1241113954541596e-08,
+   "temp_antenna_k": 266.97880985557924,
+   "temp_foundation_k": 270.79960431641916,
+   "thermal_delay": 9.961849021265407e-13
+  },
+  {
+   "station": "GILCREEK",
+   "mount": "MO_XYNO",
+   "lat": 1.1340870226778834,
+   "az": 5.484021995225233,
+   "el": 0.5919056572032971,
+   "axis_offset": 7.2847,
+   "projection": 0.815554609929213,
+   "axis_offset_delay": -1.9817278615299047e-08,
+   "temp_antenna_k": 273.46163929158854,
+   "temp_foundation_k": 277.1973749335817,
+   "thermal_delay": -7.065873479978336e-13
+  },
+  {
+   "station": "GILCREEK",
+   "mount": "MO_XYNO",
+   "lat": 1.1340870226778834,
+   "az": 2.2331306217633324,
+   "el": 0.8483045920435619,
+   "axis_offset": 7.2847,
+   "projection": 0.9135860539873921,
+   "axis_offset_delay": -2.2199358755989635e-08,
+   "temp_antenna_k": 280.4598953311409,
+   "temp_foundation_k": 286.217172559622,
+   "thermal_delay": -3.4531140604266855e-12
+  },
+  {
+   "station": "GILCREEK",
+   "mount": "MO_XYNO",
+   "lat": 1.1340870226778834,
+   "az": 0.9491522860813241,
+   "el": 1.4557307652089744,
+   "axis_offset": 7.2847,
+   "projection": 0.997762149849896,
+   "axis_offset_delay": -2.4244765800651118e-08,
+   "temp_antenna_k": 250.05715463261726,
+   "temp_foundation_k": 279.9691001439101,
+   "thermal_delay": 8.792392877448977e-12
+  },
+  {
+   "station": "GILCREEK",
+   "mount": "MO_XYNO",
+   "lat": 1.1340870226778834,
+   "az": 5.092690271324156,
+   "el": 0.2877730344136798,
+   "axis_offset": 7.2847,
+   "projection": 0.9345103843521848,
+   "axis_offset_delay": -2.2707802065155224e-08,
+   "temp_antenna_k": 266.6061460365274,
+   "temp_foundation_k": 282.4602511198018,
+   "thermal_delay": 1.355541810047929e-13
+  },
+  {
+   "station": "ONSALA60",
+   "mount": "MO_AZEL",
+   "lat": 1.0017456868161614,
+   "az": 0.08966852934231824,
+   "el": 1.0086398005558694,
+   "axis_offset": -0.006,
+   "projection": 0.5330120892144988,
+   "axis_offset_delay": 1.066762171611066e-11,
+   "temp_antenna_k": 293.8709463239213,
+   "temp_foundation_k": 282.67014331288834,
+   "thermal_delay": 1.7339819296010616e-12
+  },
+  {
+   "station": "ONSALA60",
+   "mount": "MO_AZEL",
+   "lat": 1.0017456868161614,
+   "az": 4.560646414431407,
+   "el": 0.4192206258591128,
+   "axis_offset": -0.006,
+   "projection": 0.9134064609168486,
+   "axis_offset_delay": 1.828077598103249e-11,
+   "temp_antenna_k": 270.0908459197069,
+   "temp_foundation_k": 276.675078022014,
+   "thermal_delay": -1.730391639276726e-12
+  },
+  {
+   "station": "ONSALA60",
+   "mount": "MO_AZEL",
+   "lat": 1.0017456868161614,
+   "az": 1.1272413164293509,
+   "el": 0.5946190308427376,
+   "axis_offset": -0.006,
+   "projection": 0.8283619752845641,
+   "axis_offset_delay": 1.6578708766940977e-11,
+   "temp_antenna_k": 300.07496245643256,
+   "temp_foundation_k": 285.0833087044448,
+   "thermal_delay": 2.882294461285385e-12
+  },
+  {
+   "station": "ONSALA60",
+   "mount": "MO_AZEL",
+   "lat": 1.0017456868161614,
+   "az": 2.136710684659578,
+   "el": 0.4853423463344025,
+   "axis_offset": -0.006,
+   "projection": 0.8845152925463214,
+   "axis_offset_delay": 1.770255259482855e-11,
+   "temp_antenna_k": 300.2315796283009,
+   "temp_foundation_k": 279.9291283858845,
+   "thermal_delay": 4.119658871456977e-12
+  },
+  {
+   "station": "ONSALA60",
+   "mount": "MO_AZEL",
+   "lat": 1.0017456868161614,
+   "az": 6.160001893968911,
+   "el": 0.8430621699439058,
+   "axis_offset": -0.006,
+   "projection": 0.6651794762654051,
+   "axis_offset_delay": 1.331279940869103e-11,
+   "temp_antenna_k": 282.99664516104895,
+   "temp_foundation_k": 298.01162094864003,
+   "thermal_delay": -4.317149547612748e-12
+  },
+  {
+   "station": "MEDICINA",
+   "mount": "MO_AZEL",
+   "lat": 0.7770293096341354,
+   "az": 4.666945328780452,
+   "el": 0.9385480225704707,
+   "axis_offset": 1.8301,
+   "projection": 0.5909599590471271,
+   "axis_offset_delay": -3.6075484629174604e-09,
+   "temp_antenna_k": 284.8159801534503,
+   "temp_foundation_k": 302.8775143767312,
+   "thermal_delay": 3.087872189743417e-13
+  },
+  {
+   "station": "MEDICINA",
+   "mount": "MO_AZEL",
+   "lat": 0.7770293096341354,
+   "az": 2.5864490408520067,
+   "el": 1.440102658509278,
+   "axis_offset": 1.8301,
+   "projection": 0.13032192641503498,
+   "axis_offset_delay": -7.955575638002059e-10,
+   "temp_antenna_k": 270.4986140848744,
+   "temp_foundation_k": 284.9498744760465,
+   "thermal_delay": 8.22080888888531e-12
+  },
+  {
+   "station": "MEDICINA",
+   "mount": "MO_AZEL",
+   "lat": 0.7770293096341354,
+   "az": 3.2642078831186128,
+   "el": 1.4814146722533907,
+   "axis_offset": 1.8301,
+   "projection": 0.08926268920534218,
+   "axis_offset_delay": -5.449091301512886e-10,
+   "temp_antenna_k": 277.7899698665903,
+   "temp_foundation_k": 299.9915658904843,
+   "thermal_delay": 3.819570370850971e-12
+  },
+  {
+   "station": "MEDICINA",
+   "mount": "MO_AZEL",
+   "lat": 0.7770293096341354,
+   "az": 4.250393904561306,
+   "el": 1.1385693067448224,
+   "axis_offset": 1.8301,
+   "projection": 0.41889405194568413,
+   "axis_offset_delay": -2.5571624102224633e-09,
+   "temp_antenna_k": 292.9348873136081,
+   "temp_foundation_k": 306.6124283384632,
+   "thermal_delay": -3.402635788880649e-12
+  },
+  {
+   "station": "MEDICINA",
+   "mount": "MO_AZEL",
+   "lat": 0.7770293096341354,
+   "az": 2.0902992564876612,
+   "el": 0.6711689297164842,
+   "axis_offset": 1.8301,
+   "projection": 0.7830952415667899,
+   "axis_offset_delay": -4.780449151897551e-09,
+   "temp_antenna_k": 275.8664700885406,
+   "temp_foundation_k": 269.7781622108908,
+   "thermal_delay": 4.109878884845702e-12
+  },
+  {
+   "station": "YEBES40M",
+   "mount": "MO_AZEL",
+   "lat": 0.7072894433829461,
+   "az": 1.3377416424471777,
+   "el": 1.4294073674258734,
+   "axis_offset": 1.9968,
+   "projection": 0.14091834938346975,
+   "axis_offset_delay": -9.38601864523598e-10,
+   "temp_antenna_k": 298.35675268633554,
+   "temp_foundation_k": 269.24622965970315,
+   "thermal_delay": 1.480423945113516e-11
+  },
+  {
+   "station": "YEBES40M",
+   "mount": "MO_AZEL",
+   "lat": 0.7072894433829461,
+   "az": 3.7936555006541397,
+   "el": 0.7898052169862877,
+   "axis_offset": 1.9968,
+   "projection": 0.7039836670504688,
+   "axis_offset_delay": -4.688959141081448e-09,
+   "temp_antenna_k": 288.53739481953113,
+   "temp_foundation_k": 291.1210002643625,
+   "thermal_delay": 2.208824599062944e-14
+  },
+  {
+   "station": "YEBES40M",
+   "mount": "MO_AZEL",
+   "lat": 0.7072894433829461,
+   "az": 1.926798407460132,
+   "el": 1.4966804132280342,
+   "axis_offset": 1.9968,
+   "projection": 0.07404807699935914,
+   "axis_offset_delay": -4.93205203155312e-10,
+   "temp_antenna_k": 283.383601402445,
+   "temp_foundation_k": 289.8740341945963,
+   "thermal_delay": -3.18494423206515e-12
+  },
+  {
+   "station": "YEBES40M",
+   "mount": "MO_AZEL",
+   "lat": 0.7072894433829461,
+   "az": 3.991243825414436,
+   "el": 0.35686239860207275,
+   "axis_offset": 1.9968,
+   "projection": 0.936997511256927,
+   "axis_offset_delay": -6.240972981641292e-09,
+   "temp_antenna_k": 267.22461672625496,
+   "temp_foundation_k": 281.210672939919,
+   "thermal_delay": -1.0592199252213928e-11
+  },
+  {
+   "station": "YEBES40M",
+   "mount": "MO_AZEL",
+   "lat": 0.7072894433829461,
+   "az": 4.800542625919706,
+   "el": 1.282444027133473,
+   "axis_offset": 1.9968,
+   "projection": 0.2843729388930384,
+   "axis_offset_delay": -1.8940966299479724e-09,
+   "temp_antenna_k": 293.94956996008256,
+   "temp_foundation_k": 269.2781981010089,
+   "thermal_delay": 1.2084680650104056e-11
+  }
+ ],
+ "gravity": [
+  {
+   "station": "EFLSBERG",
+   "el_deg": 1.0,
+   "delay_s": -3.24049032e-10,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 5.31,
+   "delay_s": -3.0459146830584323e-10,
+   "natural_minus_notaknot_s": 5.400250615707591e-18
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 7.5,
+   "delay_s": -2.9454491778977893e-10,
+   "natural_minus_notaknot_s": 3.7162446926686245e-19
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 17.77,
+   "delay_s": -2.4615390577158177e-10,
+   "natural_minus_notaknot_s": 3.318518793093972e-25
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 33.3,
+   "delay_s": -1.707998138194243e-10,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 45.5,
+   "delay_s": -1.1344024428068939e-10,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 61.25,
+   "delay_s": -4.986980871706493e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 80.1,
+   "delay_s": -4.505741395651274e-12,
+   "natural_minus_notaknot_s": 9.552497086673384e-21
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 88.9,
+   "delay_s": 3.0471628975785745e-13,
+   "natural_minus_notaknot_s": 9.766300808164508e-16
+  },
+  {
+   "station": "EFLSBERG",
+   "el_deg": 90.0,
+   "delay_s": 6.0048e-14,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 1.0,
+   "delay_s": 3.2949672e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 5.31,
+   "delay_s": 3.1799656095430526e-11,
+   "natural_minus_notaknot_s": -3.405736578088181e-20
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 7.5,
+   "delay_s": 3.121155148384219e-11,
+   "natural_minus_notaknot_s": -2.3436979716962012e-21
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 17.77,
+   "delay_s": 2.84511820006419e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 33.3,
+   "delay_s": 2.44077958964813e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 45.5,
+   "delay_s": 2.1518710383916283e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 61.25,
+   "delay_s": 1.8384519881138366e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 80.1,
+   "delay_s": 1.581640206397344e-11,
+   "natural_minus_notaknot_s": -7.789689533410637e-22
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 88.9,
+   "delay_s": 1.5134558143012934e-11,
+   "natural_minus_notaknot_s": -7.964036875836199e-17
+  },
+  {
+   "station": "ONSALA60",
+   "el_deg": 90.0,
+   "delay_s": 1.5075384000000002e-11,
+   "natural_minus_notaknot_s": -2.9629632081196177e-27
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 1.0,
+   "delay_s": 1.64718336e-10,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 5.31,
+   "delay_s": 1.5182203976313604e-10,
+   "natural_minus_notaknot_s": 9.974592588264387e-19
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 7.5,
+   "delay_s": 1.453201547477304e-10,
+   "natural_minus_notaknot_s": 6.864130938311064e-20
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 17.77,
+   "delay_s": 1.1557922689513397e-10,
+   "natural_minus_notaknot_s": 7.111111699487082e-26
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 33.3,
+   "delay_s": 7.452674099208361e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 45.5,
+   "delay_s": 4.717650643092147e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 61.25,
+   "delay_s": 2.019344995850975e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 80.1,
+   "delay_s": 2.4359535961375278e-12,
+   "natural_minus_notaknot_s": -2.7977794907485532e-21
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 88.9,
+   "delay_s": 3.1886417911917336e-14,
+   "natural_minus_notaknot_s": -2.860399074847602e-16
+  },
+  {
+   "station": "YEBES40M",
+   "el_deg": 90.0,
+   "delay_s": 0.0,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 0.0,
+   "delay_s": 1.2333192e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 5.31,
+   "delay_s": 1.1316469264501741e-11,
+   "natural_minus_notaknot_s": 8.202537715717995e-19
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 7.5,
+   "delay_s": 1.0900363146878192e-11,
+   "natural_minus_notaknot_s": 5.644670837412491e-20
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 17.77,
+   "delay_s": 8.969211371595763e-12,
+   "natural_minus_notaknot_s": 5.185185614209331e-26
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 33.3,
+   "delay_s": 6.223988919722172e-12,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 45.5,
+   "delay_s": 4.299869442276538e-12,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 61.25,
+   "delay_s": 2.2330816736281676e-12,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 80.1,
+   "delay_s": 5.238099296091555e-13,
+   "natural_minus_notaknot_s": -2.4303483492360553e-22
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 88.9,
+   "delay_s": 4.4227180444079434e-14,
+   "natural_minus_notaknot_s": -2.4847438455509946e-17
+  },
+  {
+   "station": "WETTZELL",
+   "el_deg": 90.0,
+   "delay_s": 0.0,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 1.0,
+   "delay_s": 7.30584e-13,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 5.31,
+   "delay_s": 3.784404124953116e-12,
+   "natural_minus_notaknot_s": -2.0202075938193785e-18
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 7.5,
+   "delay_s": 5.278234286974946e-12,
+   "natural_minus_notaknot_s": -1.3902291742873274e-19
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 17.77,
+   "delay_s": 1.1776763546399927e-11,
+   "natural_minus_notaknot_s": -1.2888889955320335e-25
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 33.3,
+   "delay_s": 2.0000224359272724e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 45.5,
+   "delay_s": 2.5106091545454547e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 61.25,
+   "delay_s": 2.993483781818181e-11,
+   "natural_minus_notaknot_s": 0.0
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 80.1,
+   "delay_s": 3.3102441086629896e-11,
+   "natural_minus_notaknot_s": 8.724919240421514e-22
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 88.9,
+   "delay_s": 3.360791856735982e-11,
+   "natural_minus_notaknot_s": 8.920233766211538e-17
+  },
+  {
+   "station": "MEDICINA",
+   "el_deg": 90.0,
+   "delay_s": 3.3626879999999993e-11,
+   "natural_minus_notaknot_s": 5.9259264162392354e-27
+  }
+ ]
+}

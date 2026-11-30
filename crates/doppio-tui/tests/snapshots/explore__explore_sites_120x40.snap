@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan                                           explore · 31 spacecraft · 238 stations
+╭ stations · 238 ──────────╮╭ stations · centred on the selection ×1 ────╮╭ EFLSBERG ──────────────────────────────────╮
+│● Sv SVETLOE         32 m ││       ∙                 ·                  ││ Eb EFLSBERG                                │
+│• Sw SVERT13V        13 m ││                                            ││ also         Ef                            │
+│● Zc ZELENCHK        32 m ││     ✦                ∙   ✦                 ││ ids          DOMES 14209S001 · CDP 7203    │
+│● Mc MEDICINA        32 m ││         ·                                  ││                                            │
+│● Nt NOTO            32 m ││ ·      .                ·                  ││ latitude     50.5248° N                    │
+│● Ma MATERA          20 m ││                 ·                          ││ longitude    6.8836° E                     │
+│● Ch CHLBOLTN        26 m ││                     .                      ││ height       416.8 m above GRS80           │
+│• Cn CARNUSTY         5 m ││              ⡀⢤⣐⡰⠬⠬⠬⠬⠬⢬⠬⠴⢔⣐⡠⢀⢀        .∙ · ││ ITRF X       +4033947.311 m                │
+│● 65 DSS65           34 m ││          ⠠⣂⠥⠓⠉⠝•••••⣶⣗⣿⢥⢤⣥⣤⡍⢕⣒⡬⣂⠄⡀         ││      Y       +486990.813 m                 │
+│● 6a DSS65A          34 m ││       ⡀⢔•⣪•⣷⣞⣿•⢕⡵●⠷⡛⠅⢹⠝⠓⣷⢽⢟⢟⢧⣷⣿•●●⡠⡀       ││      Z       +4900431.084 m                │
+│● 56 DSS56           34 m ││     ⠠⢰•●●⢝●⣵•⢽⣿⣿⣿⣧⣄⠱⡄⡇⡤⠛⢟⢋⣗⣕⣕⣝⣕⢕·•●●⣡⢀     ││ on           2013-12-29                    │
+│• Yb YEBES           14 m ││    ⡐⣽●••⢕⢕⣵⣷⣵⣿⢿⣿⣿⣷⣶⡻⣾⠿⡮⠭⠵⣿⣟⢕⢕⢕⢝⣕⢕⢝⢝●●●⡢    ││ source       ITRF2020-u2024 (14209S001, 2  │
+│● Ys YEBES40M        40 m ││   ⢬•●●⣵⢕⣗⡟⣼⢿⣿⣿⢟⣡⢟⢟⣽⣿⢼⣙⣌⣗⣄⡅⣽⣟⢕⢷⢵⣗⢕●⢕⢕⢕●⣷⡡⡀  ││              solutions); antenna: IVS      │
+│• Yj RAEGYEB         13 m ││ ⢀⢬⣿⣿⢝•●⢕⢝⣽⢿⣟⠯⣫⢞⢗⢕⣕⡽⠃⡆●⠟⠍⠍⠿⣾⢟⢗⢕⣽⢕⢕⢕⢕⣕⢕⢕⢿⢟⡔⡀ ││              antenna-info 2025-10-26       │
+│● Wz WETTZELL        20 m ││ ⣂⢿⣗•●●●⣗⣷⣵⡏⠉⢶⡵⠗⢳⢟⣋⡄⠁⡅⠁•⢗⢖⣿⢗⢕⢕⢵⢕⢕⢕⢕⢕●⢷⣕⢽●⡾⣐ ││                                            │
+│• Wn WETTZ13N        13 m ││⢐⣸⣟●⡇⠅⠁⢝⠟⢿•⠄⠁⠄⠉⡶⢅⣜•⠄⢡⢅⢽⢕⣟●⣝⢵⢗⢝⢕⢷⣕⢕⢕⢕⢕⢕⢝⢿⣕⢽⣇⡂││ mount        azimuth-elevation             │
+│• Ws WETTZ13S        13 m ││⡂⣿⢻⡇⠹•⡡⠎⠁⠄⠁⠄⠁⠄⡑⠅⠁⠄⠉⣽•⠾●⣿·•⢷··⢕⢕⢕⣝⢕⢕⢕⢕·⢵⢗⢽⡿⣾⢐││ axis offset  0.0103 m                      │
+│• Tg TIGOWTZL         6 m ││⡂⣿⡹⡇⠁⡵⡁⠄⠁⠄⠁⠄⠁⠔⠁⠄⠁⠄⠽·●·••·⢕⢝⢕⢕⣕⢕⣟⢷⣕⢵⢕⢕⢕⢟⢕⢽⠼⣿⢐││ diameter     100 m (IVS antenna            │
+│● Eb EFLSBERG       100 m ││⡂⣿⢧●⡝⠄⠑⢆⠁⠄⠁⠄⡱⠅⠁⠄⠁⠄⠁•⣟⢕◉Eb⢕⢕⡽●⣗●⢕⢽⢽⢕⢵⣵⢟⣕⣵⢽⡅⣿⢙││              information)                  │
+│• Ki KIRSBERG         4 m ││⢂⡷⣝⡾⠁⠄⠁⠄⠉⢆⡁⢤⠃•⠁⠄⠁⣼●●•⠗•●●⣷⣷⣟⣗⣵⣕⢕⢕⢕⣵⣿⣵⡏⠁⠌⠳⢿⢻⡐││ SEFD est.    35 Jy, an estimate from the   │
+│● Sh SESHAN25        25 m ││⢐⢱⢷⣷⠁⠄⠁⠄⠁⠄⢉⠕⠣⢄⢁⠄⠁⣬⢷⢿⢗⢖⢟⡞●⠄⣛⣞⣹⣭⣷⢕⢟⢝⢝⢞⢵⢧⠁⠄⠁⡜⣎⠂││              dish (50 K, 50 % efficiency)  │
+│● Km KUNMING         40 m ││ ⢊⡖⣷⣧⠄⠁⠄⠁⠄⠝⠄⠁⠄⢁⣭⢝⢗⢗⢽⢕⢵⢵⢽⢽⢞⢗⢟⢝⣟⢿⡷⣕⢕⢕⣕⠏⠌⡇⢄⠝⢰⡑ ││              that says nothing about which │
+│● Ur URUMQI          25 m ││.⠈⠜⣵⢝⢄⡁⠄⠁⢄⠇⠄⠁⠄⣟⢕⢕⢕⢕⢽⢕⢕⢕⢕⢕⢕⢕⢕⢕⢷⢕⢝⢯⢷⣕⢿⠃⢄⡧⠎⢡⢓  ││              receivers it has              │
+│· Um URUMQI13             ││  ⠈⢜⣕⢝⢯•⣁⢼⠁⠄⠁⠴⣕⢕⢕⢕⢕⢝⢕⢕⢕⢕⢕⢕⢕⢕⢕⢝⢕⢕⢕⢕⢕⡟⡡⠇⡇⡰⠡⠂  ││                                            │
+│● T6 TIANMA65        65 m ││    ⢂⢣⣑⢝⡇⢽⠣⡄⡁⠄⠉⢷⣕⢕⢕⢽⢕⢕⢕⢕⢕⢕⢕⢕⢕⢝⣕⢕⢕⡵⠋⠄⢁⣼⢕⠅⠁   ││                                            │
+│• S6 SESHAN13        13 m ││  ·  ⠈⢜⠻⡁⠼⡅⠄⠉⠅⠓⠆⠭⠍⣙⢽⣉⢗⣳⣕⢕⣕⢵⢕⢕⢗⣟⢕⢽⣅⣵⢟⢽⠩⠂     ││                                            │
+│● Ka KASHIMA         26 m ││  .    ⠈⠌⡳⢷⢄⠁⠄⠁⠄⠁⠄⠁⢼⠁⠄⠉⠵⣕⢕⢕⢕⢕⢽⢕⣵⣻⡿⢟⠅⠂       ││                                            │
+│● Kb KASHIM34        34 m ││          ⠑⠩⢛⠶⣑⡤⢅⡄⣁⢼⠁⠄⠁⠼⣕⣕⣕⣵●⡿⠯⡳⠙⠈          ││                                            │
+│• K1 KASHIM11        11 m ││             ⠈⠈⠘⠍⠕⡒⡛⡓⡛⡛⡚⡛⡛⠏⠍⠃⠂⠁             ││                                            │
+│• Mz MIZUSGSI         5 m ││   ✦                   .                    ││                                            │
+│• Mn MIZNAO10        10 m ││           ∙                                ││                                            │
+│● Vm VERAMZSW        20 m ││   .                                        ││                                            │
+│• Kg KOGANEI         11 m ││      ·                                     ││                                            │
+│● Uc UCHINOUR        34 m ││                                            ││                                            │
+│● Ud USUDA64         64 m ││                  ·                  ·      ││                                            │
+│● Ts TSUKUB32        32 m ││ ◉ selected  ● dish ≥ 20 m (bright: ≥ 50 m)…││                                            │
+╰──────────────────────────╯╰────────────────────────────────────────────╯╰────────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ━━━●────── v V view  z Z zoom  / filter  space play  ←→ time  0 now  ? help  q quit

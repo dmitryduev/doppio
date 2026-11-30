@@ -1,0 +1,52 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, 160, 48))"
+---
+ crema   1 Spacecraft  2 Sites  3 Plan                                                                                   explore · 31 spacecraft · 238 stations
+╭ plan · 6 stations ─────────────╮╭ proposals · plans.json ────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│── request · h l change ────────││ question     Mars Express on the evening of 2013-12-28                                                                     │
+│  spacecraft       Mars Express ││ from         an agent · 2013-12-27 09:00:00 UTC                                                                            │
+│  band                        X ││                                                                                                                            │
+│  from         2013-12-28 18:00 ││ ▸ a        evening, as it comes                                                              ✗ 1 of 4 claims contradicted  │
+│  range                     5 h ││   b        Doppler only                                                                ✗ no plan: no calibrator catalogue  │
+│  observe           each window ││                                                                                                                            │
+│  elevation ≥               10° ││── a · evening, as it comes ────────────────────────────────────────────────────────────────────────────────────────────────│
+│  Sun ≥                     10° ││ Six southern and eastern stations see it together in the evening.                                                          │
+│  calibrator ≤               5° ││                                                                                                                            │
+│  unresolved ≥          0.05 Jy ││ request      mex · HOBART12,YARRA12M,KATH12M,URUMQI,HARTRAO,TIANMA65 · 2013-12-28T18:00:00 to 2013-12-28T23:00:00 ·        │
+│  stations ≥                  2 ││              elevation ≥ 12.5° · cycle 240 s                                                                               │
+│  calibrator           the best ││                                                                                                                            │
+│  mode         phase-referenced ││                    the proposer claims                         crema's planner, same request                               │
+│── array · x takes out ─────────││ window start                                                   2013-12-28 18:00                                            │
+│● Ur URUMQI                25 m ││ window                                                         5.00 h                                                      │
+│● T6 TIANMA65              65 m ││ stations           7                                           5                                          ✗ contradicted   │
+│● Hh HARTRAO               26 m ││ baseline-hours                                                 42.8                                                        │
+│● Yg YARRA12M              12 m ││ longest baseline                                               9858 km                                                     │
+│● Hb HOBART12              12 m ││ from the Sun                                                   86.7°                                                       │
+│● Ke KATH12M               12 m ││ calibrator         J-NEAR                                      J-NEAR (J-NEAR)                            ✓                │
+│── stations · x takes in ───────││ separation_deg     1.5                                         1.45° in mid-window                        ✓                │
+│· Gr GRASSE                 5 m ││ unresolved flux                                                0.300 Jy                                                    │
+│· Bs BREST                  5 m ││ calibrator SNR                                                 28 on the median baseline                                   │
+│· Tn TROMSONO               5 m ││ scans                                                          144                                                         │
+│· Ny NYALES20              20 m ││ on the target                                                  1.70 h                                                      │
+│· Tl TRYSILNO               4 m ││ beam                                                           0.74 mas                                                    │
+│· Ns NYALE13S              13 m ││ elevation_ok       true                                        no number of that name                                      │
+│· Nn NYALE13N              13 m ││                                                                                                                            │
+│· On ONSALA60              20 m ││                                                                                                                            │
+│· Oe ONSA13NE              13 m ││                                                                                                                            │
+│· Ow ONSA13SW              13 m ││                                                                                                                            │
+│· Mv METSHOVI               5 m ││                                                                                                                            │
+│· Mh METSAHOV              14 m ││                                                                                                                            │
+│· Sm CRIMEA                22 m ││                                                                                                                            │
+│· Bd BADARY                32 m ││                                                                                                                            │
+│· Sv SVETLOE               32 m ││                                                                                                                            │
+│· Sw SVERT13V              13 m ││                                                                                                                            │
+│· Zc ZELENCHK              32 m ││                                                                                                                            │
+│· Mc MEDICINA              32 m ││                                                                                                                            │
+│· Nt NOTO                  32 m ││                                                                                                                            │
+│· Ma MATERA                20 m ││                                                                                                                            │
+│· Ch CHLBOLTN              26 m ││                                                                                                                            │
+│· Cn CARNUSTY               5 m ││                                                                                                                            │
+│· 65 DSS65                 34 m ││ p P the next / the one before · enter takes it into the request · e writes the VEX file and the decision                   │
+╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ ×1      2013-12-28 19:00:00 UTC  ✗ proposal b: no calibrator catalogue  ━━━━━━━━━━●── h l change  x pick  o open  space play  ←→ time  0 now  ? help  q quit

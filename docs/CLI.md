@@ -1,0 +1,974 @@
+# The `doppio` command line
+
+`doppio` turns a VEX experiment into delays, Doppler predictions, pointings, uvw and the delay
+tables the SFXC correlator reads. It is the crate `crates/doppio-cli` on top of the pipeline crate
+`doppio`; nothing here computes physics of its own.
+
+```
+cargo build -p doppio-cli          # target/debug/doppio (the dev profile is optimised)
+```
+
+Every block below is a real invocation with its real output, captured on 2026-11-21 from the
+repository root with
+
+```
+export DOPPIO_DATA=data DOPPIO_OFFLINE=1      # a store filled beforehand (`doppio data fetch`), no network
+VEX=crates/doppio-io/tests/data               # GR035.vix, n08c1.vix, ramp.mex, ...
+OUT=target/doppio-out
+```
+
+Two blocks are marked *online*: they ran against an empty store with the network. Output cut for
+length is marked `...`.
+
+## How it behaves
+
+* **Results on stdout, everything else on stderr.** The summary line, the `note:` lines and the
+  progress line go to stderr; `-q` silences them. The progress line (what is running, for how many
+  seconds) exists only when stderr is a terminal: a pipe or a log file never sees it.
+* **A table for people, `--json` or Parquet for machines.** Without options a product command
+  prints the first 20 rows (`-n N`, `-n 0` = all) of a few columns in readable units. `--json`
+  prints every row and every column in SI units as JSON Lines (one object per row); the other
+  commands print one JSON document. `-o FILE` writes the complete table as Parquet (zstd) with its
+  provenance in the file metadata.
+* **Configuration**: the defaults, then `--config FILE`, then the command-line options. `doppio
+  config show` prints the result.
+* **Environment**: `DOPPIO_DATA` (the store, else `~/.doppio`), `DOPPIO_OFFLINE=1`,
+  `DOPPIO_CONFIG`. Each has an option (`--data-dir`, `--offline`, `--config`).
+  `DOPPIO_ORBIT_REFRESH=daily|never|always` says when upstream is asked whether a spacecraft
+  orbit of the store was revised (default `daily`; see [`data refresh`](#keeping-orbits-fresh)).
+  `DOPPIO_NATIVE_TLS=1` makes downloads trust the operating system's certificate store instead of
+  the bundled Mozilla roots; a network with a TLS-inspecting proxy needs it.
+* **Exit codes**
+
+  | code | meaning |
+  |---|---|
+  | 0 | success (also when the reader of a pipe leaves early, as in `doppio ... \| head`) |
+  | 1 | failure: computation, I/O, download |
+  | 2 | usage: bad arguments, configuration or input file |
+  | 3 | not found: data missing from the store, unknown station, source or defect |
+  | 4 | `doppio data verify` found missing or changed files |
+
+  An error is one `error:` line, followed by a `hint:` line where doppio knows what to do next.
+
+```
+$ doppio -h
+VLBI delays (far and near field), Doppler, pointings and uvw for spacecraft tracking
+
+Usage: doppio [OPTIONS] <COMMAND>
+
+Commands:
+  data      The local data store: fetch, list, verify, prune
+  delay     Delays of every station of a VEX experiment, each contribution in its own column
+  doppler   Doppler predictions (1-, 2-, 3-way) for the spacecraft scans of a VEX experiment
+  pointing  Where every station points: RA/Dec, azimuth/elevation, refraction
+  uvw       Baseline coordinates (u, v, w) of every station
+  sfxc      The delay tables (.del) the SFXC correlator needs, one per station
+  info      Look things up: a station, a source, a solar-system body, a VEX experiment
+  museum    The legacy-defect registry: what pypride got wrong, and what each defect is worth
+  config    The configuration: write a commented reference, show what is in force
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help (see more with '--help')
+  -V, --version  Print version
+
+Global options:
+  -c, --config <FILE>         Configuration file (TOML); without it the defaults apply (see `doppio
+                              config init`) [env: DOPPIO_CONFIG]
+      --data-dir <DIR>        Data store directory [default: ~/.doppio] [env: DOPPIO_DATA]
+      --offline               Never touch the network: a file missing from the data store is an
+                              error [env: DOPPIO_OFFLINE]
+      --spacecraft <MISSION>  Near-field target from the ESA SPICE Service: mex, vex, juice, mpo,
+                              tgo, rosetta (other spacecraft: a [[spacecraft]] table in the
+                              configuration)
+      --legacy <ID>           Switch pypride defects back on: ids of `doppio museum`, or `all`
+      --json                  Machine output on stdout: JSON (product tables: JSON Lines, one object
+                              per row, SI units)
+  -q, --quiet                 No notes and no progress on stderr
+...
+```
+
+## A first run
+
+### 1. Fill the store
+
+*Online, empty store*:
+
+```
+$ doppio data fetch core
+what  file                    outcome
+core  kernels/de440s.bsp      fetched, 32.7 MB
+core  time/leap-seconds.list  fetched, 5.1 kB
+core  eop/finals2000A.all     fetched, 3.8 MB
+core  eop/eopc04.1962-now     fetched, 5.2 MB
+core  vmf3/gpt3_5.grd         bundled: unpacked, 1.1 MB
+```
+
+Static catalogues ship inside doppio and need no download: station and source positions, antenna
+tables and ocean loading are compiled in; the GPT3 grid and the calibrator catalogue (the Radio
+Fundamental Catalogue) are unpacked into the store when first asked for (`bundled`), with or without
+a network.
+
+A VEX file as argument fetches whatever *that experiment* needs with the options given: the orbit
+of the spacecraft, EOP, troposphere and ionosphere products of its days. *Online, same store* (15 s):
+
+```
+$ doppio data fetch $VEX/GR035.vix --spacecraft mex
+what   file                                                  outcome
+GR035  time/leap-seconds.list                                ready (leap seconds)
+GR035  kernels/de440s.bsp                                    ready (planetary ephemeris)
+GR035  esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP  ready (spacecraft orbit)
+GR035  kernels/mar099s.bsp                                   ready (planet centre (satellite ephemeris))
+GR035  eop/eopc04.1962-now                                   ready (EOP)
+GR035  vmf3/gpt3_5.grd                                       ready (troposphere (GPT3))
+GR035  vmf3/site/2013/2013362.vmf3_r                         ready (troposphere (site product))
+GR035  vmf3/site/2013/2013363.vmf3_r                         ready (troposphere (site product))
+GR035  vmf3/site/2013/2013364.vmf3_r                         ready (troposphere (site product))
+GR035  ionex/2013/codg3620.13i                               ready (ionosphere (IONEX))
+GR035  ionex/2013/codg3630.13i                               ready (ionosphere (IONEX))
+```
+
+Add `--legacy all` to fetch what pypride's inputs need as well (DE405, 14 C04, VMF1, IGS maps).
+A product command fetches on demand too; `data fetch` is for doing it ahead of time, after which
+`--offline` runs are reproducible. Without the data a run stops at the first file it misses:
+
+```
+$ doppio delay $VEX/n08c1.vix
+error: missing troposphere site product: vmf3/site/2008/2008070.vmf3_r is not available in the data store data (missing vmf3/site/2008/2008070.vmf3_r in data (offline: DOPPIO_OFFLINE is set; source https://vmf.geo.tuwien.ac.at/trop_products/VLBI/VMF3/VMF3_OP/daily/2008/2008070.vmf3_r)). Download https://vmf.geo.tuwien.ac.at/trop_products/VLBI/VMF3/VMF3_OP/daily/2008/2008070.vmf3_r to that path, or run once online (no DOPPIO_OFFLINE, [data] offline = false) so that doppio fetches it
+hint: `doppio data fetch <VEX>` with the same options (and network) fetches what a run needs; `doppio data ls` shows what the store holds
+[exit 3]
+```
+
+### 2. Look at the experiment
+
+```
+$ doppio info experiment $VEX/n08c1.vix
+N08C1  Network Monitoring Expt
+  span   2008-03-10T14:00:00.000 .. 2008-03-10T19:00:00.000 UTC (5.00 h)
+  scans  37 (No0001 .. No0037)
+
+station  site      coordinates from                 scans  clock[us]
+Ef       EFLSBERG  catalogue                           37     11.567
+Wb       WSTRBORK  catalogue                           37   1055.605
+Jb       JODRELL1  catalogue                           30     -1.315
+On       ONSALA85  catalogue                           37    -19.081
+Mc       MEDICINA  catalogue                           37    -47.141
+Nt       NOTO      catalogue                           23     -2.745
+Tr       TORUN     catalogue                           37      7.544
+Ur       URUMQI    catalogue                           37      3.261
+Sh       SHANGHAI  catalogue                           37     17.654
+Hh       HART      catalogue                           37      6.997
+Cm       CAMBG32M  VEX file (not in the catalogue)     30    950.193
+
+source                  ra            dec  type  scans
+3C84        03h19m48.1601s  41d30'42.104"     -      2
+DA193       05h55m30.8056s  39d48'49.165"     -     14
+J0916+3854  09h16m48.9046s  38d54'28.147"     -     10
+4C39.25     09h27m03.0139s  39d02'20.852"     -     11
+
+mode     channels  lowest[MHz]  highest[MHz]
+NME.6CM        16      4974.49       4998.49
+```
+
+A station that is not in the catalogue (Cambridge here) runs on the coordinates of the VEX file,
+and every run says so. `--scans` lists the scans, which is where the names for `--scan` come from:
+
+```
+$ doppio info experiment $VEX/GR035.vix --scans | grep -E '^(scan|No012[2-5])'
+scan                      start  seconds  sources     stations
+No0122  2013-12-28T22:49:30.000      120  J1232-0224  Cd,Hb,Yg,Ke,Ww,Ym,T6,Km,Ku,Bd,Ur,Zc,Hh
+No0123  2013-12-28T22:52:00.000      120  M362-2250   Cd,Hb,Yg,Ke,Ww,Ym,T6,Km,Ku,Bd,Ur,Zc,Hh
+No0124  2013-12-28T22:54:30.000      120  J1232-0224  Cd,Hb,Yg,Ke,Ww,Ym,T6,Km,Ku,Bd,Ur,Zc,Hh
+No0125  2013-12-28T22:57:00.000      120  M362-2300   Cd,Hb,Yg,Ke,Ww,Ym,T6,Km,Ku,Bd,Ur,Zc,Hh
+```
+
+### 3. Say which sources are the spacecraft
+
+A VEX schedule names spacecraft pointings as it likes (`M362-2250`, `MEXFLYBY`, `V0853`). Two
+options tell doppio what they are:
+
+* `--spacecraft mex` loads the orbit of an ESA mission (`mex`, `vex`, `juice`, `mpo`, `tgo`,
+  `rosetta`) for the time span. Any other spacecraft is a `[[spacecraft]]` table in the
+  configuration (SPICE kernels, a Horizons table or a CCSDS OEM file).
+* `--near-field 'M36*,MEXFLYBY'` maps VEX sources to it. A trailing `*` matches any ending. With
+  more than one spacecraft write `PATTERN=TARGET`; a target may also be a planet (`moon`, `mars`)
+  or a NAIF id. A source that is itself named like the spacecraft needs no mapping.
+
+Every other source is a far-field source at its VEX coordinates. Forgetting the mapping does not
+go unnoticed:
+
+```
+$ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spacecraft mex
+                    utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2013-12-28T22:49:30.000  No0122  Hh       J1232-0224  -0.003539591500108    42163.8     974.2  -22309.5         0.97    9.576
+...
+GR035: 6 delays (0 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+note: no scan source was taken as mex: every row is a far-field delay at the VEX coordinates. Map the spacecraft pointings with --near-field 'PATTERN'; the sources are J1232-0224, M362-2250
+```
+
+### 4. The delay tables for SFXC
+
+This is what pypride was mostly run for. The complete GR035 experiment (29 stations, 579 scans,
+24.8 h at 1 s) on a 16-core laptop:
+
+```
+$ doppio sfxc $VEX/GR035.vix -d $OUT/del --spacecraft mex --near-field 'M36*,MEXFLYBY'
+station  file                                scans   rows
+Cd       target/doppio-out/del/GR035_Cd.del    160  19860
+Hb       target/doppio-out/del/GR035_Hb.del    160  19860
+Yg       target/doppio-out/del/GR035_Yg.del    160  19860
+Ke       target/doppio-out/del/GR035_Ke.del    160  19860
+...
+GR035: 29 SFXC delay tables (796404 delays, 301911 near field) in 5.3 s; provenance in target/doppio-out/del/GR035.provenance.json; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
+note: stations on the GPT3 climatology (not in the troposphere site product): YAMAGU32
+note: stations without axis offset and thermal deformation (mount unknown): YAMAGU32
+```
+
+One `<EXPERIMENT>_<St>.del` per station: geocentric delay and (u, v, w) every second, phase 0,
+amplitude 1, no station clock (SFXC applies the VEX `$CLOCK` itself). `--format v1` (default)
+is the current SFXC layout with `--padding 1` second of rows before and after each scan; `v0` has
+no padding, `legacy` is pypride's header without scan names. A `.del` file cannot carry metadata,
+so `<EXPERIMENT>.provenance.json` beside the tables records the configuration, every data file
+with its SHA-256, the EOP row kinds, the stations that ran without a model and, as its last
+note, what the tables were computed for (format, dispersive terms, plan with the near-field
+mapping).
+
+**The delay column and the ionosphere.** The delay is geometry, troposphere and antenna terms.
+The dispersive terms (ionosphere, solar plasma) are a choice, `--ionosphere off|group|phase`:
+
+| | delay column | |
+|---|---|---|
+| `off` (default) | `delay` without `ionosphere` and `solar_plasma` | no ionosphere map is read |
+| `group` | the `delay` column of `doppio delay` | right for the sample shift; what pypride wrote |
+| `phase` | the `phase_delay` column | right for the fringe phase |
+
+A correlator applies one delay to the sample shift and to the fringe phase. A dispersive delay has
+opposite signs for the two, so neither sign is right for both, and calibration after correlation
+(AIPS TECOR) assumes a correlator model without it. The group-sign choice moves the GR035
+phase-referenced position by (-0.39, +0.05) mas with 0.25 mas scatter
+(docs/verification/gr035_offsets.md). With `--legacy iono-group-sign-for-phase` (so with `--legacy
+all`) the default is `group`, as pypride did; an explicit `--ionosphere` wins.
+
+```
+$ doppio sfxc $VEX/GR035.vix -d $OUT/del-group --stations Hh --scan No0123 --spacecraft mex --near-field 'M36*,MEXFLYBY' --ionosphere group --quiet
+station  file                                      scans  rows
+Hh       target/doppio-out/del-group/GR035_Hh.del      1   123
+```
+
+The `note:` lines are the honest part of a run: a station without ocean-loading coefficients, on
+the troposphere climatology, without a known mount, or missing from the catalogue is named.
+
+## Products
+
+`delay`, `doppler`, `pointing` and `uvw` take the same selection:
+
+| option | meaning |
+|---|---|
+| `-s, --stations Hh,Ur` | VEX codes or site names, any case; default all |
+| `--scan No0122,No0123` | scan names; default all. Data are loaded for the span of the selected scans only |
+| `--step 30` | seconds between rows, default 1 |
+| `--near-field PATTERN[=TARGET]` | see above |
+| `--frequency 8.4e9` | frequency [Hz] of ionosphere and solar plasma; default the centre of the station's channels in the scan's mode |
+| `-o FILE` | the complete table as Parquet |
+| `-n N` | rows of the text table (default 20, 0 = all) |
+
+### delay
+
+```
+$ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh,Ur --step 30 --spacecraft mex --near-field 'M36*,MEXFLYBY'
+                    utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2013-12-28T22:49:30.000  No0122  Ur       J1232-0224  -0.013791912954560     9376.1     247.6       6.1        -6.03   40.303
+2013-12-28T22:50:00.000  No0122  Ur       J1232-0224  -0.013804029756465     9367.9     247.5       6.1        -6.03   40.346
+2013-12-28T22:50:30.000  No0122  Ur       J1232-0224  -0.013816077480195     9359.8     247.3       6.1        -6.03   40.388
+2013-12-28T22:51:00.000  No0122  Ur       J1232-0224  -0.013828056068093     9351.7     247.1       6.1        -6.02   40.431
+2013-12-28T22:51:30.000  No0122  Ur       J1232-0224  -0.013839965462832     9343.7     246.9       6.1        -6.02   40.473
+2013-12-28T22:49:30.000  No0122  Hh       J1232-0224  -0.003539591500108    42163.8     974.2  -22309.5         0.97    9.576
+2013-12-28T22:50:00.000  No0122  Hh       J1232-0224  -0.003580884886029    41712.5     972.0  -22309.5         0.97    9.689
+2013-12-28T22:50:30.000  No0122  Hh       J1232-0224  -0.003622163037224    41270.5     969.8  -22309.5         0.97    9.801
+2013-12-28T22:51:00.000  No0122  Hh       J1232-0224  -0.003663425756431    40837.7     967.7  -22309.5         0.96    9.914
+2013-12-28T22:51:30.000  No0122  Hh       J1232-0224  -0.003704672846450    40413.7     965.5  -22309.5         0.96   10.027
+2013-12-28T22:52:00.000  No0123  Ur       M362-2250   -0.013744824752144     9407.7     247.0       6.1        -6.05   40.139
+2013-12-28T22:52:30.000  No0123  Ur       M362-2250   -0.013757721288847     9399.0     246.8       6.1        -6.04   40.184
+2013-12-28T22:53:00.000  No0123  Ur       M362-2250   -0.013770549578544     9390.3     246.6       6.1        -6.04   40.229
+2013-12-28T22:53:30.000  No0123  Ur       M362-2250   -0.013783309559859     9381.6     246.4       6.1        -6.04   40.274
+2013-12-28T22:54:00.000  No0123  Ur       M362-2250   -0.013796001171743     9373.0     246.3       6.1        -6.03   40.319
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250   -0.002991793643916    49198.0     974.0  -22315.5         1.03    8.082
+2013-12-28T22:52:30.000  No0123  Hh       M362-2250   -0.003033225432872    48589.3     971.9  -22315.5         1.02    8.195
+2013-12-28T22:53:00.000  No0123  Hh       M362-2250   -0.003074644352413    47995.2     969.8  -22315.5         1.02    8.308
+2013-12-28T22:53:30.000  No0123  Hh       M362-2250   -0.003116050205306    47415.0     967.7  -22315.5         1.01    8.420
+2013-12-28T22:54:00.000  No0123  Hh       M362-2250   -0.003157442794362    46848.3     965.5  -22315.5         1.01    8.533
+GR035: 20 delays (10 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+```
+
+The row epoch is the UTC arrival of the wavefront at the reference, `delay = t_station -
+t_reference` is the total group delay without station clocks (SFXC's convention when the
+reference is the geocentre). `--json` gives every column in SI units:
+
+```
+$ doppio delay $VEX/GR035.vix --scan No0123 --stations Hh --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY' --json --quiet
+{"mjd":56654,"sec":82320.0,"scan":"No0123","station":"Hh","source":"M362-2250","near_field":true,"delay":-0.002991793643916263,"geometric":-0.002991821501422956,"troposphere":4.9197959072788425e-8,"atmosphere_coupling":0.0,"ionosphere":9.740195722269276e-10,"solar_plasma":null,"axis_offset":-2.2315497795744425e-8,"thermal":1.025843417604738e-12,"antenna_gravity":null,"clock":7.647498879999999e-6,"az":1.5429456832934902,"el":0.1410634208829321,"u":-5687693.837982509,"v":-2735823.5604920257,"w":896925.5218088385,"frequency":8396000000.0,"phase_delay":-0.0029917955919554077}
+...
+```
+
+`null` means "not modelled" (solar plasma is off by default; Hartebeesthoek has no surveyed
+gravitational deformation), never zero. Epochs are `mjd` (UTC day) and `sec` (seconds of that
+day), so no precision is lost. `clock` is reported and never added to `delay`.
+
+`--reference STATION` makes a station of the VEX file station 1 instead of the geocentre: the
+epoch is then the arrival at that station, the per-station columns are station minus reference,
+and the rows are the other stations in the scans the reference takes part in:
+
+```
+$ doppio delay $VEX/GR035.vix --scan No0123 --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY' --reference Hh -n 4
+                    utc  scan    station  source               delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2013-12-28T22:52:00.000  No0123  Cd       M362-2250  -0.013915813019299   -39522.3    -364.3   22358.7        -1.03   52.568
+2013-12-28T22:53:00.000  No0123  Cd       M362-2250  -0.013800583299561   -38301.0    -357.4   22358.8        -1.02   52.425
+2013-12-28T22:54:00.000  No0123  Cd       M362-2250  -0.013685091363963   -37135.4    -350.6   22359.0        -1.01   52.281
+2013-12-28T22:52:00.000  No0123  Hb       M362-2250  -0.009891686061212   -36270.9    -268.0   22309.9        -1.19   37.213
+4 of 36 rows; -n 0 prints all, -o FILE.parquet or --json give every column
+GR035: 36 delays (36 near field) against Hh in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+note: stations on the GPT3 climatology (not in the troposphere site product): YAMAGU32
+note: stations without axis offset and thermal deformation (mount unknown): YAMAGU32
+```
+
+The whole experiment as Parquet (77 MB):
+
+```
+$ doppio delay $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' -o $OUT/delays.parquet
+target/doppio-out/delays.parquet: 783648 rows, 23 columns
+GR035: 783648 delays (297077 near field) against the geocentre in 5.3 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
+note: stations on the GPT3 climatology (not in the troposphere site product): YAMAGU32
+note: stations without axis offset and thermal deformation (mount unknown): YAMAGU32
+```
+
+The file metadata carry `doppio.provenance` (JSON: the configuration as TOML and its SHA-256, every
+data file with its SHA-256 and URL, EOP row kinds, stations without a model), `doppio.version`,
+`doppio.config.sha256` and `doppio.product` (what the table was computed for: product,
+experiment, the plan with step, stations, frequency and near-field mapping, the reference
+station, and for Doppler the count interval and the link). Only stations that have rows are
+listed in the provenance. Any Parquet reader will do; `tools/oracle/cli_outputs_check.py` reads
+this file with pyarrow and a `.del` table with `struct`, neither through doppio, and compares
+(the `.del` delay against `delay` without the dispersive terms, as `sfxc` wrote it):
+
+```
+$ python -I tools/oracle/cli_outputs_check.py $OUT/delays.parquet $OUT/del/GR035_Hh.del
+target/doppio-out/delays.parquet: 783648 rows, 23 columns; doppio 0.1.0, ephemeris de440s, 11 data files, config sha256 9961edfc11d9
+target/doppio-out/del/GR035_Hh.del: version 1, padding 1 s, station Hh, 249 scans, 31377 rows
+  time [s]   30879 rows, largest difference 0
+  u [m]      30879 rows, largest difference 0
+  delay [s], dispersive terms off 30879 rows, largest difference 0
+```
+
+Columns of the delay table (Parquet and JSON; the text table shows a subset in ps and degrees):
+
+| column | unit | |
+|---|---|---|
+| `mjd`, `sec` | day, s | UTC epoch of the row |
+| `scan`, `station`, `source` | | VEX names; `station` is the two-letter code |
+| `near_field` | | light-time model (true) or IERS consensus model (false) |
+| `delay` | s | total group delay, no clock |
+| `geometric` | s | relativistic model, gravitational terms inside |
+| `troposphere`, `atmosphere_coupling`, `ionosphere`, `solar_plasma`, `axis_offset`, `thermal`, `antenna_gravity` | s | the terms that add up, with `geometric`, to `delay`; dispersive terms at the group sign |
+| `clock` | s | VEX `$CLOCK` offset (station minus reference); not in `delay` |
+| `az`, `el` | rad | direction at the station, vacuum |
+| `u`, `v`, `w` | m | |
+| `frequency` | Hz | what the dispersive terms were computed for |
+| `phase_delay` | s | `delay` with the dispersive terms at the phase sign |
+
+Below the horizon troposphere and ionosphere are null and count as zero: filter on `el`.
+
+### doppler
+
+Rows exist for the scans on near-field targets, at the UTC of reception (mid-count). The link is
+one of:
+
+* `--uplink TABLE`: two-/three-way from an uplink history, one line per ramp (start and stop in
+  station UTC, f0 [Hz], rate [Hz/s], station; pypride's `ramp.<sc>` layout). The station whose
+  ramp covers the transmission epoch transmits; an epoch no uplink reaches has no row.
+* `--uplink HZ --tx STATION`: a constant uplink from one station. Where that station is the
+  receiver of a row the link is two-way: one frequency standard generates the uplink and measures
+  the downlink, so the station's VEX `$CLOCK` rate cancels. In a three-way row the receiver's
+  rate shifts the prediction by -y f (3.9 mHz for Hartebeesthoek in GR035).
+* `--downlink HZ`: one-way, the proper frequency the spacecraft transmits.
+
+`--turnaround` is the transponder ratio (default `880/749`, X/X); `--count T` gives the mean
+frequency over T seconds centred on the row epoch (what a receiver counts), default instantaneous.
+`--count`, `--step`, `--frequency`, `--downlink` and the ratio must be positive, finite numbers
+(exit code 2 otherwise; leave `--count` out for an instantaneous prediction).
+
+```
+$ doppio doppler $VEX/GR035.vix --scan No0123 --stations Hh,Ur --step 30 --spacecraft mex --near-field 'M36*,MEXFLYBY' --uplink $VEX/ramp.mex --count 10 -n 6
+                    utc  scan    station  source     tx_station    frequency[Hz]       vacuum[Hz]  tropo[mHz]  iono[mHz]  el[deg]  light_time[s]
+2013-12-28T22:52:00.000  No0123  Ur       M362-2250  NWNORCIA    8420761768.8347  8420761768.8319       2.472     -0.049   40.139     696.250490
+2013-12-28T22:52:30.000  No0123  Ur       M362-2250  NWNORCIA    8420761921.2574  8420761921.2546       2.454     -0.049   40.184     696.248839
+2013-12-28T22:53:00.000  No0123  Ur       M362-2250  NWNORCIA    8420762074.9245  8420762074.9217       2.437     -0.048   40.229     696.247188
+2013-12-28T22:53:30.000  No0123  Ur       M362-2250  NWNORCIA    8420762229.8440  8420762229.8412       2.419     -0.048   40.274     696.245536
+2013-12-28T22:54:00.000  No0123  Ur       M362-2250  NWNORCIA    8420762386.0240  8420762386.0213       2.402     -0.047   40.319     696.243884
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250  NWNORCIA    8420769770.6221  8420769770.4494     172.912     -0.584    8.082     696.261243
+6 of 10 rows; -n 0 prints all, -o FILE.parquet or --json give every column
+GR035: 10 Doppler predictions (10 s counts) in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+note: stations on the GPT3 climatology (not in the troposphere site product): CEBREROS, MALARGUE
+```
+
+```
+$ doppio doppler $VEX/GR035.vix --scan No0123 --stations Hh --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY' --uplink 7166430851.9995 --tx NWNORCIA
+                    utc  scan    station  source     tx_station    frequency[Hz]       vacuum[Hz]  tropo[mHz]  iono[mHz]  el[deg]  light_time[s]
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250  NWNORCIA    8420769770.6166  8420769770.4438     172.912     -0.584    8.082     696.261243
+2013-12-28T22:53:00.000  No0123  Hh       M362-2250  NWNORCIA    8420770107.7941  8420770107.6295     164.796     -0.595    8.308     696.257883
+2013-12-28T22:54:00.000  No0123  Hh       M362-2250  NWNORCIA    8420770449.8287  8420770449.6717     157.216     -0.605    8.533     696.254522
+GR035: 3 Doppler predictions (instantaneous) in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+
+$ doppio doppler $VEX/GR035.vix --scan No0123 --stations Hh --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY' --downlink 8.42e9
+                    utc  scan    station  source     tx_station    frequency[Hz]       vacuum[Hz]  tropo[mHz]  iono[mHz]  el[deg]  light_time[s]
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250           -  8420471463.3218  8420471463.1495     172.906     -0.584    8.082     696.261243
+2013-12-28T22:53:00.000  No0123  Hh       M362-2250           -  8420471652.7285  8420471652.5643     164.790     -0.595    8.308     696.257883
+2013-12-28T22:54:00.000  No0123  Hh       M362-2250           -  8420471844.4513  8420471844.2947     157.211     -0.605    8.533     696.254522
+GR035: 3 Doppler predictions (instantaneous) in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+```
+
+`frequency` is what the station receives, media of both legs included (dispersive terms at the
+phase sign); `vacuum` is without media. The full table has `ratio`, the media shift of each leg
+(`troposphere_down`, `ionosphere_down`, `solar_plasma_down`, `..._up`) in Hz, `az`, `el`,
+`light_time_down`, `light_time_up` and `uplink_frequency`.
+
+### pointing and uvw
+
+```
+$ doppio pointing $VEX/GR035.vix --scan No0123 --stations Hh,Ur --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY'
+                    utc  scan    station  source        ra[deg]   dec[deg]   az[deg]  el[deg]  refraction[arcsec]
+2013-12-28T22:52:00.000  No0123  Ur       M362-2250  190.101564  -2.021386  149.9304  40.1389                57.7
+2013-12-28T22:53:00.000  No0123  Ur       M362-2250  190.101847  -2.021516  150.2357  40.2294                57.5
+2013-12-28T22:54:00.000  No0123  Ur       M362-2250  190.102129  -2.021647  150.5419  40.3191                57.3
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250  190.102639  -2.019394   88.4043   8.0823               420.2
+2013-12-28T22:53:00.000  No0123  Hh       M362-2250  190.102925  -2.019524   88.2941   8.3076               410.0
+2013-12-28T22:54:00.000  No0123  Hh       M362-2250  190.103211  -2.019655   88.1839   8.5328               400.2
+GR035: 6 pointings in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+```
+
+The row epoch is UTC at the station. `ra`, `dec` are astrometric (ICRS), `az`, `el` the vacuum
+direction; point at `el + refraction` (`--no-refraction` leaves that column empty). The full table
+adds `ra_apparent`, `dec_apparent` and `light_time`.
+
+```
+$ doppio uvw $VEX/GR035.vix --scan No0123 --stations Hh,Ur --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY' --reference Ur
+                    utc  scan    station  source             u[m]          v[m]          w[m]
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250  -3911573.332  -7256861.055  -3223668.254
+2013-12-28T22:53:00.000  No0123  Hh       M362-2250  -3926774.929  -7256237.942  -3206542.680
+2013-12-28T22:54:00.000  No0123  Hh       M362-2250  -3941901.575  -7255612.354  -3189350.844
+GR035: 3 baselines from Ur in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+```
+
+`uvw` has no media terms and therefore asks the store for no troposphere or ionosphere product
+(its provenance says `troposphere = "off"`, `ionosphere = "off"`): it also runs for a schedule
+whose days have no such products yet.
+
+## plan
+
+`doppio plan` works before any VEX file exists: for a spacecraft of the library (`mex`, `juice`,
+any name or id JPL Horizons knows), an array and a time range it finds when the array sees the
+target, which calibrators lie along its track, and writes a scan-by-scan schedule. It is the
+function `doppio::plan::plan_observation`; `--json` prints its result (`ObservingPlan`) whole.
+
+The blocks of this section were captured on 2026-11-22 with the store of the repository plus the
+planner station catalogue (`catalogs/planobs_stations_catalog.inp` of `doppio data fetch plan`).
+Without that file the command still runs: SEFDs are then estimates from the dish diameters
+(marked `~`), every gap is the fixed allowance, only `--min-elevation` limits the elevation and
+`--network` is not available; the notes say so.
+
+```
+$ doppio plan mex --stations Hh,On,Ur,Hb,Ys,T6 --from 2013-12-28T22:00 --to 2013-12-29T06:00 --duration 4 -n 6 -o $OUT/mex.vex
+Mars Express (mex), X band, carrier 8420.432 MHz (on record), orbit from esa:MEX
+target 2013-12-28 22:00 .. 2013-12-29 06:00: 1.396 au, Sun 87.1 deg, 1.14 arcsec/min on the sky (geocentric)
+
+code  station   dish[m]  SEFD[Jy]  el>[deg]  slew[deg/min]    target up (UTC)
+Hh    HARTRAO        26       630        10          30/30  12-28 23:00-06:00
+O6    ONSALA60       20       785        10         180/57  12-29 00:52-06:00
+Ur    URUMQI         25       350        10          60/30  12-28 22:00-05:17
+Hb    HOBART12       12      4800        10         300/75  12-28 22:00-01:34
+Ys    YEBES40M       40       200        10          60/60  12-29 01:23-06:00
+T6    TIANMA65       65        48        10          30/15  12-28 22:00-03:13
+(~ estimated from the dish diameter; * no limit of its own on record)
+
+windows, by baseline-hours:
+#              from                to  hours  stations  baseline-h  longest[km]  Sun[deg]
+1  2013-12-29 00:50  2013-12-29 04:50    4.0       4-6        34.3        12255      87.2
+
+phase calibrators along the track (11 found; < scheduled), SNR of one 120 s scan:
+#  source        sep start mid end[deg]  unres[Jy]  total[Jy]  SNR weakest stn/median/best  path[mm]
+1  J1243-0218 <          0.88 0.84 0.80      0.078      0.104                 20 / 20 / 98      0.41
+2  J1232-0224            2.16 2.20 2.23      0.232      0.712                59 / 61 / 291      0.77
+3  J1251-0202            2.69 2.65 2.62      0.116      0.118                30 / 30 / 145      0.95
+4  J1250-0247            2.63 2.60 2.56      0.062      0.069                 16 / 16 / 78      0.97
+5  J1228-0304            3.15 3.18 3.21      0.089      0.122                23 / 23 / 111      1.14
+6  J1257-0150            4.18 4.14 4.11      0.051      0.069                 13 / 13 / 64      1.51
+
+fringe finders:
+source      unres[Jy]  compact  up start mid end[%]  from target[deg]  SNR weakest stn/median/best
+J1256-0547       7.49     0.56          100 100 100               5.4          2343 / 2396 / 11481
+J1229+0203       2.40     0.10          100 100 100               5.0             753 / 769 / 3687
+J1222+0413       0.58     0.92          100 100 100               7.8              181 / 185 / 885
+J1246-0730       0.52     0.66          100 100 100               5.6              162 / 166 / 796
+J1159+2914       1.25     0.78           75 100 100              32.8             392 / 401 / 1922
+
+schedule 2013-12-29 00:50 .. 2013-12-29 04:46: 108 scans (3 fringe finder, 54 calibrator, 51 target), 1.7 h on the target
+scan            start (UTC)  sec  source       stations        lowest el[deg]
+No0001  2013-12-29 00:50:00  180  J1256-0547   Hh Ur Hb T6                 23
+No0002  2013-12-29 00:53:12  120  J1243-0218   Hh Ur Hb T6                 18
+No0003  2013-12-29 00:55:22  120  MEX363-0055  Hh O6 Ur Hb T6              10
+No0004  2013-12-29 00:57:32  120  J1243-0218   Hh Ur Hb T6                 17
+No0005  2013-12-29 00:59:42  120  MEX363-0059  Hh O6 Ur Hb T6              11
+No0006  2013-12-29 01:01:52  120  J1243-0218   Hh O6 Ur Hb T6              11
+... (102 more; -n 0 shows all, -o FILE writes the VEX file)
+
+RULE OF THUMB (Reid & Honma 2014, eqs. 8 and 13), position of the target relative to J1243-0218:
+  beam 0.59 mas (longest baseline 12501 km); systematic 5 uas (separation x 2 cm / baseline); thermal 0.34 uas (calibrator alone, SNR 877; the spacecraft's own SNR is not known here)
+wrote target/doppio-out/mex.vex (108 scans, TEMPLATE frequency set-up, not validated against field systems); the spacecraft scans are --near-field 'MEX*=mex'
+note: planning context: troposphere from the GPT3 climatology, no ionosphere
+```
+
+How to read it:
+
+* **Visibility.** Each station's own pointing is sampled every two minutes over the range and
+  every rise and set refined to a second. A station is up above the larger of `--min-elevation`
+  and its own lower limit, below its upper limit, above its horizon mask and, for an equatorial
+  mount (Hartebeesthoek, Westerbork), inside its hour-angle and declination travel, where the
+  planner station catalogue has those. Elevations are vacuum elevations.
+* **Windows** are the stretches with at least `--min-stations` stations up and the Sun at least
+  `--min-sun` away; with `--duration` the best placement of that length in each stretch. They are
+  ranked by **baseline-hours**, the time integral of the number of simultaneous baselines: the
+  thermal noise of a position falls with its square root, and more simultaneous baselines are
+  also the better instantaneous (u, v) coverage. The longest projected baseline (the resolution)
+  is printed next to it and only breaks ties. The rest of the plan is for window 1.
+* **Phase calibrators** are searched in the Radio Fundamental Catalogue within `--max-separation`
+  of the track of the target during the window (it moves: the three separations are start,
+  middle, end). The rank is one number, `path`, that puts separation and flux density on one
+  scale: separation times 2 cm (Reid & Honma 2014, eq. 8) in quadrature with the path equivalent
+  of the phase noise of one calibrator solution, lambda / (2 pi SNR). The SNR is that of one scan
+  on one baseline, `0.7 S sqrt(2 B t) / sqrt(SEFD1 SEFD2)` with the unresolved flux density S,
+  the 128 MHz of the set-up and the scan length (VLBA Observational Status Summary, baseline
+  sensitivity, with the system efficiency of the EVN tools); the three numbers are the least
+  sensitive station against the most sensitive one (the baseline that has to detect, since
+  fringe fitting solves per antenna), the median baseline and the best one. `~` marks an SNR with
+  an estimated SEFD, `weak` a calibrator below SNR 7 on the first of the three, `in-beam` one
+  that comes within half of lambda / D of the largest dish. `--calibrator NAME` schedules another.
+* **Fringe finders** have at least 0.5 Jy unresolved and are ranked by the share of the stations
+  on the target that also reach them, then by flux density; each fringe-finder scan takes the one
+  most stations reach at that moment.
+* **Schedule.** A fringe finder at the start and about every 90 minutes; in between the
+  calibrator and the target in turn, ending on the calibrator. The cycle is 300 s at X band (the
+  cycle of GR035: 120 s + 120 s and two gaps of 30 s), scaled with the wavelength and kept
+  within 120 to 600 s for other bands, or `--cycle`. It is a ceiling: it sets the scan length
+  (120 s here) and the gaps are what the slews take, so with slew rates on record for every
+  station the schedules of this section repeat every 260 s (two gaps of 10 s), not 300 s; the
+  catalogue has no settling times, which a real schedule adds. A station is in a scan only if it reaches the
+  source at the start and at the end of the scan, so stations join and leave as sources rise and
+  set. The gap before a scan is the longest slew of its stations, 10 s at least: from the slew
+  rates where the catalogue has them, else `--slew` (doubled around a fringe finder). No two
+  scans overlap. `--doppler-only` schedules the target alone, in scans short enough that it does
+  not drift more than a tenth of lambda / D of the largest dish from the scheduled position.
+* **RULE OF THUMB**: the precision of the target position relative to the calibrator after Reid
+  & Honma (2014, ARA&A 52, 339): thermal 0.5 beam / SNR (eq. 13), systematic separation times a
+  2 cm delay error over the baseline (eq. 8). It is not an error budget: below 10 GHz the
+  ionosphere dominates the delay error, and the SNR of the spacecraft signal is not known here.
+
+The VEX file has `$GLOBAL`, `$EXPER`, `$MODE`, `$STATION`, `$SITE` (position, velocity and epoch
+of the station catalogue), `$ANTENNA` (mount, axis offset, slew rates and dish diameter where
+known), `$DAS`, `$SOURCE`, `$FREQ`, `$IF`, `$BBC` and `$SCHED`. The spacecraft is one source per
+scan, named with a common prefix (`MEX363-0055`: day of year and time of the scan), at the
+geocentric astrometric position of mid-scan, as PRIDE schedules do it; the products take it
+from there:
+
+```
+$ doppio delay $OUT/mex.vex --spacecraft mex --near-field 'MEX*' --scan No0003 --stations Hh,T6 --step 60
+                    utc  scan    station  source                 delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2013-12-29T00:55:22.000  No0003  Hh       MEX363-0055  -0.012351741296705    12542.3     414.9  -22315.2         0.08   35.462
+2013-12-29T00:56:22.000  No0003  Hh       MEX363-0055  -0.012416798757931    12477.2     412.6  -22315.2         0.07   35.678
+2013-12-29T00:57:22.000  No0003  Hh       MEX363-0055  -0.012481625514378    12413.1     410.4  -22315.2         0.07   35.893
+2013-12-29T00:55:22.000  No0003  T6       MEX363-0055  -0.013072348020329    12780.3     631.1     -18.7        -5.19   37.861
+2013-12-29T00:56:22.000  No0003  T6       MEX363-0055  -0.013018576472251    12832.7     634.0     -18.7        -5.25   37.678
+2013-12-29T00:57:22.000  No0003  T6       MEX363-0055  -0.012964548584669    12885.8     636.9     -18.8        -5.30   37.495
+MEX13363: 6 delays (6 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
+```
+
+**What the file is not.** The frequency set-up is a TEMPLATE: the continuum mode of GR035 (eight
+16 MHz upper-sideband channels, RCP, 2-bit) moved so that the carrier sits in the middle of the
+fifth channel, with one LO, one IF and BBC numbers that no station was asked about, and one
+placeholder `$DAS`. There is no `$TRACKS` / `$BITSTREAMS`, `$PROCEDURES`, `$CLOCK` or `$EOP`. The
+file was read back by doppio's own VEX reader and run through `doppio delay`; it was **not
+validated against any station field system, SCHED or a correlator**. Its header says the same.
+
+**Against the real experiment.** GR035 observed Mars Express on 2013-12-28/29 with 29 stations
+and phase-referenced to J1232-0224. The planner, given the same stations and range
+(`.notes/planner/gr035_check.py`), ranks J1232-0224 second of twelve, behind J1243-0218 (0.08 Jy
+at 0.8 deg; the real schedule was made from the catalogue of 2012). Of the two fringe finders of
+the real schedule J1222+0413 is among the planner's five; M87 (0.34 Jy unresolved at X band) is
+under its 0.5 Jy. With the stations' own limits alone (`--min-elevation 0`) 59 of the 64 station
+blocks on Mars Express of the real schedule lie inside the planner's intervals, the first scans
+1 to 8 minutes after the planner's rise; the other five start or end up to 4 deg below the limit
+the catalogue of 2026 lists (Warkworth, Kunming twice, Wettzell twice). With the default 10 deg it is 34 of 64: SCHED had
+stations on source down to 1 to 5 deg. Rise and set at Onsala and Hartebeesthoek agree with
+astropy (given the JPL Horizons orbit) to 1.5 s, calibrator separations to 0.04 arcsec. The
+pointing positions of the real schedule differ from the planner's geocentric ones by 10 arcsec
+(median; 13.5 at most): the real schedule pointed at the centre of Mars (its positions are the
+geocentric astrometric ones of Mars to 0.05 arcsec, median, with the same kernels), the planner
+points at the spacecraft, and the difference is where Mars Express was on its orbit.
+
+Any date works. Earth orientation is IERS data and predictions where they reach (about a year
+ahead) and a planning-grade stand-in beyond (UT1 = UTC, no polar motion: arcseconds of pointing);
+the notes on stderr and the header of the VEX file say which. The orbit comes from the kernels of
+the ESA SPICE Service where the mission has them (as here), else from a JPL Horizons table for the
+range, which `.orbit.horizons` then names:
+
+```
+$ doppio plan juice --network EVN --from 2027-03-01T00:00 --to 2027-03-01T23:58 --min-stations 10 --json | jq -c '(.windows[] | {start, stop, fewest, most}), .calibrator, .near_field, .orbit'
+{"start":"2027-03-01T00:00:00.000Z","stop":"2027-03-01T05:34:00.000Z","fewest":10,"most":17}
+{"start":"2027-03-01T20:38:00.000Z","stop":"2027-03-01T23:58:00.000Z","fewest":10,"most":20}
+"J1248-0632"
+["JUIC*","juice"]
+{"name":"juice","id":-28,"kernels":[],"mission":"juice","horizons":null,"oem":null}
+```
+
+To compute products from such a plan, give `doppio delay` the spacecraft (`--spacecraft juice`, or
+for a Horizons table a configuration with `[[spacecraft]] name = "...", horizons = "..."`) and, for a
+date in the IERS predictions, `[eop] series = "finals"`, `allow_missing_pole_offsets = true`, `[media]
+troposphere = "gpt3"`, `ionosphere = "off"`: predictions carry no celestial pole offsets, and the
+daily troposphere and ionosphere products of a future day do not exist yet. Beyond the predictions
+only the planner's own context (`doppio::library::planning_context`) computes anything.
+
+## info
+
+```
+$ doppio info station Hh --epoch 2013-12-29
+HARTRAO  code Hh  DOMES 30302S001  CDP 7232
+  aliases      HART
+  coordinates  ITRF2020-u2024 (30302S001, solution 1); antenna: IVS antenna-info 2025-10-26
+  epoch        2013-12-29T00:00:00.000 UTC
+  position     5085442.7637 2668263.8123 -2768696.7326 m (ITRS)
+  velocity     -1.10 19.47 16.30 mm/yr
+  geodetic     lon 27.685396 deg, lat -25.889749 deg, height 1415.71 m (GRS80)
+  solutions    position solutions 1, post-seismic models 0
+  mount        Equatorial, axis offset 6.6945 m
+  models       ocean loading yes, thermal deformation yes, gravitational deformation no
+
+$ doppio info station ONSAL
+error: missing station "ONSAL" in the catalogue; similar names: ONSALA60, ONSALA85
+hint: `doppio info station` lists the catalogue; map another name with [stations.aliases] or add coordinates with [[stations.override]] in the configuration
+[exit 3]
+```
+
+The station is shown as a run with the same options would use it: `--config` applies the
+catalogue choice, aliases and coordinate overrides of a configuration. Without a name the whole
+catalogue is listed (238 stations), `--epoch` defaults to now.
+
+```
+$ doppio info source 3C273B
+J122906.6+020308  IERS 1226+023  ICRF3 S/X
+  ra   12h29m06.6997419s   (3.268616243339 rad)
+  dec  02d03'08.598116"   (0.035820934508 rad)
+
+$ doppio info body mex --spacecraft mex --epoch 2013-12-29T07:16:00
+mex at 2013-12-29T07:16:00.000 UTC, ephemeris de440s
+  BCRS position    -223917387769.658 96472511502.414 50294526458.728 m
+  BCRS velocity    -9215.396871 -16769.154857 -9783.950346 m/s
+  from geocentre   ra 12h40m59.5150s, dec -02d04'50.129" (astrometric, ICRS)
+  distance         208224779285 m = 1.391896678 au (geometric), light time 694.533996 s
+
+$ doppio info body mars --epoch 2013-12-29T07:16:00
+Mars barycenter at 2013-12-29T07:16:00.000 UTC, ephemeris de440s
+  (de440s has no centre of mars: this is its system barycentre)
+  BCRS position    -223909663275.074 96476225498.251 50292788191.318 m
+  BCRS velocity    -9669.482606 -18022.911542 -8005.618052 m/s
+  from geocentre   ra 12h40m59.3137s, dec -02d04'53.353" (astrometric, ICRS)
+  distance         208216585794 m = 1.391841908 au (geometric), light time 694.505654 s
+```
+
+`info body` takes `sun`, `moon`, a planet, `phobos`, `deimos`, a NAIF id or a configured
+spacecraft. It needs the ephemeris, leap seconds and EOP for the epoch in the store (the default
+epoch, now, needs `eop/finals2000A.all`, which is in the `core` pack). For comparison, the GR035
+schedule points its fly-by scan of 07:16 at 12h40m59.6s, -02d04'55.0".
+
+## museum
+
+The registry of what pypride got wrong or used that has since been superseded: 33 defects, each
+with a switch.
+
+```
+$ doppio museum | head -6
+id                         affects         what pypride did
+double-shapiro             delay           Gravitational delay of all bodies but the Earth counted twice in the near-field (Moyer) delay
+shapiro-rate-bracket       Doppler         2GM/c^2 added to range rates instead of distances in the Doppler relativistic term
+point-mass-earth-clock     Doppler         Station clocks as proper time in a point-mass Earth potential (no J2) instead of TT
+no-simultaneity            delay           Station 2 taken at the GCRS epoch of station 1 (no relativity of simultaneity)
+earth-shapiro              delay           The Earth's own gravitational delay dropped or unregularised
+
+$ doppio museum double-shapiro
+double-shapiro
+  Gravitational delay of all bodies but the Earth counted twice in the near-field (Moyer) delay
+  affects   delay
+  pypride   vintlib.py:16923 (also 16561, 16894-16910)
+  measured  +-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
+  enable    --legacy double-shapiro   or   [legacy] enable = ["double-shapiro"] in the configuration
+```
+
+`--legacy ID,...` switches defects on in any command (`--legacy all` is pypride's configuration):
+
+```
+$ doppio delay $VEX/GR035.vix --scan No0123 --stations Hh --step 60 --spacecraft mex --near-field 'M36*' --legacy double-shapiro,earth-shapiro -n 2
+                    utc  scan    station  source               delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250  -0.002991793526155    49198.0     974.0  -22315.5         1.03    8.082
+2013-12-28T22:53:00.000  No0123  Hh       M362-2250  -0.003074644236209    47995.2     969.8  -22315.5         1.02    8.308
+...
+```
+
+With `--experiment VEX` every defect is switched on alone and the products are compared with the
+default configuration: mean and largest absolute change of the geocentric delays [ps], near- and
+far-field rows apart, and of the Doppler predictions [mHz] when a link is given. It takes the
+selection and link options of the product commands; the default step is 60 s. GR035, Hartebeesthoek
+and Urumqi, every 120 s, three-way Doppler from the real uplink history (7.8 s in one run, 17.5 s
+in another while other jobs loaded the machine):
+
+```
+$ doppio museum --experiment $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' --stations Hh,Ur --step 120 --uplink $VEX/ramp.mex --count 10
+defect                     near mean[ps]  near max[ps]  far mean[ps]  far max[ps]  Doppler mean[mHz]  Doppler max[mHz]
+double-shapiro                   -259.29        400.19             0            0                  0                 0
+shapiro-rate-bracket                   0             0             0            0             +1.800             1.813
+point-mass-earth-clock                 0             0             0            0             -1.038             2.691
+no-simultaneity                    -0.06          1.48             0            0                  0                 0
+earth-shapiro                    +328.04        328.10        +12.93        19.27                  0                 0
+receiver-velocity                      0             0             0            0             -0.001             0.115
+ut1-utc-interpolation              +0.11          1.05         +0.13         1.06             -0.000             0.005
+frozen-eop-rate                        0             0         -0.00         0.00             -0.016             0.340
+nutation-iau2000a                  +0.67          3.15         +0.55         3.23             -0.000             0.003
+no-ut1-libration                   +0.33          2.85         +0.47         2.98             -0.000             0.008
+ocean-tides-iers2010               -1.07          4.33         -1.14         4.44             -0.000             0.010
+eop-c04-05                             -             -             -            -                  -                 -
+eop-c04-08                         -0.41          9.34         -0.22         9.31             -0.003             0.010
+eop-c04-14                         +0.21         20.42         +0.15        20.37             +0.010             0.020
+single-f64-jd                      +0.00          0.03         -0.00         0.00             +0.002             1.541
+planet-centre-barycentre           +0.00          0.02             0            0             -0.118             1.918
+lagrange-tables                        0             0             0            0                  0                 0
+ephemeris-de421                    +3.21         31.22         +0.00         0.00             -0.277             2.153
+ephemeris-de405                    -7.50         85.99         -0.00         0.01             -0.124             3.154
+site-epoch-2000                   +40.07        352.64        +34.18       370.77             +0.158             0.379
+frozen-tide-rate                   -0.00          0.00         -0.00         0.00             -0.427             0.703
+pole-tide                          -4.44          6.63         -4.45         8.20             +0.002             0.010
+otl-en-swap                        +0.16          3.85         +0.26         3.96             -0.003             0.030
+thermal-sign                       +7.22         18.86         +6.87        18.69                  0                 0
+iono-pierce-point                 +32.58        280.64        +39.13       251.80             -0.085             1.954
+iono-group-sign-for-phase              0             0             0            0             -1.221             5.040
+iono-no-map-rotation              +11.27        120.55        +14.11       118.63             +0.022             0.559
+ionex-igs                         +38.78        104.68        +38.76       112.47             +0.015             0.217
+tropo-vmf1                        -23.49        123.09        -23.92       133.64             -0.013             0.494
+dec-sign                               0             0             0            0                  0                 0
+mode-frequency                     +9.27         34.61         +9.46        35.09                  0                 0
+ramp-first-match                       0             0             0            0                  0                 0
+del-negate-phase                       0             0             0            0                  0                 0
+all at once                      +179.41        720.87       +132.40       488.43             -0.810             6.226
+
+Change of the geocentric delays and of the Doppler predictions when the defect is switched on; `-` = no such rows.
+note: eop-c04-05: missing EOP at 2013-12-28T11:40:00.000 UTC (EOP epoch out of range: 2013-12-28T11:40:00.000 UTC is outside the table (MJD 41317..55929)); choose another [eop] series or file
+```
+
+How to read it: `0` is an exact zero (the defect does not touch that product), `+0.00` a change
+below the last digit. A defect whose inputs are missing or do not cover the experiment is `-` and
+the reason follows on stderr (05 C04 ends in 2012). Rows whose change is not finite (a legacy model
+without a solution gives NaN) are left out of mean and maximum and counted in a `note:`; this run
+had none. Zero rows here have reasons: `lagrange-tables`
+acts on tabulated orbits only (this run uses SPICE kernels), `dec-sign` needs a source within one
+degree south of the equator, `ramp-first-match` an ambiguous uplink table, `del-negate-phase`
+changes `.del` files, not these tables. These are the numbers of this selection (two stations, the
+whole experiment); they are not a statement about other geometries.
+
+## data
+
+```
+$ doppio data ls
+file                                                                              size     fetched  from
+catalogs/planobs_stations_catalog.inp                                          42.3 kB  2026-11-23  raw.githubusercontent.com
+catalogs/rfc_2026c_cat.txt                                                      5.3 MB  2026-11-23  astrogeo.org
+...
+vmf3/site/2026/2026315.vmf3_r                                                  86.6 kB  2026-11-21  vmf.geo.tuwien.ac.at
+
+198 files, 334.7 MB downloaded into data (files placed by hand are not listed)
+
+pack       present
+core           5/5
+legacy-de      2/3
+mex-gr035    16/28
+vex-em081     8/18
+vgosdb         0/7
+plan           4/4
+
+$ doppio data verify
+198 files match the manifest, 0 missing, 0 changed
+
+$ doppio data prune legacy-de -n
+would delete 0 files, 0 B of legacy-de
+```
+
+* `data fetch PACK|RESOURCE|VEX...`: packs `core`, `legacy-de`, `mex-gr035`, `vex-em081`, `vgosdb`, `plan`;
+  single resources `de440s` ... `de405`, `leap-seconds`, `finals`, `c04`, `c04-14`, `c04-08`,
+  `c04-05`, `gpt3`, `mar099s`; or VEX files (see above). A file that cannot be fetched is reported
+  in its row and the others are still fetched; the exit code is then 1, or 3 when the store is
+  offline.
+* `data ls` lists what doppio downloaded (the manifest) and how much of each pack is present.
+  Files placed in the store by hand are used as they are, never refreshed, never deleted and not
+  listed; that is why `prune legacy-de` above would delete nothing although two of its three
+  kernels are there.
+* `data verify` re-hashes every downloaded file against the manifest; exit code 4 and a list if
+  one is missing or changed.
+* `data prune PACK...` deletes the downloaded files of packs; `-n` only says what it would delete.
+* `data refresh [SPACECRAFT...]` asks upstream whether spacecraft orbits of the store were revised
+  and fetches again what was: next section.
+
+### Keeping orbits fresh
+
+An orbit in the store is one answer of one day. JPL Horizons and the ESA SPICE Service revise
+spacecraft trajectories: a new navigation solution replaces the last, a prediction gives way to
+the arc reconstructed from tracking data. So an orbit file that reached into predicted time when it
+was fetched goes stale, and doppio looks after that.
+
+```
+$ doppio data refresh mpo juice mro                          # run on 2026-11-24
+spacecraft  source         upstream revision    fetched again  moved at 2026-11-24T22:21  note
+mpo         horizons:-121  2026-11-23/0ea41c43        1 files  169.959 km, 0.1693 arcsec  fetched under a revision not known
+juice       esa:JUICE      v473_20261119_001                -                          -  nothing to fetch again
+juice       horizons:-28   2026-11-03/39f03b43              -                          -  nothing to fetch again
+mro         horizons:-74   2026-11-20/510b290d              -                          -  nothing to fetch again
+```
+
+(The table of MPO in that store was from 2026-11-23 03:02 UTC; the data sheet of MPO was revised
+on 2026-11-23, eight days before its Mercury orbit insertion. The new table has it 170 km from
+where the old one did at the time of the run, 0.17 arcsec as seen from the geocentre.)
+
+* **The question costs one small request per spacecraft.** For JPL Horizons it is the data sheet
+  of the object without an ephemeris (2 to 6 kB): the revision is its `Revised:` date and a digest
+  of the sheet, which names the trajectory files and says up to when they are fitted to tracking
+  data (`2026-11-03/39f03b43`). For the ESA SPICE Service it is the mission's meta-kernel, which
+  names every orbit kernel with its version (the revision shown is its dataset version).
+* **What is fetched again**: the files in use, that is the Horizons tables that overlap the two
+  days before the clock and the ten after (`--at UTC` moves the clock, `--all` takes every table),
+  if they reached into predicted time under a revision upstream no longer has. A table that ended
+  before the prediction began is an arc fitted to data and stays; `--force` fetches the tables
+  in use again whatever upstream says. For an ESA mission every orbit kernel of the store that
+  the new meta-kernel no longer names gets its successor, and is then deleted.
+* **Nothing gets worse.** A new file is downloaded beside the old one and replaces it only when
+  it is what was asked for (a table with every row of its span, not an error message; a kernel
+  that covers the span). If anything fails the old file stays, the row says `FAILED` with the
+  reason and the exit code is 1.
+* **The last column** is how far the files fetched again move the spacecraft at the clock time:
+  the distance, and the angle as seen from the geocentre (read with the pipeline's own readers
+  before and after; `-` when the files do not hold that moment).
+* **Without the command** an orbit is kept fresh in passing, whenever `doppio plan` (or the
+  library, or crema) uses it: upstream is asked at most once a day per spacecraft, and only about
+  a spacecraft that is in use. `DOPPIO_ORBIT_REFRESH=never` leaves it to this command, `always`
+  asks on every use. Offline (`--offline`, `DOPPIO_OFFLINE=1`) nothing is asked, and `data
+  refresh` itself is refused (exit code 2).
+* **What is recorded**: beside the orbit files, `horizons/sc<id>/orbits.json` and
+  `esa/<MISSION>/orbits.json` say when upstream was last asked, what revision it had, and for
+  each table under which revision and when it was fetched and whether it reached into predicted
+  time. The revision goes into the notes of a plan (and so into the header of its VEX file) and
+  into the provenance of the product tables: `orbit of juice: horizons/sc28/vec_..., JPL
+  Horizons revision 2026-11-03/39f03b43, fetched ..., upstream last asked ...`.
+* **What it cannot see**: a trajectory replaced upstream without an edit of the data sheet or
+  the meta-kernel; a change of the planetary ephemeris Horizons reduces its geocentric tables
+  with (the header of a table names it); an arc that was fitted to data and that a later
+  solution fits again (`--force --all` fetches everything again); a data sheet that does not
+  say where its prediction begins in words doppio reads (every table of that spacecraft is then
+  treated as a prediction). Horizons itself may lag the mission: on 2026-11-24 its JUICE
+  trajectory was `juice_orbc_000117` while the ESA meta-kernel named `juice_orbc_000120`.
+
+## config
+
+```
+$ doppio config init $OUT/job.toml
+wrote target/doppio-out/job.toml (the defaults; edit, then pass it with --config)
+
+$ doppio config init $OUT/job.toml
+error: target/doppio-out/job.toml exists; --force overwrites it
+[exit 2]
+
+$ doppio config show --legacy double-shapiro --spacecraft mex | grep -n -E 'legacy_double_shapiro|enable|spacecraft|mission|^name'
+55:legacy_double_shapiro = true
+63:enable = ["double-shapiro"]
+69:[[spacecraft]]
+70:name = "mex"
+72:mission = "mex"
+configuration: the defaults plus command-line options; sha256 f715b11c90df589ae06ee296ee6a5bf331744df5281a5a7fdaa58e392e5c9f9d
+```
+
+`config init` writes the commented reference (every key with its default; `-` prints it).
+`config show` prints the configuration a run with the same options would use, as TOML or with
+`--json`; its SHA-256 is the `config_sha256` of the provenance of that run. The hash and the
+recorded configuration leave `[data]` out: where the store is (`--data-dir`, `--offline`) does not
+change what is computed, so the same job has the same hash on every machine. A file may give any
+subset of the keys; an unknown key is an error that names the valid ones.
+
+Legacy ids and keys. An id of `[legacy] enable` sets the switches it stands for when the
+configuration is loaded, and the list keeps the ids in the order they were applied (of mutually
+exclusive ids, such as `ephemeris-de421` and `ephemeris-de405`, the last one wins; `--legacy` ids
+come after those of the file). A key that the file itself sets is never overridden by an id: the
+two contradict each other, and the file is refused. To change one switch of a legacy dump, drop
+its id as well:
+
+```
+$ doppio config show --legacy all --quiet | sed 's/legacy_double_shapiro = true/legacy_double_shapiro = false/' > $OUT/edited.toml; doppio config show --config $OUT/edited.toml
+error: parse error in configuration: [model] legacy_double_shapiro is set, but the legacy id "double-shapiro" in [legacy] enable sets it to true: drop the key or the id
+hint: `doppio config init -` prints the reference configuration with every key
+[exit 2]
+```
+
+Products without media (`uvw`, `info body`) switch troposphere and ionosphere off and drop the ids
+that only choose their files (`tropo-vmf1`, `ionex-igs`), so `--legacy all` does not make them
+read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the ionosphere.
+
+## What is checked
+
+`cargo test -p doppio-cli` drives the built binary (21 tests):
+
+* always: the help of every command, exit codes of mistakes (also `--count 0`, `--frequency=inf`,
+  `--turnaround 0`), `config init` / `show` against `Config::default()` and `Config::legacy()`,
+  a legacy dump edited against one of its ids (refused), the configuration hash with and without
+  `--data-dir` / `--offline`, the museum against the registry, `info experiment`
+  against the parsed VEX file, `info station` / `source` against published coordinates
+  (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed and a missing
+  file, and that stderr carries no progress line when it is not a terminal;
+* with `DOPPIO_DATA` pointing at a store that holds the GR035 inputs: the Parquet and JSON delay
+  tables equal the library's table bit for bit, `--reference` equals `doppio::delays_against`,
+  `uvw --legacy all` reads no media file and records a configuration that loads again, the
+  `.del` tables read back equal the 1-s delay table under each `--ionosphere` choice (off: `delay`
+  minus `ionosphere`; group, also through the legacy id: `delay`; phase: `phase_delay`) and their
+  provenance names the choice, three-way Doppler from the uplink table equals
+  the library's and a constant uplink at the table's frequency agrees to 1 mHz, the museum measures
+  `double-shapiro` (near field only), `earth-shapiro` and `shapiro-rate-bracket`, and `info body
+  mex` lands within 20 arcsec of the schedule's fly-by pointing, and `plan mex` for the night of
+  GR035 places a three-hour window, has J1232-0224 (the calibrator the real experiment used) among
+  its first three, and writes a VEX file that `doppio delay` runs with the near-field mapping the
+  plan names. Without `DOPPIO_DATA` these tests print SKIP and pass; with it set, a store that
+  lacks a file fails them.
+
+Not tested automatically: the progress line on a terminal (checked by hand under `script`), and
+downloads (the two online blocks above were run by hand once).
+
+## Limits
+
+* Input is a VEX file. There is no single-epoch mode (`one delay for this station, this source,
+  now`): use the library (`Context::delay`).
+* Products are the tables above and SFXC `.del` files. pypride's text products (`vdm.*.txt`,
+  `azel.*`, `pointing.*`, GBT tables) are not written.
+* The `.del` phase column is always 0. The delay column has no dispersive terms unless
+  `--ionosphere group|phase` asks for them (pypride wrote the group sign). The tables were checked
+  by reading them back (doppio's reader and an independent Python reader), not by running SFXC on
+  them.
+* The provenance does not identify the VEX file or the uplink table (no hash of either): it
+  records the experiment name, the plan and the link.
+* One-way Doppler takes a constant on-board frequency; two-/three-way picks the transmitter from
+  the round-trip light time at the scan start.
+* `--scan` takes names, not a time window; `--near-field` patterns match a prefix only.
+* JSON Lines of a whole experiment is large (GR035: 783 648 rows); use Parquet.
+* `plan`: the pointing positions and calibrator separations are geocentric (fine for a planetary
+  probe, not for the Moon or an Earth orbiter); the VEX file is a plan with a template set-up
+  (see above); the gap before a scan waits for the slowest antenna instead of letting it arrive
+  late; azimuth slews take the shorter way round (no cable wrap); the calibrator is one for the
+  whole window.
+* Timings are from the dev profile on one laptop; no `--release` build was measured.

@@ -1,0 +1,20 @@
+[package]
+name = "doppio-io"
+description = "doppio file formats: VEX, SFXC delay tables, uplink ramp tables, DSN ODF, MaRS level 2, PRIDE Fdets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+
+[dev-dependencies]
+# float_roundtrip: fixtures carry doubles that must be read back bit-exactly (the default parser may be 1 ulp off)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

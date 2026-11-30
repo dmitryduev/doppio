@@ -1,0 +1,21 @@
+[package]
+name = "doppio-media"
+description = "doppio propagation media: troposphere (VMF3/GPT3, VMF1), ionosphere (IONEX), solar plasma"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+flate2.workspace = true
+newtua-lzw-z.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

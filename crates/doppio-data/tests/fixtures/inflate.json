@@ -1,0 +1,14 @@
+{
+ "_generator": "tools/oracle/data_inflate.py",
+ "_gzip": "Apple gzip 479.0.0.700.1",
+ "CODG3620.13I.Z": {
+  "size": 886735,
+  "sha256": "f4d18b47e96f660b9a962b14990caa1c3ca335dcb32e7c46d7d42c93cbeba238",
+  "compressed_sha256": "11cee31f71806bf09537e751aa0ca1e9088630ff815f08be0f7866b203509c5c"
+ },
+ "igsg3620.13i.Z": {
+  "size": 892027,
+  "sha256": "6a2b30903a05cb43571b054156f3f4afcb79ea950b7c8e70fb1977328f634f50",
+  "compressed_sha256": "f47581261ef0c17e750c8e156e04bf2b36931ebd54fced8563044e820066e2fd"
+ }
+}

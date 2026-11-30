@@ -1,0 +1,481 @@
+//! Tests on real data through the complete pipeline: DE440, IERS C04, ESOC orbits, VMF3, CODE
+//! ionosphere maps, all resolved offline from the data store. They skip (with a note on stderr)
+//! only when `DOPPIO_DATA` is not set. With it set, anything the store lacks FAILS the test (a
+//! skip there reported "ok" in 0.00 s for a store that was empty or misnamed); fill the store
+//! with `DOPPIO_DATA=... cargo run -p doppio --example fetch`.
+
+use std::path::{Path, PathBuf};
+
+use doppio::config::{FarField, IonosphereModel};
+use doppio::{Config, Context, Link, Plan, SpacecraftConfig, StationOverride, Target};
+use doppio_core::constants::DEG;
+use doppio_core::{Epoch, Error, Ramp, Utc};
+use doppio_io::{DelFormat, Experiment, MarsL2};
+use doppio_model::{near_field_delay, sekido_fukushima_delay};
+
+const PS: f64 = 1e-12;
+const MHZ: f64 = 1e-3;
+
+fn repo(rel: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(rel)
+}
+
+fn utc(text: &str) -> Epoch<Utc> {
+    Epoch::parse(text).unwrap()
+}
+
+/// The default configuration plus a spacecraft from the ESA SPICE Service, offline.
+fn config(mission: Option<&str>) -> Config {
+    let mut c = Config::default();
+    c.data.offline = true;
+    if let Some(m) = mission {
+        c.spacecraft.push(SpacecraftConfig { name: m.into(), mission: Some(m.into()), ..Default::default() });
+    }
+    c
+}
+
+/// A context from the data store, or `None` (test skipped) if `DOPPIO_DATA` is not set. A store
+/// that is named but lacks something is a failure, not a skip.
+fn context(config: Config, t0: &str, t1: &str) -> Option<Context> {
+    if std::env::var_os("DOPPIO_DATA").is_none() {
+        eprintln!("SKIP: DOPPIO_DATA is not set");
+        return None;
+    }
+    Some(Context::new(config, utc(t0), utc(t1)).unwrap_or_else(|e| panic!("{e}")))
+}
+
+fn stats(x: &[f64]) -> (f64, f64, f64) {
+    let mean = x.iter().sum::<f64>() / x.len() as f64;
+    let sd = (x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / x.len() as f64).sqrt();
+    (mean, sd, x.iter().fold(0.0, |m, v| m.max(v.abs())))
+}
+
+const GR035: (&str, &str) = ("2013-12-28T17:40:00", "2013-12-29T18:30:00");
+
+/// (a) GR035: Mars Express near-field delays through the pipeline equal direct doppio_model
+/// calls, agree with the Sekido-Fukushima closed form, and make it into Parquet and `.del`.
+#[test]
+fn gr035_near_field_delays() {
+    let Some(ctx) = context(config(Some("mex")), GR035.0, GR035.1) else { return };
+    let (mex, gc) = (ctx.target("mex").unwrap(), ctx.geocentre());
+    let Target::Body { worldline, .. } = &mex else { panic!("mex is a body") };
+    let names = ["ONSALA60", "HARTRAO", "URUMQI", "HOBART12", "SC-VLBA", "MK-VLBA"];
+    let stations: Vec<_> = names.iter().map(|n| ctx.observer(n).unwrap()).collect();
+    let (mut sf, mut n, mut media) = (Vec::new(), 0, 0.0f64);
+    for k in 0..40 {
+        let t = utc(GR035.0).shift(k as f64 * 2235.0);
+        for (i, obs) in stations.iter().enumerate() {
+            // geocentre - station (the SFXC case) and a station - station baseline
+            for first in [&gc, &stations[(i + 1) % stations.len()]] {
+                let d = ctx.delay(first, obs, &mex, t, Some(8.42e9)).unwrap();
+                let (a, b) = (ctx.terrestrial(first), ctx.terrestrial(obs));
+                let direct = near_field_delay(worldline.as_ref(), &a, &b, t.to_tt()).unwrap();
+                assert_eq!(d.geometric, direct.total);
+                sf.push(d.geometric - sekido_fukushima_delay(worldline.as_ref(), &a, &b, t.to_tt()).unwrap());
+                assert!(d.geometric.abs() < 0.043 && d.total.is_finite());
+                if d.station2.el > 15.0 * DEG && first.is_geocentre() {
+                    let s = &d.station2;
+                    let (tropo, iono) = (s.troposphere.unwrap().total, s.ionosphere.unwrap());
+                    assert!((4e-9..3e-8).contains(&tropo) && (0.0..3e-9).contains(&iono), "{tropo} {iono}");
+                    media = media.max(iono);
+                }
+                n += 1;
+            }
+        }
+    }
+    let (mean, sd, max) = stats(&sf);
+    println!(
+        "GR035 MEX, {n} delays: light-time model - Sekido-Fukushima: mean {:+.4} ps, sd {:.4} ps, max {:.4} ps; \
+         largest ionospheric group delay above 15 deg at 8.42 GHz: {:.1} ps",
+        mean / PS,
+        sd / PS,
+        max / PS,
+        media / PS
+    );
+    assert!(max < 0.1 * PS, "light-time model vs Sekido-Fukushima: {max}");
+
+    // the experiment: every scan of the schedule for two stations, one row a minute
+    let exp = Experiment::parse(&std::fs::read_to_string(repo("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
+    let plan = Plan {
+        step: 60.0,
+        stations: vec!["On".into(), "Hh".into()],
+        frequency: Some(8.42e9),
+        near_field: vec![("M36*".into(), "mex".into()), ("MEXFLYBY".into(), "mex".into())],
+        ..Plan::default()
+    };
+    let table = doppio::delays(&ctx, &exp, &plan).unwrap();
+    let near: &arrow_array::BooleanArray = table.column_by_name("near_field").unwrap().as_any().downcast_ref().unwrap();
+    assert!(near.true_count() > 100 && near.false_count() > 100, "{} {}", near.true_count(), near.false_count());
+    // the station clock of the VEX file is reported, not added: Hartebeesthoek is 7.66 us early
+    let f64s = |name: &str| -> &arrow_array::Float64Array {
+        table.column_by_name(name).unwrap().as_any().downcast_ref().unwrap()
+    };
+    let station: &arrow_array::StringArray = table.column_by_name("station").unwrap().as_any().downcast_ref().unwrap();
+    let mjd: &arrow_array::Int32Array = table.column_by_name("mjd").unwrap().as_any().downcast_ref().unwrap();
+    let i = (0..table.num_rows()).rev().find(|&i| station.value(i) == "Hh").unwrap();
+    let t = Epoch::<Utc>::new(mjd.value(i), f64s("sec").value(i));
+    let clock = exp.station("Hh").unwrap().clock(t).unwrap().at(t);
+    assert!((clock - 7.66e-6).abs() < 1e-7 && (f64s("clock").value(i) - clock).abs() < 1e-15, "{clock}");
+    let provenance = ctx.provenance();
+    assert!(provenance.stations_without_ocean_loading.is_empty() && provenance.eop_kinds.r#final == 5);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    doppio::write_parquet(dir.join("gr035.parquet"), &table, &provenance).unwrap();
+    let (back, back_provenance) = doppio::read_parquet(dir.join("gr035.parquet")).unwrap();
+    assert_eq!((&back, &back_provenance), (&table, &provenance));
+    let off = doppio::Dispersive::Off;
+    let paths = doppio::write_del(dir.join("gr035_del_real"), "GR035", &table, DelFormat::V0, off, false).unwrap();
+    assert_eq!(paths.len(), 2);
+}
+
+/// (e) The provenance of a real run names every data file with a hash and survives Parquet.
+#[test]
+fn provenance_of_a_real_run() {
+    let Some(ctx) = context(config(Some("mex")), "2013-12-29T01:00:00", "2013-12-29T03:00:00") else { return };
+    ctx.observer("NWNORCIA").unwrap(); // what is known about a station is recorded when it is first used
+    let p = ctx.provenance();
+    assert_eq!(p.doppio_version, env!("CARGO_PKG_VERSION"));
+    assert_eq!((p.ephemeris.as_str(), p.config_sha256.len()), ("de440s", 64));
+    // the record is the configuration without `[data]` (here: offline), and hashes to its hash
+    let recorded = Config::from_toml(&p.config_toml).unwrap();
+    assert_eq!(recorded, Config { data: Default::default(), ..ctx.config().clone() });
+    assert!(
+        ctx.config().data.offline && recorded.sha256() == p.config_sha256 && p.config_sha256 == ctx.config().sha256()
+    );
+    for (role, path) in [
+        ("leap seconds", "time/leap-seconds.list"),
+        ("planetary ephemeris", "kernels/de440s.bsp"),
+        ("spacecraft orbit", "esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP"),
+        ("planet centre (satellite ephemeris)", "kernels/mar099s.bsp"),
+        ("EOP", "eop/eopc04.1962-now"),
+        ("troposphere (site product)", "vmf3/site/2013/2013363.vmf3_r"),
+        ("ionosphere (IONEX)", "ionex/2013/codg3630.13i"),
+    ] {
+        let f = p.files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path} not in the provenance"));
+        assert_eq!((f.role.as_str(), f.sha256.len()), (role, 64));
+    }
+    // a file doppio downloaded carries its URL; the hash is the manifest's
+    let eop = p.files.iter().find(|f| f.role == "EOP").unwrap();
+    assert!(eop.url.as_deref().is_some_and(|u| u.starts_with("https://hpiers.obspm.fr/")), "{:?}", eop.url);
+    assert_eq!((p.eop_kinds.r#final, p.eop_kinds.rapid, p.eop_kinds.predicted), (5, 0, 0));
+    assert!(p.stations_on_gpt3.is_empty() && p.stations_without_ocean_loading.is_empty());
+    assert!(p.station_coordinates["NWNORCIA"].contains("glo.sit"));
+    // `[eop] file` reads the same series as `series = "c04-14"`, and says which file it was
+    let delay = |c: Config| {
+        let ctx = context(c, "2013-12-29T01:00:00", "2013-12-29T03:00:00").unwrap();
+        let d = ctx.delay(
+            &ctx.geocentre(),
+            &ctx.observer("ONSALA60").unwrap(),
+            &ctx.target("mex").unwrap(),
+            utc("2013-12-29T02:00:00"),
+            None,
+        );
+        (d.unwrap().total, ctx.provenance().files.iter().any(|f| f.path == "eop/eopc04_14_IAU2000.62-now"))
+    };
+    let (mut by_file, mut by_series) = (config(Some("mex")), config(Some("mex")));
+    by_file.eop.file = "eop/eopc04_14_IAU2000.62-now".into();
+    by_series.enable_legacy("eop-c04-14").unwrap();
+    assert_eq!(delay(by_file), delay(by_series));
+    assert!(
+        delay(config(Some("mex")))
+            != delay({
+                let mut c = config(Some("mex"));
+                c.eop.file = "eop/eopc04_14_IAU2000.62-now".into();
+                c
+            })
+    );
+    let empty = arrow_array::RecordBatch::new_empty(std::sync::Arc::new(arrow_schema::Schema::empty()));
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("provenance.parquet");
+    doppio::write_parquet(&path, &empty, &p).unwrap();
+    assert_eq!(doppio::read_parquet(&path).unwrap().1, p);
+}
+
+/// (c) Far field: the IVS Intensive of 2013-12-29 (Kokee - Wettzell) against Calc's theoretical
+/// delay. Calc's a-priori coordinates are injected; Earth orientation (20 C04), ephemeris (DE440),
+/// tides and axis offsets are doppio's own. Calc's theoretical has no ocean loading, so that is off.
+#[test]
+fn intensive_against_calc() {
+    let dir = repo("doppio-validate/tests/data/20131229-i13363");
+    let session = doppio_validate::Session::open(&dir).unwrap();
+    let mut c = config(None);
+    c.model.far_field = FarField::Consensus;
+    c.stations.ocean_loading = false;
+    c.media.ionosphere = IonosphereModel::Off;
+    for st in &session.stations {
+        c.stations.overrides.push(StationOverride {
+            name: st.name.clone(),
+            position: st.xyz.into(),
+            velocity: [0.0; 3],
+            epoch: "2013-12-29".into(),
+        });
+    }
+    let (first, last) = (session.obs.epoch[0], *session.obs.epoch.last().unwrap());
+    let Some(ctx) = context(c, &format!("{first:.0}")[..19], &format!("{last:.0}")[..19]) else { return };
+    let observers: Vec<_> = session.obs.stations.iter().map(|n| ctx.observer(n).unwrap()).collect();
+    let mut residual = Vec::new();
+    for i in 0..session.obs.len() {
+        let source = &session.sources[session.obs.src[i]];
+        let target = Target::source(&source.name, source.ra, source.dec);
+        let (s1, s2) = (&observers[session.obs.sta1[i]], &observers[session.obs.sta2[i]]);
+        let d = ctx.delay(s1, s2, &target, session.obs.epoch[i], None).unwrap();
+        // what Calc's theoretical contains: eq. 11.9, the eq. 11.10 term, tides, axis offsets
+        residual.push(session.theo.delay[i] - (d.geometric + d.atmosphere_coupling + d.axis_offset));
+    }
+    let (mean, sd, max) = stats(&residual);
+    println!(
+        "Intensive {} ({} obs, Calc {}): Calc theoretical - doppio pipeline: mean {:+.1} ps, sd {:.1} ps, max {:.1} ps",
+        session.name,
+        residual.len(),
+        session.calc_version,
+        mean / PS,
+        sd / PS,
+        max / PS
+    );
+    // bound: 20 C04 against Calc's own EOP table, the sub-daily EOP model and the pole-tide
+    // reference pole differ at the centimetre level on this 10 000 km baseline; the term-by-term
+    // attribution is docs/verification/calc_end_to_end.md
+    assert!(max < 150.0 * PS, "{max}");
+}
+
+/// (d) Two-way X-band Doppler of Mars Express at New Norcia on 2013-12-29 (ESA MaRS level 2,
+/// IFMS closed loop): ten 1-s counts averaged, against the pipeline with everything doppio has.
+#[test]
+fn mex_two_way_doppler_at_new_norcia() {
+    let Some(ctx) = context(config(Some("mex")), "2013-12-29T01:00:00", "2013-12-29T04:00:00") else { return };
+    let (nno, mex) = (ctx.observer("NWNORCIA").unwrap(), ctx.target("mex").unwrap());
+    // both passes of the store (`cargo run -p doppio --example fetch` gets them). The 100-s sample
+    // committed with doppio-io is no substitute: two counts at 39 deg cannot carry these bounds.
+    let dir = Path::new(&std::env::var_os("DOPPIO_DATA").unwrap()).join("pds/mexmrs_3624/level02/closed_loop/ifms/dp1");
+    let files = ["m32icl1l02_d1x_133630120_00.tab", "m32icl1l02_d1x_133630203_00.tab"].map(|f| dir.join(f));
+    let (mut raw, mut full, mut mars, mut lowest) = (Vec::new(), Vec::new(), Vec::new(), 90.0f64);
+    let mut down_only = Vec::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let l2 = MarsL2::parse(&text).unwrap();
+        for rows in (0..l2.len()).collect::<Vec<_>>().chunks_exact(10).step_by(6) {
+            // ten consecutive 1-s counts with data and one uplink frequency
+            let (a, b) = (rows[0], rows[9]);
+            let whole = rows.iter().all(|&i| l2.observed[i].is_finite() && l2.tx_freq[i] == l2.tx_freq[a]);
+            if !whole || (l2.utc[b].since(l2.utc[a]) - 9.0).abs() > 1e-6 {
+                continue;
+            }
+            let mid = l2.utc[a].shift(4.5);
+            let observed = rows.iter().map(|&i| l2.observed[i]).sum::<f64>() / 10.0;
+            let uplink = Ramp::constant(l2.tx_freq[a]);
+            let link = Link::TwoWay { uplink: &uplink, turnaround: 880.0 / 749.0 };
+            let d = ctx.doppler(&nno, &mex, &link, mid, Some(10.0)).unwrap();
+            raw.push(observed - d.vacuum);
+            full.push(observed - d.frequency);
+            down_only.push(observed - (d.vacuum + d.downlink.total()));
+            mars.push(rows.iter().map(|&i| l2.residual[i]).sum::<f64>() / 10.0);
+            lowest = lowest.min(d.downlink.el / DEG);
+        }
+    }
+    let n = raw.len();
+    let (raw, full, mars, down_only) = (stats(&raw), stats(&full), stats(&mars), stats(&down_only));
+    println!(
+        "MEX two-way at New Norcia, {n} ten-second counts from {} file(s), elevation down to {lowest:.1} deg:",
+        files.len()
+    );
+    println!("  observed - doppio (vacuum):        mean {:+.2} mHz, sd {:.2} mHz", raw.0 / MHZ, raw.1 / MHZ);
+    println!("  observed - doppio (with media):    mean {:+.2} mHz, sd {:.2} mHz", full.0 / MHZ, full.1 / MHZ);
+    println!("  observed - doppio (down leg only): mean {:+.2} mHz", down_only.0 / MHZ);
+    println!("  observed - MaRS prediction (file): mean {:+.2} mHz, sd {:.2} mHz", mars.0 / MHZ, mars.1 / MHZ);
+    // bound: the station coordinates are pypride's glo.sit row (metres from the ESTRACK kernel);
+    // the pass sets to 10 deg elevation, where the troposphere term alone is tens of mHz
+    assert!(full.0.abs() < 15.0 * MHZ && full.1 < 15.0 * MHZ, "{full:?}");
+    assert!(full.0.abs() < raw.0.abs(), "the media terms must improve the agreement");
+    // the up leg on its own: without its media (troposphere scaled by 880/749) the mean is 22 mHz off
+    assert!(full.0.abs() < down_only.0.abs(), "the uplink-leg media must improve the agreement");
+}
+
+/// Three-way Doppler, the PRIDE observable: 1-s frequency detections of Mars Express at Urumqi and
+/// Hartebeesthoek (15 m) during GR035, uplink from New Norcia and DSS-63 per the uplink history
+/// (`ramp.mex`, with DSS-63 ramps), through the pipeline with everything doppio has.
+#[test]
+fn three_way_doppler_against_pride_detections() {
+    let Some(ctx) = context(config(Some("mex")), GR035.0, GR035.1) else { return };
+    let io = |file: &str| std::fs::read_to_string(repo("doppio-io/tests/data").join(file)).unwrap();
+    let uplinks = doppio_io::UplinkTable::parse(&io("ramp.mex")).unwrap();
+    let mex = ctx.target("mex").unwrap();
+    // median and 1.4826 x median absolute deviation: the detections have outliers
+    let robust = |x: &[f64]| {
+        let median = |v: &mut Vec<f64>| {
+            v.sort_by(|a, b| a.total_cmp(b));
+            v[v.len() / 2]
+        };
+        let m = median(&mut x.to_vec());
+        (m, 1.4826 * median(&mut x.iter().map(|v| (v - m).abs()).collect()))
+    };
+    for (file, station, bound) in [
+        ("Fdets.mex2013.12.28.Ur.complete.r2i.txt", "URUMQI", Some(30.0 * MHZ)),
+        ("Fdets.mex2013.12.28.Ht.complete.r2i.txt", "HART15M", Some(30.0 * MHZ)),
+        // the Phobos fly-by itself: the a-priori orbit is what the experiment was after
+        ("Fdets.mex2013.12.28.Ht.flyby.r2i.txt", "HART15M", None),
+    ] {
+        let detections = doppio_io::Fdets::parse(&io(file)).unwrap();
+        let rx = ctx.observer(station).unwrap();
+        let (mut full, mut vacuum, mut transmitters, mut lowest) = (Vec::new(), Vec::new(), Vec::new(), 90.0f64);
+        for i in (0..detections.len()).step_by(3) {
+            let t = detections.time[i];
+            // who was transmitting one round-trip light time earlier
+            let down = ctx.pointing(&rx, &mex, t, false).unwrap().light_time.unwrap();
+            let row = uplinks.row_at(t.shift(-2.0 * down), false).unwrap();
+            let (tx, ramp) = (ctx.observer(&row.station).unwrap(), uplinks.ramp(&row.station).unwrap());
+            let link = Link::ThreeWay { tx: &tx, uplink: &ramp, turnaround: 880.0 / 749.0 };
+            // PRIDE 1-s detections are instantaneous frequencies, not count means
+            // (docs/verification/gr035_doppler.md)
+            let d = ctx.doppler(&rx, &mex, &link, t, None).unwrap();
+            full.push(detections.sky_frequency(i) - d.frequency);
+            vacuum.push(detections.sky_frequency(i) - d.vacuum);
+            lowest = lowest.min(d.downlink.el / DEG);
+            if !transmitters.contains(&row.station) {
+                transmitters.push(row.station.clone());
+            }
+        }
+        let ((median, spread), (raw, _)) = (robust(&full), robust(&vacuum));
+        println!(
+            "{station} <- MEX <- {transmitters:?}, {} one-second detections of {file}, elevation from {lowest:.1} deg: \
+             observed - doppio median {:+.2} mHz, robust sd {:.2} mHz (without media: median {:+.2} mHz)",
+            full.len(),
+            median / MHZ,
+            spread / MHZ,
+            raw / MHZ
+        );
+        if let Some(bound) = bound {
+            // bound: 1-s detections at 8-10 deg elevation; maser offsets of the stations are unknown
+            // (zero in the VEX file) and New Norcia's coordinates are good to metres only
+            assert!(median.abs() < bound && spread < bound && median.abs() < raw.abs(), "{median} {spread}");
+        }
+    }
+}
+
+/// The legacy registry is wired to the physics: enabling a defect changes the observable it
+/// claims to affect, at one epoch of GR035 (geocentre - Hartebeesthoek delays for Mars Express and
+/// for 3C 273, three-way Doppler New Norcia -> Mars Express -> Hartebeesthoek).
+#[test]
+fn every_defect_changes_what_it_claims() {
+    use doppio::legacy::{Affects, DEFECTS};
+    let span = ("2013-12-29T01:30:00", "2013-12-29T02:30:00");
+    let observe = |ctx: &Context| {
+        let (gc, hart, nno) = (ctx.geocentre(), ctx.observer("HARTRAO").unwrap(), ctx.observer("NWNORCIA").unwrap());
+        let (mex, quasar) = (ctx.target("mex").unwrap(), ctx.target("3C273B").unwrap());
+        let t = utc("2013-12-29T02:00:00");
+        let uplink = Ramp::constant(7_166_445_042.992_178);
+        let link = Link::ThreeWay { tx: &nno, uplink: &uplink, turnaround: 880.0 / 749.0 };
+        [
+            ctx.delay(&gc, &hart, &mex, t, Some(8.42e9)).unwrap().total,
+            ctx.delay(&gc, &hart, &quasar, t, Some(8.42e9)).unwrap().total,
+            ctx.doppler(&hart, &mex, &link, t, Some(10.0)).unwrap().frequency,
+        ]
+    };
+    let Some(base) = context(config(Some("mex")), span.0, span.1).map(|ctx| observe(&ctx)) else { return };
+    // not exercised by this job: the product-layer switches (see tests/offline.rs), tabulated
+    // orbits, and 05 C04, which ends in 2012
+    let elsewhere =
+        ["dec-sign", "mode-frequency", "ramp-first-match", "del-negate-phase", "lagrange-tables", "eop-c04-05"];
+    println!(
+        "{:28} {:>14} {:>14} {:>16}",
+        "defect at 2013-12-29T02:00", "MEX delay ps", "3C273 delay ps", "3-way Doppler mHz"
+    );
+    for d in DEFECTS.iter().filter(|d| !elsewhere.contains(&d.id)) {
+        let mut c = config(Some("mex"));
+        c.enable_legacy(d.id).unwrap();
+        let ctx = context(c, span.0, span.1).unwrap_or_else(|| panic!("{}: the store lacks its data", d.id));
+        let now = observe(&ctx);
+        let [near, far, doppler] = [0, 1, 2].map(|k| now[k] - base[k]);
+        println!("{:28} {:+14.3} {:+14.3} {:+16.4}", d.id, near / PS, far / PS, doppler / MHZ);
+        let (delay, rate) = (near != 0.0 || far != 0.0, doppler != 0.0);
+        match d.affects {
+            Affects::Delay => assert!(delay, "{} changes no delay", d.id),
+            Affects::Doppler => assert!(rate, "{} changes no Doppler", d.id),
+            // (a predicted frequency is resolved to 2 uHz, so a sub-mm station shift does not show)
+            Affects::Both => assert!(delay || rate, "{} changes nothing", d.id),
+        }
+    }
+    // everything pypride did, at once
+    let mut c = Config::legacy();
+    c.data.offline = true;
+    c.spacecraft = config(Some("mex")).spacecraft;
+    let all = observe(&context(c, span.0, span.1).expect("the legacy configuration needs its data in the store"));
+    println!(
+        "{:28} {:+14.3} {:+14.3} {:+16.4}",
+        "Config::legacy()",
+        (all[0] - base[0]) / PS,
+        (all[1] - base[1]) / PS,
+        (all[2] - base[2]) / MHZ
+    );
+    // pypride's pierce-point formula has no solution at low latitudes: NaN there, as in pypride,
+    // instead of an error that would stop the whole product
+    let mut c = config(Some("mex"));
+    c.enable_legacy("iono-pierce-point").unwrap();
+    let ctx = context(c, "2013-12-29T04:30:00", "2013-12-29T07:30:00").unwrap();
+    let (fortaleza, quasar) = (ctx.observer("FORTLEZA").unwrap(), ctx.target("3C273B").unwrap());
+    let mut undefined = 0;
+    for minutes in (0..180).step_by(10) {
+        let t = utc("2013-12-29T04:30:00").shift(minutes as f64 * 60.0);
+        let d = ctx.delay(&ctx.geocentre(), &fortaleza, &quasar, t, Some(8.42e9)).unwrap();
+        if let Some(iono) = d.station2.ionosphere {
+            assert!(d.geometric.is_finite() && d.station2.troposphere.unwrap().total.is_finite());
+            assert_eq!(d.total.is_nan(), iono.is_nan());
+            undefined += usize::from(iono.is_nan());
+        }
+    }
+    assert!(undefined > 0, "Fortaleza (latitude -3.9 deg) must hit the undefined legacy pierce point");
+    // 05 C04 has no data for 2013: an error that says so, not an extrapolation
+    let mut c = config(Some("mex"));
+    c.enable_legacy("eop-c04-05").unwrap();
+    assert!(matches!(Context::new(c, utc(span.0), utc(span.1)), Err(Error::Missing(m)) if m.contains("EOP")));
+}
+
+/// The other orbit sources of `[[spacecraft]]`: explicit SPK files give exactly what the mission
+/// lookup gives; a Horizons table and an OEM file of the same orbit give the same delays to
+/// within their interpolation; the legacy table interpolation reaches the worldline.
+#[test]
+fn spacecraft_from_kernels_and_tables() {
+    let gr035 = ("2013-12-29T01:00:00", "2013-12-29T02:00:00");
+    let horizons = repo("doppio-ephem/tests/data/horizons_mex_20131229_1min.txt").to_string_lossy().into_owned();
+    let mut c = config(Some("mex"));
+    c.spacecraft.push(SpacecraftConfig {
+        name: "mex-spk".into(),
+        id: Some(-41),
+        kernels: vec!["esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP".into()],
+        ..Default::default()
+    });
+    c.spacecraft.push(SpacecraftConfig { name: "mex-horizons".into(), horizons: Some(horizons), ..Default::default() });
+    let Some(ctx) = context(c.clone(), gr035.0, gr035.1) else { return };
+    let (gc, hart, t) = (ctx.geocentre(), ctx.observer("HARTRAO").unwrap(), utc("2013-12-29T01:40:00"));
+    let delay =
+        |ctx: &Context, name: &str| ctx.delay(&gc, &hart, &ctx.target(name).unwrap(), t, None).unwrap().geometric;
+    // BCRS position of a named target half-way between two table nodes
+    let position = |ctx: &Context, name: &str, at: &str| match ctx.target(name).unwrap() {
+        Target::Body { worldline, .. } => worldline.state(ctx.ephemeris().tdb(utc(at).to_tt())).unwrap().pos,
+        Target::Source { .. } => unreachable!(),
+    };
+    let mission = delay(&ctx, "mex");
+    assert_eq!(delay(&ctx, "mex-spk"), mission);
+    let mex_delay = delay(&ctx, "mex-horizons") - mission;
+    let at = "2013-12-29T01:30:30";
+    let mex_orbit = (position(&ctx, "mex-horizons", at) - position(&ctx, "mex", at)).norm();
+    // LEGACY lagrange-tables changes the interpolated state of the tabulated orbit
+    c.enable_legacy("lagrange-tables").unwrap();
+    let legacy = context(c, gr035.0, gr035.1).unwrap();
+    let moved = (position(&legacy, "mex-horizons", at) - position(&ctx, "mex-horizons", at)).norm();
+
+    let em081c = ("2011-03-28T09:15:00", "2011-03-28T09:55:00");
+    let mut c = config(Some("vex"));
+    let oem = repo("doppio-ephem/tests/data/vex_em081c_tdb.oem").to_string_lossy().into_owned();
+    c.spacecraft.push(SpacecraftConfig { name: "vex-oem".into(), oem: Some(oem), ..Default::default() });
+    let Some(ctx) = context(c, em081c.0, em081c.1) else { return };
+    let (gc, onsala, t) = (ctx.geocentre(), ctx.observer("ONSALA60").unwrap(), utc("2011-03-28T09:40:00"));
+    let delay = |name: &str| ctx.delay(&gc, &onsala, &ctx.target(name).unwrap(), t, None).unwrap().geometric;
+    let vex_delay = delay("vex-oem") - delay("vex");
+    let vex_orbit =
+        (position(&ctx, "vex-oem", "2011-03-28T09:32:30") - position(&ctx, "vex", "2011-03-28T09:32:30")).norm();
+    println!(
+        "tabulated orbit - ESOC SPK: MEX Horizons 1-min table {mex_orbit:.2e} m, delay {mex_delay:+.1e} s; VEX OEM \
+         5-min table {vex_orbit:.2e} m, delay {vex_delay:+.1e} s; legacy 9-point Lagrange moves the MEX table by \
+         {moved:.2e} m"
+    );
+    assert!(mex_orbit < 0.01 && vex_orbit < 0.01, "tabulated orbits must follow the SPK they were made from");
+    assert!(mex_delay.abs() < 1e-15 && vex_delay.abs() < 1e-15 && moved > 0.0 && moved < 1.0);
+}

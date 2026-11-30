@@ -1,0 +1,44 @@
+---
+source: crates/doppio-tui/tests/snapshots.rs
+expression: "export::text(&export::frame(&app, w, h))"
+---
+ crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wave  5 Obs  6 uv  7 Bugs  8 Data  9 Papers
+╭ GR035 ─────────────────────────────────╮╭ timeline · ▆ observing, by elevation ▂ occulted ───────────────────────────╮
+│                                        ││ ↑            NWNORCIA                  DSS63                 DSS14         │
+│ ▟▀▙ ▜▟▜▖▟▀▙ █▄█▖▝▀▙   on top of        ││ Cd ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆───       │                         ──▆▆▆▆▆▆▆▆│
+│ █ ▄ ▐▌▝▘█▀▀ █▜▜▌▟▀█   doppio           ││ Hb ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆───          │                      ───▆▆▆▆▆▆▆▆▆▆│
+│ ▝▀▘ ▀▀  ▝▀▘ ▀ ▝▘▝▀▝▘                   ││ Yg ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆──    │                            ───▆▆▆▆│
+│                                        ││ Ke ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆──       │                         ──▆▆▆▆▆▆▆▆│
+│ experiment Mars Express Phobos fly-by  ││ Ww ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆───               │                 ──▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ target     Mars Express (MEX)          ││ Ym ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆───       │                          ──▆▆▆▆▆▆▆│
+│ tracking   3-way X ban╭ help ────────────────────────────────────────────────────────────────╮                ──▆▆▆▆▆│
+│ carrier    ↑ 7166.0  ↓│                                                                      │                   ──▆▆│
+│ array      29 telescop│  Who can see the target when, who observes, who is transmitting,     │              ───▆▆▆▆▆▆│
+│ source     synthetic d│  and what the link is doing right now.                               │                    ───│
+│                       │                                                                      │                       │
+╰───────────────────────│  this screen · Mission                                               │                       │
+╭ live ─────────────────│  z         timeline over the whole window / 6 h around now           │                       │
+│ range      1.39231 au │  t         colour the timeline by elevation / by what the station is │──                     │
+│ light time 11 min 34.8│  enter     timeline and elevation tracks on the full screen          │                       │
+│ range rate -20.587 km/│                                                                      │───                    │
+│ pointing   12h40m55.3s│  everywhere                                                          │───                    │
+│ link       DSS63 → MEX│  1-9  Tab  switch screen (Shift-Tab: back)                           │──                     │
+│ Doppler Hh +1153180.82│  space     play / pause the simulated clock                          │▆▆▆──                  │
+│ az / el Hh 308.9° / 55│  [  ]      slower / faster: ×14400 down through ×0 to ×−14400        │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆───     │
+│ altitude   634 km abov│  ←  →      scrub time (Shift: ×10; Home / End: the ends; 0: now)     │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆───    │
+│ Phobos     10184 km aw│  ↑  ↓      select a station, defect or row                           │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆── │
+│ on source  10 of 29 te│  r         swap the selected and the reference station               │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│                       │  enter     maximise the main view, esc to restore                    │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ Hh ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ │  mouse     wheel scrubs, click a tab                                 │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ Ys ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 47│  ?         this help; any key closes it                              │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ Mc ▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 42° │  q         quit                                                      │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ Wz ▆▆▆▆▆▆▆▆▆▆▆▆▆ 38°  ╰──────────────────────────────────────────────────────────────────────╯▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ Wb ▆▆▆▆▆▆▆▆▆▆▆▆ 35°                    ││ Mk ▆▆▆▆▆▆▆▆▆▆▆▆───                     │            ──▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ Zc ▆▆▆▆▆▆▆▆▆▆▆ 32°                     ││UTC                 00:00            06:00            12:00                 │
+│ On ▆▆▆▆▆▆▆▆▆▆ 30°                      │╰────────────────────────────────────────────────────────────────────────────╯
+│ Sv ▆▆▆▆▆▆▆▆ 24°                        │╭ events ────────────────────────────────────────────────────────────────────╮
+│ Sc ▆▆▆▆▆▆▆ 22°                         ││ 06:02 ▲ AOS Hn (VLBA_HN), az 103°                                          │
+│ Hn ▆▆▆▆ 11°                            ││ 06:02 ◆ MEX out of occultation                                             │
+│                                        ││ next  in 1 h 04 min: PHOBOS FLY-BY, 58 km from its centre                  │
+╰────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────╯
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━●────── z span  t colours  enter tracks  space play  ←→ scrub  ? help  q quit

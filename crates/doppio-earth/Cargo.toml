@@ -1,0 +1,20 @@
+[package]
+name = "doppio-earth"
+description = "doppio: EOP series, sub-daily EOP and the IAU 2006/2000A ITRS->GCRS rotation with its exact rate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+sofars.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

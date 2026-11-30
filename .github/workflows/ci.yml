@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+    branches: [main]   # a branch is checked by its pull request
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # pyo3 (crates/doppio-py, abi3-py311) looks for an interpreter when it builds
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # pinned to the workspace's rust-version: a newer clippy brings new lints and fails -D warnings
+      - run: rustup toolchain install 1.92 --profile minimal --component rustfmt,clippy && rustup default 1.92
+      # no new e-mail addresses or telephone numbers in fixtures (CONTRIBUTING.md)
+      - run: python3 tools/scrub_personal_data.py --check
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # tests that need the data store print SKIP and pass without DOPPIO_DATA
+      - run: cargo test --workspace
+      # ponytail: no build cache and no pytest job; add them when the cold build or the bindings hurt

@@ -1,0 +1,52 @@
+---
+source: crates/doppio-tui/tests/explore.rs
+expression: "export::text(&export::frame(&app, 160, 48))"
+---
+ crema   PLANNING GRADE   1 Spacecraft  2 Sites  3 Plan                                                                  explore · 31 spacecraft · 238 stations
+╭ spacecraft · 31 curated ───────╮╭ solar system from the ecliptic north · ±2.38 au about the Sun · fit ───────────╮╭ Mars Express ────────────────────────────╮
+│● Mars Express              ESA ││       ∙      ⠄⠂         ·                                     ⠈ ⠄⢀             ││                                          │
+│● ExoMars Trace Gas Orbiter ESA ││          ⡀⠠⠈                                ∙·· .     ·. ∙        ⠐ ⠄          ││                    ┆                     │
+│● BepiColombo MPO           ESA ││     ✦  ⡀⠂            ∙   ✦                    ✦                      ⠁⠄        ││                    │ MARSIS              │
+│● JUICE                     ESA ││     ⢀⠐  ·                                      .                       ⠈⠠      ││                  ╔═╧═╗                   │
+│● Solar Orbiter             ESA ││ · ⢀⠐   .                ·                                  ✦   .         ⠈⠠    ││    ▒▒░▒▒░▒▒░▒▒═══╣   ╠═══▒▒░▒▒░▒▒░▒▒     │
+│● Hera                      ESA ││  ⠐              ·             ⡀⢀2 au · 16.6 min .              ·           ⠈⢀  ││    ▒▒░▒▒░▒▒░▒▒═══╣   ╠═══▒▒░▒▒░▒▒░▒▒     │
+│○ Venus Express             ESA ││⠠⠈                   .   ⢀ ⠄⠐ ⠁                  ⠁⠐ ⠄⡀                        ⠐⢀││                  ╚╤═╤╝                   │
+│○ Rosetta                   ESA ││                       ⠄⠐              .∙ ·           ⠈ ⠂⡀              ·       ││                  ╱▔▔▔╲ HGA               │
+│○ Huygens                   ESA ││                   ⢀⠐⠈      ▪juice                        ⠐⠠       .            ││                    │                     │
+│○ Cassini                  NASA ││                 ⡀⠂                ⢀⣀⣀⣀⣀⣀⣀⣀⣀⡀             ✦  ⠁⠄                 ││                    ┆                     │
+│● Voyager 1                NASA ││               ⡀⠂        .   ⢀⡠⠔⠒⠊⠉⠁        ⠈⠉⠑⠒⠢⢄⡀            ⠁⠄               ││                                          │
+│● Voyager 2                NASA ││         ·    ⠄ ∙        .⡠⠔⠋⠁              ·     ⠈⠙⠢⣄           ⠁⡀             ││ schematic, not to scale                  │
+│● New Horizons             NASA ││      ·     ⠄⠁         ⢀⠔⠋                            ⠙⠢⡀          ⠂            ││ agency       ESA                         │
+│● Juno                     NASA ││      ∙    ⠐    .    ⢀⠔⠁         1 au · 8.3 min         ⠈⠢⡀        ⠈⠠           ││ launch       2003-06-02                  │
+│● Mars Reconnaissance Orb… NASA ││          ⠌         ⡴⠁         ⣀⠤⠒⠉⠁        ⠈⠉⠓⠦⣄         ⠘⢦         ⠂          ││ status       active · orbiting Mars      │
+│● Mars Odyssey             NASA ││         ⠐   ·    ⢀⠎ ·      ⢀⠴⠉                  ⠉⠦⡀        ⠱⡀ MEX    ⠡         ││ NAIF id      -41                         │
+│● Parker Solar Probe       NASA ││        ⠌        ⢀⠏       ⢀⠔⠁ ✦                    ⠈⠢⡀       ⣿⡶        ⠂        ││ mass         1223 kg (launch)            │
+│● Lucy                     NASA ││    .   ⠂       ⢀⡎       ⣠⠊                          ⠑⡄    ·⠐ ⢱⡀       ⠈⡀·      ││ bus          1.7 × 1.7 × 1.4 m           │
+│● Psyche                   NASA ││       ⡈        ⡸   .   ⢰⠃          ·1.33692 au · 11.1 min ⠁   ⢿⠿⠂Mars  ⠄       ││ antenna      1.6 m high-gain dish        │
+│● Europa Clipper           NASA ││.   .  ⠄     ·✦⢀⠇      ⢀⠇       ✦                    · ⠸⣿⠆Earth⠸⡀    .  ⠐       ││ downlink     X 8420.432 MHz · S 2296.482 │
+│● OSIRIS-APEX              NASA ││      ⠐    ∙   ⢸       ⡸                        .       ⡇       ⡇       ⠈⡀      ││              MHz                         │
+│● Lunar Reconnaissance Or… NASA ││      ⢈   .    ⢸       ⡇              ⢀⣴⣦⡀              ⢸       ⡇        ⠄      ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 │
+│● Hayabusa2                JAXA ││.     ⠠        ⢸       ⡇              ⠈⠻⠟⠁Sun           ⢸      ∙⡇.       ⠅      ││              · X↑S↓ 240/749 · X↑X↓       │
+│● Martian Moons eXplorati… JAXA ││      ⠐        ⢸       ⢱   .                            ⡇✦   ·  ⡇        ⠂   .  ││              880/749                     │
+│● Tianwen-1                CNSA ││      ∙⡁       ⠈⡆  .   ⠈⡆                        ∙     ⢰⠁      ⢰⠁      .⢈       ││ ephemeris    esa:MEX, horizons:-41       │
+│● Chandrayaan-2 orbiter    ISRO ││  ·    ⠠        ⢱  .    ⠸⡄      .                     ⢠⠇       ⡎        ⠄       ││ loaded       made up · 2013-12-29 00:00 →│
+│● Aditya-L1                ISRO ││  .    ⠐        ⠈⢇       ⠙⢄       ·                  ⡠⠃       ⡸⠁∙   .   ⠂       ││              01-02 00:00                 │
+│● Emirates Mars Mission … MBRSC ││        ⠡        ⠈⣆       ⠈⠢⡀                      ⢀⠔⠁       ⣰⠁        ⡈        ││ Horizons     has 2003-06-02 → 2033-01-01 │
+│● Danuri (KPLO)            KARI ││         ⠂        ⠈⢦        ⠈⠲⣀                  ⣀⠖⠁        ⡰⠁        ⠠         ││                                          │
+│● ESCAPADE Blue            NASA ││   ✦     ⠈⢀         ⠳⡀ .       ⠉⠒⠤⣀⡀        ⢀⣀⡤⠖⠋     .   ⢀⠞         ⡈    ·     ││ from the geocentre at 2013-12-29         │
+│● ESCAPADE Gold            NASA ││           ⠂         ⠈⠢⡀           ⠈⠉⠙⠒⠒⠒⠒⠉⠉⠉    .      ⢀⡔⠁    ·  ∙ ⠠           ││ 07:00:00 UTC                             │
+│                                ││   .        ⠁⠄         ⠈⠣⣄                          ✦ ⣠⠔⠁         ⢀⠈            ││ range        1.33692 au                  │
+│                                ││      ·      ⠐⢀           ⠑⠢⣄⡀                    ⢀⣠⠔⠋          ⢀⠐              ││ light time   667.0 s = 11.12 min         │
+│                                ││               ⠐⢀            ⠈⠑⠢⠤⢄⣀⡀        ⢀⣀⡠⠤⠔⠊⠁         · ·⠠              . ││ range rate   -17.000 km/s                │
+│                                ││                  ⠂⡀               ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠁               ∙⠠⠈                 ││ Doppler      +479.965 kHz at X 8420.432  │
+│                                ││      .             ⠂⢀     ✦                       .      ⡀⠂⠈               .   ││              MHz                         │
+│                                ││    .      ·          ⠈ ⠄⡀                            ⡀⠠⠐                  ✦    ││ Sun angle    85.4° Sun–Earth–probe       │
+│                                ││⠁⡀                     ✦  ⠈ ⠄⢀ ⡀                  ⡀⠠⠐          .              ⡀⠂││ sky rate     9.00″/min                   │
+│                                ││  ⠂⡀                            ⠁⠐ ⠂⠠ ⠄⠠ ⠄⠠ ⠂⠐ ⠁⠈                         . ⡀⠂  ││ RA / Dec     12h 38m 31.1s -00° 08′ 53″  │
+│                                ││  · ⠂⡀           ∙                           .           .     .           ⠄    ││ PLANNING GRADE: made up                  │
+│                                ││      ⠐⢀                  ·         .           ·  .                     ⠄⠁     ││                                          │
+│                                ││        ⠐⢀                      ·                · . ·               ⢀ ⠄⠁       ││ PRIDE near-field VLBI and Doppler        │
+│                                ││  ·   .    ⠂⡀      ·     ··                        ∙               ⡀⠐    ·      ││ tracking of the Phobos fly-by of         │
+│                                ││ ├───────────────┤ 1 au             ━ 4.0 d flown  ┄ two-body about Mars, 7.0 h ││ 2013-12-28/29, EVN experiment GR035      │
+╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────╯
+ ▸ ×1      2013-12-29 07:00:00 UTC  ⠋ fetching the orbit of JUICE (horizons:-28) +1  ━━━━━●─────────── v V view  z Z zoom  c centre  space play  ? help  q quit
