@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "doppio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -852,7 +852,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "arrow-array",
@@ -863,14 +863,14 @@ dependencies = [
 
 [[package]]
 name = "doppio-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "doppio-data"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio-core",
  "flate2",
@@ -883,7 +883,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-earth"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio-core",
  "serde_json",
@@ -892,7 +892,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-ephem"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio-core",
  "serde_json",
@@ -901,7 +901,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-io"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio-core",
  "serde_json",
@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-media"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio-core",
  "flate2",
@@ -919,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-model"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio-core",
  "serde_json",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-py"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -941,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-station"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio-core",
  "serde_json",
@@ -949,7 +949,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-tui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "doppio-validate"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "doppio",
  "doppio-core",

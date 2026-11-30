@@ -222,5 +222,8 @@ was installed from TestPyPI into a fresh virtual environment on macOS arm64: `do
 the GR035 schedule read. That upload was built before `doppio data update` was merged, so the files
 on TestPyPI are not those of the release.
 
-Not run before the tag `v0.1.0`: the path of a tag itself (the jobs `github-release` and `pypi`, the
-approval of the `pypi` environment); actionlint (not installed here).
+The tag `v0.1.0` then ran the path of a tag for the first time, on 2026-11-30: the GitHub release with
+its ten files, the approval of the `pypi` environment by the owner, the upload by Trusted Publishing.
+The wheel of that release was installed from PyPI with uv on macOS arm64 the same day.
+
+Not run: actionlint (not installed here).

@@ -238,7 +238,7 @@ How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Status and known gaps
 
-Version 0.1.0, assembled in November 2026, developed and run on macOS (arm64) only. The command line and
+First released in November 2026, developed and run on macOS (arm64) only. The command line and
 the library produce the products listed above for the two reference experiments (GR035 with 29
 stations, EM081c with 11). What is missing or untested:
 
