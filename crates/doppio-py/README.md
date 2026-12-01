@@ -38,5 +38,5 @@ another platform pip builds from the source distribution, which needs a Rust too
 Python package without the two programs; those come from
 `cargo install --git https://github.com/dmitryduev/doppio doppio-cli doppio-tui`.
 
-Documentation, verification against real data, known gaps and the terms of the third-party material:
-https://github.com/dmitryduev/doppio
+Documentation, verification against real data and the terms of the third-party material:
+https://github.com/dmitryduev/doppio (known gaps: `docs/GROUNDS.md` there)
