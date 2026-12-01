@@ -37,6 +37,8 @@ the network and the tab). Three tabs share the clock, the selected spacecraft an
 | ![plan](docs/explore-plan.svg) 3 Plan: who sees the target when, and the windows | ![calibrators](docs/explore-plan-calibrators.svg) the calibrators along the track |
 | ![schedule](docs/explore-plan-schedule.svg) the schedule, scan by scan | ![uv](docs/explore-plan-uv.svg) predicted uv coverage and beam |
 | ![orbit](docs/explore-solar-orbit.svg) the solar-system view about Mars: an orbit to scale | ![wide](docs/explore-solar-wide.svg) ... and at its widest, ±238 au |
+| ![juice](docs/explore-juice.svg) a mission that is flying: JUICE on 2027-03-01 | ![juice sky](docs/explore-juice-sky.svg) the sky around it, 3C 279 under two degrees away |
+| ![evn](docs/explore-juice-evn.svg) `--network evn`: the EVN on the globe | ![juice plan](docs/explore-juice-plan.svg) JUICE from five stations, a day from noon |
 
 **Spacecraft.** The library of `doppio::library` as a list (the curated table first, then the rest of the JPL
 Horizons index; `/` filters as you type), and for the selected entry a schematic drawing, what the table knows

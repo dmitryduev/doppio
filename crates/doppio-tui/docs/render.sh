@@ -59,6 +59,18 @@ plan explore-plan-schedule --mode 3 --zoom 1
 plan explore-plan-uv --mode 4
 plan explore-plan-opened --keys o,3
 rm -f mex13362.vex
+# a mission that is flying: JUICE on 2027-03-01, the day the main README plans (its orbit must be in the store:
+# `doppio plan juice --from 2027-03-01 --to 2027-03-02` fetches it)
+juice() {
+    name=$1
+    at=$2
+    shift 2
+    target/debug/crema --craft juice --at "$at" --export-svg "crates/doppio-tui/docs/$name.svg" --size 160x48 "$@"
+}
+juice explore-juice 2027-03-01T20:00:00 --screen spacecraft
+juice explore-juice-sky 2027-03-01T20:00:00 --screen spacecraft --mode 2 --zoom 0
+juice explore-juice-evn 2027-03-01T20:00:00 --screen sites --network evn
+juice explore-juice-plan 2027-03-01T12:00:00 --screen plan --stations Ef,Mc,On,Ys,Hh
 # the frames no command line reaches come from the tests: here the proposals of an agent
 CREMA_FRAMES="$PWD/crates/doppio-tui/docs" cargo test --quiet -p doppio-tui --test explore proposals_from >/dev/null
 mv crates/doppio-tui/docs/proposals.svg crates/doppio-tui/docs/explore-proposals.svg

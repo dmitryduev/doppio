@@ -14,6 +14,14 @@ thick.
 *`crema` on experiment GR035, the Mars Express fly-by of Phobos of 2013-12-28/29: 29 telescopes, the
 spacecraft 1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes, it is a terminal.*
 
+| ![crema, the globe: the Earth as Mars Express sees it, with the telescopes of GR035](crates/doppio-tui/docs/globe.svg) | ![crema, the orrery: the Mars system as seen from Earth at the fly-by of Phobos](crates/doppio-tui/docs/orrery-mars.svg) |
+|---|---|
+| The Earth as Mars Express saw it at 06:05 UTC, and who was on source | 07:09:49 UTC: Mars Express meets Phobos, seen from Earth, to scale |
+| ![crema, the spacecraft library: JUICE in the solar system on 2027-03-01, with its card](crates/doppio-tui/docs/explore-juice.svg) | ![crema, the station catalogue: the European VLBI Network on the globe, Effelsberg selected](crates/doppio-tui/docs/explore-juice-evn.svg) |
+| JUICE on 2027-03-01, 0.56 au away: one of 31 spacecraft in the library | The EVN: 24 of the 238 stations in the catalogue |
+
+*Still a terminal. The positions in it come from the code that computes the delays; click a picture to read it.*
+
 One install gives three ways in: `doppio` on the command line, `doppio` in Python, and `crema`, the
 terminal UI on top. It is a rewrite, in Rust, of [pypride](https://github.com/dmitryduev/pypride), my
 PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.1, MIT, written with an AI coding
@@ -32,7 +40,8 @@ No Rust needed: one 20 MB wheel carries the Python package (3.11 or later) and b
 (x86_64 and aarch64, glibc 2.28 or later) and macOS (arm64 and x86_64). Windows has never been tried.
 No Python needed either: the two programs alone are in the archives of a
 [release](https://github.com/dmitryduev/doppio/releases). It is called `vlbi` on PyPI because `doppio`
-and `crema` were taken: coffee is a crowded namespace.
+and `crema` were taken: coffee is a crowded namespace. Radio astronomy, it turns out, is not: `vlbi`
+was free. In 2026. I checked twice and took it before anybody noticed.
 
 The last line plans six hours on JUICE from five stations and writes a draft VEX file (its frequency
 set-up is a template that no station has been asked about). Some of what it prints:
@@ -49,6 +58,12 @@ phase calibrators along the track (11 found; < scheduled), SNR of one 120 s scan
 ...
 schedule 2027-03-01 00:00 .. 2027-03-01 05:59: 164 scans (4 fringe finder, 82 calibrator, 78 target), 2.6 h on the target
 ```
+
+![crema, the Plan tab: JUICE from five stations over a day from 2027-03-01 12:00 UTC](crates/doppio-tui/docs/explore-juice-plan.svg)
+
+*The same question in pictures, over a day from noon: `crema --craft juice --at 2027-03-01T12:00
+--stations Ef,Mc,On,Ys,Hh --screen plan`. Who sees JUICE when, the window worth having, and a calibrator
+1.3° away.*
 
 It fetches what it needs, once, into `~/.doppio`: 65 MB in 17 s when I ran it from an empty store. That
 is the planetary ephemeris, Earth orientation and leap seconds (42 MB; `doppio data fetch core` gets them
@@ -75,6 +90,12 @@ waves arrive curved (the near field), and it moves.
 
 From 1.39 au the wavefront still bulges by up to 97 m across the Earth, 325 ns of delay. Treat Mars
 Express as a quasar and you can be off by nearly a football pitch.
+
+![crema, the wavefront screen: the curved front of Mars Express against the plane wave of a quasar](crates/doppio-tui/docs/wavefront.svg)
+
+*The same drawing from the real numbers, curvature exaggerated 10,000 times so that there is something
+to see. At 06:05 UTC the curved front and the plane wave disagree by 44 ns between Yebes and
+Hartebeesthoek: 13 m of path, 371 turns of phase.*
 
 | you need | you run | you get |
 |---|---|---|
@@ -191,10 +212,15 @@ crema $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' --uplink $VEX
 ```
 
 It has nine screens, mission control and the museum among them. Without a file `crema` browses the
-spacecraft and the stations, and its Plan tab is `doppio plan` in pictures. `?` explains a screen, `q` quits. The
-gallery is in [crates/doppio-tui/README.md](crates/doppio-tui/README.md).
+spacecraft and the stations, and its Plan tab is `doppio plan` in pictures. `?` explains a screen, `q` quits.
 
-![crema, the Plan tab: Mars Express from six stations on 2013-12-28/29](crates/doppio-tui/docs/explore-plan.svg)
+| ![crema, the orrery: the inner solar system on 2013-12-29](crates/doppio-tui/docs/orrery.svg) | ![crema, the solar-system view about Mars: the orbit of Mars Express](crates/doppio-tui/docs/explore-solar-orbit.svg) |
+|---|---|
+| The inner solar system on the day: Mars 11.6 light-minutes from Earth | The orbit of Mars Express about Mars, 7 hours a lap, to scale |
+| ![crema, the sky around JUICE with calibrators and its track over four days](crates/doppio-tui/docs/explore-juice-sky.svg) | ![crema, the uv-plane: coverage of GR035 and its dirty beam](crates/doppio-tui/docs/uv.svg) |
+| The sky around JUICE: calibrators of the RFC, 3C 279 under two degrees away | The uv coverage of GR035 and the beam it makes, 0.84 × 0.63 mas |
+
+The rest of the gallery, every screen with its keys: [crates/doppio-tui/README.md](crates/doppio-tui/README.md).
 
 **`import doppio`, to script.** This runs from the plain install and fetches what it needs (for this
 fly-by about 100 MB, and 19 s the first time):
