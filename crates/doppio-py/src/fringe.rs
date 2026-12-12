@@ -90,9 +90,9 @@ fn as_struct(batch: &RecordBatch) -> (Arc<Field>, ArrayRef) {
 }
 
 /// Fringe-fit a spectra directory (`time.npy`, `weight.npy`, `data.npy`) of baseline `st1`-`st2`
-/// against the scans of `experiment`. `peak` is "parabola" or "poly9"; `flagging` "robust", "svm"
-/// or "none" [default: robust, svm with frifit defects]; `frifit` switches frifit defects back on
-/// (ids, or ["all"]).
+/// against the scans of `experiment`. `peak` is "parabola" or "poly9"; `flagging` "robust" or "none"
+/// [default: robust; frifit's with the defect `flag-tenth`]; `frifit` switches frifit defects back
+/// on (ids, or ["all"]).
 #[pyfunction]
 #[pyo3(signature = (spectra, experiment, st1, st2, source, *, bandwidth=16e6, n_av=20, peak="parabola", flagging=None, frifit=vec![]))]
 #[allow(clippy::too_many_arguments)]
@@ -125,9 +125,8 @@ pub fn fringe(
     if let Some(f) = flagging {
         opt.flagging = match f {
             "robust" => Flagging::default(),
-            "svm" => Flagging::LegacySvm,
             "none" => Flagging::None,
-            _ => return Err(PyValueError::new_err(format!("flagging {f:?}: robust, svm or none"))),
+            _ => return Err(PyValueError::new_err(format!("flagging {f:?}: robust or none"))),
         };
     }
     let exp = &experiment.0;

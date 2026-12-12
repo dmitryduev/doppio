@@ -19,8 +19,8 @@ use doppio_fringe::{ScanFit, Spectra, connect, fit_scan, flag};
 use doppio_io::{Experiment, Npy};
 use rayon::prelude::*;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
+use crate::config::sha256_hex;
 use crate::products::PRODUCT_KEY;
 
 /// Read a spectra directory (see the module documentation).
@@ -30,12 +30,12 @@ pub fn read_spectra(dir: impl AsRef<Path>) -> Result<(Spectra, Vec<InputFile>)> 
     let mut read = |name: &str| -> Result<Npy> {
         let path = dir.join(name);
         let bytes = std::fs::read(&path).map_err(|e| Error::Missing(format!("{}: {e}", path.display())))?;
-        files.push(InputFile { path: path.display().to_string(), sha256: hex(&Sha256::digest(&bytes)) });
+        files.push(InputFile { path: path.display().to_string(), sha256: sha256_hex(&bytes) });
         Npy::parse(&bytes).map_err(|e| Error::parse(path.display().to_string(), e.to_string()))
     };
     let (time, weight, data) = (read("time.npy")?, read("weight.npy")?, read("data.npy")?);
     let nt = time.values.len();
-    if !data.complex || data.shape.len() < 2 || data.shape[0] != nt {
+    if !data.complex || data.shape.len() < 2 || data.shape[0] != nt || data.shape.contains(&0) {
         return Err(Error::parse("data.npy", format!("complex time x channels expected, got shape {:?}", data.shape)));
     }
     let nf = data.shape[1];
@@ -58,10 +58,6 @@ pub fn read_spectra(dir: impl AsRef<Path>) -> Result<(Spectra, Vec<InputFile>)> 
         data: out,
     };
     Ok((spec, files))
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// A file read, with its SHA-256.
@@ -157,7 +153,12 @@ pub fn fringe_baseline(
     let d: Vec<f64> = out.scans.iter().flat_map(|(_, f)| f.delay.iter().copied()).collect();
     let p: Vec<f64> = out.scans.iter().flat_map(|(_, f)| f.phase.iter().copied()).collect();
     if t.is_empty() {
-        return Err(Error::Missing(format!("a scan of {st1}-{st2} that could be fitted")));
+        let why = out.skipped.first().map_or(String::new(), |(scan, why)| format!(", the first {scan}: {why}"));
+        return Err(Error::Missing(format!(
+            "a scan of {st1}-{st2} that could be fitted: {outside} of {} spectra outside every scan, {} scans skipped{why}",
+            spec.time_mjd.len(),
+            out.skipped.len()
+        )));
     }
     out.keep = flag::flag(&t, &d, opt.flagging)?;
     let idx: Vec<usize> = (0..t.len()).filter(|&i| out.keep[i]).collect();
@@ -276,27 +277,4 @@ const KEY: &str = "doppio.fringe.provenance";
 pub fn write_fringe_parquet(path: impl AsRef<Path>, table: &RecordBatch, provenance: &FringeProvenance) -> Result<()> {
     let json = serde_json::to_string(provenance).map_err(|e| Error::Other(format!("provenance: {e}")))?;
     crate::products::write_parquet_metadata(path, table, vec![(KEY.into(), json)])
-}
-
-/// Read a table written by [`write_fringe_parquet`]: the table and its provenance (JSON).
-pub fn read_fringe_parquet(path: impl AsRef<Path>) -> Result<(RecordBatch, serde_json::Value)> {
-    use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
-    let path = path.as_ref();
-    let pq = |e: parquet::errors::ParquetError| Error::Other(format!("parquet: {e}"));
-    let builder = ParquetRecordBatchReaderBuilder::try_new(std::fs::File::open(path)?).map_err(pq)?;
-    let meta = builder.metadata().file_metadata();
-    let json = meta
-        .key_value_metadata()
-        .and_then(|kv| kv.iter().find(|k| k.key == KEY))
-        .and_then(|k| k.value.clone())
-        .ok_or_else(|| Error::Missing(format!("{KEY} in the metadata of {}", path.display())))?;
-    let provenance = serde_json::from_str(&json).map_err(|e| Error::parse(KEY, e.to_string()))?;
-    let rows = meta.num_rows().max(1) as usize;
-    let schema = builder.schema().clone();
-    let mut batches = builder.with_batch_size(rows).build().map_err(pq)?;
-    let table = match batches.next() {
-        Some(b) => b.map_err(|e| Error::Other(format!("arrow: {e}")))?,
-        None => RecordBatch::new_empty(schema),
-    };
-    Ok((table, provenance))
 }

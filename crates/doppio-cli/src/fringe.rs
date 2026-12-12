@@ -11,7 +11,7 @@ use doppio::doppio_fringe::legacy::{DEFECTS, FringeOptions};
 use doppio::fringe;
 
 use crate::output::{self, Show};
-use crate::products::read_vex;
+use crate::products::{positive, read_vex};
 use crate::{Global, usage};
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -26,8 +26,6 @@ pub enum PeakArg {
 pub enum FlagArg {
     /// Drop points more than 5 robust standard deviations off a smooth curve
     Robust,
-    /// frifit: one-class SVM, the lowest tenth goes whatever it is
-    Svm,
     /// Keep every point
     None,
 }
@@ -58,7 +56,7 @@ pub struct Fringe {
     #[arg(long, value_name = "NAME")]
     source: Option<String>,
     /// Bandwidth of the sub-band [Hz]
-    #[arg(long, default_value_t = 16e6, value_name = "HZ")]
+    #[arg(long, default_value_t = 16e6, value_name = "HZ", value_parser = positive)]
     bandwidth: f64,
     /// Spectra averaged per fringe
     #[arg(long, default_value_t = 20, value_name = "N")]
@@ -66,7 +64,7 @@ pub struct Fringe {
     /// Peak refinement
     #[arg(long, value_enum, default_value = "parabola")]
     peak: PeakArg,
-    /// Outlier flagging [default: robust; svm with --frifit all or flag-tenth]
+    /// Outlier flagging [default: robust; frifit's with --frifit all or flag-tenth]
     #[arg(long, value_enum)]
     flagging: Option<FlagArg>,
     /// Switch frifit defects back on: ids (see --frifit-list), or `all`
@@ -108,6 +106,17 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
         }
         return Ok(0);
     }
+    if args.n_av == 0 {
+        return Err(usage("--n-av 0: one spectrum or more per fringe"));
+    }
+    // the files are named after the directory
+    let mut names: Vec<_> = args.dirs.iter().map(|d| d.file_name()).collect();
+    names.sort();
+    if (args.output.is_some() || args.txt.is_some()) && names.windows(2).any(|w| w[0] == w[1]) {
+        return Err(usage(
+            "two directories of the same name would write the same files: run them into different -o / --txt",
+        ));
+    }
     let exp = read_vex(args.vex.as_deref().ok_or_else(|| usage("--vex is required"))?)?;
     let mut opt = FringeOptions::default();
     if args.frifit.iter().any(|i| i == "all") {
@@ -125,7 +134,6 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
     if let Some(f) = args.flagging {
         opt.flagging = match f {
             FlagArg::Robust => Flagging::default(),
-            FlagArg::Svm => Flagging::LegacySvm,
             FlagArg::None => Flagging::None,
         };
     }
@@ -147,7 +155,8 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
         let source = args.source.clone().or(named.map(|n| n.2)).unwrap_or_else(|| "unknown".into());
         let started = Instant::now();
         let (spec, files) = fringe::read_spectra(dir)?;
-        let b = fringe::fringe_baseline(&spec, &exp, &st1, &st2, &source, &opt)?;
+        let b = fringe::fringe_baseline(&spec, &exp, &st1, &st2, &source, &opt)
+            .map_err(|e| anyhow::Error::new(e).context(dir.display().to_string()))?;
         let table = b.table()?;
         let stem = dir.file_name().map_or("fringe".into(), |n| n.to_string_lossy().into_owned());
         if let Some(o) = &args.output {

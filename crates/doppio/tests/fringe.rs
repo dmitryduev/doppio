@@ -20,7 +20,11 @@ fn fringe_baseline_reproduces_frifit_and_its_2015_files() {
     .unwrap();
     let exp =
         Experiment::parse(&std::fs::read_to_string(root().join("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
-    for name in ["T6Zc.J1222+0413.sub5", "T6Zc.CAL5.sub5"] {
+    // with `shasum -a 256` of each time.npy
+    for (name, time_sha256) in [
+        ("T6Zc.J1222+0413.sub5", "63418a8454d157b8a8f5e94856dfe64d06e6d0bc775ca88a1fefc6a5c92c5285"),
+        ("T6Zc.CAL5.sub5", "05b7741ab8b4cb5e87b22f8dbafebfa7750479d4e08cca18882696d0aa30ebe2"),
+    ] {
         let run = fx["runs"].as_array().unwrap().iter().find(|r| r["file"] == name && r["folder"] == "noion").unwrap();
         let (spec, files) =
             fringe::read_spectra(root().join("doppio-fringe/tests/data/gr035/noion").join(name)).unwrap();
@@ -66,9 +70,16 @@ fn fringe_baseline_reproduces_frifit_and_its_2015_files() {
             inputs: files,
         };
         fringe::write_fringe_parquet(&path, &table, &prov).unwrap();
-        let (back, prov) = fringe::read_fringe_parquet(&path).unwrap();
-        assert_eq!(back.num_rows(), table.num_rows());
-        assert_eq!(prov["inputs"].as_array().unwrap().len(), 3);
+        // the file: every row, and in its metadata the three inputs with their checksums
+        let file = std::fs::File::open(&path).unwrap();
+        let reader = parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(file).unwrap();
+        let meta = reader.metadata().file_metadata();
+        assert_eq!(meta.num_rows() as usize, table.num_rows());
+        let pairs = meta.key_value_metadata().unwrap();
+        let json = pairs.iter().find(|k| k.key == "doppio.fringe.provenance").unwrap().value.clone().unwrap();
+        let back: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(back["inputs"].as_array().unwrap().len(), 3);
+        assert_eq!(back["inputs"][0]["sha256"], time_sha256);
         std::fs::remove_dir_all(dir).ok();
     }
 }

@@ -44,13 +44,15 @@ impl Npy {
         }
         let shape_txt = field("shape")?;
         let close = shape_txt.find(')').ok_or_else(|| bad("shape"))?;
-        let shape = shape_txt[1..close]
+        let shape = shape_txt
+            .get(1..close)
+            .ok_or_else(|| bad("shape"))?
             .split(',')
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.parse::<usize>().map_err(|_| bad("shape")))
             .collect::<Result<Vec<_>>>()?;
-        let count: usize = shape.iter().product();
+        let count = shape.iter().try_fold(1usize, |n, &d| n.checked_mul(d)).ok_or_else(|| bad("shape"))?;
         let data = &bytes[start + hlen..];
         let (size, complex): (usize, bool) = match descr {
             "<f8" | "<i8" => (8, false),
@@ -59,7 +61,7 @@ impl Npy {
             "<c16" => (16, true),
             d => return Err(bad(&format!("dtype {d}"))),
         };
-        if data.len() < count * size {
+        if count.checked_mul(size).is_none_or(|bytes| data.len() < bytes) {
             return Err(bad(&format!("{} bytes of data for {count} values of {descr}", data.len())));
         }
         let mut values = Vec::with_capacity(count * if complex { 2 } else { 1 });
@@ -115,5 +117,9 @@ mod tests {
     fn refuses_pickles_and_short_data() {
         assert!(Npy::parse(&npy("|O", "(1,)", &[0; 8])).is_err());
         assert!(Npy::parse(&npy("<f8", "(3,)", &[0; 16])).is_err());
+        // shapes that overflow, and one that is no tuple: errors, not panics
+        assert!(Npy::parse(&npy("<f8", "(4611686018427387904,)", &[0; 16])).is_err());
+        assert!(Npy::parse(&npy("<f8", "(4611686018427387904, 4)", &[0; 16])).is_err());
+        assert!(Npy::parse(&npy("<f8", ")", &[0; 16])).is_err());
     }
 }

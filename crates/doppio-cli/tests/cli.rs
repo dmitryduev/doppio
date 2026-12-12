@@ -218,6 +218,14 @@ fn fringe_writes_frifit_files_and_parquet() {
     assert_eq!(rows.len(), 10);
     assert!(rows.iter().all(|r| r["flagged"] == false && r["scan"].is_string()));
     expect(2, &["fringe", path(&out), "--vex", &vex]);
+    // nothing to fit says where and why; arguments that cannot work are usage errors
+    let none = expect(3, &["fringe", &dir, "--vex", &vex, "--n-av", "1000"]);
+    assert!(none.err.contains("T6Zc.CAL5.sub5: missing") && none.err.contains("2 scans skipped, the first No0119"));
+    expect(2, &["fringe", &dir, "--vex", &vex, "--n-av", "0"]);
+    expect(2, &["fringe", &dir, "--vex", &vex, "--bandwidth", "0"]);
+    // frifit kept its two correlator runs in directories of the same name
+    let twice = expect(2, &["fringe", &dir, &dir, "--vex", &vex, "--txt", path(&out)]);
+    assert!(twice.err.contains("same name"), "{}", twice.err);
 }
 
 #[test]

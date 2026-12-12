@@ -445,7 +445,7 @@ def fringe(
     bandwidth: float = 16e6,
     n_av: int = 20,
     peak: Literal["parabola", "poly9"] = "parabola",
-    flagging: Literal["robust", "svm", "none"] | None = None,
+    flagging: Literal["robust", "none"] | None = None,
     frifit: list[str] = [],
 ) -> FringeTable:
     """Fringe-fit a spectra directory (``time.npy``, ``weight.npy``, ``data.npy``) of baseline

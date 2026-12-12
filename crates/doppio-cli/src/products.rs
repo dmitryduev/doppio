@@ -40,7 +40,7 @@ pub struct Select {
 
 /// A frequency, step or count interval: a positive, finite number (0 and NaN used to give NaN
 /// rows with exit code 0).
-fn positive(text: &str) -> Result<f64, String> {
+pub(crate) fn positive(text: &str) -> Result<f64, String> {
     match text.trim().parse::<f64>() {
         Ok(x) if x.is_finite() && x > 0.0 => Ok(x),
         Ok(x) => Err(format!("{x} is not a positive number")),
