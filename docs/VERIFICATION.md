@@ -122,7 +122,7 @@ Doppler at DSS-63 (24091 two-way, 8125 three-way). Report: [gr035_doppler.md](ve
 | Urumqi minus the closed-loop stations | +0.03 to +1.13 mHz |
 | Hartebeesthoek 15 m minus the others | a constant -4.1 mHz (sd 0.4): a frequency offset of its standard of +4.9e-13, cause not established |
 | DSS-63 two-way, ROB orbit | +1.05 and +1.09 mHz (sd 3.4 and 4.0); not an independent test, the orbit was fitted to tracking that very probably includes these passes |
-| DSS-63 two-way, ESOC operational orbit | -2.65 and +0.80 mHz (sd 4.7 and 7.5): limited by the orbit |
+| DSS-63 two-way, ESOC operational orbit | -2.66 and +0.80 mHz (sd 4.7 and 7.5): limited by the orbit |
 
 One defect of doppio was found and fixed here (Doppler had no antenna axis-offset term, -1.6 to +1.1 mHz).
 Not tested by real data: the ramped uplink (no usable observation falls on a ramp).

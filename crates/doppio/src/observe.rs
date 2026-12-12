@@ -550,7 +550,11 @@ impl Context {
         let rel = craft.vel - station.vel;
         let ddir = (rel - dir * dir.dot(rel)) / rho;
         let utc = self.eph.tt(t_station).to_utc();
-        let m = self.site_media(obs, utc, aberrate(dir, station.vel), ddir, Some(carrier))?;
+        // down: `dir` points at where the light comes from. Up: it is the way the ray leaves, and a
+        // ray leaving along n is, in the station's frame, minus the apparent place of a source at
+        // -n: -aberrate(-n, v) = aberrate(n, -v)
+        let apparent = aberrate(dir, if down { station.vel } else { -station.vel });
+        let m = self.site_media(obs, utc, apparent, ddir, Some(carrier))?;
         let shift = |rate: f64| -carrier * rate * scale;
         let opts = self.config.media.iono_options();
         let solar_plasma = match &self.plasma {

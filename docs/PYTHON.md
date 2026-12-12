@@ -176,7 +176,7 @@ array([nan, nan, nan])
 >>> dop = ctx.dopplers("HARTRAO", "mex", utc[::600], uplink=7_166_445_042.992, turnaround=880 / 749,
 ...                    tx="NWNORCIA", count=10.0)
 >>> dop["frequency"][:3], dop["uplink_troposphere"][:3]
-(array([8.42082580e+09, 8.42082676e+09, 8.42082775e+09]), array([-0.00180241, -0.00183183, -0.00186144]))
+(array([8.42082580e+09, 8.42082676e+09, 8.42082775e+09]), array([-0.00180235, -0.00183177, -0.00186138]))
 >>> sorted(ctx.pointings("HARTRAO", "mex", utc[::600], refraction=True))
 ['az', 'dec', 'dec_apparent', 'el', 'light_time', 'ra', 'ra_apparent', 'refraction']
 ```

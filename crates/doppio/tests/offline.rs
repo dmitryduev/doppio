@@ -219,6 +219,15 @@ fn experiment_to_products() {
         let instantaneous = 880.0 / 749.0 * ramp.freq(now.utc_tx()).unwrap() * now.ratio;
         assert!((d.vacuum - instantaneous).abs() < 0.5, "{} vs {instantaneous}", d.vacuum);
         assert_eq!(d.frequency, d.vacuum + d.downlink.total() + d.uplink.unwrap().total());
+        // the uplink direction is that of the outgoing ray in the transmitter's own frame: the
+        // up-leg photon (1, n) Lorentz-boosted into it, without `aberrate`. The receive sign of
+        // the aberration would put it up to 2 v/c = 2e-4 rad off.
+        let (n, beta) = ((now.up.receiver.pos - now.up.emitter.pos).unit(), now.up.emitter.vel / C);
+        let gamma = 1.0 / (1.0 - beta.norm2()).sqrt();
+        let boosted = (n + beta * ((gamma - 1.0) * n.dot(beta) / beta.norm2() - gamma)).unit();
+        let rot = ctx.earth_orientation().rotation(now.tx.tt).unwrap();
+        let (_, el) = doppio_station::geodesy::az_el_gcrs(hobart.site().unwrap().enu(), rot.m, boosted);
+        assert!((d.uplink.unwrap().el - el).abs() < 1e-9, "uplink elevation {} vs {el}", d.uplink.unwrap().el);
         media = media.max((d.frequency - d.vacuum).abs());
     }
     assert!(media > 1e-5 && media < 1.0, "largest media Doppler {media} Hz");

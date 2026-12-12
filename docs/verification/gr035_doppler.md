@@ -12,7 +12,9 @@ of the claims. Every statement a referee weakened is corrected in place; the ver
 own numbers are in "Referee review" at the end. The table rows were re-read from the JSON after it was
 regenerated on 2026-11-21 (a correction of doppio's axis-offset term moved seven values by 0.01 mHz),
 and once more the same day after the GPT3 fallback lost its gradients where the site product has none:
-the `tropo-vmf1` and all-defects rows moved by up to 0.02 mHz, nothing else.
+the `tropo-vmf1` and all-defects rows moved by up to 0.02 mHz, nothing else. And again on 2026-12-11, after
+the aberration of the uplink ray was corrected (see "Changes made to doppio"): the arc means moved by less
+than 0.001 mHz, which carried four of the values printed here across a rounding boundary, by 0.01 each.
 
 ## Summary
 
@@ -36,7 +38,7 @@ the `tropo-vmf1` and all-defects rows moved by up to 0.02 mHz, nothing else.
   that they ran on different masers. The agreement of the two numbers is unexplained.
 * Found and fixed in doppio: Doppler had no antenna axis-offset term (-1.6 to +1.1 mHz at Ht).
 * PRIDE 1-s detections are instantaneous frequencies, not count means (0.91 ± 0.08 of the difference
-  between the two is in the data; single station-arcs scatter from 0.76 to 1.28). At 1 s the difference is
+  between the two is in the data; single station-arcs scatter from 0.75 to 1.28). At 1 s the difference is
   -0.5 to +0.3 mHz in an arc mean, up to 8 mHz after a pericentre; at 10 s it would be 100 times larger.
 * Legacy defects. The Doppler noise the paper publishes (sd of 10-s averages within 2-minute scans:
   mean 2.5, median 2.2 mHz) comes out as mean 2.72 / median 2.52 (Ht) and 2.59 / 2.45 (Ur) and does not
@@ -166,11 +168,11 @@ to ITRF2020 at 2013-12-29 (`tools/oracle/gr035_uplink_stations.py`):
 | Ht 3-way (PRIDE) | NNO pass 2 | 01:36-03:33 | 6088 | -10.73 | 13.16 | +17.28 | -6.29 | 8.21 | -2.57 | -14.4 | +1.36 | -1.64 | 44-64 / 17-41 |
 | Ht 3-way (PRIDE) | DSS-63 pass 1 | 03:56-07:24 | 9630 | -6.55 | 6.20 | -3.51 | -3.10 | 5.24 | +0.34 | +0.7 | +0.38 | +1.12 | 40-66 / 32-47 |
 | Ht 3-way (PRIDE) | DSS-63 pass 2 | 08:36-09:32 | 3045 | +1.89 | 10.83 | -32.18 | -0.65 | 5.58 | -3.85 | -51.0 | +1.68 | +0.83 | 11-24 / 33-41 |
-| Ur 3-way (PRIDE) | NNO pass 1 | 19:17-00:25 | 5749 | +0.75 | 9.98 | -4.01 | -0.86 | 9.96 | -3.29 | +17.7 | +0.02 | +0.00 | 8-44 / 32-61 |
+| Ur 3-way (PRIDE) | NNO pass 1 | 19:17-00:25 | 5749 | +0.75 | 9.98 | -4.01 | -0.87 | 9.96 | -3.29 | +17.7 | +0.02 | +0.00 | 8-44 / 32-61 |
 | Ur 3-way (PRIDE) | NNO pass 2 | 01:21-03:43 | 2521 | -6.21 | 13.98 | +9.31 | -0.79 | 10.00 | -4.86 | -21.3 | +1.60 | -0.00 | 26-42 / 15-44 |
 | Ur 3-way (PRIDE) | DSS-63 pass 1 | 03:51-05:28 | 1916 | +1.49 | 6.49 | -4.77 | +1.59 | 6.11 | -1.77 | -34.9 | +0.37 | -0.00 | 8-25 / 31-43 |
-| NNO 2-way (IFMS L2) | NNO pass 2 | 01:20-03:42 | 8406 | -5.63 | 13.35 | +9.65 | -0.63 | 9.67 | -5.16 | -47.3 | +2.47 | -0.00 | 10-40 / 15-44 |
-| DSS-63 2-way (ODF) | DSS-63 pass 1 | 03:48-07:24 | 12909 | -2.65 | 4.66 | -3.27 | +1.05 | 3.36 | +0.62 | +4.5 | -0.10 | -0.00 | 34-47 / 31-47 |
+| NNO 2-way (IFMS L2) | NNO pass 2 | 01:20-03:42 | 8406 | -5.63 | 13.35 | +9.65 | -0.63 | 9.67 | -5.17 | -47.3 | +2.47 | -0.00 | 10-40 / 15-44 |
+| DSS-63 2-way (ODF) | DSS-63 pass 1 | 03:48-07:24 | 12909 | -2.66 | 4.66 | -3.27 | +1.05 | 3.36 | +0.62 | +4.5 | -0.10 | -0.00 | 34-47 / 31-47 |
 | DSS-63 2-way (ODF) | DSS-63 pass 2 | 08:19-11:24 | 11081 | +0.80 | 7.50 | -4.08 | +1.09 | 4.00 | -1.75 | -34.4 | +0.84 | -0.00 | 10-40 / 15-43 |
 | DSS-63 3-way (ODF) | NNO pass 2 | 01:30-03:44 | 8025 | -6.69 | 11.93 | +14.53 | -1.87 | 7.46 | -3.35 | +7.7 | +1.28 | -0.00 | 10-33 / 15-42 |
 
@@ -181,7 +183,7 @@ arc means of what the model applies (both legs). Reading:
   up to 5.4 mHz in the arc mean and by 15.8 mHz (sd) within the arc after a pericentre, which
   is as large as the residuals themselves. With the ROB orbit the DSN two-way residuals are
   +1.05 mHz (sd 3.36) and +1.09 mHz (sd 4.00) in the two DSS-63 passes; with the ESOC orbit
-  -2.65 (sd 4.66, trend -3.27 mHz/h) in the first. The ROB orbit is a fit to tracking data (kernel
+  -2.66 (sd 4.66, trend -3.27 mHz/h) in the first. The ROB orbit is a fit to tracking data (kernel
   comments: GINS, successive 6-day arcs, this one starting 2013-12-28 00:00; drag from a model because
   tracking at pericentre is missing) that very probably include these DSS-63 passes, so this agreement
   compares doppio's Doppler model with the one the orbit was fitted with; it is not an independent test
@@ -267,7 +269,7 @@ is an instantaneous frequency and not at all if it is a mean. Joint fit with a t
 |---|---|---|---|---|---|
 | DSS-63 3-way (ODF) - NNO 2-way (IFMS L2) | NNO pass 2 | 7820 | -0.05 ± 0.04 | 2.19 | +0.002 ± 0.004 |
 | Ht 3-way (PRIDE) - DSS-63 2-way (ODF) | DSS-63 pass 2 | 3039 | +1.08 ± 0.08 | 1.96 | +0.007 ± 0.014 |
-| Ht 3-way (PRIDE) - DSS-63 3-way (ODF) | NNO pass 2 | 6070 | +0.76 ± 0.05 | 1.44 | +0.034 ± 0.005 |
+| Ht 3-way (PRIDE) - DSS-63 3-way (ODF) | NNO pass 2 | 6070 | +0.75 ± 0.05 | 1.44 | +0.034 ± 0.005 |
 | Ht 3-way (PRIDE) - NNO 2-way (IFMS L2) | NNO pass 2 | 5981 | +0.85 ± 0.07 | 1.44 | +0.031 ± 0.007 |
 | Ur 3-way (PRIDE) - DSS-63 3-way (ODF) | NNO pass 2 | 2256 | +1.06 ± 0.09 | 1.69 | +0.010 ± 0.009 |
 | Ur 3-way (PRIDE) - NNO 2-way (IFMS L2) | NNO pass 2 | 2364 | +1.13 ± 0.10 | 2.37 | +0.026 ± 0.005 |
@@ -278,7 +280,7 @@ they are instantaneous frequencies at the time tag (the phase polynomial of the 
 mid-window), not means over the second. The reference therefore predicts them with `count = None`.
 A count mean (fraction 0) is excluded by more than 9 sigma in every pair. How close the fraction is to 1
 is less certain than ± 0.08: the five pairs come from three PRIDE station-arcs, single pairs sit 3-4 sigma
-from 1 (Ht in New Norcia pass 2: 0.76-0.85 in both implementations), and the low-elevation pair is model
+from 1 (Ht in New Norcia pass 2: 0.75-0.85 in both implementations), and the low-elevation pair is model
 dependent (1.08 here, 1.28 or 0.92 in the referee's model). "Instantaneous" is established to about
 ± 25 %.
 
@@ -313,7 +315,7 @@ mean (in the JSON). Whether the paper's 10-s detections were instantaneous or me
 |---|---|---|---|
 | as written | -5816.0 | 6723.0 | +1000.356 ± 0.004 |
 | moved 1 s earlier | -2.60 | 4.68 | +0.491 ± 0.004 |
-| the raw ODF | -2.65 | 4.66 | +0.493 ± 0.004 |
+| the raw ODF | -2.66 | 4.66 | +0.493 ± 0.004 |
 
 Confirmed with the orbit model: the tags of the level-2 product are 1 s late. As written the file is
 -5.8 Hz (sd 6.7 Hz) from the prediction; with the tags moved by exactly -1 s it reproduces the
@@ -492,6 +494,15 @@ Change of O-C, arc mean (sd):
   at the vacuum elevation; found by the comparison with Calc, see `calc_end_to_end.md`). The Doppler term
   follows it. The effect on these data is at most 0.01 mHz, and the tables above are from the JSON as
   regenerated after that correction.
+* Bug, fixed after an external review: the ray of the up leg was aberrated with the sign of a received
+  ray, which put the uplink direction off by twice the aberration (`leg_terms` in
+  `crates/doppio/src/observe.rs`). An outgoing ray along n is `aberrate(n, -v)` in the frame of the station.
+  The uplink azimuth and elevation move, and with them the troposphere, ionosphere and axis-offset terms of
+  the up leg; vacuum and the down leg are untouched. The error grows with the angle between the ray and the
+  velocity of the station, up to 41 arcsec at a right angle. On these data Mars lay about 3 degrees from the
+  apex of the Earth's motion: 2.2 arcsec in the uplink direction (New Norcia, 02:00 UTC, elevation 36.5 deg)
+  and 0.0001 to 0.0007 mHz in the arc means. Regression test in `experiment_to_products` of
+  `crates/doppio/tests/offline.rs` (the up-leg photon boosted into the frame of the transmitter).
 
 ## Open
 
@@ -544,7 +555,7 @@ weaker one is the one this report follows.
 
 | claim | verdict P / I | independent number or reason |
 |---|---|---|
-| C1: ROB orbit: DSS-63 two-way +1.05 and +1.09 mHz; ESOC: -2.65 and +0.80 | confirmed / confirmed | I: ESOC -2.62 (sd 4.68) and +0.85 (sd 7.51); ROB +1.03 (sd 3.44) and +1.11 (sd 3.96). P: the ROB orbit very probably contains these passes, so this is doppio's model against GINS's, not an independent absolute test |
+| C1: ROB orbit: DSS-63 two-way +1.05 and +1.09 mHz; ESOC: -2.65 and +0.80 (-2.66 in the JSON regenerated on 2026-12-11, after the aberration of the uplink ray was corrected) | confirmed / confirmed | I: ESOC -2.62 (sd 4.68) and +0.85 (sd 7.51); ROB +1.03 (sd 3.44) and +1.11 (sd 3.96). P: the ROB orbit very probably contains these passes, so this is doppio's model against GINS's, not an independent absolute test |
 | C2: ESOC orbit: arc means -10.73 to +1.89 mHz, trends to +17.28 and -32.18 mHz/h | confirmed / confirmed | I: -10.71 to +1.97 mHz (largest difference 0.08), trends +17.06 and -31.76 mHz/h |
 | C3: ROB for ESOC changes arc means by -2.54 to +5.42 mHz, station differences by at most 0.15 | confirmed / confirmed | -2.31 to +5.42 mHz; sd within an arc up to 15.81; station differences at most 0.16 mHz |
 | C4: DSS-63 three-way minus New Norcia two-way: -0.14 mHz, 5-min scatter 0.54, trend +0.01 ± 0.11 mHz/h | confirmed / confirmed | I: -0.09 mHz, 0.54, -0.01 ± 0.11. With no ionosphere the pair would be about -1.3 mHz, with the group sign -2.5: the data want the phase sign. P (crude troposphere): -0.43 mHz |
