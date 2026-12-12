@@ -781,8 +781,8 @@ pole-tide                          -4.44          6.63         -4.45         8.2
 otl-en-swap                        +0.16          3.85         +0.26         3.96             -0.003             0.030
 thermal-sign                       +7.22         18.86         +6.87        18.69                  0                 0
 iono-pierce-point                 +32.58        280.64        +39.13       251.80             -0.085             1.954
-iono-group-sign-for-phase              0             0             0            0             -1.221             5.040
-iono-no-map-rotation              +11.27        120.55        +14.11       118.63             +0.022             0.559
+iono-group-sign-for-phase              0             0             0            0             -1.221             5.039
+iono-no-map-rotation              +11.27        120.55        +14.11       118.63             +0.022             0.558
 ionex-igs                         +38.78        104.68        +38.76       112.47             +0.015             0.217
 tropo-vmf1                        -23.49        123.09        -23.92       133.64             -0.013             0.494
 dec-sign                               0             0             0            0                  0                 0
