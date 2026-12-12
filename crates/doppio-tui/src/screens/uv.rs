@@ -228,7 +228,8 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
             }
             points += 2;
         }
-        now += usize::from(on(i, b.a, b.b));
+        // (at the cursor, as on Mission: the tracks above take the whole step around a sample)
+        now += usize::from(s.on_target_at(b.a, app.t) && s.on_target_at(b.b, app.t));
     }
     c.render(buf);
     put(buf, inner, i32::from(inner.width) - 2, i32::from(inner.height) / 2 - 1, "u", theme::muted());

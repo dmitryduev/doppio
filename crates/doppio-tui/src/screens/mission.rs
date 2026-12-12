@@ -169,17 +169,13 @@ fn readouts(app: &App, buf: &mut Buffer, area: Rect) {
         let style = if d < 1e6 { theme::fg(theme::HOT).add_modifier(Modifier::BOLD) } else { theme::text() };
         lines.push(kv(&moon.name, Span::styled(format!("{:.0} km away", d / 1e3), style)));
     }
-    let scan = s.scan_at(app.t);
-    if let Some(scan) = scan {
+    if let Some(scan) = s.scan_at(app.t) {
         let state = if app.t < scan.t_stop { "" } else { ", over" };
         let style = if scan.near_field { theme::fg(theme::SIGNAL) } else { theme::fg(theme::CREMA) };
         lines.push(kv("scan", Span::styled(format!("{} {}{state}", scan.name, scan.source), style)));
     }
-    // On the target at the cursor: `Scene::observing` holds for the whole step around a sample, in which the array
-    // may go to the calibrator and back, so under a schedule the scan named above has the last word.
-    let running = scan.filter(|x| app.t < x.t_stop);
-    let on = |j: usize| running.is_some_and(|x| x.near_field && x.stations.contains(&j)) || s.scans.is_empty();
-    let n_on = (0..s.n_rx()).filter(|&j| s.observing(j, i) && on(j)).count();
+    // on the target at the cursor: under a schedule the scan named above has the last word
+    let n_on = (0..s.n_rx()).filter(|&j| s.on_target_at(j, app.t)).count();
     lines.push(kv("on target", text(format!("{n_on} of {} telescopes", s.n_rx()))));
     // Elevation bars for whoever has the target up, scheduled on it or not, under a count of their own; a tall
     // panel keeps its last rows for a Doppler strip.

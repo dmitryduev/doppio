@@ -196,11 +196,16 @@ fn gr035_scene_equals_direct_facade_calls() {
     app.still("mission", 0.5).unwrap();
     let text = export::text(&export::frame(&app, 160, 48));
     assert!(text.contains("legacy Δ") && text.contains("Mars Express (MEX)") && text.contains("579 scans, 220 on MEX"));
-    // the count at the cursor follows the scan that runs there: 06:05 UTC is on the calibrator, 06:07 on the target
-    for (utc, source, on) in [(1_388_297_100.0, "J1232-0224", 0), (1_388_297_220.0, "M363-0600", 9)] {
-        app.still("mission", (utc - app.scene.time.epoch_unix) / app.scene.time.span()).unwrap();
+    // the counts at the cursor follow the scan that runs there: 06:05 UTC is on the calibrator, 06:07 on the target
+    // with nine telescopes, 36 baselines
+    for (utc, source, on, pairs) in [(1_388_297_100.0, "J1232-0224", 0, 0), (1_388_297_220.0, "M363-0600", 9, 36)] {
+        let at = (utc - app.scene.time.epoch_unix) / app.scene.time.span();
+        app.still("mission", at).unwrap();
         let text = export::text(&export::frame(&app, 160, 48));
         assert!(text.contains(source) && text.contains(&format!("on target  {on} of 29 telescopes")), "{text}");
+        app.still("uv", at).unwrap();
+        let text = export::text(&export::frame(&app, 160, 48));
+        assert!(text.contains(&format!("on target {pairs} of 406 baselines")), "{text}");
     }
 }
 

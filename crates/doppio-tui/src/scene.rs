@@ -401,6 +401,14 @@ impl Scene {
         let st = &self.station_series[j];
         st.visible.get(i) == Some(&true) && st.on_target.get(i) == Some(&true)
     }
+    /// Station `j` is on the target at time `t` [s since epoch]: it observes at the nearest sample and, under a
+    /// schedule, is in a scan on the target that runs at `t`. `observing` holds for the whole step around a sample,
+    /// in which the array may go to the calibrator and back: a count at the cursor is taken here.
+    pub fn on_target_at(&self, j: usize, t: f64) -> bool {
+        let running = self.scan_at(t).filter(|x| t < x.t_stop);
+        let in_scan = running.is_some_and(|x| x.near_field && x.stations.contains(&j));
+        self.observing(j, self.time.nearest(t)) && (in_scan || self.scans.is_empty())
+    }
     /// Uplink segment transmitting at time `t` [s since epoch].
     pub fn uplink_at(&self, t: f64) -> Option<&UplinkSegment> {
         self.uplink.iter().find(|u| t >= u.t_start && t < u.t_stop)
