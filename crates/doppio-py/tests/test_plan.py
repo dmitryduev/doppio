@@ -157,6 +157,19 @@ def test_shared_hours(agent):
     assert agent.joint(plan, {"Europe": ["E1", "E2"], "Elsewhere": ["C1"]}) == (None, None, 0.0)
 
 
+def test_claims_against_the_plan(agent):
+    """`against`: a claim is reproduced only if it was compared and agreed, a count, a name and a
+    date as much as a float; one there is no figure for is named, not passed."""
+    fig = {"calibrator": "J1248-0632", "scans": 13, "stations": 2, "separation_range_deg": [1.2, 1.24, 1.3]}
+    fig |= {"window_start": "2027-03-01T01:20:00", "beam_mas": 12.4, "in_beam": False}
+    assert agent.against(fig | {"beam_mas": 12.45, "wins": ["beam"], "notes": []}, fig) == ([], [])
+    claims = {"calibrator": "wrong", "scans": 999, "separation_range_deg": [80, 80, 80], "stations": 47}
+    claims |= {"unknown_value": 0.67, "window_start": "2034-02-03T12:34:56", "beam_mas": 12.4}
+    off, unchecked = agent.against(claims, fig)
+    assert off == ["calibrator", "scans", "separation_range_deg", "stations", "window_start"]
+    assert unchecked == ["unknown_value"]
+
+
 @needs_store
 def test_plan_is_the_planner(tmp_path):
     """`plan` is `doppio plan --json`: the plan of docs/CLI.md, as plain data, and its VEX file."""

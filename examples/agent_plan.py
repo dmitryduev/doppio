@@ -566,6 +566,25 @@ def search(args):
 # (e) the decision
 
 
+def agree(claim, ours):
+    """A claimed figure against the one computed now: numbers within 1 %, lists item by item, the
+    rest equal."""
+    if isinstance(claim, list) and isinstance(ours, list):
+        return len(claim) == len(ours) and all(map(agree, claim, ours))
+    number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    if number(claim) and number(ours):
+        return abs(ours - claim) <= 0.01 * abs(claim)
+    return claim == ours
+
+
+def against(claims, fig):
+    """The claims of a proposal held against the figures of the plan computed now: (those that
+    disagree, those there is no figure for). `wins` and `notes` are words of this program, not
+    figures of a plan."""
+    names = [k for k in claims if k not in ("wins", "notes")]
+    return [k for k in names if k in fig and not agree(claims[k], fig[k])], [k for k in names if k not in fig]
+
+
 def act(path):
     """Act on the decision for the proposals file `path`: report the chosen plan and its VEX file,
     or plan again around what the scientist changed."""
@@ -597,8 +616,12 @@ def act(path):
     for m in decided["mind"]:
         print(f"    mind: {m}")
     if chosen and not decision["edited"]:
-        off = [k for k, v in chosen["claims"].items() if isinstance(v, float) and abs(f.get(k, v) - v) > 0.01 * abs(v)]
-        print("    the plan is the one proposed" + (f", but these figures moved by more than 1 %: {', '.join(off)}" if off else ": every figure claimed is reproduced"))
+        # "reproduced" only when every claim was compared and agreed: a count, a name or a date that differs
+        # is named, and so is a claim this program has no figure for
+        off, unchecked = against(chosen["claims"], f)
+        said = [f"these claims are not reproduced (numbers to 1 %): {', '.join(off)}"] if off else []
+        said += [f"not checked, no such figure here: {', '.join(unchecked)}"] if unchecked else []
+        print("    the plan is the one proposed" + (f", but {'; '.join(said)}" if said else ": every figure claimed is reproduced"))
         return 0
     # edited, or the scientist's own: what changed, what it costs, and whether the rest should follow
     changed = set()

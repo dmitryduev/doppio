@@ -680,10 +680,10 @@ DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1 ../../.venv/bin/python -m pyte
 ```
 
 ```
-ssssssss..............ssss                                               [100%]
-14 passed, 12 skipped in 0.52s        (no DOPPIO_DATA)
-..........................                                               [100%]
-26 passed in 18.93s                   (with the data store; 13 s of it is test_agent_example)
+ssssssss...............ssss                                              [100%]
+15 passed, 12 skipped in 0.25s        (no DOPPIO_DATA)
+...........................                                              [100%]
+27 passed in 18.56s                   (with the data store; 13 s of it is test_agent_example)
 ```
 
 * `tests/test_offline.py` (always): the module surface, the legacy registry and `config(legacy=True)`,
