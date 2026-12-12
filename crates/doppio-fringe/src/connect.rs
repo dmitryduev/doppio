@@ -10,6 +10,14 @@
 //! frifit then reported the filter's state as the phase: a smoothed estimate, not the measurement.
 //! By default the measured phase is returned, moved by the multiple of 2 pi that brings it nearest to
 //! the state; `legacy_state_phase` returns the state.
+//!
+//! With frifit's process noise (15 rad^2 for the phase, 1e-3 for the rate) the rate state stays
+//! within 1e-3 while the GR035 phases drift by 12 rad over the data: in effect each phase is put on
+//! the turn nearest to the previous state. That holds while the phase moves by less than about a
+//! quarter of a turn from one kept point to the next, scan gaps included, and fails silently
+//! beyond: on synthetic ramps with 0.05 rad of noise no wrong turn up to 1.5 rad per point, every
+//! series wrong at 1.9; 0.02 rad/s (0.4 rad per point) across a 600 s gap puts every point after
+//! the gap on a wrong turn.
 
 use crate::num::{self, chebval};
 use doppio_core::{Error, Result};
@@ -40,6 +48,10 @@ pub fn connect(t_mjd: &[f64], phase: &[f64], opt: &ConnectOptions) -> Result<Vec
     // frifit: ans = exp(1j*phase); filt() takes np.angle(ans)
     let wrapped: Vec<f64> = phase.iter().map(|p| p.sin().atan2(p.cos())).collect();
     let (state, _) = filter(&tic, &wrapped, opt.sigma_x, opt.sigma_v)?;
+    // phases that do not vary (no observation noise to estimate), a NaN among them, equal times
+    if state.iter().any(|s| !s.is_finite()) {
+        return Err(Error::Convergence("phase connection: the Kalman filter's state is not finite".into()));
+    }
     Ok(if opt.legacy_state_phase {
         state
     } else {
@@ -63,7 +75,8 @@ fn wrap(x: f64) -> f64 {
 }
 
 /// The wrapped Kalman filter (`wkf`): state estimates (phase, rate) for observations `y` [rad].
-/// `dt[t]` is the step into point `t` (`dt[0]` is used by nothing but kept as in frifit's `A[0]`).
+/// `dt[t]` is the step into point `t`; `dt[0]` (frifit's `A[0]`) matters only to the backward pass of
+/// [`filter`], which reverses `dt` and so steps into its last point with it.
 pub fn wkf(y: &[f64], dt: &[f64], cx: [f64; 2], cy: f64, x0: [f64; 2]) -> (Vec<f64>, Vec<f64>) {
     let n = y.len();
     let (mut ph, mut vel) = (vec![0.0; n], vec![0.0; n]);

@@ -2,7 +2,8 @@
 //!
 //! Locations are in frifit commit 622de0c (2015-08-14), the code the 2016 Mars Express paper was
 //! processed with. Effects were measured by the tests named in `effect` on GR035 data (T6Zc,
-//! sub-band 5) and on the synthetic cases of `tools/oracle/fringe_frifit.py`.
+//! sub-band 5) and on the synthetic cases of `tools/oracle/fringe_frifit.py`. The last three act in
+//! [`crate::solve::solve_epoch`] only: `doppio fringe` stops at the connected phases.
 
 use crate::connect::ConnectOptions;
 use crate::fit::FitOptions;
@@ -51,12 +52,12 @@ pub struct Defect {
     pub apply: fn(&mut FringeOptions),
 }
 
-pub static DEFECTS: [Defect; 7] = [
+pub static DEFECTS: [Defect; 6] = [
     Defect {
         id: "flag-tenth",
         title: "Outlier flagging drops the lowest tenth of one-class SVM decision values, outliers or not",
         location: "frilib.py:1834-1845",
-        effect: "exactly 10% of the points of every baseline and source flagged: 95 -> 85 (J1232-0224), 70 -> 63 (MEX) on T6Zc (tests/frifit.rs)",
+        effect: "a tenth of the points of every baseline and source flagged, rounded up: 95 -> 85 (J1232-0224), 70 -> 63 (MEX), 10 -> 9 (CAL5), 5 -> 4 (J1222+0413) on T6Zc (tests/frifit.rs)",
         apply: |o| o.flagging = Flagging::LegacySvm,
     },
     Defect {
@@ -81,24 +82,17 @@ pub static DEFECTS: [Defect; 7] = [
         apply: |o| o.solve.legacy_half_turn = true,
     },
     Defect {
-        id: "ambiguity-window-required",
-        title: "Without a window on the offset the ambiguity search keeps nothing and returns the phases unchanged",
-        location: "solve.py:2162",
-        effect: "no search at all for ad_max=None (frifit's GR035 call passed a window)",
-        apply: |o| o.solve.legacy_window_required = true,
-    },
-    Defect {
         id: "sigma-unweighted-radians",
         title: "Least-squares errors from the unweighted residual sum of squares in radians, not cycles",
         location: "solve.py:1687-1688",
-        effect: "formal errors 2 pi times too large for equal weights, otherwise also mis-scaled by the weights",
+        effect: "formal errors 2 pi times too large for equal weights, otherwise also mis-scaled by the weights (solve.rs, synthetic)",
         apply: |o| o.solve.legacy_sigma = true,
     },
     Defect {
         id: "gauss-sigma-third",
-        title: "Imaging errors: the Gaussian width divided by 3 without a reason",
+        title: "Imaging errors: the fitted Gaussian width, a standard deviation, divided by 2 sqrt(2 ln 2) as if it were a FWHM, and by 3 without a reason",
         location: "solve.py:1773-1774",
-        effect: "image-solution errors a third of the fitted width",
+        effect: "image-solution errors 1/7.06 of the fitted width, which is the resolution of the array and no error of the position (solve.rs, synthetic)",
         apply: |o| o.solve.legacy_gauss_third = true,
     },
 ];

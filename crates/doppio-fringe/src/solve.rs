@@ -59,9 +59,11 @@ pub fn dirty_image_zoom(
     zoom: usize,
     n_out: usize,
 ) -> Vec<f64> {
-    let (new_n, new_step) = (n * zoom, step / zoom as f64);
+    let new_step = step / zoom as f64;
     let (ci, cj) = (mi * zoom, mj * zoom);
-    let h = (new_n / 2) as f64;
+    // the centre pixel n / 2 of the coarse grid, in fine pixels (frifit: n * zoom / 2, half a coarse
+    // step off for odd n)
+    let h = (n / 2 * zoom) as f64;
     let mut img = vec![0.0; n_out * n_out];
     for a in 0..n_out {
         for b in 0..n_out {
@@ -108,7 +110,8 @@ pub struct AmbiguityOptions {
     /// frifit: steps of pi (half turns: the extrema of the dirty image, its minima included) rather
     /// than 2 pi, scored by the unweighted residual norm, the first minimum winning.
     pub legacy_half_turn: bool,
-    /// frifit: with no window, no search at all.
+    /// frifit (`solve.py:2162`): with no window, no search at all. Not in [`crate::legacy::DEFECTS`]:
+    /// [`solve_epoch`] always passes a window, as frifit's GR035 call did.
     pub legacy_window_required: bool,
 }
 
@@ -125,6 +128,8 @@ pub fn resolve_ambiguities(e: &EpochPhases, opt: &AmbiguityOptions) -> Result<Ve
     let legacy = opt.legacy_half_turn;
     let step = if legacy { PI } else { 2.0 * PI };
     let span = (2 * opt.n_max + 1) as usize;
+    // ponytail: brute force over span^nb combinations, at most 5e7: 16 baselines for n_max = 1 (2 s).
+    // Beyond that, take the turns from the position of the dirty image's maximum.
     let total = span
         .checked_pow(nb as u32)
         .filter(|t| *t <= 50_000_000)
@@ -186,8 +191,9 @@ pub fn gaussian(p: &[f64; 5], x: f64, y: f64) -> f64 {
 }
 
 /// `moments(data)`: the starting point of [`fit_gaussian`], for `rows x cols` data. The widths use
-/// the other axis's centre, as the cookbook does.
-pub fn moments(data: &[f64], rows: usize, cols: usize) -> [f64; 5] {
+/// the other axis's centre, as the cookbook does. A patch of an image of cosines need not sum
+/// positive or have its centroid inside it (a zoom window wider than a fringe): that is an error.
+pub fn moments(data: &[f64], rows: usize, cols: usize) -> Result<[f64; 5]> {
     let total: f64 = data.iter().sum();
     let (mut x, mut y) = (0.0, 0.0);
     for r in 0..rows {
@@ -198,6 +204,9 @@ pub fn moments(data: &[f64], rows: usize, cols: usize) -> [f64; 5] {
     }
     x /= total;
     y /= total;
+    if !(total > 0.0 && (0.0..rows as f64).contains(&x) && (0.0..cols as f64).contains(&y)) {
+        return Err(no_peak());
+    }
     let (yi, xi) = (y as usize, x as usize);
     let col: Vec<f64> = (0..rows).map(|r| data[r * cols + yi]).collect();
     // np.abs(...) is taken element by element, before the sum
@@ -205,14 +214,23 @@ pub fn moments(data: &[f64], rows: usize, cols: usize) -> [f64; 5] {
     let row = &data[xi * cols..(xi + 1) * cols];
     let wy = ((0..cols).map(|c| ((c as f64 - x).powi(2) * row[c]).abs()).sum::<f64>() / row.iter().sum::<f64>()).sqrt();
     let height = data.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    [height, x, y, wx, wy]
+    Ok([height, x, y, wx, wy])
+}
+
+fn no_peak() -> Error {
+    Error::Convergence("2-D Gaussian fit: no single peak in the patch (is it wider than a fringe?)".into())
 }
 
 /// `fitgaussian(data)`: least-squares 2-D Gaussian from [`moments`], Levenberg-Marquardt with a
 /// forward-difference Jacobian (MINPACK `lmdif` as `scipy.optimize.leastsq` calls it: steps of
-/// sqrt(eps) |p|, column scaling, stopping at relative changes of 1.49e-8).
+/// sqrt(eps) |p|, column scaling, stopping at relative changes of 1.49e-8). A fit that is not finite
+/// or whose centre has left the patch is an error.
 pub fn fit_gaussian(data: &[f64], rows: usize, cols: usize) -> Result<[f64; 5]> {
-    let mut p = moments(data, rows, cols);
+    let mut p = moments(data, rows, cols)?;
+    let checked = |p: [f64; 5]| {
+        let inside = (0.0..rows as f64).contains(&p[1]) && (0.0..cols as f64).contains(&p[2]);
+        if inside && p.iter().all(|v| v.is_finite()) { Ok(p) } else { Err(no_peak()) }
+    };
     let resid = |p: &[f64; 5]| -> Vec<f64> {
         let mut r = Vec::with_capacity(rows * cols);
         for i in 0..rows {
@@ -273,14 +291,14 @@ pub fn fit_gaussian(data: &[f64], rows: usize, cols: usize) -> Result<[f64; 5]> 
                 lambda = (lambda / 10.0).max(1e-12);
                 improved = true;
                 if rel_step < tol || rel_cost < tol {
-                    return Ok(p);
+                    return checked(p);
                 }
                 break;
             }
             lambda *= 10.0;
         }
         if !improved {
-            return Ok(p);
+            return checked(p);
         }
     }
     Err(Error::Convergence("2-D Gaussian fit".into()))
@@ -321,10 +339,10 @@ pub struct SolveOptions {
     pub n_zoom: usize,
     pub n_max: i32,
     pub legacy_half_turn: bool,
-    pub legacy_window_required: bool,
     /// frifit's least-squares errors (see [`least_squares`]).
     pub legacy_sigma: bool,
-    /// frifit: the imaging error is the Gaussian width over 3.
+    /// frifit: the fitted Gaussian width divided by 2 sqrt(2 ln 2) and by 3 (see
+    /// [`EpochSolution::image_sigma`]).
     pub legacy_gauss_third: bool,
 }
 
@@ -338,7 +356,6 @@ impl Default for SolveOptions {
             n_zoom: 80,
             n_max: 1,
             legacy_half_turn: false,
-            legacy_window_required: false,
             legacy_sigma: false,
             legacy_gauss_third: false,
         }
@@ -353,8 +370,11 @@ pub struct EpochSolution {
     pub sigma: Option<[f64; 2]>,
     /// The phases after ambiguity resolution [rad].
     pub phase: Vec<f64>,
-    /// Imaging: offset [rad] of the image maximum and its width-derived error [rad].
+    /// Imaging: offset [rad] of the image maximum.
     pub image_offset: [f64; 2],
+    /// Widths [rad] of the Gaussian fitted to the image peak (its standard deviations along the two
+    /// axes): the resolution of the array at the epoch, not an error of the offset (no SNR enters).
+    /// frifit divided them by 2 sqrt(2 ln 2), as if they were FWHMs, and by 3.
     pub image_sigma: [f64; 2],
 }
 
@@ -372,7 +392,7 @@ pub fn solve_epoch(
         n_max: opt.n_max,
         window: Some(opt.grid_step * opt.n as f64 / 2.0),
         legacy_half_turn: opt.legacy_half_turn,
-        legacy_window_required: opt.legacy_window_required,
+        legacy_window_required: false,
     };
     let phase = resolve_ambiguities(e, &amb)?;
     let (offset, sigma) = least_squares(e, &phase, opt.legacy_sigma)?;
@@ -384,8 +404,7 @@ pub fn solve_epoch(
     let p = fit_gaussian(&zoomed, opt.n_zoom, opt.n_zoom)?;
     let z = opt.zoom as f64;
     let half = (opt.n_zoom / 2) as f64;
-    let fwhm = 2.0 * (2.0 * 2f64.ln()).sqrt();
-    let div = if opt.legacy_gauss_third { 3.0 } else { 1.0 };
+    let div = if opt.legacy_gauss_third { 2.0 * (2.0 * 2f64.ln()).sqrt() * 3.0 } else { 1.0 };
     let max_i = mi as f64 + (p[1] - half) / z;
     let max_j = mj as f64 + (p[2] - half) / z;
     let c = (n / 2) as f64;
@@ -394,6 +413,64 @@ pub fn solve_epoch(
         sigma,
         phase,
         image_offset: [(max_i - c) * opt.grid_step, (max_j - c) * opt.grid_step],
-        image_sigma: [p[3] / fwhm / z / div * opt.grid_step, p[4] / fwhm / z / div * opt.grid_step],
+        image_sigma: [p[3] / z / div * opt.grid_step, p[4] / z / div * opt.grid_step],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MAS: f64 = PI / 180.0 / 3600.0 / 1000.0;
+
+    /// `nb` baselines on a spiral out to `max_m` metres at `freq` Hz, with the phases of a source
+    /// `off` [rad] from the phase centre plus `noise` [rad] of a fixed pattern.
+    fn epoch(nb: usize, max_m: f64, freq: f64, off: [f64; 2], noise: f64) -> EpochPhases {
+        let mut e = EpochPhases::default();
+        for b in 0..nb {
+            let (a, r) = (b as f64 * 2.399, max_m * (b + 1) as f64 / nb as f64 * freq / 299_792_458.0);
+            e.uv.push([r * a.cos(), r * a.sin()]);
+            e.phase.push(-2.0 * PI * (e.uv[b][0] * off[0] + e.uv[b][1] * off[1]) + noise * (b as f64 * 1.7).sin());
+            e.weight.push(1.0);
+        }
+        e
+    }
+
+    /// Ten baselines up to 7000 km at X band, a source 0.31, -0.42 mas off: both estimates find it,
+    /// with either parity of the grid; frifit's formal errors are 2 pi times the default ones at unit
+    /// weights, its image widths 1 / (3 * 2 sqrt(2 ln 2)) of the fitted ones.
+    #[test]
+    fn solve_epoch_recovers_a_known_offset() {
+        let off = [0.31 * MAS, -0.42 * MAS];
+        let e = epoch(10, 7e6, 8.42e9, off, 0.1);
+        let far = |a: [f64; 2]| (a[0] - off[0]).hypot(a[1] - off[1]) / MAS;
+        for n in [200, 201] {
+            let opt = SolveOptions { n, ..Default::default() };
+            let s = solve_epoch(&e, &opt, dirty_image).unwrap();
+            assert!(far(s.offset) < 0.02, "n = {n}: least squares {} mas off", far(s.offset));
+            assert!(far(s.image_offset) < 0.02, "n = {n}: image {} mas off", far(s.image_offset));
+            let sigma = s.sigma.unwrap();
+            assert!(sigma.iter().all(|v| (0.002 * MAS..0.02 * MAS).contains(v)), "{sigma:?}");
+            // the widths of the synthesised beam: a fraction of the 1.05 mas fringe of the longest baseline
+            assert!(s.image_sigma.iter().all(|v| (0.1 * MAS..0.5 * MAS).contains(v)), "{:?}", s.image_sigma);
+            let old = SolveOptions { legacy_sigma: true, legacy_gauss_third: true, ..opt };
+            let l = solve_epoch(&e, &old, dirty_image).unwrap();
+            let ratio = |a: [f64; 2], b: [f64; 2]| [a[0] / b[0], a[1] / b[1]];
+            assert!(ratio(l.sigma.unwrap(), sigma).iter().all(|r| (r - 2.0 * PI).abs() < 1e-9));
+            let fwhm = 2.0 * (2.0 * 2f64.ln()).sqrt();
+            assert!(ratio(s.image_sigma, l.image_sigma).iter().all(|r| (r - 3.0 * fwhm).abs() < 1e-9));
+        }
+    }
+
+    /// At 32 GHz the default 0.8 mas zoom window holds several fringes of a 7000 km baseline (0.28 mas):
+    /// no Gaussian to fit. That was an index out of bounds, or a fit far outside the patch returned as Ok.
+    #[test]
+    fn a_zoom_window_wider_than_a_fringe_is_an_error() {
+        let lambda = 299_792_458.0 / 32e9;
+        let uv = [0.52f64, 1.32, 2.12, 2.92].map(|a| [7e6 / lambda * a.cos(), 7e6 / lambda * a.sin()]).to_vec();
+        for phase in [vec![0.3, -0.3, 0.15, 0.0], vec![0.0; 4]] {
+            let e = EpochPhases { uv: uv.clone(), phase, weight: vec![1.0; 4] };
+            assert!(solve_epoch(&e, &SolveOptions::default(), dirty_image).is_err());
+        }
+    }
 }

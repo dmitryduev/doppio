@@ -46,4 +46,8 @@ fn gpu_image_matches_cpu() {
         let am = |v: &[f64]| v.iter().enumerate().fold((0, f64::MIN), |b, (i, x)| if *x > b.1 { (i, *x) } else { b }).0;
         assert_eq!(am(&cpu), am(&got), "peak pixel");
     }
+    // more than one 128 MiB buffer, and no pixel at all: errors, where wgpu itself would panic
+    assert_eq!(gpu.dirty_image(5792, &epoch(1), mas).unwrap().len(), 5792 * 5792);
+    assert!(gpu.dirty_image(5793, &epoch(1), mas).is_err());
+    assert!(gpu.dirty_image(0, &epoch(1), mas).is_err());
 }

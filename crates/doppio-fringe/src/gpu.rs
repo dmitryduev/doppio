@@ -1,9 +1,15 @@
 //! The dirty image of [`crate::solve`] on the GPU (`--features gpu`; wgpu: Metal, Vulkan or DX12).
 //!
 //! One invocation per pixel sums `w_b cos(2 pi (u_b l + v_b m + phi_b / 2 pi))` over the baselines, in
-//! single precision. The cycle counts are formed on the CPU in double precision and passed as
-//! `u_b * step` per pixel, so the f32 error stays near 1e-6 cycles for baselines up to the Earth's
-//! diameter at X band (`tests/gpu.rs` compares with [`crate::solve::dirty_image`]).
+//! single precision. The cycles per pixel `u_b * step` are formed on the CPU in double precision and
+//! passed in single, so the error of a pixel grows with its distance from the centre in turns of
+//! phase. Largest |GPU - CPU| over the sum of the weights (the most a peak can be), baselines up to
+//! 8000 km in u and v at X band, on Metal: 2e-6 on frifit's grid (200 pixels of 0.1 mas: 11 turns
+//! across the half-grid), 3e-5 at 256 pixels of 1 mas (140 turns; `tests/gpu.rs` allows 2e-4), 5e-4
+//! at 4000 pixels of 1 mas (2200 turns). The brightest pixel was the same every time.
+//!
+//! The image is one storage buffer: with wgpu's default limits (128 MiB a binding) at most 5792 x
+//! 5792 pixels; a larger grid is an error.
 
 use crate::solve::EpochPhases;
 use doppio_core::{Error, Result};
@@ -34,15 +40,6 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     img[l * params.n + m] = acc;
 }
 "#;
-
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Params {
-    n: u32,
-    nb: u32,
-    half: f32,
-    pad: u32,
-}
 
 /// A GPU device with the dirty-image pipeline compiled.
 pub struct Gpu {
@@ -88,14 +85,20 @@ impl Gpu {
                 .zip(&e.weight)
                 .map(|((uv, p), w)| [(uv[0] * step) as f32, (uv[1] * step) as f32, (p / (2.0 * PI)) as f32, *w as f32])
                 .collect();
+        let d = &self.device;
+        // beyond its limits wgpu does not return an error: it panics
+        let size = (n as u64).saturating_mul(n as u64).saturating_mul(4);
+        if n == 0 || size > d.limits().max_storage_buffer_binding_size {
+            return Err(Error::out_of_range("GPU dirty image", format!("{n} x {n} pixels: 1 to 5792 a side")));
+        }
         if bl.is_empty() {
             return Ok(vec![0.0; n * n]);
         }
-        let d = &self.device;
-        let params = Params { n: n as u32, nb: bl.len() as u32, half: (n / 2) as f32, pad: 0 };
+        // the shader's Params: n, nb, half (f32), pad
+        let params = [n as u32, bl.len() as u32, ((n / 2) as f32).to_bits(), 0];
         let ubuf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::bytes_of(&params),
+            contents: bytemuck::cast_slice(&params),
             usage: wgpu::BufferUsages::UNIFORM,
         });
         let bbuf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -103,7 +106,6 @@ impl Gpu {
             contents: bytemuck::cast_slice(&bl),
             usage: wgpu::BufferUsages::STORAGE,
         });
-        let size = (n * n * 4) as u64;
         let obuf = d.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size,

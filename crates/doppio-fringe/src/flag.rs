@@ -5,7 +5,10 @@
 //! was below the 10th percentile of all of them: a tenth of the data, outliers or not. That is
 //! [`Flagging::LegacySvm`], with libsvm's solver reimplemented. The default, [`Flagging::Robust`],
 //! drops what deviates from a smooth curve by more than `k` robust standard deviations, and nothing
-//! from clean data.
+//! from clean data. The curve is fitted by least squares before the first clipping, so in a short run
+//! an outlier at an end of the series or next to a scan gap pulls the curve to itself and stays,
+//! whatever its size: on the GR035 delays, in runs of 5, 10 and 15 points; from 19 points on, 20 ns
+//! added to any one point flags that point and no other.
 
 use crate::num;
 use doppio_core::{Error, Result};
@@ -60,6 +63,9 @@ fn robust(t_mjd: &[f64], delay: &[f64], k: f64) -> Result<Vec<bool>> {
     let (t0, t1) = (t_mjd[0], t_mjd[n - 1]);
     let x: Vec<f64> = t_mjd.iter().map(|t| if t1 > t0 { 2.0 * (t - t0) / (t1 - t0) - 1.0 } else { 0.0 }).collect();
     let mut keep = vec![true; n];
+    // ponytail: the first fit is ordinary least squares, which an outlier with leverage (an end, a gap)
+    // masks in runs of fewer than about 20 points. A robust first fit (least median of squares) when
+    // short runs need flagging; an L1 start flags good points at 10.
     for _ in 0..10 {
         let idx: Vec<usize> = (0..n).filter(|&i| keep[i]).collect();
         let deg = 3.min(idx.len().saturating_sub(1) / 4);

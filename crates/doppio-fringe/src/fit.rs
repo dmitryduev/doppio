@@ -12,6 +12,13 @@
 //!    scan, is the fringe phase.
 //! 6. Second delay on the rotated spectra; the delay of the interval is the sum of the two.
 //!
+//! The rotation of step 5 is about channel 0, so the phase is that of channel 0 (the band edge the
+//! spectra start at): the band-centre phase carried there with the first delay, whose error enters at
+//! `pi (nf - 1) / (2^padd nf)` = 1.57 rad per lag. On GR035 (T6-Zc, J1232-0224, 95 fringes) the scatter
+//! of the phase about a line through each scan is 0.083 rad, correlated -0.78 with the first delay;
+//! referred to the band centre it would be 0.052 rad. For Mars Express it makes no difference (0.16 rad
+//! either way).
+//!
 //! SNR: the peak height above, and in units of the scatter of, the lag amplitudes within `Nf/4` lags
 //! of the peak with the `Nf/12` lags nearest to it left out, after a 6th-order Chebyshev fit to them.
 
@@ -34,15 +41,6 @@ pub struct Spectra {
 }
 
 impl Spectra {
-    /// Rows `range` of these spectra.
-    pub fn rows(&self, range: std::ops::Range<usize>) -> Spectra {
-        Spectra {
-            time_mjd: self.time_mjd[range.clone()].to_vec(),
-            weight: self.weight[range.clone()].to_vec(),
-            nf: self.nf,
-            data: self.data[range.start * self.nf..range.end * self.nf].to_vec(),
-        }
-    }
     /// Rows at `idx`.
     pub fn select(&self, idx: &[usize]) -> Spectra {
         Spectra {
@@ -59,7 +57,10 @@ impl Spectra {
 pub enum Peak {
     /// Parabola through the peak and its two neighbours (frifit's `continuum`).
     Parabola,
-    /// Quadratic least-squares fit to the 9 lags around the peak (frifit's `line`).
+    /// Quadratic least-squares fit to the 9 lags around the peak (frifit's `line`), for a spectrum
+    /// that is a line (a spacecraft tone), whose lag peak is wide. On a flat spectrum, whose lag peak
+    /// is narrower than the 9 points, it is off by up to 0.10 lag (3.1 ns at 16 MHz, noise-free,
+    /// delays within a lag of zero). Not run through frifit: the oracle used `continuum`.
     Poly9,
 }
 
@@ -103,7 +104,7 @@ pub struct ScanFit {
     pub time_mjd: Vec<f64>,
     /// Residual group delay [s]: first plus second delay.
     pub delay: Vec<f64>,
-    /// Fringe phase [rad], unwrapped within the scan.
+    /// Fringe phase [rad] at channel 0 (see the module documentation), unwrapped within the scan.
     pub phase: Vec<f64>,
     /// SNR of the second (final) fringe.
     pub snr: Vec<f64>,
@@ -121,6 +122,9 @@ fn find_peak(s: &[f64], peak: Peak, legacy_wrap: bool) -> Result<(usize, f64, f6
     let n = s.len();
     let (j, &mx) =
         s.iter().enumerate().fold((0, &f64::NEG_INFINITY), |best, (i, v)| if *v > *best.1 { (i, v) } else { best });
+    if !(mx.is_finite() && mx > 0.0) {
+        return Err(Error::out_of_range("fringe peak", "the lag spectrum is zero or not finite"));
+    }
     let at = |i: isize| -> Result<f64> {
         if i >= 0 && (i as usize) < n {
             Ok(s[i as usize])
@@ -145,7 +149,7 @@ fn find_peak(s: &[f64], peak: Peak, legacy_wrap: bool) -> Result<(usize, f64, f6
             let x: Vec<f64> = (-4..=4).map(f64::from).collect();
             let ymax = s[j - 4..=j + 4].iter().copied().fold(f64::NEG_INFINITY, f64::max);
             let y: Vec<f64> = s[j - 4..=j + 4].iter().map(|v| v / ymax).collect();
-            let p = num::polyfit(&x, &y, 2, None)?;
+            let p = num::polyfit(&x, &y, 2)?;
             j as f64 - p[1] / (2.0 * p[0])
         }
     };
@@ -203,12 +207,22 @@ impl Lags {
 
 /// Fit the fringes of one scan (frifit `FringeFit.fringing`).
 pub fn fit_scan(spec: &Spectra, opt: &FitOptions) -> Result<ScanFit> {
-    let nf = spec.nf;
-    let keep: Vec<usize> = (0..spec.time_mjd.len()).filter(|&i| spec.weight[i] >= opt.w_cut).collect();
+    let (nf, nt) = (spec.nf, spec.time_mjd.len());
+    if spec.weight.len() != nt || spec.data.len() != nt * nf {
+        let (nw, nd) = (spec.weight.len(), spec.data.len());
+        return Err(Error::out_of_range("spectra", format!("{nt} times, {nw} weights, {nd} values of {nf} channels")));
+    }
+    if !(opt.bandwidth.is_finite() && opt.bandwidth > 0.0) || opt.n_av == 0 {
+        return Err(Error::out_of_range(
+            "fringe fit",
+            format!("bandwidth {} Hz, averaging by {}", opt.bandwidth, opt.n_av),
+        ));
+    }
+    let keep: Vec<usize> = (0..nt).filter(|&i| spec.weight[i] >= opt.w_cut).collect();
     if keep.is_empty() {
         return Err(Error::Missing(format!("spectra with weight >= {}", opt.w_cut)));
     }
-    let nav = opt.n_av.max(1);
+    let nav = opt.n_av;
     let nta = keep.len() / nav;
     if nta < 2 {
         return Err(Error::Missing(format!(
@@ -300,9 +314,61 @@ mod tests {
         assert_eq!(fit.interval, 20.0);
         for (d, p) in fit.delay.iter().zip(&fit.phase) {
             assert!((d - tau).abs() < 0.3e-9, "delay {d}");
-            // the phase at the centre lag after rotation: the tone's phase, sign of the lag transform
+            // the phase at the centre lag after rotation: the tone's phase at channel 0
             let dp = (p - phi).rem_euclid(2.0 * std::f64::consts::PI);
             assert!(dp.min(2.0 * std::f64::consts::PI - dp) < 0.1, "phase {p}");
         }
+    }
+
+    /// Largest error [lag] of the fitted delay over noise-free spectra delayed by -1 to 1 lag.
+    fn worst(peak: Peak, line: bool) -> f64 {
+        let (nf, nt) = (256usize, 40usize);
+        let opt = FitOptions { peak, ..Default::default() };
+        let mut worst = 0.0f64;
+        for i in 0..=40 {
+            let lag = -1.0 + 0.05 * f64::from(i);
+            let mut data = Vec::with_capacity(nf * nt);
+            for _ in 0..nt {
+                for k in 0..nf {
+                    let arg = 2.0 * std::f64::consts::PI * lag * k as f64 / (2 * nf) as f64 + 0.7;
+                    // a Gaussian line 6 channels wide in the middle of the band, or a flat spectrum
+                    let a = if line { (-((k as f64 - 127.5) / 6.0).powi(2) / 2.0).exp() } else { 1.0 };
+                    data.push([(a * arg.cos()) as f32, (a * arg.sin()) as f32]);
+                }
+            }
+            let time_mjd = (0..nt).map(|i| 56654.0 + (i as f64 + 0.5) / 86400.0).collect();
+            let fit = fit_scan(&Spectra { time_mjd, weight: vec![1.0; nt], nf, data }, &opt).unwrap();
+            worst = worst.max((fit.delay[0] * 2.0 * opt.bandwidth - lag).abs());
+        }
+        worst
+    }
+
+    /// Each peak refinement on the spectrum it is for, and `Poly9` on the one it is not for: the lag
+    /// peak of a flat spectrum is narrower than its 9 points.
+    #[test]
+    fn peak_refinements_on_flat_and_line_spectra() {
+        assert!(worst(Peak::Parabola, false) < 0.005);
+        assert!(worst(Peak::Poly9, true) < 0.001);
+        let biased = worst(Peak::Poly9, false);
+        assert!((0.05..0.12).contains(&biased), "{biased}");
+    }
+
+    /// Spectra whose arrays disagree, or with nothing in them, are errors, not panics or NaN.
+    #[test]
+    fn refuses_inconsistent_and_empty_spectra() {
+        let (nf, nt) = (64usize, 40usize);
+        let spec = |weights: usize, value: f32| Spectra {
+            time_mjd: (0..nt).map(|i| 56654.0 + i as f64 / 86400.0).collect(),
+            weight: vec![1.0; weights],
+            nf,
+            data: vec![[value, 0.0]; nt * nf],
+        };
+        let opt = FitOptions { edge_channels: 4, legacy_peak_wrap: true, ..Default::default() };
+        assert!(fit_scan(&spec(nt, 1.0), &opt).is_ok());
+        assert!(fit_scan(&spec(10, 1.0), &opt).is_err());
+        assert!(fit_scan(&spec(nt, 0.0), &opt).is_err());
+        assert!(fit_scan(&spec(nt, f32::NAN), &opt).is_err());
+        assert!(fit_scan(&spec(nt, 1.0), &FitOptions { bandwidth: 0.0, ..opt.clone() }).is_err());
+        assert!(fit_scan(&spec(nt, 1.0), &FitOptions { n_av: 0, ..opt }).is_err());
     }
 }

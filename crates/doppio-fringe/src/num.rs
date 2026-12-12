@@ -117,7 +117,9 @@ pub fn cheb_row(x: f64, deg: usize, row: &mut [f64]) {
     }
 }
 
-/// Clenshaw evaluation of a Chebyshev series (`chebval`, numpy's recurrence and rounding).
+/// Clenshaw evaluation of a Chebyshev series (`chebval`, numpy's recurrence and rounding; not
+/// `doppio_core::interp::chebyshev`, which sums forwards: the cross-validation of `connect` picks a
+/// degree by comparing sums of these values, as frifit's did).
 pub fn chebval(x: f64, c: &[f64]) -> f64 {
     match c.len() {
         0 => 0.0,
@@ -155,24 +157,11 @@ pub fn chebfit(x: &[f64], y: &[f64], deg: usize, w: Option<&[f64]>) -> Result<Ve
     lstsq(&a, &b, n)
 }
 
-/// `numpy.polyfit(x, y, deg, w)`: coefficients from the highest power down.
-pub fn polyfit(x: &[f64], y: &[f64], deg: usize, w: Option<&[f64]>) -> Result<Vec<f64>> {
+/// `numpy.polyfit(x, y, deg)`: coefficients from the highest power down.
+pub fn polyfit(x: &[f64], y: &[f64], deg: usize) -> Result<Vec<f64>> {
     let n = deg + 1;
-    let mut a = Vec::with_capacity(x.len() * n);
-    let mut b = Vec::with_capacity(x.len());
-    for (i, (&xi, &yi)) in x.iter().zip(y).enumerate() {
-        let wi = w.map_or(1.0, |w| w[i]);
-        for k in (0..n).rev() {
-            a.push(xi.powi(k as i32) * wi);
-        }
-        b.push(yi * wi);
-    }
-    lstsq(&a, &b, n)
-}
-
-/// Horner evaluation of [`polyfit`] coefficients (`numpy.polyval`).
-pub fn polyval(p: &[f64], x: f64) -> f64 {
-    p.iter().fold(0.0, |acc, &c| acc * x + c)
+    let a: Vec<f64> = x.iter().flat_map(|&xi| (0..n).rev().map(move |k| xi.powi(k as i32))).collect();
+    lstsq(&a, y, n)
 }
 
 /// `numpy.unwrap` of a phase sequence [rad].
@@ -232,13 +221,37 @@ mod tests {
     fn lstsq_recovers_an_exact_polynomial() {
         let x: Vec<f64> = (0..20).map(|i| i as f64 / 7.0 - 1.0).collect();
         let y: Vec<f64> = x.iter().map(|x| 0.5 - 2.0 * x + 3.0 * x * x).collect();
-        let p = polyfit(&x, &y, 2, None).unwrap();
+        let p = polyfit(&x, &y, 2).unwrap();
         for (got, want) in p.iter().zip([3.0, -2.0, 0.5]) {
             assert!((got - want).abs() < 1e-12, "{p:?}");
         }
         let c = chebfit(&x, &y, 2, None).unwrap();
-        for &xi in &x {
-            assert!((chebval(xi, &c) - polyval(&p, xi)).abs() < 1e-12);
+        for (&xi, &yi) in x.iter().zip(&y) {
+            assert!((chebval(xi, &c) - yi).abs() < 1e-12);
+        }
+    }
+
+    /// Fewer points than coefficients (a cross-validation fold of a short run): the minimum-norm
+    /// solution of the column-scaled system, as `numpy.polynomial.chebyshev.chebfit` (2.5.5) gives it.
+    #[test]
+    fn chebfit_with_fewer_points_than_coefficients_matches_numpy() {
+        let cases: [(&[f64], &[f64], [f64; 4]); 2] = [
+            (
+                &[-0.5, 0.1, 0.8],
+                &[1.0, -2.0, 0.5],
+                [0.335_665_412_328_725_9, 0.324_360_579_785_208_94, 1.882_493_853_322_994_7, 1.767_761_804_225_376_4],
+            ),
+            (
+                &[-0.3, 0.6],
+                &[2.0, -1.0],
+                [0.256_604_167_425_956_76, -1.263_044_604_291_121_4, -0.891_682_708_396_147_2, 0.799_624_533_335_689_4],
+            ),
+        ];
+        for (x, y, want) in cases {
+            let got = chebfit(x, y, 3, None).unwrap();
+            for (g, w) in got.iter().zip(want) {
+                assert!((g - w).abs() < 1e-13, "{got:?}");
+            }
         }
     }
 

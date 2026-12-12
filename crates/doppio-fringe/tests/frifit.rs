@@ -67,6 +67,16 @@ fn split_scans(spec: &Spectra, st1: &str, st2: &str) -> Vec<(String, Spectra)> {
     out.into_iter().map(|(n, idx)| (n, spec.select(&idx))).collect()
 }
 
+/// Fringe times [MJD] and delays [ns] of all the scans of a run, as frifit fitted them.
+fn delays(run: &Value) -> (Vec<f64>, Vec<f64>) {
+    let (mut t, mut d) = (Vec::new(), Vec::new());
+    for s in run["scans"].as_array().unwrap() {
+        t.extend(f64s(&s["t"]));
+        d.extend(f64s(&s["delay1_ns"]).iter().zip(f64s(&s["delay2_ns"])).map(|(a, b)| a + b));
+    }
+    (t, d)
+}
+
 fn close(what: &str, got: &[f64], want: &[f64], abs: f64, rel: f64) {
     assert_eq!(got.len(), want.len(), "{what}: lengths");
     for (i, (g, w)) in got.iter().zip(want).enumerate() {
@@ -117,12 +127,7 @@ fn legacy_flagging_drops_a_tenth_as_frifit_did() {
         // libsvm stops at a KKT violation of 1e-3 and shrinks; this solver does not shrink
         close(&format!("{tag} decision"), &dec, &want_dec, 2e-3, 0.0);
         // the same features from the fringe times and delays of the scans
-        let mut t = Vec::new();
-        let mut d = Vec::new();
-        for s in run["scans"].as_array().unwrap() {
-            t.extend(f64s(&s["t"]));
-            d.extend(f64s(&s["delay1_ns"]).iter().zip(f64s(&s["delay2_ns"])).map(|(a, b)| a + b));
-        }
+        let (t, d) = delays(run);
         let keep = flag::flag(&t, &d, Flagging::LegacySvm).unwrap();
         let want: Vec<bool> = run["keep"].as_array().unwrap().iter().map(|k| k.as_bool().unwrap()).collect();
         assert_eq!(keep, want, "{tag}: flags");
@@ -131,20 +136,22 @@ fn legacy_flagging_drops_a_tenth_as_frifit_did() {
     }
 }
 
+/// The default flagging keeps every point of the eight runs; 20 ns added to any one point of the
+/// long ones (70 and 95 points) flags that point and no other. Short runs: see `flag.rs`.
 #[test]
-fn robust_flagging_keeps_clean_delays() {
+fn robust_flagging_keeps_clean_delays_and_drops_an_outlier() {
     let fx = fixture("frifit_fringe.json");
     for run in fx["runs"].as_array().unwrap() {
-        let mut t = Vec::new();
-        let mut d = Vec::new();
-        for s in run["scans"].as_array().unwrap() {
-            t.extend(f64s(&s["t"]));
-            d.extend(f64s(&s["delay1_ns"]).iter().zip(f64s(&s["delay2_ns"])).map(|(a, b)| a + b));
-        }
+        let tag = format!("{} {}", run["folder"], run["file"]);
+        let (t, d) = delays(run);
         let keep = flag::flag(&t, &d, Flagging::default()).unwrap();
-        let dropped = keep.iter().filter(|k| !**k).count();
-        println!("{} {}: robust flagging drops {dropped} of {}", run["folder"], run["file"], keep.len());
-        assert!(dropped * 20 <= keep.len(), "{}: {dropped} of {}", run["file"], keep.len());
+        assert!(keep.iter().all(|k| *k), "{tag}: {keep:?}");
+        for i in 0..if t.len() >= 70 { t.len() } else { 0 } {
+            let mut bad = d.clone();
+            bad[i] += 20.0;
+            let keep = flag::flag(&t, &bad, Flagging::default()).unwrap();
+            assert!(keep.iter().enumerate().all(|(j, k)| *k == (j != i)), "{tag}: outlier at {i}: {keep:?}");
+        }
     }
 }
 
@@ -177,25 +184,29 @@ fn kalman_filter_reproduces_frifit() {
 #[test]
 fn phase_connection_reproduces_frifit_with_the_legacy_switch() {
     let fx = fixture("frifit_fringe.json");
-    for run in fx["runs"].as_array().unwrap() {
+    // measured minus the state frifit reported [rad], largest and rms, per run in the fixture's order:
+    // J1222+0413, CAL5, J1232-0224, MEX without and then with the ionosphere in the correlator model
+    let off = [(0.094, 0.047), (0.248, 0.083), (0.079, 0.010), (0.959, 0.122)];
+    let off_ion = [(0.031, 0.019), (0.044, 0.015), (0.243, 0.049), (0.646, 0.119)];
+    let runs = fx["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 8);
+    for (run, (want_max, want_rms)) in runs.iter().zip(off.iter().chain(&off_ion)) {
         let tag = format!("{} {}", run["folder"], run["file"]);
         let (t, ph) = (f64s(&run["kalman_t_mjd"]), f64s(&run["kalman_phase_in"]));
         let want = f64s(&run["phase_out"]);
         let legacy = ConnectOptions { legacy_state_phase: true, ..Default::default() };
         let got = connect::connect(&t, &ph, &legacy).unwrap();
         close(&format!("{tag} state"), &got, &want, 1e-7, 0.0);
-        // the default returns measurements: the state differs from them by up to this much
+        // the default returns the measurements, on the state's turn
         let fixed = connect::connect(&t, &ph, &ConnectOptions::default()).unwrap();
         let dev: Vec<f64> = fixed.iter().zip(&want).map(|(a, b)| a - b).collect();
         let max = dev.iter().map(|d| d.abs()).fold(0.0, f64::max);
         let rms = (dev.iter().map(|d| d * d).sum::<f64>() / dev.len() as f64).sqrt();
-        println!("{tag}: measured minus Kalman state, max {max:.3} rad, rms {rms:.3} rad");
-        for (f, p) in fixed.iter().zip(&ph) {
-            let k = (f - p) / (2.0 * std::f64::consts::PI);
-            assert!((k - k.round()).abs() < 1e-9, "{tag}: not a multiple of 2 pi");
-        }
-        assert!(max < std::f64::consts::PI, "{tag}");
+        assert!((max - want_max).abs() < 1e-3 && (rms - want_rms).abs() < 1e-3, "{tag}: max {max:.4}, rms {rms:.4}");
     }
+    // phases that do not vary leave the filter without a noise estimate: an error, not NaN
+    let t: Vec<f64> = (0..30).map(|i| 56654.0 + f64::from(i) * 20.0 / 86400.0).collect();
+    assert!(connect::connect(&t, &[0.4; 30], &ConnectOptions::default()).is_err());
 }
 
 fn epoch(c: &Value) -> EpochPhases {
@@ -264,7 +275,7 @@ fn gaussian_fit_reproduces_frifit() {
         let rows = c["data"].as_array().unwrap();
         let (nr, nc) = (rows.len(), rows[0].as_array().unwrap().len());
         let data: Vec<f64> = rows.iter().flat_map(f64s).collect();
-        close(&format!("moments {i}"), &solve::moments(&data, nr, nc), &f64s(&c["moments"]), 1e-12, 1e-12);
+        close(&format!("moments {i}"), &solve::moments(&data, nr, nc).unwrap(), &f64s(&c["moments"]), 1e-12, 1e-12);
         let p = solve::fit_gaussian(&data, nr, nc).unwrap();
         close(&format!("gauss {i}"), &p, &f64s(&c["params"]), 1e-6, 1e-6);
     }
