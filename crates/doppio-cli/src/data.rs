@@ -104,7 +104,7 @@ at most once a day per spacecraft. DOPPIO_ORBIT_REFRESH=never leaves that to thi
 =always asks on every use; offline nothing is asked.")]
     Refresh {
         /// Spacecraft (slug, name, alias or NAIF id) [default: all with an orbit in the store]
-        #[arg(value_name = "SPACECRAFT")]
+        #[arg(value_name = "SPACECRAFT", allow_negative_numbers = true)]
         names: Vec<String>,
         /// The clock: which files are in use, and where the change is measured [default: now]
         #[arg(long, value_name = "UTC")]

@@ -31,7 +31,8 @@ Needs `doppio data fetch plan core` once; without the planner station catalogue 
 estimates from dish diameters and --network is not available.")]
 pub struct Plan {
     /// Spacecraft of the library: slug, name, Horizons alias or id (mex, juice, -41)
-    #[arg(value_name = "SPACECRAFT")]
+    // a NAIF id of a spacecraft is negative: not an option
+    #[arg(value_name = "SPACECRAFT", allow_negative_numbers = true)]
     craft: String,
     /// Stations: catalogue names, aliases or two-letter codes
     #[arg(long, value_delimiter = ',', value_name = "NAME")]

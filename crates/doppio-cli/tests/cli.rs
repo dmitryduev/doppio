@@ -313,6 +313,13 @@ fn an_empty_store_says_what_to_fetch() {
     let run = expect(3, &["delay", &sample("em081c.vex"), "--data-dir", store, "--offline"]);
     assert!(run.err.contains("leap-seconds.list") && run.err.contains("https://"), "{}", run.err);
     assert!(run.err.contains("hint: `doppio data fetch <VEX>`"), "{}", run.err);
+    // a negative NAIF id is a spacecraft, not an option: what is missing is its orbit (3), and
+    // `data refresh` gets as far as the store
+    let plan = ["plan", "-41", "--stations", "Hh", "--from", "2013-12-28T22:00", "--to", "2013-12-29T06:00"];
+    let orbit = expect(3, &cat(&[&plan, &["--data-dir", store, "--offline"]]));
+    assert!(orbit.err.contains("orbit of Mars Express"), "{}", orbit.err);
+    let refresh = expect(2, &["data", "refresh", "-28", "--data-dir", store, "--offline"]);
+    assert!(refresh.err.contains("the store is offline"), "{}", refresh.err);
     // stderr is not a terminal here: no progress line
     assert!(!run.err.contains('\r') && !fetch.err.contains('\r'));
     // the same through the environment
