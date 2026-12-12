@@ -563,11 +563,13 @@ How to read it:
   mount (Hartebeesthoek, Westerbork), inside its hour-angle and declination travel, where the
   planner station catalogue has those. Elevations are vacuum elevations.
 * **Windows** are the stretches with at least `--min-stations` stations up and the Sun at least
-  `--min-sun` away; with `--duration` the best placement of that length in each stretch. They are
-  ranked by **baseline-hours**, the time integral of the number of simultaneous baselines: the
-  thermal noise of a position falls with its square root, and more simultaneous baselines are
-  also the better instantaneous (u, v) coverage. The longest projected baseline (the resolution)
-  is printed next to it and only breaks ties. The rest of the plan is for window 1.
+  `--min-sun` away; with `--duration` the best placement of that length in each stretch, and a
+  stretch that is shorter as it is: the duration is an upper limit, and a note says so when the
+  window chosen is shorter than asked. They are ranked by **baseline-hours**, the time integral
+  of the number of simultaneous baselines: the thermal noise of a position falls with its square
+  root, and more simultaneous baselines are also the better instantaneous (u, v) coverage. The
+  longest projected baseline (the resolution) is printed next to it and only breaks ties. The
+  rest of the plan is for window 1.
 * **Phase calibrators** are searched in the Radio Fundamental Catalogue within `--max-separation`
   of the track of the target during the window (it moves: the three separations are start,
   middle, end). The rank is one number, `path`, that puts separation and flux density on one
@@ -577,9 +579,10 @@ How to read it:
   the 128 MHz of the set-up and the scan length (VLBA Observational Status Summary, baseline
   sensitivity, with the system efficiency of the EVN tools); the three numbers are the least
   sensitive station against the most sensitive one (the baseline that has to detect, since
-  fringe fitting solves per antenna), the median baseline and the best one. `~` marks an SNR with
-  an estimated SEFD, `weak` a calibrator below SNR 7 on the first of the three, `in-beam` one
-  that comes within half of lambda / D of the largest dish. `--calibrator NAME` schedules another.
+  fringe fitting solves per antenna), the median baseline and the best one, of the stations that
+  are up at some time in the window. `~` marks an SNR with an estimated SEFD, `weak` a calibrator
+  below SNR 7 on the first of the three, `in-beam` one that comes within half of lambda / D of
+  the largest dish. `--calibrator NAME` schedules another.
 * **Fringe finders** have at least 0.5 Jy unresolved and are ranked by the share of the stations
   on the target that also reach them, then by flux density; each fringe-finder scan takes the one
   most stations reach at that moment.

@@ -67,7 +67,8 @@ pub struct Plan {
     /// A window needs this many stations up together
     #[arg(long, default_value_t = 2, value_name = "N")]
     min_stations: usize,
-    /// Length of the observation to place [default: each window as long as it lasts]
+    /// Longest observation to place: a window is at most this long [default: each window as
+    /// long as it lasts]
     #[arg(long, value_name = "HOURS")]
     duration: Option<f64>,
     /// Schedule this phase calibrator instead of the best-ranked one

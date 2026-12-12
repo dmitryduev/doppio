@@ -63,7 +63,7 @@ Python and in the two files.
 | `--min-flux` | `min_flux_jy` | Jy, unresolved |
 | `--cycle`, `--slew` | `cycle_s`, `slew_s` | seconds |
 | `--min-stations` | `min_stations` | count |
-| `--duration` | `duration_h` | hours |
+| `--duration` | `duration_h` | hours, an upper limit |
 | `--calibrator`, `--doppler-only` | `calibrator`, `doppler_only` | name; true / false |
 
 An absent key is the planner's default; a misspelt key is an error. What comes back is SI

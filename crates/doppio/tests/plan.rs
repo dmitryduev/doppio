@@ -133,6 +133,11 @@ fn schedule_keeps_its_promises() {
     request.network = Some("test".into());
     let (stations, _) = select_stations(&all, &request, 8.4e9).unwrap();
     assert_eq!(stations.len(), 6);
+    // one antenna under two catalogue names is planned once, under the first of them
+    let twice =
+        Request { stations: ["ATCA-104", "ATCAPN5"].map(String::from).to_vec(), network: None, ..request.clone() };
+    let (once, notes) = select_stations(&all, &twice, 8.4e9).unwrap();
+    assert!(once.len() == 1 && once[0].station.name == "ATCA-104" && notes.len() == 1, "{notes:?}");
 
     // calibrators around where the orbiter is: a faint close one, a bright one further out (also a
     // fringe finder), and a bright one far away
@@ -212,6 +217,37 @@ fn schedule_keeps_its_promises() {
     assert!((0..table.num_rows()).all(|i| near_field.value(i) == sources.value(i).starts_with("SC41")));
     let json = serde_json::to_value(&out).unwrap();
     assert_eq!(json["scans"][0]["start"], "2013-12-28T18:00:00.000Z");
+
+    // a station that never rises in the window changes nothing: Effelsberg, 100 m, would
+    // otherwise be the strong end of the baseline that has to detect each calibrator
+    let mut wider = request.clone();
+    wider.stations.push("EFLSBERG".into());
+    let (more, _) = select_stations(&all, &wider, 8.4e9).unwrap();
+    let with = plan(&ctx, &craft, &more, &calibrators, &wider).unwrap();
+    assert!(with.stations.iter().any(|s| s.name == "EFLSBERG" && s.up.is_empty()));
+    assert_eq!(
+        (&with.calibrators, &with.fringe_finders, &with.calibrator),
+        (&out.calibrators, &out.fringe_finders, &out.calibrator)
+    );
+
+    // phase referencing without a scan on the calibrator is no schedule: two northern stations
+    // never reach a source at the south celestial pole
+    let north = Request { stations: vec!["URUMQI".into()], calibrator: Some("J-POLE".into()), ..request.clone() };
+    let (two, _) = select_stations(&all, &north, 8.4e9).unwrap();
+    let none = plan(&ctx, &craft, &two, &[source("J-POLE", 0.0, -89.0 * DEG, 1.0)], &north).unwrap();
+    assert!(none.scans.is_empty() && none.calibrator.is_none() && none.precision.is_none());
+    assert!(none.notes.last().unwrap().starts_with("no schedule: no scan on J-POLE"), "{:?}", none.notes);
+    // nor is one without a scan on the target: three minutes hold a fringe finder and no more.
+    // The ten minutes asked for are not there, which a note says
+    let short = Request { to: t0.shift(180.0), duration: Some(600.0), ..request.clone() };
+    let none = plan(&ctx, &craft, &stations, &calibrators, &short).unwrap();
+    assert!(none.scans.is_empty() && none.notes.last().unwrap().starts_with("no schedule: no scan on the target"));
+    assert!(none.notes.iter().any(|n| n.contains("not the 0.2 h asked for")), "{:?}", none.notes);
+    // and a duration that is no length is refused, not planned as a window of two minutes
+    for duration in [0.0, f64::NAN] {
+        let request = Request { duration: Some(duration), ..request.clone() };
+        assert!(plan(&ctx, &craft, &stations, &calibrators, &request).is_err());
+    }
 
     // Doppler only: the target alone, one station is enough
     request.doppler_only = true;

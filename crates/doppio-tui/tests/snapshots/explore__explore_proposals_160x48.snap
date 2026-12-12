@@ -26,7 +26,7 @@ expression: "export::text(&export::frame(&app, 160, 48))"
 │● Ke KATH12M               12 m ││ calibrator         J-NEAR                                      J-NEAR (J-NEAR)                            ✓                │
 │── stations · x takes in ───────││ separation_deg     1.5                                         1.45° in mid-window                        ✓                │
 │· Gr GRASSE                 5 m ││ unresolved flux                                                0.300 Jy                                                    │
-│· Bs BREST                  5 m ││ calibrator SNR                                                 28 on the median baseline                                   │
+│· Bs BREST                  5 m ││ calibrator SNR                                                 27 on the median baseline                                   │
 │· Tn TROMSONO               5 m ││ scans                                                          144                                                         │
 │· Ny NYALES20              20 m ││ on the target                                                  1.70 h                                                      │
 │· Tl TRYSILNO               4 m ││ beam                                                           0.74 mas                                                    │

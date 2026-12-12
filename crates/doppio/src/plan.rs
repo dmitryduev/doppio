@@ -112,7 +112,8 @@ pub struct Request {
     pub cycle: Option<f64>,
     /// A window needs this many stations up together. Default 2.
     pub min_stations: usize,
-    /// Length of the observation to place; `None`: each window as long as it lasts.
+    /// The observation to place is at most this long: a stretch that is shorter is a window as it
+    /// is, and a note says so when that window is chosen. `None`: each window as long as it lasts.
     pub duration: Option<f64>,
     /// Schedule this phase calibrator (catalogue name) instead of the best-ranked one.
     pub calibrator: Option<String>,
@@ -312,7 +313,8 @@ pub struct BaselineSnr {
     pub estimated: bool,
 }
 
-/// One-scan SNR of a source over the array (stations without an SEFD are left out).
+/// One-scan SNR of a source over the array (stations without an SEFD, and stations that are
+/// never up in the window, are left out).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Snr {
     /// The most sensitive baseline.
@@ -690,8 +692,10 @@ fn rfc_band(band: &str) -> Result<(Band, Option<String>)> {
 
 /// The stations of a request out of the planning view of a catalogue ([`library::plan_stations`]):
 /// those named (catalogue name, alias or code; also the planner catalogue's names) and those of
-/// the network that are in service and have a receiver at `frequency` [Hz]. The notes say which
-/// antennas of the network were left out.
+/// the network that are in service and have a receiver at `frequency` [Hz]. An antenna that the
+/// catalogue has under two names (latest positions within a metre, the rule of
+/// `doppio_station::planning::join`) is taken once, under the name that comes first. The notes
+/// say which antennas were left out.
 pub fn select_stations<'a>(
     all: &[StationPlan<'a>],
     request: &Request,
@@ -699,8 +703,25 @@ pub fn select_stations<'a>(
 ) -> Result<(Vec<StationPlan<'a>>, Vec<String>)> {
     let (mut out, mut notes): (Vec<StationPlan<'a>>, Vec<String>) = (Vec::new(), Vec::new());
     let mut add = |sp: &StationPlan<'a>| {
-        if !out.iter().any(|o| o.station.name == sp.station.name) {
-            out.push(*sp);
+        // twice in the plan it would be a baseline of no length that counts in the
+        // baseline-hours and in the SNR
+        let here = sp.station.solutions.last().map(|s| s.pos);
+        let same = |o: &&StationPlan| {
+            let there = o.station.solutions.last().map(|s| s.pos);
+            o.station.name == sp.station.name || matches!((here, there), (Some(a), Some(b)) if (a - b).norm() <= 1.0)
+        };
+        match out.iter().find(same) {
+            None => out.push(*sp),
+            Some(first) if first.station.name != sp.station.name => {
+                let note = format!(
+                    "{} lies within a metre of {}: one antenna under two names, planned once as {}",
+                    sp.station.name, first.station.name, first.station.name
+                );
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
+            }
+            Some(_) => {}
         }
     };
     for name in &request.stations {
@@ -830,6 +851,12 @@ pub fn plan(
     let span = request.to.since(request.from);
     if span.is_nan() || span < GRID {
         return Err(bad("the time range is shorter than two minutes"));
+    }
+    // not a number, or under one step of the visibility grid: it would be planned as a window of
+    // two minutes
+    if request.duration.is_some_and(|d| d.is_nan() || d < GRID) {
+        return Err(bad("the duration is not a length of two minutes or more: give one, or leave it out for each \
+                        window as long as it lasts"));
     }
     if stations.is_empty() {
         return Err(bad("no stations"));
@@ -1056,10 +1083,24 @@ pub fn plan(
         ));
         return Ok(out);
     };
+    // half a step is the rounding of the duration to the grid
+    if let Some(asked) = request.duration.filter(|d| d - window.length() > 0.5 * step) {
+        out.notes.push(format!(
+            "the window is {:.1} h long, not the {:.1} h asked for: the duration is an upper limit, and windows are \
+             ranked by baseline-hours",
+            window.length() / 3600.0,
+            asked / 3600.0
+        ));
+    }
     let (a, b) = runs.iter().map(|&(a, b)| (a, b)).find(|&(a, _)| at(a) == window.start).expect("the window of a run");
     let mid = (a + b) / 2;
     let largest = out.stations.iter().filter_map(|s| s.diameter).fold(0.0, f64::max);
-    let baselines = baselines(&out.stations);
+    // sensitivity is that of the baselines that can observe: a station that is never up in the
+    // window is in no scan, and must not be the strong end of the baseline that has to detect
+    // ponytail: up at some time in the window counts in full, also a station that sets after its
+    // first minutes. Baselines per scan (see `Snr::weakest`) when such an array is planned.
+    let in_window = |i: usize| out.windows[0].stations.contains(&out.stations[i].code);
+    let baselines: Vec<_> = baselines(&out.stations).into_iter().filter(|p| in_window(p.0) && in_window(p.1)).collect();
     // the track, the calibrator separations and the positions in the schedule are geocentric (see
     // the module comment): say so when the stations do not share that direction
     let nearest = out.track[a..=b].iter().filter_map(|p| p.distance).fold(f64::INFINITY, f64::min);
@@ -1266,6 +1307,27 @@ pub fn plan(
                 last_finder = s.end;
                 s.add(cal_name, cal, Kind::Calibrator, scan)?;
             }
+        }
+        // phase referencing needs both: a schedule without a scan on the calibrator, or without
+        // one on the target, is none, and nothing of it is passed on
+        // ponytail: one scan of each is enough to pass, so a calibrator that most cycles lose
+        // still gives a schedule, with the dropped scans in a note. Try the next of the ranking,
+        // or ask for a share of the cycles, when that happens in earnest.
+        let kept = |kind: Kind| s.scans.iter().any(|x| x.kind == kind);
+        let missing = match (kept(Kind::Calibrator), kept(Kind::Target)) {
+            (false, _) => Some((cal_name.as_str(), "name another calibrator")),
+            (true, false) => Some(("the target", "lengthen the range or the duration")),
+            (true, true) => None,
+        };
+        if let Some((source, way_out)) = missing {
+            let dropped = match s.dropped {
+                0 => String::new(),
+                n => format!(" ({n} scans dropped: fewer than 2 stations reach the source)"),
+            };
+            out.notes.push(format!(
+                "no schedule: no scan on {source} fits the window{dropped}; {way_out}, or plan Doppler only"
+            ));
+            return Ok(out);
         }
         out.calibrator = Some(cal_name.clone());
     }
