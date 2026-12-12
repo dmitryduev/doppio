@@ -137,9 +137,11 @@ Products and interfaces
   `--ionosphere group|phase` asks for them: a correlator applies one delay to the sample shift and to
   the fringe phase, and a dispersive delay has opposite signs for the two. pypride wrote the group
   sign, which moves the GR035 phase-referenced position by (-0.39, +0.05) mas with 0.25 mas scatter.
-- A scan across a leap second cannot be written as an SFXC table: 23:59:60 and 0 h of the next day
-  would get the same time tag, so `doppio sfxc` and `write_del` refuse the scan. It is not known
-  what SFXC expects there.
+- A scan with a row inside a leap second cannot be written as an SFXC table: 23:59:60 and 0 h of the
+  next day would get the same time tag, so `doppio sfxc` and `write_del` refuse the scan. It is not
+  known what SFXC expects there. A version-0 or legacy table at a step that passes over the leap
+  second without a row in it (`--step 2` from 23:59:59) is written: its tags are UTC seconds of day,
+  so the two rows on either side of it are tagged 1 s apart and are 2 s apart.
 - pypride's text products are not written. There is no single-epoch mode on the command line.
 - A spacecraft scan of a schedule is computed as a far-field source, without a warning, if `--spacecraft`
   and `--near-field` are both forgotten.
