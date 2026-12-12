@@ -273,7 +273,7 @@ pub fn orbit(store: &Store, sc: &Spacecraft, t0: Epoch<Utc>, t1: Epoch<Utc>) -> 
 }
 
 /// As [`orbit`], from one named source (`esa:MEX`, `horizons:-41`) whether or not the entry
-/// lists it.
+/// lists it. A source of another body is refused.
 pub fn orbit_from(
     store: &Store,
     sc: &Spacecraft,
@@ -282,7 +282,25 @@ pub fn orbit_from(
     t1: Epoch<Utc>,
 ) -> Result<SpacecraftConfig> {
     let config = SpacecraftConfig { name: sc.slug.clone(), id: Some(sc.naif_id), ..Default::default() };
-    let config = match source(token)? {
+    let provider = source(token)?;
+    // the orbit keeps the name of `sc`: that of another body under it would be tracked and planned
+    // as `sc`. Another provider for the same body (`horizons:-41` for Mars Express) is fine.
+    let body = match provider {
+        Source::Esa(mission) => mission.body.0,
+        Source::Horizons(id) => id,
+    };
+    if body != sc.naif_id {
+        return Err(Error::parse(
+            "ephemeris source",
+            format!(
+                "{token} is the orbit of NAIF {body}, and {} is {}: its sources are {}",
+                sc.name,
+                sc.naif_id,
+                sc.ephemeris.join(", ")
+            ),
+        ));
+    }
+    let config = match provider {
         Source::Esa(mission) => {
             // the pipeline loads kernels from six hours before the span (`LEAD` of context.rs);
             // online, the listing of the mission is asked for again as the policy of the store says
@@ -1127,6 +1145,10 @@ mod tests {
         let e = orbit(&store, bare, Epoch::from_ymd(2026, 11, 22, 0.0), Epoch::from_ymd(2026, 11, 22, 3600.0));
         let e = e.unwrap_err().to_string();
         assert!(e.contains("horizons:-158") && e.contains("vec_20261120T0000_20261124T0000_1m.txt"), "{e}");
+        // the orbit of another body is not this spacecraft's: refused by name, not looked for
+        let (t0, t1) = (Epoch::from_ymd(2026, 11, 22, 0.0), Epoch::from_ymd(2026, 11, 23, 0.0));
+        let e = orbit_from(&store, mex, "esa:JUICE", t0, t1).unwrap_err().to_string();
+        assert!(e.contains("esa:JUICE is the orbit of NAIF -28") && e.contains("horizons:-41"), "{e}");
         std::fs::remove_dir_all(store.root()).unwrap();
     }
 

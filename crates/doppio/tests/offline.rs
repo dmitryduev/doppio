@@ -716,6 +716,30 @@ fn missing_data_is_named() {
     assert!(!empty.exists(), "an offline run must not create the store");
 }
 
+/// Inputs that would be misread without a word are refused by name: a near-field pattern that
+/// matches no source of the file (the spacecraft would stay on the plane-wave model) and source
+/// coordinates that are not J2000.
+#[test]
+fn misread_inputs_are_refused() {
+    let mut exp = gr035_evening();
+    exp.scans.truncate(4); // calibrators only
+    let (t0, t1) = span(&exp);
+    let ctx = context(Config::default(), t0, t1);
+    let typo = Plan { near_field: vec![("M37*".into(), "-41".into())], ..plan() };
+    let Err(Error::Missing(message)) = doppio::delays(&ctx, &exp, &typo) else {
+        panic!("a pattern that matches no source must be an error")
+    };
+    assert!(message.contains("\"M37*\"") && message.contains("M362-1820, "), "{message}");
+    // the mapping of the whole experiment on scans without the spacecraft is a good request
+    assert!(doppio::delays(&ctx, &exp, &plan()).unwrap().num_rows() > 0);
+
+    exp.sources.iter_mut().find(|s| s.name == "J1232-0224").unwrap().frame = "B1950".into();
+    let Err(Error::Parse { what, detail }) = doppio::delays(&ctx, &exp, &plan()) else {
+        panic!("B1950 coordinates must not be read as J2000")
+    };
+    assert!(what.contains("J1232-0224") && detail.contains("B1950"), "{what}: {detail}");
+}
+
 /// A VEX station instead of the geocentre as station 1: the numbers of `Context::delay` and
 /// `Context::uvw` on that baseline; the reference's own rows are left out.
 #[test]

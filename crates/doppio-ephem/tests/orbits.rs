@@ -145,6 +145,9 @@ fn horizons_parser_guards() {
     let mex = std::fs::read_to_string(test_data("horizons_mex_20131229.txt")).unwrap();
     assert!(TabulatedOrbit::from_horizons(&mex.replace("ICRF", "Ecliptic of J2000.0"), eph(), allowed).is_err());
     assert!(TabulatedOrbit::from_horizons(&mex.replace("GEOMETRIC", "LT-corrected"), eph(), allowed).is_err());
+    // topocentric states (the centre is a site on the body) are not states about its centre
+    let site = TabulatedOrbit::from_horizons(&mex.replace("BODY CENTER", "Mauna Kea"), eph(), allowed);
+    assert!(site.err().unwrap().to_string().contains("Mauna Kea"));
     assert!(TabulatedOrbit::from_horizons(&mex.replace("JDTDB", "JDUT"), eph(), allowed).is_err());
     assert!(TabulatedOrbit::from_horizons(&mex.replace("$$SOE", ""), eph(), allowed).is_err());
     assert!(TabulatedOrbit::from_horizons(&mex.replace("2013-Dec-29 02", "2013-Dex-29 02"), eph(), allowed).is_err());

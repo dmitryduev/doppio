@@ -218,10 +218,13 @@ options tell doppio what they are:
   configuration (SPICE kernels, a Horizons table or a CCSDS OEM file).
 * `--near-field 'M36*,MEXFLYBY'` maps VEX sources to it. A trailing `*` matches any ending. With
   more than one spacecraft write `PATTERN=TARGET`; a target may also be a planet (`moon`, `mars`)
-  or a NAIF id. A source that is itself named like the spacecraft needs no mapping.
+  or a NAIF id. A source that is itself named like the spacecraft needs no mapping. A pattern
+  that matches no source of the file is an error that lists the sources (exit code 3), whichever
+  scans are selected.
 
-Every other source is a far-field source at its VEX coordinates. Forgetting the mapping does not
-go unnoticed:
+Every other source is a far-field source at its VEX coordinates, which must be J2000: a source
+of the selected scans with another `ref_coord_frame` (B1950) is refused, not converted (exit
+code 2). Forgetting the mapping does not go unnoticed:
 
 ```
 $ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spacecraft mex

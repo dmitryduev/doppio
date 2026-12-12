@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use doppio_core::{Body, Error, Result};
+use doppio_data::esa;
 use doppio_earth::{EarthOptions, NutationModel, OceanTideModel};
 use doppio_ephem::KernelOptions;
 use doppio_media::{IonoMapping, IonoOptions};
@@ -98,15 +99,15 @@ impl EphemerisConfig {
 pub struct SpacecraftConfig {
     /// Name under which `Context::target` (and VEX source names, case-insensitively) find it.
     pub name: String,
-    /// NAIF id (negative for spacecraft). Optional with `mission` (taken from the mission) and
-    /// with `horizons` / `oem` (the table is the orbit).
+    /// NAIF id (negative for spacecraft). Optional with `mission` (taken from the mission; if
+    /// given it must be the mission's own) and with `horizons` / `oem` (the table is the orbit).
     pub id: Option<i32>,
     /// Orbit source 1: SPK files, loaded in order (absolute paths, or relative to the data store).
     pub kernels: Vec<String>,
     /// Orbit source 2: an ESA SPICE Service mission (`mex`, `vex`, `juice`, `mpo`, `tgo`,
     /// `rosetta`): the orbit SPKs covering the time span are selected and fetched.
     pub mission: Option<String>,
-    /// Orbit source 3: a JPL Horizons vector table (CSV, TDB, ICRF, geometric).
+    /// Orbit source 3: a JPL Horizons vector table (CSV, TDB, ICRF, geometric, about a body centre).
     pub horizons: Option<String>,
     /// Orbit source 4: a CCSDS OEM file (KVN).
     pub oem: Option<String>,
@@ -644,6 +645,19 @@ impl Config {
             if !sc.kernels.is_empty() && sc.id.is_none() {
                 return bad(format!("[[spacecraft]] {:?}: kernels need the NAIF id", sc.name));
             }
+            // the id wins over the mission when the orbit is looked up: one that is not the
+            // mission's own would be searched for, and at best found, in the wrong kernels
+            // (an unknown mission is named where its kernels are asked for)
+            if let (Some(mission), Some(id)) = (&sc.mission, sc.id)
+                && let Ok(known) = esa::mission(mission)
+                && known.body.0 != id
+            {
+                return bad(format!(
+                    "[[spacecraft]] {:?}: id {id} is not the NAIF id of mission {mission:?} ({}): leave id out, or name \
+                     the kernels of that body with kernels",
+                    sc.name, known.body.0
+                ));
+            }
         }
         if self.model.bodies.is_empty() || self.model.light_time_tol.is_nan() || self.model.light_time_tol <= 0.0 {
             return bad("[model]: bodies must not be empty and light_time_tol must be positive".into());
@@ -723,6 +737,9 @@ mod tests {
         assert!(Config::from_toml("[legacy]\nenable = [\"no-such-defect\"]").is_err());
         assert!(Config::from_toml("[[spacecraft]]\nname = \"x\"").is_err()); // no orbit source
         assert!(Config::from_toml("[[spacecraft]]\nname = \"x\"\nmission = \"mex\"\noem = \"a.oem\"").is_err());
+        // a mission and the id of another body; the mission's own id may be spelled out
+        assert!(Config::from_toml("[[spacecraft]]\nname = \"mex\"\nmission = \"mex\"\nid = -28").is_err());
+        assert!(Config::from_toml("[[spacecraft]]\nname = \"mex\"\nmission = \"mex\"\nid = -41").is_ok());
         assert!(Config::from_toml("[stations]\nlegacy_site_epoch_2000 = true").is_err());
         let c = Config::from_toml("[legacy]\nenable = [\"double-shapiro\", \"eop-c04-14\"]").unwrap();
         assert!(c.model.legacy_double_shapiro && c.eop.series == EopSource::LegacyC14);

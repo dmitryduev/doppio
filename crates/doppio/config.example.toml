@@ -79,7 +79,7 @@ del_negate_phase = false # LEGACY del-negate-phase
 # [[spacecraft]]         # one table per near-field target: a name and exactly one orbit source
 # name = "mex"
 # mission = "mex"        # ESA SPICE Service: mex | vex | juice | mpo | tgo | rosetta (orbit SPKs fetched for the span)
-# # id = -41             # NAIF id; required with `kernels`
+# # id = -41             # NAIF id; required with `kernels`, with `mission` the mission's own or left out
 # # kernels = ["esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP"]
-# # horizons = "orbits/mex_horizons.csv"   # JPL Horizons vector table (CSV, TDB, ICRF)
+# # horizons = "orbits/mex_horizons.csv"   # JPL Horizons vector table (CSV, TDB, ICRF, about a body centre)
 # # oem = "orbits/mex.oem"                 # CCSDS OEM (KVN)

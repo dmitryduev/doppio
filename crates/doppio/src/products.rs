@@ -48,7 +48,8 @@ pub struct Plan {
     /// Which VEX sources are near-field targets: (VEX source name, target name for
     /// [`Context::target`]). A trailing `*` in the source name matches any ending (`("M36*", "mex")`).
     /// A VEX source that is itself named like a spacecraft of the context needs no entry. Every
-    /// other source is a far-field source at its VEX coordinates.
+    /// other source is a far-field source at its VEX coordinates (J2000 only). A pattern that
+    /// matches no source of the experiment is an error.
     pub near_field: Vec<(String, String)>,
 }
 
@@ -134,21 +135,34 @@ fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Obs
     ctx.observer_for(station)
 }
 
+/// Whether a [`Plan::near_field`] pattern means the VEX source `name`: the name itself or, with
+/// a trailing `*`, any name that starts so. Case is ignored.
+fn pattern_matches(pattern: &str, name: &str) -> bool {
+    match pattern.strip_suffix('*') {
+        Some(prefix) => name.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix)),
+        None => name.eq_ignore_ascii_case(pattern),
+    }
+}
+
 /// A scan source as a target: what [`Plan::near_field`] maps it to, else a spacecraft of the
 /// context of the same name, else the coordinates of the VEX `$SOURCE` (what the correlator
 /// phase-centres on).
 fn target_of(ctx: &Context, exp: &Experiment, plan: &Plan, name: &str) -> Result<Target> {
-    let matches = |pattern: &str| match pattern.strip_suffix('*') {
-        Some(prefix) => name.len() >= prefix.len() && name[..prefix.len()].eq_ignore_ascii_case(prefix),
-        None => name.eq_ignore_ascii_case(pattern),
-    };
-    if let Some((_, target)) = plan.near_field.iter().find(|(pattern, _)| matches(pattern)) {
+    if let Some((_, target)) = plan.near_field.iter().find(|(pattern, _)| pattern_matches(pattern, name)) {
         return ctx.target(target);
     }
     if ctx.spacecraft().iter().any(|n| n.eq_ignore_ascii_case(name)) {
         return ctx.target(name);
     }
     let s = exp.source(name)?;
+    // the model takes the coordinates as ICRS: B1950 ones read so are off by tens of arcminutes
+    // ponytail: refused, not converted. Precess FK4 to ICRS here if such schedules turn up.
+    if !s.frame.eq_ignore_ascii_case("J2000") {
+        return Err(Error::parse(
+            format!("VEX source {name}"),
+            format!("its ref_coord_frame is {}, and only J2000 is read: give its J2000 coordinates", s.frame),
+        ));
+    }
     // LEGACY dec-sign: -00 dd ss read as positive
     let flip = ctx.config().legacy.dec_sign && s.dec < 0.0 && s.dec > -DEG;
     Ok(Target::source(name, s.ra, if flip { -s.dec } else { s.dec }))
@@ -179,6 +193,19 @@ fn run<const N: usize>(
     let wanted = |code: &str| plan.stations.is_empty() || plan.stations.iter().any(|s| s == code);
     if let Some(unknown) = plan.stations.iter().find(|s| exp.station(s).is_err()) {
         return Err(Error::Missing(format!("station {unknown:?} in the VEX file")));
+    }
+    // a pattern that matches nothing (a typo) would leave the spacecraft on the plane-wave model
+    // without a word. Against the sources of the file, not only of the scans: a selection of
+    // calibrator scans with the mapping of the whole experiment is a good request. A scan may
+    // name a spacecraft that has no $SOURCE def.
+    let named = exp.sources.iter().map(|s| &s.name).chain(exp.scans.iter().flat_map(|s| &s.sources));
+    let matched = |pattern: &str| named.clone().any(|name| pattern_matches(pattern, name));
+    if let Some((unmatched, _)) = plan.near_field.iter().find(|(pattern, _)| !matched(pattern)) {
+        let sources: Vec<&str> = exp.sources.iter().map(|s| s.name.as_str()).collect();
+        return Err(Error::Missing(format!(
+            "a VEX source for the near-field pattern {unmatched:?}: the sources are {}",
+            sources.join(", ")
+        )));
     }
     // only stations that observe: the provenance lists what the rows were computed with
     let scheduled = |code: &str| exp.scans.iter().any(|scan| scan.stations.iter().any(|s| s.code == code));
