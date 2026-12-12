@@ -1,0 +1,28 @@
+//! Fringe fitting and phase-referenced astrometry for near-field (spacecraft) VLBI.
+//!
+//! The successor of frifit, the Python 2 fringe fitter behind Duev et al. 2016 (A&A 593, A34), as
+//! doppio is the successor of pypride. What frifit computed is reproduced to rounding (the oracle is
+//! frifit itself, commit 622de0c of 2015-08-14, `tools/oracle/fringe_frifit.py`); where it was wrong
+//! the default is corrected and a `legacy_*` switch brings the old behaviour back ([`legacy`]).
+//!
+//! | module | does |
+//! |---|---|
+//! | [`fit`] | group delay, phase and SNR of every averaging interval of a scan |
+//! | [`flag`] | outlier flags over the scans of a baseline |
+//! | [`connect`] | phase connection across scans with a wrapped Kalman filter |
+//! | [`solve`] | phase-referenced position offset per epoch: least squares, dirty image, ambiguities |
+//! | [`num`] | least squares, Chebyshev series, unwrapping, percentiles |
+//!
+//! The crate takes spectra and numbers, never files: reading correlator output and splitting it into
+//! the scans of a VEX schedule is the pipeline's (`doppio::fringe`).
+
+pub mod connect;
+pub mod fit;
+pub mod flag;
+#[cfg(feature = "gpu")]
+pub mod gpu;
+pub mod legacy;
+pub mod num;
+pub mod solve;
+
+pub use fit::{FitOptions, Peak, ScanFit, Spectra, fit_scan};

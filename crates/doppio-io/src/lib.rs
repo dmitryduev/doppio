@@ -10,6 +10,7 @@
 //! | [`odf`] | DSN Orbit Data File (TRK-2-18): Doppler observables and ramp groups | read |
 //! | [`mars_l2`] | ESA MaRS / VeRa level-2 closed-loop Doppler tables | read |
 //! | [`fdets`] | PRIDE SDtracker frequency detections (`Fdets.*.txt`) | read |
+//! | [`npy`] | NumPy `.npy` arrays (spectra for the fringe fitter) | read |
 //! | [`text`] | sign-safe sexagesimal angles | parse + format |
 //!
 //! Legacy pypride defects that live in the I/O layer are reproduced only on request:
@@ -20,6 +21,7 @@ pub mod del;
 pub mod experiment;
 pub mod fdets;
 pub mod mars_l2;
+pub mod npy;
 pub mod odf;
 pub mod ramp;
 pub mod text;
@@ -30,6 +32,7 @@ pub use del::{DelFormat, DelScan, DelTable};
 pub use experiment::{ClockRateUnit, Experiment};
 pub use fdets::Fdets;
 pub use mars_l2::MarsL2;
+pub use npy::Npy;
 pub use odf::Odf;
 pub use ramp::{OnboardRamp, UplinkTable};
 pub use vex::Vex;

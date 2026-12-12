@@ -9,6 +9,7 @@ members = [
     "crates/doppio-io",
     "crates/doppio-data",
     "crates/doppio-model",
+    "crates/doppio-fringe",
     "crates/doppio-validate",
     "crates/doppio",
     "crates/doppio-cli",
@@ -40,6 +41,7 @@ doppio-media = { path = "crates/doppio-media" }
 doppio-io = { path = "crates/doppio-io" }
 doppio-data = { path = "crates/doppio-data" }
 doppio-model = { path = "crates/doppio-model" }
+doppio-fringe = { path = "crates/doppio-fringe" }
 doppio-validate = { path = "crates/doppio-validate" }
 doppio = { path = "crates/doppio" }
 
@@ -47,6 +49,7 @@ doppio = { path = "crates/doppio" }
 sofars = "0.6.3"
 thiserror = "2"
 rayon = "1.12"
+rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }  # fixtures must read back bit-exactly
 toml = "1.2"
@@ -75,6 +78,11 @@ colorous = "1.0.16"
 pyo3 = { version = "0.30.1", features = ["abi3-py311", "extension-module"] }
 numpy = "0.30"
 pyo3-arrow = "0.21"
+
+# GPU (doppio-fringe, feature "gpu")
+wgpu = { version = "31", default-features = false, features = ["wgsl", "metal", "vulkan", "dx12"] }
+pollster = "1.0"
+bytemuck = "1.25"
 
 # dev only
 insta = "1.49"

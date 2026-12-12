@@ -1,0 +1,29 @@
+[package]
+name = "doppio-fringe"
+description = "doppio fringe fitting: group delay and phase per scan, outlier flags, wrapped-Kalman phase connection, phase-referenced astrometry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# the dirty-image grid of the astrometric solution on the GPU (wgpu: Metal, Vulkan, DX12)
+gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+
+[dependencies]
+doppio-core.workspace = true
+rustfft.workspace = true
+wgpu = { workspace = true, optional = true }
+pollster = { workspace = true, optional = true }
+bytemuck = { workspace = true, optional = true }
+
+[dev-dependencies]
+doppio-io.workspace = true
+# float_roundtrip: fixtures carry doubles that must be read back bit-exactly
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true
