@@ -47,10 +47,12 @@ pub struct FileUse {
     pub role: String,
     /// Path as used: relative to the data store for files inside it, absolute otherwise.
     pub path: String,
-    /// SHA-256 (hex): of the file as downloaded when the store manifest knows it (`url` is then
-    /// set; for `.Z`/`.gz` products that is the compressed file), else of the file as used.
+    /// SHA-256 (hex) of the file at `path`: as the store manifest recorded it for a file read as
+    /// it was downloaded, else of the file as read (one placed by hand; the inflated copy of a
+    /// `.Z`/`.gz` product, which is not the archive that `url` delivered).
     pub sha256: String,
-    /// The URL that delivered the file, from the store manifest.
+    /// The URL that delivered the file, or the archive it was inflated from (from the store
+    /// manifest).
     pub url: Option<String>,
 }
 
@@ -238,16 +240,10 @@ impl ContextBuilder {
         // `enable_legacy`, and `validate` refuses a switch edited against its id
         let config = self.config.clone();
         config.validate()?;
-        let store = match self.store.take() {
-            Some(s) => s,
-            None if config.data.dir.is_empty() => Store::open()?,
-            None => {
-                let mut s = Store::at(&config.data.dir);
-                s.offline = doppio_data::offline_flag(std::env::var("DOPPIO_OFFLINE").ok().as_deref());
-                s
-            }
+        let mut store = match self.store.take() {
+            Some(store) => store,
+            None => Store::configured(&config.data.dir, config.data.offline)?,
         };
-        let mut store = store;
         store.offline |= config.data.offline;
         let mut files = Files::default();
         let mut prov = Provenance {
@@ -619,12 +615,17 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
 /// The station catalogue a run with `config` uses (catalogue choice, loading coefficients,
 /// aliases, coordinate overrides), without building a [`Context`]: nothing is fetched.
 pub fn station_catalogue(config: &Config) -> Result<StationCatalog> {
-    let store = if config.data.dir.is_empty() { Store::open()? } else { Store::at(&config.data.dir) };
-    load_stations(config, &store, &mut Files::default())
+    load_stations(config, &Store::configured(&config.data.dir, config.data.offline)?, &mut Files::default())
 }
 
-/// Provenance records of the files read: hash and URL from the store manifest where it knows the
-/// file, else a hash of the file itself.
+/// Provenance records of the files read: the URL from the store manifest where it knows the file,
+/// and the hash of the file. The manifest's hash is that of the download: of another file when
+/// what was read is the inflated sibling, which is therefore hashed here, as a file placed by
+/// hand is.
+// ponytail: a file read as it was downloaded keeps the manifest's hash and is not read again, so
+// one changed since goes unnoticed here (`doppio data verify` finds it). Hashing all nine files
+// of a GR035 run (129 MB, mostly kernels) took a start from 0.10 s to 0.33 s, per context; hash
+// them all once that is cheap (sha2 on the SHA instructions of the CPU, or a hash kept per mtime).
 fn file_uses(store: &Store, files: &Files) -> Result<Vec<FileUse>> {
     let manifest = store.list()?;
     let mut out: Vec<FileUse> = Vec::new();
@@ -633,10 +634,11 @@ fn file_uses(store: &Store, files: &Files) -> Result<Vec<FileUse>> {
         let known = rel.as_ref().ok().and_then(|rel| {
             manifest.iter().map(|c| &c.entry).find(|e| &e.path == rel || e.inflated.as_ref() == Some(rel))
         });
-        let (sha256, url) = match known {
-            Some(e) => (e.sha256.clone(), Some(e.url.clone())),
-            None => (sha256_hex(&std::fs::read(path)?), None),
+        let sha256 = match known {
+            Some(e) if Some(&e.path) == rel.as_ref().ok() => e.sha256.clone(),
+            _ => sha256_hex(&std::fs::read(path)?),
         };
+        let url = known.map(|e| e.url.clone());
         let path = rel.unwrap_or_else(|_| path.to_string_lossy().into_owned());
         if !out.iter().any(|f| f.path == path) {
             out.push(FileUse { role: role.clone(), path, sha256, url });

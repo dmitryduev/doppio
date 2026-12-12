@@ -260,13 +260,8 @@ impl Worker {
     /// A worker on the store at `data_dir` (else `$DOPPIO_DATA`, else `~/.doppio`). `offline`: nothing is fetched
     /// (`--offline`, or the `auto_update` setting switched off); `extrapolate`: the setting of that name.
     pub fn new(data_dir: Option<PathBuf>, offline: bool, extrapolate: bool) -> Worker {
-        let mut store = match data_dir {
-            Some(dir) => Some(Store::at(dir)),
-            None => Store::open().ok(),
-        };
-        if let Some(store) = &mut store {
-            store.offline |= offline;
-        }
+        let dir = data_dir.map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
+        let store = Store::configured(&dir, offline).ok();
         let library = library::spacecraft().unwrap_or_default();
         let catalog = StationCatalog::builtin().ok();
         Worker {

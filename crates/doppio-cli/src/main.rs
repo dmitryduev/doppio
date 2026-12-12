@@ -131,9 +131,7 @@ impl Global {
 
     /// The data store of a configuration, as `doppio::Context` opens it.
     pub fn store(&self, config: &Config) -> anyhow::Result<Store> {
-        let mut store = if config.data.dir.is_empty() { Store::open()? } else { Store::at(&config.data.dir) };
-        store.offline |= config.data.offline;
-        Ok(store)
+        Ok(Store::configured(&config.data.dir, config.data.offline)?)
     }
 }
 

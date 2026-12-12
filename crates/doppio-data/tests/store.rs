@@ -388,7 +388,11 @@ fn report_verify_and_prune() {
     let verdicts = store.verify().unwrap();
     assert_eq!(verdicts[0], ("core/a.txt".to_string(), Verdict::Corrupt(sha256_hex(b"aaab"))));
     assert_eq!(verdicts[1], ("core/b.txt".to_string(), Verdict::Missing));
-    assert_eq!(verdicts[2].1, Verdict::Ok);
+    assert_eq!((verdicts[2].1.clone(), verdicts.len()), (Verdict::Ok, 3));
+    // The inflated sibling is the file a run reads. Regression: one that no longer was what its
+    // archive holds passed, since only the archive has a hash in the manifest.
+    fs::write(dir.path().join("extra/c"), [b'y'; 1000]).unwrap();
+    assert_eq!(store.verify().unwrap()[3], ("extra/c".to_string(), Verdict::Corrupt(sha256_hex(&[b'y'; 1000]))));
 
     // prune a pack: its files and inflated siblings go, the rest stays
     let freed = store.prune(std::slice::from_ref(&c)).unwrap();

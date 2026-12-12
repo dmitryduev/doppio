@@ -378,7 +378,8 @@ note: stations without axis offset and thermal deformation (mount unknown): YAMA
 ```
 
 The file metadata carry `doppio.provenance` (JSON: the configuration as TOML and its SHA-256, every
-data file with its SHA-256 and URL, EOP row kinds, stations without a model), `doppio.version`,
+data file with its URL and its SHA-256, which for a `.gz` or `.Z` product is that of the inflated
+copy a run reads, not of the download; EOP row kinds, stations without a model), `doppio.version`,
 `doppio.config.sha256` and `doppio.product` (what the table was computed for: product,
 experiment, the plan with step, stations, frequency and near-field mapping, the reference
 station, and for Doppler the count interval and the link). `doppio.step` and `doppio.padding`
@@ -915,7 +916,9 @@ would delete 0 files, 0 B of legacy-de
   listed; that is why `prune legacy-de` above would delete nothing although two of its three
   kernels are there.
 * `data verify` re-hashes every downloaded file against the manifest; exit code 4 and a list if
-  one is missing or changed.
+  one is missing or changed. Where the store keeps an inflated copy beside a `.gz` or `.Z` download
+  (the copy is what a run reads), the copy is compared with what the download inflates to and
+  listed as changed if it differs; once it is deleted, the next run inflates it again.
 * `data prune PACK...` deletes the downloaded files of packs; `-n` only says what it would delete.
 * `data refresh [SPACECRAFT...]` asks upstream whether spacecraft orbits of the store were revised
   and fetches again what was: the section after next.

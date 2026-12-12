@@ -12,6 +12,7 @@ use doppio_core::constants::DEG;
 use doppio_core::{Epoch, Error, Ramp, Utc};
 use doppio_io::{DelFormat, Experiment, MarsL2};
 use doppio_model::{near_field_delay, sekido_fukushima_delay};
+use sha2::Digest;
 
 const PS: f64 = 1e-12;
 const MHZ: f64 = 1e-3;
@@ -153,7 +154,14 @@ fn provenance_of_a_real_run() {
         let f = p.files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path} not in the provenance"));
         assert_eq!((f.role.as_str(), f.sha256.len()), (role, 64));
     }
-    // a file doppio downloaded carries its URL; the hash is the manifest's
+    // The hash is that of the file that was read: for an ionosphere product the inflated file,
+    // which the manifest has no hash of. Regression: the hash of the .Z archive was copied from
+    // there, so a changed map left the record as it was.
+    let ionex = p.files.iter().find(|f| f.role == "ionosphere (IONEX)").unwrap();
+    let read = std::fs::read(Path::new(&std::env::var("DOPPIO_DATA").unwrap()).join(&ionex.path)).unwrap();
+    assert!(ionex.url.as_deref().is_some_and(|u| u.ends_with(".Z")), "{:?}", ionex.url);
+    assert_eq!(ionex.sha256, format!("{:x}", sha2::Sha256::digest(read)));
+    // a file doppio downloaded carries its URL
     let eop = p.files.iter().find(|f| f.role == "EOP").unwrap();
     assert!(eop.url.as_deref().is_some_and(|u| u.starts_with("https://hpiers.obspm.fr/")), "{:?}", eop.url);
     assert_eq!((p.eop_kinds.r#final, p.eop_kinds.rapid, p.eop_kinds.predicted), (5, 0, 0));

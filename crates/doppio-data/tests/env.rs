@@ -1,5 +1,5 @@
-//! `Store::open` and the environment. One test only: this binary is its own process, so the
-//! environment can be changed without racing other tests.
+//! `Store::open`, `Store::configured` and the environment. One test only: this binary is its own
+//! process, so the environment can be changed without racing other tests.
 
 mod common;
 
@@ -26,6 +26,11 @@ fn store_open_honours_doppio_data_and_doppio_offline() {
     assert!(store.offline);
     assert!(matches!(store.fetch(&r), Err(doppio_core::Error::Missing(_))));
     assert_eq!(http.total_hits(), 0, "DOPPIO_OFFLINE=1: no request was made");
+    // ... nor by the store of a configuration that names its directory and does not say offline.
+    // Regression: the Python planning calls opened that one with `Store::at`, which is online.
+    let named = Store::configured(dir.path().to_str().unwrap(), false).unwrap();
+    assert!(named.offline && matches!(named.fetch(&r), Err(doppio_core::Error::Missing(_))));
+    assert_eq!((named.root(), http.total_hits()), (dir.path(), 0));
 
     set("DOPPIO_OFFLINE", Some("0"));
     let store = Store::open().unwrap();

@@ -179,7 +179,8 @@ measures its size. This is how the residuals of the 2012 and 2016 papers were re
 `doppio-data` keeps every external file under one root with a manifest (`manifest.json`: path, URL,
 size, SHA-256, fetch time). Resources are typed (`doppio_data::Resource`); packs name groups of them
 (`core`, `legacy-de`, `mex-gr035`, `vex-em081`, `vgosdb`). Files placed by hand are used as they are and
-hashed for the provenance.
+hashed for the provenance, and so is the inflated copy of a `.gz` or `.Z` download, of which the manifest
+has no hash.
 `doppio data fetch|update|ls|verify|refresh|prune` are the command-line view of it. The provenance of a product names
 every file that entered it.
 

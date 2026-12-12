@@ -248,9 +248,7 @@ pub fn config(opts: &Options) -> anyhow::Result<Config> {
 
 /// The data store of a configuration, as the pipeline opens it.
 fn store(config: &Config) -> Result<Store> {
-    let mut store = if config.data.dir.is_empty() { Store::open()? } else { Store::at(&config.data.dir) };
-    store.offline |= config.data.offline;
-    Ok(store)
+    Store::configured(&config.data.dir, config.data.offline)
 }
 
 /// The context of a run over `[t0, t1]`: that of the pipeline, or for a planned observation the planning context.

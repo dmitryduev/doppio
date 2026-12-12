@@ -25,9 +25,7 @@ use super::{config_from, epoch, err};
 
 /// The data store of a configuration, found as the command line finds it.
 fn store(config: &Config) -> Result<Store> {
-    let mut store = if config.data.dir.is_empty() { Store::open()? } else { Store::at(&config.data.dir) };
-    store.offline |= config.data.offline;
-    Ok(store)
+    Store::configured(&config.data.dir, config.data.offline)
 }
 
 fn other(e: impl ToString) -> Error {

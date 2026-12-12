@@ -177,6 +177,14 @@ impl Store {
         Ok(store)
     }
 
+    /// The store of a configuration (`[data] dir`, `[data] offline`): rooted at `dir`, or the
+    /// user's ([`Store::open`]) if `dir` is empty; offline if `offline` or `DOPPIO_OFFLINE` says so.
+    pub fn configured(dir: &str, offline: bool) -> Result<Store> {
+        let mut store = if dir.is_empty() { Store::open()? } else { Store::at(dir) };
+        store.offline |= offline || offline_flag(std::env::var("DOPPIO_OFFLINE").ok().as_deref());
+        Ok(store)
+    }
+
     /// A store rooted at `root` (created on first download), online whatever `DOPPIO_OFFLINE` says.
     pub fn at(root: impl Into<PathBuf>) -> Store {
         let orbit_refresh =
@@ -504,20 +512,33 @@ impl Store {
         Ok(self.list()?.iter().map(|c| c.disk_bytes).sum())
     }
 
-    /// Re-hash every file in the manifest: (path, verdict), sorted by path.
+    /// Re-hash every file in the manifest: (path, verdict), sorted by path. The inflated sibling
+    /// of a file that matches is what a run reads, and the manifest has no hash of it: it is
+    /// compared with what the file inflates to, and gets a row of its own (after its archive,
+    /// `Corrupt` with its present SHA-256) only if it differs.
     pub fn verify(&self) -> Result<Vec<(String, Verdict)>> {
+        let sha256 = |mut from: Box<dyn Read>| -> Result<String> {
+            let mut hash = Sha256::new();
+            std::io::copy(&mut from, &mut hash)?;
+            Ok(hex(&hash.finalize()))
+        };
         let mut out = Vec::new();
         for e in self.read_manifest()? {
             let file = self.root.join(&e.path);
             let verdict = if !file.exists() {
                 Verdict::Missing
             } else {
-                let mut hash = Sha256::new();
-                std::io::copy(&mut File::open(&file)?, &mut hash)?;
-                let sha = hex(&hash.finalize());
+                let sha = sha256(Box::new(File::open(&file)?))?;
                 if sha == e.sha256 { Verdict::Ok } else { Verdict::Corrupt(sha) }
             };
+            let sibling = e.inflated.filter(|rel| verdict == Verdict::Ok && self.root.join(rel).exists());
             out.push((e.path, verdict));
+            if let Some(rel) = sibling {
+                let found = sha256(Box::new(File::open(self.root.join(&rel))?))?;
+                if found != sha256(inflated(&file)?)? {
+                    out.push((rel, Verdict::Corrupt(found)));
+                }
+            }
         }
         Ok(out)
     }
@@ -639,14 +660,19 @@ pub(crate) fn write_atomic<T>(dest: &Path, fill: impl FnOnce(&mut File, &Path) -
     result
 }
 
-/// Decompress `raw` (`.gz` or `.Z`) into `out`, atomically.
-fn inflate(raw: &Path, out: &Path) -> Result<()> {
+/// What `raw` (`.gz` or `.Z`) holds, decompressed as it is read.
+fn inflated(raw: &Path) -> Result<Box<dyn Read>> {
     let file = BufReader::new(File::open(raw)?);
-    let mut reader: Box<dyn Read> = match raw.extension().and_then(|e| e.to_str()) {
+    Ok(match raw.extension().and_then(|e| e.to_str()) {
         Some("gz") => Box::new(flate2::bufread::MultiGzDecoder::new(file)),
         Some("Z") => Box::new(lzw_z::Decoder::new(file)),
         _ => return Err(Error::Other(format!("cannot inflate {}: not .gz or .Z", raw.display()))),
-    };
+    })
+}
+
+/// Decompress `raw` (`.gz` or `.Z`) into `out`, atomically.
+fn inflate(raw: &Path, out: &Path) -> Result<()> {
+    let mut reader = inflated(raw)?;
     write_atomic(out, |sink, _| {
         std::io::copy(&mut reader, sink).map_err(|e| Error::parse(raw.display().to_string(), e.to_string()))?;
         Ok(())
