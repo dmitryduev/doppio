@@ -207,13 +207,22 @@ visibilities.
   Chebyshev cross-validation; the dirty image, the ambiguity search and the Gaussian fit of the solve
   (`crates/doppio-fringe/tests/frifit.rs`, 8 tests). End to end, the delay file of `T6Zc.CAL5.sub5` is the
   one of 2015-06-08 line for line (`crates/doppio/tests/fringe.rs`).
-- **What frifit's defects did to these data.** Flagging always removed exactly a tenth of the points (95 to
-  85 for J1232-0224, 70 to 63 for MEX); doppio's robust flagging removes none of them on any of the eight
-  runs. The phase frifit reported was the Kalman filter's state, not the measurement: up to 0.96 rad off
+- **What frifit's defects did to these data.** Flagging always removed a tenth of the points, rounded up
+  (95 to 85 for J1232-0224, 70 to 63 for MEX, 10 to 9 and 5 to 4 for the two short runs); doppio's robust
+  flagging removes none of them on any of the eight runs, and of the two long ones it flags any one point
+  moved by 20 ns, alone (in runs of 5 to 15 points it can miss an outlier at an end or next to a scan gap).
+  The phase frifit reported was the Kalman filter's state, not the measurement: up to 0.96 rad off
   (rms 0.12) for MEX and 0.08 rad (rms 0.01) for the calibrator, 0.65 and 0.24 rad with the ionosphere in
-  the correlator model. The solve's defects (half-turn ambiguity steps, unweighted errors in radians, the
-  Gaussian width divided by three) are tested on frifit's own inputs, but one baseline cannot measure what
-  they did to a position.
+  the correlator model.
+- **The solve has an oracle in parts.** frifit's dirty image, ambiguity search (with its half-turn steps)
+  and Gaussian fit are reproduced on its own inputs. Its least squares and the solution of an epoch as a
+  whole have no oracle; they are checked on a synthetic epoch (ten baselines up to 7000 km at X band, a
+  source 0.5 mas off): both estimates find the offset within 0.02 mas, frifit's formal errors are 2 pi
+  times the default ones, its image widths 1/7.06 of the fitted ones
+  (`crates/doppio-fringe/src/solve.rs`). One baseline cannot measure what any of this did to a position.
+- **Not compared with frifit:** `--peak poly9` (frifit's `line`; the oracle ran `continuum`). The delays
+  of Mars Express in the figure above are fitted with it; with the default parabola they are 3.7 ns
+  higher in the first interval, and on a flat spectrum `poly9` is off by up to 0.10 lag (3.1 ns).
 
 | id | what frifit did | where |
 |---|---|---|
@@ -221,14 +230,23 @@ visibilities.
 | `kalman-state-phase` | reported the Kalman filter's state as the phase | `frilib.py:2023-2028` |
 | `peak-wrap` | a peak in lag 0 took its neighbour from the last lag | `frilib.py:193` |
 | `half-turn-ambiguity` | searched ambiguities in steps of pi, by unweighted residual norm | `solve.py:2159-2168` |
-| `ambiguity-window-required` | without an offset window, searched nothing | `solve.py:2162` |
 | `sigma-unweighted-radians` | least-squares errors unweighted, in radians instead of cycles | `solve.py:1687-1688` |
-| `gauss-sigma-third` | image errors a third of the fitted Gaussian width | `solve.py:1773-1774` |
+| `gauss-sigma-third` | image errors: the fitted Gaussian width, a standard deviation, over 2 sqrt(2 ln 2) and over 3 | `solve.py:1773-1774` |
 
-**The GPU.** `--features gpu` computes the dirty image with wgpu (Metal, Vulkan, DX12), in f32 with the phase
-reduced to a turn before the cosine: within 2e-4 of the f64 image's peak on a 10-baseline epoch
-(`tests/gpu.rs`). Timings on an Apple M5 Pro (`cargo run --release -p doppio-fringe --features gpu
---example image_bench`), in ms:
+The first three act in `doppio fringe`, the last three in the solve (`doppio_fringe::solve::solve_epoch`),
+which no command runs. A seventh defect has no id: without an offset window frifit's ambiguity search
+searched nothing (`solve.py:2162`). It is `AmbiguityOptions::legacy_window_required`, reproduced by the
+oracle; an epoch's solution always passes a window, as frifit's GR035 call did.
+
+**The GPU.** The feature `gpu` of the crate `doppio-fringe` computes the dirty image with wgpu (Metal,
+Vulkan, DX12), in f32 with the phase reduced to a turn before the cosine. It is a library feature: the
+`doppio` command, the wheel and the release archives are built without it, CI does not build it, and it
+has run on Metal only. Against the f64 image (`tests/gpu.rs`: 10 baselines up to 8000 km in u and v at
+X band) the largest difference, over the sum of the weights, is 2e-6 on frifit's grid (200 pixels of
+0.1 mas) and 3e-5 at 256 pixels of 1 mas; it grows with the turns of phase across the grid, to 5e-4 at
+4000 pixels of 1 mas, where the brightest pixel is still the same. One image is at most 5792 x 5792
+pixels. Timings on an Apple M5 Pro (`cargo run --release -p doppio-fringe --features gpu --example
+image_bench`), in ms:
 
 | grid | baselines | CPU, 1 thread | CPU, all cores | GPU |
 |---|---|---|---|---|
@@ -239,7 +257,9 @@ reduced to a turn before the cosine: within 2e-4 of the f64 image's peak on a 10
 | 4000 x 4000 | 45 | - | 291 | 13 |
 
 At GR035's size the GPU buys nothing; it starts to matter for fine grids over wide fields or many
-epochs. Fringe fitting itself takes milliseconds per baseline.
+epochs. The rows with 45 baselines time the image alone: an epoch's solution searches the ambiguities by
+brute force and refuses more than 16 baselines (2 s at 16). Fringe fitting itself takes milliseconds per
+baseline.
 
 ## Reproduce
 

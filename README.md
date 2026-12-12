@@ -103,7 +103,7 @@ Hartebeesthoek: 13 m of path, 371 turns of phase.*
 | Doppler, one-, two- and three-way | `doppio doppler` | predictions for the spacecraft scans |
 | pointings and uvw | `doppio pointing`, `doppio uvw` | where every station points; baseline coordinates |
 | correlator input | `doppio sfxc` | the delay tables SFXC reads, one per station |
-| correlator output | `doppio fringe` | residual delays and connected phases from the spectra (frifit's successor; GPU imaging optional) |
+| correlator output | `doppio fringe` | residual delays and connected phases from the spectra (frifit's successor) |
 | a plan, before any schedule exists | `doppio plan` | when each station sees the target, calibrators, a schedule, a VEX file |
 | the old answers | `doppio museum`, `--legacy` | pypride's behaviour back, one defect at a time |
 

@@ -512,7 +512,10 @@ proposals file with `Proposals::load`, checks every request, and writes the deci
 
 `doppio.fringe(spectra_dir, experiment, st1, st2, source)` does what `doppio fringe` does (docs/CLI.md) and
 returns a `FringeTable`: an Arrow table (`pyarrow.table(t)`, `polars.DataFrame(t)`) with `write_parquet`,
-`provenance` and `frifit_text()`. `frifit=["all"]` switches frifit's defects back on.
+`provenance` and `frifit_text()`. `frifit=["all"]` switches frifit's defects back on; `flagging` is
+`"robust"` (the default) or `"none"`. A file written by `write_parquet` carries its provenance under
+`doppio.fringe.provenance` and is read back with `pyarrow.parquet.read_table`; `doppio.read_parquet`
+reads the product tables of a context and refuses it.
 
 ```python
 exp = doppio.Experiment("crates/doppio-io/tests/data/GR035.vix")
@@ -669,10 +672,10 @@ DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1 ../../.venv/bin/python -m pyte
 ```
 
 ```
-ssssssss.............ssss                                                [100%]
-13 passed, 12 skipped in 0.23s        (no DOPPIO_DATA)
-.........................                                                [100%]
-25 passed in 21.10s                   (with the data store; 16 s of it is test_agent_example)
+ssssssss..............ssss                                               [100%]
+14 passed, 12 skipped in 0.52s        (no DOPPIO_DATA)
+..........................                                               [100%]
+26 passed in 18.93s                   (with the data store; 13 s of it is test_agent_example)
 ```
 
 * `tests/test_offline.py` (always): the module surface, the legacy registry and `config(legacy=True)`,
@@ -708,6 +711,10 @@ ssssssss.............ssss                                                [100%]
   end on two days of Mars Express: every figure claimed in every proposal equals the figure of
   the plan of its request, a decision for a proposal as it stands is acted on (VEX written,
   "every figure claimed is reproduced"), and an edited one is reported with what changed.
+
+* `tests/test_fringe.py` (always): `fringe` on the GR035 calibrator of the repository, with frifit's
+  defects (ten fringes, one flagged, the first line of frifit's delay file) and without (none
+  flagged, the same delays), and the Parquet file with its three inputs read back by pyarrow.
 
 Regenerate the reference when the physics or the data behind it change (the test then fails and
 says so):

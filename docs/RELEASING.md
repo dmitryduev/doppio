@@ -46,7 +46,7 @@ git commit -am "doppio $V" && git tag "v$V"
 git push origin main "v$V"
 ```
 
-The first line changes one line of `Cargo.toml` and the thirteen workspace entries of `Cargo.lock`.
+The first line changes one line of `Cargo.toml` and the fourteen workspace entries of `Cargo.lock`.
 A version with a hyphen (`0.2.0-rc.1`) becomes a GitHub pre-release and the PyPI version `0.2.0rc1`.
 
 The first release, 0.1.0, was the version `Cargo.toml` already carried: it was tagged without the
@@ -160,7 +160,7 @@ Recommendation: do not publish there, and that is how the workspace is set (`pub
 `[workspace.package]`, inherited by every crate, so `cargo publish` refuses). The crates are one
 application cut into parts, with no API anybody was promised. Publishing would mean: a new name for
 the pipeline crate and the command-line crate, hence a different name on crates.io than everywhere
-else; thirteen crates to publish in dependency order at every release; an `include` list per crate to
+else; fourteen crates to publish in dependency order at every release; an `include` list per crate to
 keep test data out of the 10 MB limit; and versions that can be yanked but never removed. Who wants
 the programs without Python has the archives, or cargo:
 

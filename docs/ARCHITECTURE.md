@@ -10,7 +10,7 @@ How to use it: [CLI.md](CLI.md), [PYTHON.md](PYTHON.md). What it was checked aga
 
 ## Crates
 
-One workspace (`Cargo.toml`, Rust 1.92, edition 2024), thirteen crates under `crates/`.
+One workspace (`Cargo.toml`, Rust 1.92, edition 2024), fourteen crates under `crates/`.
 
 | crate | owns | workspace dependencies | notable external ones |
 |---|---|---|---|
@@ -200,7 +200,7 @@ every file that entered it.
 ## Layout
 
 ```
-crates/                 the thirteen crates
+crates/                 the fourteen crates
 crates/*/data           bundled catalogues and tables (see REFERENCES.md)
 crates/*/tests/data     real-data samples used by the tests
 crates/*/tests/fixtures oracle output (JSON)

@@ -67,6 +67,7 @@ Commands:
   pointing  Where every station points: RA/Dec, azimuth/elevation, refraction
   uvw       Baseline coordinates (u, v, w) of every station
   sfxc      The delay tables (.del) the SFXC correlator needs, one per station
+  fringe    Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
   plan      Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
   info      Look things up: a station, a source, a solar-system body, a VEX experiment
   museum    The legacy-defect registry: what pypride got wrong, and what each defect is worth
@@ -807,38 +808,58 @@ whole experiment); they are not a statement about other geometries.
 ## fringe
 
 Fringe fitting of correlated spectra, the successor of frifit (the PRIDE fringe fitter of 2015, never
-published): per averaging interval the residual group delay, the phase at the central lag and the SNR,
-then outlier flagging and the phase connected across scans. Input is one directory per baseline, source
+published): per averaging interval the residual group delay, the fringe phase and the SNR, then
+outlier flagging and the phase connected across scans. Input is one directory per baseline, source
 and sub-band, holding `time.npy` (UTC MJD), `weight.npy` and `data.npy` (complex, time x channels);
 `tools/frifit_npy.py` writes them from frifit's pickled files. The spectra are split into the scans of
-the VEX schedule in which both stations record.
+the VEX schedule in which both stations record. The block below was captured on 2026-12-12 on a
+calibrator of GR035 that is in the repository.
 
 ```
-tools/frifit_npy.py ../frifit/exp/gr035/debug/noion/T6Zc.MEX.sub5.npy -o spectra/
-doppio fringe spectra/T6Zc.MEX.sub5 --vex crates/doppio-io/tests/data/GR035.vix --peak poly9 -n 3
+$ doppio fringe crates/doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5 --vex $VEX/GR035.vix -n 3
+                    utc  scan    delay[ns]  phase[rad]  connected[rad]   snr  interval[s]
+2013-12-28T22:42:12.999  No0119    -22.494      2.4696          2.4696  22.3         20.0
+2013-12-28T22:42:32.999  No0119    -24.179      2.7043          2.7043  15.2         20.0
+2013-12-28T22:42:52.999  No0119    -20.969      2.6596          2.6596  22.8         20.0
+T6Zc.CAL5.sub5: T6-Zc CAL5, 2 scans, 10 fringes (0 flagged), 0 scans skipped, 0 spectra outside scans, 0.00 s
 ```
 
-```
-                    utc  scan    delay[ns]  phase[rad]  connected[rad]    snr  interval[s]
-2013-12-28T22:32:13.000  No0115    -26.646      2.9169         -3.3663  260.1         20.0
-2013-12-28T22:32:32.999  No0115    -27.176      2.6753         -3.6079  260.9         20.0
-2013-12-28T22:32:52.999  No0115    -26.498      3.0795         -3.2037  261.1         20.0
-T6Zc.MEX.sub5: T6-Zc MEX, 14 scans, 70 fringes (0 flagged), 0 scans skipped, 0 spectra outside scans, 0.01 s
-```
+What the numbers are, and how far they hold:
 
-`-o DIR` writes `<name>.parquet` with the input files and their SHA-256 in the metadata
-(`doppio.fringe.provenance`); `--txt DIR` writes frifit's `.delay.txt` and `.phase.txt`. The defaults
-differ from frifit in two places that change numbers: flagging drops points more than 5 robust
-standard deviations off a smooth curve (frifit dropped the lowest tenth of a one-class SVM's decision
-values, outliers or not), and the connected phase is the measured one plus whole turns (frifit
-reported the Kalman filter's state). `--frifit all` or `--frifit ID,...` switches frifit's seven
-defects back on; `--frifit-list` lists them. With `--frifit all` the delay file of
-`T6Zc.CAL5.sub5` is, line for line, the one frifit wrote on 2015-06-08
-(`crates/doppio/tests/fringe.rs`).
+* **The phase** is that of channel 0, the band edge the spectra start at: the band-centre phase
+  carried there with the fitted delay, so an error of the delay enters it at 1.57 rad per lag (a lag
+  is 31.25 ns at 16 MHz). On the GR035 calibrator J1232-0224 that makes the scatter about a line
+  through each scan 0.083 rad where the band-centre phase would have 0.052 rad; for Mars Express it
+  makes no difference.
+* **`--peak poly9`** (frifit's `line`) is for a spacecraft tone, whose lag peak is wide. On a flat
+  spectrum it is off by up to 0.10 lag (3.1 ns at 16 MHz; noise-free, delays within a lag of zero),
+  where the default parabola is within 0.0013 lag. It has not been compared with frifit: the oracle
+  ran `continuum` only. In the first interval of the Mars Express scan No0115 of GR035 the two
+  differ by 3.7 ns at an SNR of 260 (-26.646 ns with `poly9`, -22.932 ns with the parabola), and
+  nothing here says which is right.
+* **Flagging** drops points more than 5 robust standard deviations off a smooth curve. The curve is
+  a least-squares fit, so in a run of fewer than about 20 points an outlier at an end of the series
+  or next to a scan gap can survive, whatever its size (`crates/doppio-fringe/src/flag.rs`).
+* **Phase connection** puts each phase on the turn nearest to the one before: it holds while the
+  phase moves by less than about a quarter of a turn from one kept point to the next, scan gaps
+  included, and gives a wrong turn without a warning beyond
+  (`crates/doppio-fringe/src/connect.rs`).
+
+`-o DIR` writes `<name>.parquet` with the three spectra files and their SHA-256 in the metadata
+(`doppio.fringe.provenance`; the VEX file is not recorded); `--txt DIR` writes frifit's `.delay.txt`
+and `.phase.txt`. Both name their files after the directory, so two directories of the same name
+(frifit's `noion/` and `yesion/`) are refused in one call. The defaults differ from frifit in two
+places that change numbers: the flagging (frifit dropped the lowest tenth of a one-class SVM's
+decision values, outliers or not), and the connected phase, which is the measured one plus whole
+turns (frifit reported the Kalman filter's state). `--frifit all` or `--frifit ID,...` switches
+frifit's defects back on; `--frifit-list` lists the six. Three of them (`flag-tenth`,
+`kalman-state-phase`, `peak-wrap`) act in this command; the other three belong to the astrometric
+solve and change nothing here. With `--frifit all` the delay file of `T6Zc.CAL5.sub5` is, line for
+line, the one frifit wrote on 2015-06-08 (`crates/doppio/tests/fringe.rs`).
 
 Not there yet: reading SFXC `.cor` output directly, more than one baseline per call, and the
-astrometric solve on the command line (it is in `doppio_fringe::solve`, without a multi-baseline data
-set to run it on).
+astrometric solve on the command line (it is in `doppio_fringe::solve`, checked on synthetic epochs:
+there is no multi-baseline data set to run it on).
 
 ## data
 
