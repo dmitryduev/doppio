@@ -14,7 +14,8 @@ cargo test --workspace
 tools/scrub_personal_data.py --check
 ```
 
-These four are what CI runs. Tests that need external data print SKIP without a data store; with one
+These four are what CI runs, and after them the Python tests that need no data (the last steps of
+`.github/workflows/ci.yml`). Tests that need external data print SKIP without a data store; with one
 (`doppio data fetch core`, then `DOPPIO_DATA=... DOPPIO_OFFLINE=1 cargo test --workspace`) they run.
 Some documents and the generators under `tools/oracle/` name paths under `.notes/` and `.reference/`.
 These are the author's working directories and are not in the repository: `.reference/pypride` is a

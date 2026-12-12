@@ -145,8 +145,9 @@ Products and interfaces
 - pypride's text products are not written. There is no single-epoch mode on the command line.
 - A spacecraft scan of a schedule is computed as a far-field source, without a warning, if `--spacecraft`
   and `--near-field` are both forgotten.
-- Python: the tests were run on Python 3.13 on macOS only. The release workflow builds wheels for Linux
-  (x86_64, aarch64) and macOS (arm64, x86_64) and checks only that each installs and starts.
+- Python: the tests that need the data store were run on Python 3.13 on macOS only; CI runs those that
+  need none on Linux with Python 3.12. The release workflow builds wheels for Linux (x86_64, aarch64) and
+  macOS (arm64, x86_64) and checks only that each installs and starts.
 - crema is the newest part: its tests are text snapshots of its screens and comparisons of the numbers on
   them with direct calls of the pipeline, on the demo scene, GR035 and a planned observation of Mars
   Express; nothing in the repository runs it on another experiment.
@@ -156,8 +157,10 @@ Verification and housekeeping
 - No visibilities of either paper were reprocessed, and the conclusions about the papers depend on
   configurations that were never recorded (see the verification page).
 - Against Calc: delay rates, S band and mounts other than azimuth-elevation were not compared.
-- CI (`.github/workflows/ci.yml`) runs fmt, clippy and the tests on Linux without a data store, so the
-  data-dependent tests skip there; they have only been run on macOS. CI is pinned to Rust 1.92.
+- CI (`.github/workflows/ci.yml`) runs fmt, clippy, the Rust tests and the Python tests of
+  `test_offline.py`, `test_plan.py` and `test_fringe.py` on Linux without a data store, so the data-dependent tests skip
+  there (pytest lists the Python ones as skipped; cargo captures the SKIP lines of the Rust ones); they
+  have only been run on macOS. CI is pinned to Rust 1.92.
 - All timings are from the optimised dev profile on one laptop.
 - Several bundled catalogues and two ported algorithms come from sources that state no licence; they
   are redistributed with attribution ([REFERENCES.md](../REFERENCES.md)).
