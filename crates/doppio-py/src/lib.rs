@@ -7,6 +7,7 @@
 // units are written in square brackets ([m], [s], [rad], [Hz]) as in doppio-core
 #![allow(rustdoc::broken_intra_doc_links)]
 
+mod fringe;
 mod planning;
 mod results;
 mod table;
@@ -649,6 +650,8 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<results::LegTerms>()?;
     m.add_class::<Pointing>()?;
     m.add_class::<results::Defect>()?;
+    m.add_class::<fringe::FringeTable>()?;
+    m.add_function(wrap_pyfunction!(fringe::fringe, m)?)?;
     m.add_function(wrap_pyfunction!(config, m)?)?;
     m.add_function(wrap_pyfunction!(read_uplink, m)?)?;
     m.add_function(wrap_pyfunction!(table::read_parquet, m)?)?;
@@ -697,6 +700,8 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
         "read_decision",
         "write_decision",
         "decision_path",
+        "fringe",
+        "FringeTable",
     ];
     m.add("__all__", all)?;
     Ok(())

@@ -410,3 +410,44 @@ def write_decision(path: str | os.PathLike[str], decision: Mapping[str, Any]) ->
 
 def decision_path(proposals: str | os.PathLike[str]) -> pathlib.Path:
     """Where the decision for a proposals file goes: ``plans.json`` -> ``plans.decision.json``."""
+
+class FringeTable:
+    """Residual delays and phases of one baseline and source (``fringe()``): an Arrow table with
+    columns ``scan``, ``mjd``, ``sec``, ``delay`` [s], ``phase`` [rad], ``phase_connected`` [rad,
+    null where flagged], ``snr``, ``interval`` [s], ``flagged``. Import it with
+    ``pyarrow.table(t)`` or ``polars.DataFrame(t)``."""
+
+    @property
+    def skipped(self) -> list[tuple[str, str]]:
+        """Scans that could not be fitted: (scan, why)."""
+    @property
+    def outside(self) -> int:
+        """Spectra outside every scan of the baseline."""
+    @property
+    def provenance(self) -> dict[str, Any]:
+        """Input files with SHA-256, options, frifit defects switched on."""
+    def write_parquet(self, path: str | os.PathLike[str]) -> None:
+        """Parquet (zstd), provenance in the file metadata (``doppio.fringe.provenance``)."""
+    def frifit_text(self) -> tuple[str, str]:
+        """frifit's ``.delay.txt`` and ``.phase.txt`` contents (kept points only)."""
+    def __len__(self) -> int: ...
+    def __arrow_c_schema__(self) -> object: ...
+    def __arrow_c_array__(self, requested_schema: object | None = None) -> tuple[object, object]: ...
+    def __arrow_c_stream__(self, requested_schema: object | None = None) -> object: ...
+
+def fringe(
+    spectra: str | os.PathLike[str],
+    experiment: Experiment,
+    st1: str,
+    st2: str,
+    source: str,
+    *,
+    bandwidth: float = 16e6,
+    n_av: int = 20,
+    peak: Literal["parabola", "poly9"] = "parabola",
+    flagging: Literal["robust", "svm", "none"] | None = None,
+    frifit: list[str] = [],
+) -> FringeTable:
+    """Fringe-fit a spectra directory (``time.npy``, ``weight.npy``, ``data.npy``) of baseline
+    ``st1``-``st2`` against the scans of ``experiment``: what ``doppio fringe`` does. ``frifit``
+    switches frifit defects back on (ids, or ``["all"]``: frifit 2015 as it was)."""

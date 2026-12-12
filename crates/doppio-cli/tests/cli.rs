@@ -199,6 +199,27 @@ fn config_init_and_show() {
     assert!(unknown.err.contains("hint: `doppio museum`"), "{}", unknown.err);
 }
 
+/// `doppio fringe` on the GR035 T6Zc calibrator: frifit's own text file with `--frifit all`, the
+/// Parquet table, JSON Lines, and no flagged point with the default flagging.
+#[test]
+fn fringe_writes_frifit_files_and_parquet() {
+    let dir = format!("{}/../doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5", env!("CARGO_MANIFEST_DIR"));
+    let out = scratch("fringe");
+    let vex = sample("GR035.vix");
+    let run = expect(0, &["fringe", &dir, "--vex", &vex, "--frifit", "all", "--txt", path(&out), "-o", path(&out)]);
+    assert!(run.err.contains("10 fringes (1 flagged)"), "{}", run.err);
+    let txt = std::fs::read_to_string(out.join("T6Zc.CAL5.sub5.delay.txt")).unwrap();
+    let rows: Vec<&str> = txt.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(rows.len(), 9);
+    assert_eq!(rows[0].split_whitespace().collect::<Vec<_>>(), ["2013-12-28T22:42:13.000000", "-22.494"]);
+    assert!(out.join("T6Zc.CAL5.sub5.parquet").is_file());
+    let lines = expect(0, &["--json", "fringe", &dir, "--vex", &vex]).out;
+    let rows: Vec<Value> = lines.lines().map(json).collect();
+    assert_eq!(rows.len(), 10);
+    assert!(rows.iter().all(|r| r["flagged"] == false && r["scan"].is_string()));
+    expect(2, &["fringe", path(&out), "--vex", &vex]);
+}
+
 #[test]
 fn museum_is_the_registry() {
     let listed = json(&expect(0, &["museum", "--json"]).out);

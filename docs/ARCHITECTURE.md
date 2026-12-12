@@ -22,8 +22,9 @@ One workspace (`Cargo.toml`, Rust 1.92, edition 2024), thirteen crates under `cr
 | `doppio-io` | VEX, SFXC `.del` tables, uplink ramp tables, DSN ODF, ESA level-2 Doppler, PRIDE Fdets | core | - |
 | `doppio-data` | the data store: download, manifest with SHA-256, resource registry (EOP, kernels, ESA orbit kernels, IONEX, VMF, catalogues), packs | core | ureq, sha2, serde |
 | `doppio-model` | light-time solver, far-field (consensus) and near-field delay, Doppler, station clocks, pointing, uvw | core | - |
+| `doppio-fringe` | fringe fitting of correlated spectra (lag transform, peak, SNR), outlier flagging, phase connection (wrapped Kalman filter), the phase-referenced astrometric solve (dirty image, ambiguities, least squares, Gaussian fit); frifit's defects as switches; feature `gpu`: the dirty image on the GPU | core | rustfft; wgpu (optional) |
 | `doppio-validate` | readers of netCDF-3, vgosDB and NGS files, a least-squares fit, the Calc "stage A" check; under `examples/`, the verification experiments | core (the examples: the pipeline) | - |
-| `doppio` | the pipeline: configuration, legacy-defect registry, `Context`, the observation-level calls, experiment tables (Arrow), Parquet with provenance, `.del` writer | core, earth, ephem, station, media, io, data, model | arrow, parquet, rayon, toml |
+| `doppio` | the pipeline: configuration, legacy-defect registry, `Context`, the observation-level calls, experiment tables (Arrow), Parquet with provenance, `.del` writer, fringe tables from spectra and a schedule | core, earth, ephem, station, media, io, data, model, fringe | arrow, parquet, rayon, toml |
 | `doppio-cli` | the binary `doppio` | doppio | clap, anyhow |
 | `doppio-py` | the Python package `doppio` (a `cdylib`, built with maturin) | doppio | pyo3, numpy, pyo3-arrow |
 | `doppio-tui` | the binary `crema`, a terminal UI: with a VEX file its scene is computed by the pipeline, without one it shows a built-in synthetic scene (badged DEMO) | doppio | ratatui, crossterm |
@@ -36,6 +37,7 @@ doppio-core -----+-- doppio-media ----+---- doppio ----+-- doppio-cli   (doppio)
                  +-- doppio-io -------+                +-- doppio-py    (Python: doppio)
                  +-- doppio-data -----+                +-- doppio-tui   (crema)
                  +-- doppio-model ----+
+                 +-- doppio-fringe ---+
                  +-- doppio-validate   (readers and fit; its examples run the pipeline)
 ```
 

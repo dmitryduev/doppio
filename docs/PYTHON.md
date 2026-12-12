@@ -508,6 +508,18 @@ one was given. `write_decision` writes the same file (tests, and scripts that st
 terminal); `crates/doppio-py/examples/decide.rs` is the Rust side in thirty lines: it reads a
 proposals file with `Proposals::load`, checks every request, and writes the decision for an id.
 
+## Fringe fitting
+
+`doppio.fringe(spectra_dir, experiment, st1, st2, source)` does what `doppio fringe` does (docs/CLI.md) and
+returns a `FringeTable`: an Arrow table (`pyarrow.table(t)`, `polars.DataFrame(t)`) with `write_parquet`,
+`provenance` and `frifit_text()`. `frifit=["all"]` switches frifit's defects back on.
+
+```python
+exp = doppio.Experiment("crates/doppio-io/tests/data/GR035.vix")
+t = doppio.fringe("crates/doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5")
+pyarrow.table(t).select(["scan", "delay", "phase_connected", "snr"])
+```
+
 ## Configuration
 
 `config` is `None` (the defaults: the correct modern physics), a mapping, TOML text, or the path

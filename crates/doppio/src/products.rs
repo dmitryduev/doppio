@@ -599,11 +599,25 @@ fn pq(e: impl std::fmt::Display) -> Error {
 /// and `doppio.product` is the table's own [`PRODUCT_KEY`] metadata.
 pub fn write_parquet(path: impl AsRef<Path>, table: &RecordBatch, provenance: &Provenance) -> Result<()> {
     let json = serde_json::to_string(provenance).map_err(|e| Error::Other(format!("provenance: {e}")))?;
-    let mut metadata = vec![
-        KeyValue::new(KEY_PROVENANCE.to_string(), json),
-        KeyValue::new("doppio.version".to_string(), provenance.doppio_version.clone()),
-        KeyValue::new("doppio.config.sha256".to_string(), provenance.config_sha256.clone()),
-    ];
+    write_parquet_metadata(
+        path,
+        table,
+        vec![
+            (KEY_PROVENANCE.to_string(), json),
+            ("doppio.config.sha256".to_string(), provenance.config_sha256.clone()),
+        ],
+    )
+}
+
+/// Parquet (zstd) with these key-value pairs in the file metadata, plus `doppio.version` and the
+/// table's [`PRODUCT_KEY`].
+pub(crate) fn write_parquet_metadata(
+    path: impl AsRef<Path>,
+    table: &RecordBatch,
+    pairs: Vec<(String, String)>,
+) -> Result<()> {
+    let mut metadata: Vec<KeyValue> = pairs.into_iter().map(|(k, v)| KeyValue::new(k, v)).collect();
+    metadata.push(KeyValue::new("doppio.version".to_string(), env!("CARGO_PKG_VERSION").to_string()));
     if let Some(product) = table.schema_ref().metadata().get(PRODUCT_KEY) {
         metadata.push(KeyValue::new(PRODUCT_KEY.to_string(), product.clone()));
     }

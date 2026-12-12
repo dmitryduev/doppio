@@ -6,6 +6,7 @@
 //! `--json` switches every command to machine output; exit codes are in [`EXIT_CODES`].
 
 mod data;
+mod fringe;
 mod info;
 mod museum;
 mod output;
@@ -47,6 +48,7 @@ Examples:
   doppio delay gr035.vix --stations Hh,Ur --scan No0122 -o delays.parquet
   doppio doppler gr035.vix --spacecraft mex --near-field 'M36*' --uplink ramp.mex --count 10
   doppio plan juice --network EVN --from 2027-03-01 --to 2027-03-02 -o juice.vex
+  doppio fringe T6Zc.MEX.sub5 --vex gr035.vix   residual delays and phases of correlated spectra
   doppio museum                              what pypride got wrong, and how to switch it on
 
 Results go to stdout, notes and progress to stderr. `doppio <command> --help` has more examples.",
@@ -150,6 +152,8 @@ enum Command {
     Uvw(products::Uvw),
     /// The delay tables (.del) the SFXC correlator needs, one per station
     Sfxc(products::Sfxc),
+    /// Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
+    Fringe(fringe::Fringe),
     /// Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
     Plan(plan::Plan),
     /// Look things up: a station, a source, a solar-system body, a VEX experiment
@@ -277,6 +281,7 @@ fn run(cli: &Cli) -> anyhow::Result<u8> {
         Command::Pointing(args) => products::pointing(global, args),
         Command::Uvw(args) => products::uvw(global, args),
         Command::Sfxc(args) => products::sfxc(global, args),
+        Command::Fringe(args) => fringe::run(global, args),
         Command::Plan(args) => plan::run(global, args),
         Command::Info(command) => info::run(global, command),
         Command::Museum(args) => museum::run(global, args),
@@ -331,7 +336,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 20);
+        assert_eq!(leaves, 21);
     }
 
     #[test]

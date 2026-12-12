@@ -188,6 +188,59 @@ mean). At EM081c six more do: the Earth-term asymmetry (+0.10, +0.37), VMF1 for 
 catalogue epoch (-0.06, -0.21), IGS for CODE maps (-0.04, -0.16), the unrotated maps (+0.00, +0.13) and the
 pierce-point defect (+0.48, +0.72), the last a property of the 2015 Python code and not of the 2012 processing.
 
+## Fringe fitting: frifit, GR035 T6-Zc (2013-12-28)
+
+![Residual delays of Mars Express and J1232-0224 on Torun-Svetloe, frifit's flags, and how far frifit's reported phases are from the measured ones](verification/gr035_fringe.svg)
+
+`doppio-fringe` is a port of frifit as it stood on 2015-08-14 (commit `622de0c`, the version behind the
+GR035 analysis), checked against frifit itself run under the Python 2.7 stack of 2015
+(`tools/oracle/fringe_frifit.py`). The only visibilities left are those of one baseline, Torun-Svetloe,
+sub-band 5, for MEX, J1232-0224, J1222+0413 and CAL5, correlated twice: without and with the ionosphere in
+the correlator model. The ten-station data set of the paper is gone, so Fig. 14 cannot be re-derived from
+visibilities.
+
+- **frifit 2015 reproduces its own output of 2015-06-08 for delays and flags, not for phases.** On all
+  eight runs the delays and the kept epochs equal the text files frifit wrote that day. The phases differ
+  by 0.06-0.78 rad, the raw ones before connection too: the settings of that run were not recorded.
+- **doppio with `--frifit all` reproduces frifit 2015** to rounding: delays, phases and SNR per scan;
+  the one-class SVM's decision values within 2e-3 and the same flags; the Kalman filter and its
+  Chebyshev cross-validation; the dirty image, the ambiguity search and the Gaussian fit of the solve
+  (`crates/doppio-fringe/tests/frifit.rs`, 8 tests). End to end, the delay file of `T6Zc.CAL5.sub5` is the
+  one of 2015-06-08 line for line (`crates/doppio/tests/fringe.rs`).
+- **What frifit's defects did to these data.** Flagging always removed exactly a tenth of the points (95 to
+  85 for J1232-0224, 70 to 63 for MEX); doppio's robust flagging removes none of them on any of the eight
+  runs. The phase frifit reported was the Kalman filter's state, not the measurement: up to 0.96 rad off
+  (rms 0.12) for MEX and 0.08 rad (rms 0.01) for the calibrator, 0.65 and 0.24 rad with the ionosphere in
+  the correlator model. The solve's defects (half-turn ambiguity steps, unweighted errors in radians, the
+  Gaussian width divided by three) are tested on frifit's own inputs, but one baseline cannot measure what
+  they did to a position.
+
+| id | what frifit did | where |
+|---|---|---|
+| `flag-tenth` | flagged the lowest tenth of the SVM's decision values, outliers or not | `frilib.py:1834-1845` |
+| `kalman-state-phase` | reported the Kalman filter's state as the phase | `frilib.py:2023-2028` |
+| `peak-wrap` | a peak in lag 0 took its neighbour from the last lag | `frilib.py:193` |
+| `half-turn-ambiguity` | searched ambiguities in steps of pi, by unweighted residual norm | `solve.py:2159-2168` |
+| `ambiguity-window-required` | without an offset window, searched nothing | `solve.py:2162` |
+| `sigma-unweighted-radians` | least-squares errors unweighted, in radians instead of cycles | `solve.py:1687-1688` |
+| `gauss-sigma-third` | image errors a third of the fitted Gaussian width | `solve.py:1773-1774` |
+
+**The GPU.** `--features gpu` computes the dirty image with wgpu (Metal, Vulkan, DX12), in f32 with the phase
+reduced to a turn before the cosine: within 2e-4 of the f64 image's peak on a 10-baseline epoch
+(`tests/gpu.rs`). Timings on an Apple M5 Pro (`cargo run --release -p doppio-fringe --features gpu
+--example image_bench`), in ms:
+
+| grid | baselines | CPU, 1 thread | CPU, all cores | GPU |
+|---|---|---|---|---|
+| 200 x 200 (frifit's) | 10 | 2.0 | 0.4 | 0.5 |
+| 200 x 200 | 45 | 11 | 1.0 | 0.4 |
+| 1000 x 1000 | 45 | 280 | 25 | 2.7 |
+| 2000 x 2000 | 45 | 1120 | 73 | 5.5 |
+| 4000 x 4000 | 45 | - | 291 | 13 |
+
+At GR035's size the GPU buys nothing; it starts to matter for fine grids over wide fields or many
+epochs. Fringe fitting itself takes milliseconds per baseline.
+
 ## Reproduce
 
 ```
@@ -196,6 +249,14 @@ cargo run -p doppio-validate --example gr035_offsets      # 18 s
 cargo run -p doppio-validate --example em081c_offsets     # 25 s
 cargo run -p doppio-validate --example gr035_doppler      # about 2 min
 cargo run -p doppio-validate --example calc_end_to_end    # 40 s
+```
+
+The fringe oracle needs frifit's history (`../frifit/.git_orig`) and its GR035 debug files; it builds the
+Python 2.7 environment of 2015 with micromamba and rewrites the fixtures of `doppio-fringe`:
+
+```
+tools/oracle/fringe_frifit_env.sh setup
+tools/oracle/fringe_frifit_env.sh python -E -s tools/oracle/fringe_frifit.py
 ```
 
 Each run aborts if one of its built-in checks fails and rewrites its JSON under `docs/verification/`.

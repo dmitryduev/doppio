@@ -924,6 +924,7 @@ dependencies = [
  "doppio-data",
  "doppio-earth",
  "doppio-ephem",
+ "doppio-fringe",
  "doppio-io",
  "doppio-media",
  "doppio-model",

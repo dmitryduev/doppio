@@ -78,6 +78,7 @@
 #![allow(rustdoc::broken_intra_doc_links)]
 
 pub mod config;
+pub mod fringe;
 pub mod legacy;
 pub mod library;
 pub mod plan;
@@ -88,7 +89,10 @@ mod observe;
 mod products;
 
 // the library crates, so that a user of the pipeline needs one dependency
-pub use {doppio_core, doppio_data, doppio_earth, doppio_ephem, doppio_io, doppio_media, doppio_model, doppio_station};
+pub use {
+    doppio_core, doppio_data, doppio_earth, doppio_ephem, doppio_fringe, doppio_io, doppio_media, doppio_model,
+    doppio_station,
+};
 
 pub use arrow_array::RecordBatch;
 pub use config::{Config, SpacecraftConfig, StationOverride};

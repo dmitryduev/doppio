@@ -1,0 +1,25 @@
+"""doppio.fringe on GR035 T6Zc spectra: frifit 2015 with its defects, and the default."""
+
+import pyarrow as pa
+import pyarrow.parquet
+
+import doppio
+from conftest import CRATES, IO_DATA
+
+SPECTRA = CRATES / "doppio-fringe" / "tests" / "data" / "gr035" / "noion"
+
+
+def test_fringe_cal5(tmp_path):
+    exp = doppio.Experiment(IO_DATA / "GR035.vix")
+    legacy = doppio.fringe(SPECTRA / "T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5", frifit=["all"])
+    t = pa.table(legacy)
+    assert t.num_rows == 10
+    assert t.column("flagged").to_pylist().count(True) == 1  # frifit drops a tenth, outlier or not
+    default = pa.table(doppio.fringe(SPECTRA / "T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5"))
+    assert default.column("flagged").to_pylist().count(True) == 0
+    assert default.column("delay").to_pylist() == t.column("delay").to_pylist()
+    delay_txt, phase_txt = legacy.frifit_text()
+    assert "2013-12-28T22:42:13.000000     -22.494" in delay_txt
+    legacy.write_parquet(tmp_path / "cal5.parquet")
+    assert pa.parquet.read_table(tmp_path / "cal5.parquet").num_rows == 10
+    assert len(legacy.provenance["inputs"]) == 3

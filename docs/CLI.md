@@ -804,6 +804,42 @@ degree south of the equator, `ramp-first-match` an ambiguous uplink table, `del-
 changes `.del` files, not these tables. These are the numbers of this selection (two stations, the
 whole experiment); they are not a statement about other geometries.
 
+## fringe
+
+Fringe fitting of correlated spectra, the successor of frifit (the PRIDE fringe fitter of 2015, never
+published): per averaging interval the residual group delay, the phase at the central lag and the SNR,
+then outlier flagging and the phase connected across scans. Input is one directory per baseline, source
+and sub-band, holding `time.npy` (UTC MJD), `weight.npy` and `data.npy` (complex, time x channels);
+`tools/frifit_npy.py` writes them from frifit's pickled files. The spectra are split into the scans of
+the VEX schedule in which both stations record.
+
+```
+tools/frifit_npy.py ../frifit/exp/gr035/debug/noion/T6Zc.MEX.sub5.npy -o spectra/
+doppio fringe spectra/T6Zc.MEX.sub5 --vex crates/doppio-io/tests/data/GR035.vix --peak poly9 -n 3
+```
+
+```
+                    utc  scan    delay[ns]  phase[rad]  connected[rad]    snr  interval[s]
+2013-12-28T22:32:13.000  No0115    -26.646      2.9169         -3.3663  260.1         20.0
+2013-12-28T22:32:32.999  No0115    -27.176      2.6753         -3.6079  260.9         20.0
+2013-12-28T22:32:52.999  No0115    -26.498      3.0795         -3.2037  261.1         20.0
+T6Zc.MEX.sub5: T6-Zc MEX, 14 scans, 70 fringes (0 flagged), 0 scans skipped, 0 spectra outside scans, 0.01 s
+```
+
+`-o DIR` writes `<name>.parquet` with the input files and their SHA-256 in the metadata
+(`doppio.fringe.provenance`); `--txt DIR` writes frifit's `.delay.txt` and `.phase.txt`. The defaults
+differ from frifit in two places that change numbers: flagging drops points more than 5 robust
+standard deviations off a smooth curve (frifit dropped the lowest tenth of a one-class SVM's decision
+values, outliers or not), and the connected phase is the measured one plus whole turns (frifit
+reported the Kalman filter's state). `--frifit all` or `--frifit ID,...` switches frifit's seven
+defects back on; `--frifit-list` lists them. With `--frifit all` the delay file of
+`T6Zc.CAL5.sub5` is, line for line, the one frifit wrote on 2015-06-08
+(`crates/doppio/tests/fringe.rs`).
+
+Not there yet: reading SFXC `.cor` output directly, more than one baseline per call, and the
+astrometric solve on the command line (it is in `doppio_fringe::solve`, without a multi-baseline data
+set to run it on).
+
 ## data
 
 ```
@@ -1007,13 +1043,13 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
 
 ## What is checked
 
-`cargo test -p doppio-cli` drives the built binary (25 tests):
+`cargo test -p doppio-cli` drives the built binary (26 tests):
 
 * always: the help of every command, exit codes of mistakes (also `--count 0`, `--frequency=inf`,
   `--turnaround 0`), `config init` / `show` against `Config::default()` and `Config::legacy()`,
   a legacy dump edited against one of its ids (refused), the configuration hash with and without
   `--data-dir` / `--offline`, the museum against the registry, `info experiment`
-  against the parsed VEX file, `info station` / `source` against published coordinates
+  against the parsed VEX file, `fringe` on the GR035 calibrator against frifit's text file, `info station` / `source` against published coordinates
   (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed and a missing
   file, `data update` on an empty store, offline (refused), on a store with a fresh file and one
   placed by hand (both listed, nothing fetched) and with a stale file whose download fails
