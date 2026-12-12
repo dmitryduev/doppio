@@ -143,7 +143,8 @@ impl Table {
     /// Write SFXC delay tables `<directory>/<experiment>_<St>.del`, one per station, from a table
     /// of `Context.delay_table`; returns the paths. `format` is `"v0"`, `"legacy"` or `"v1"`
     /// (`padding` rows before and after each scan: the table must have been computed with that
-    /// padding at a 1 s step). `ionosphere` says what the delay column does with the dispersive
+    /// padding at a 1 s step, and a table against a reference station is no input: `ValueError`
+    /// otherwise). `ionosphere` says what the delay column does with the dispersive
     /// terms (ionosphere, solar plasma): `"off"` leaves them out (geometry, troposphere and
     /// antenna terms only), `"group"` and `"phase"` put them in with that sign. `None`: `"off"`,
     /// or `"group"` (what pypride wrote) if the table's configuration has the legacy defect

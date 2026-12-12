@@ -349,6 +349,9 @@ def test_parquet_and_del(gr035, gr035_ctx, tmp_path):
         table.write_del(tmp_path / "del", gr035.name, ionosphere="both")
     with pytest.raises(ValueError, match="format"):
         table.write_del(tmp_path / "del", gr035.name, format="v9")
+    # a table that is not what the file would claim, also after Parquet: no padding rows in it
+    with pytest.raises(ValueError, match="doppio.padding = 0"):
+        back.write_del(tmp_path / "del", gr035.name, format="v1", padding=1)
     with pytest.raises(FileNotFoundError):
         doppio.read_parquet(tmp_path / "missing.parquet")
 

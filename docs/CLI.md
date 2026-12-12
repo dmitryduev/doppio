@@ -262,6 +262,13 @@ with its SHA-256, the EOP row kinds, the stations that ran without a model and, 
 note, what the tables were computed for (format, dispersive terms, plan with the near-field
 mapping).
 
+A run into a directory that holds `<EXPERIMENT>_<St>.del` files this run did not write (an
+earlier run with more stations) names them on stderr and in the notes of the record, `not from
+this run: GR035_Hh.del`; nothing is deleted. Two things are refused, with exit code 2: an
+experiment name or station code with a path separator in it (the files would land outside `-d`),
+and a scan with a row inside a leap second, which a time tag of a `.del` file cannot label
+(`--scan` leaves the scan out).
+
 **The delay column and the ionosphere.** The delay is geometry, troposphere and antenna terms.
 The dispersive terms (ionosphere, solar plasma) are a choice, `--ionosphere off|group|phase`:
 
@@ -374,7 +381,9 @@ The file metadata carry `doppio.provenance` (JSON: the configuration as TOML and
 data file with its SHA-256 and URL, EOP row kinds, stations without a model), `doppio.version`,
 `doppio.config.sha256` and `doppio.product` (what the table was computed for: product,
 experiment, the plan with step, stations, frequency and near-field mapping, the reference
-station, and for Doppler the count interval and the link). Only stations that have rows are
+station, and for Doppler the count interval and the link). `doppio.step` and `doppio.padding`
+(seconds) and, for delays and uvw, `doppio.reference` (`geocentre` or the VEX code of the
+reference station) repeat three of these for a program to read. Only stations that have rows are
 listed in the provenance. Any Parquet reader will do; `tools/oracle/cli_outputs_check.py` reads
 this file with pyarrow and a `.del` table with `struct`, neither through doppio, and compares
 (the `.del` delay against `delay` without the dispersive terms, as `sfxc` wrote it):

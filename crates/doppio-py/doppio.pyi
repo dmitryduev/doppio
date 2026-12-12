@@ -233,7 +233,9 @@ class Table:
         ionosphere: Literal["off", "group", "phase"] | None = None,
     ) -> list[pathlib.Path]:
         """SFXC delay tables ``<directory>/<experiment>_<St>.del`` from a delay table; the paths.
-        ``ionosphere``: the dispersive terms in the delay column, left out by default."""
+        ``ionosphere``: the dispersive terms in the delay column, left out by default.
+        ``ValueError`` for a table that is not what the file would claim: delays against a
+        reference station, ``"v1"`` on a table not computed at a 1 s step with this ``padding``."""
 
 @final
 class Context:

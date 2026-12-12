@@ -532,6 +532,24 @@ fn padded_delay_tables() {
         // whole seconds stay whole
         assert!(block.time.iter().all(|t| t.fract() == 0.0));
     }
+    // A table that is not what the file would claim is refused: other padding, another step,
+    // delays against a station. Regression: all three were written, the header saying otherwise.
+    let refused = |table: &RecordBatch, format| doppio::del_tables(table, format, Dispersive::Off).unwrap_err();
+    assert!(refused(&delays, DelFormat::V1 { n_padding: 1 }).to_string().contains("doppio.padding = 2"));
+    let coarse = doppio::delays(&ctx, &exp, &Plan { step: 30.0, ..plan.clone() }).unwrap();
+    assert!(refused(&coarse, DelFormat::V1 { n_padding: 2 }).to_string().contains("doppio.step = 30"));
+    let against = doppio::delays_against(&ctx, &exp, &Plan { stations: Vec::new(), ..plan.clone() }, "Hb").unwrap();
+    assert!(refused(&against, DelFormat::V0).to_string().contains("doppio.reference = Hb"));
+    // ... and so is one that does not say what it is, or has a row inside a leap second (its tag,
+    // 86400 s, is also 0 h of the next day)
+    let mut bare = delays.clone();
+    bare.schema_metadata_mut().clear();
+    assert!(refused(&bare, DelFormat::V0).to_string().contains("doppio.reference = (absent)"));
+    let mut columns = delays.columns().to_vec();
+    columns[1] = Arc::new(Float64Array::from_iter_values((0..delays.num_rows()).map(|i| 86_399.0 + i as f64)));
+    let leap = RecordBatch::try_new(delays.schema(), columns).unwrap();
+    let said = refused(&leap, DelFormat::V1 { n_padding: 2 }).to_string();
+    assert!(said.contains("leap second") && said.contains(&exp.scans[0].name) && said.contains("Hb"), "{said}");
     // an unknown station code is an error, not an empty table
     let plan = Plan { stations: vec!["Xx".into()], ..plan };
     assert!(doppio::delays(&ctx, &exp, &plan).is_err());

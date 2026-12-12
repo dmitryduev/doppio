@@ -709,6 +709,10 @@ fn sfxc_delay_tables() {
     assert_eq!(json(&v0.out)["tables"][0]["rows"], 121);
     let table = DelTable::parse(&std::fs::read(dir.join("GR035_Ur.del")).unwrap()).unwrap();
     assert_eq!((table.format, table.scans.len()), (DelFormat::V0, 1));
+    // Hartebeesthoek's table of the runs above is still there: said on stderr and in the record
+    let record = std::fs::read_to_string(dir.join("GR035.provenance.json")).unwrap();
+    assert!(v0.err.contains("not from this run: GR035_Hh.del") && record.contains("not from this run: GR035_Hh.del"));
+    assert!(!run.err.contains("not from this run"), "{}", run.err);
     let vex = sample("GR035.vix");
     let coarse = expect(2, &["sfxc", &vex, "-d", path(&dir), "--step", "2", "--data-dir", &store, "--offline"]);
     assert!(coarse.err.contains("1 s grid"), "{}", coarse.err);

@@ -246,8 +246,10 @@ vectorised call gives the same bits:
 
 A table says what it was computed for in its schema metadata, key `doppio.product`: product,
 experiment, the plan (step, padding, stations, frequency, near-field mapping) and, for Doppler,
-count and link. It travels into pyarrow (`pa.table(t).schema.metadata`) and into the Parquet file;
-`table.provenance` says what it was computed with.
+count and link. Beside it, for a program to read: `doppio.step` and `doppio.padding` in seconds
+and, on delay and uvw tables, `doppio.reference` (`geocentre` or the VEX code of the reference
+station). All of it travels into pyarrow (`pa.table(t).schema.metadata`) and into the Parquet
+file; `table.provenance` says what it was computed with.
 
 ```python
 >>> pa.table(delays).schema.metadata[b"doppio.product"].decode()
@@ -280,8 +282,14 @@ for the two, and calibration after correlation (TECOR) assumes a correlator mode
 group-sign choice moves the GR035 phase-referenced position by (-0.39, +0.05) mas with 0.25 mas
 scatter (docs/verification/gr035_offsets.md). pypride wrote the group sign: a table computed with
 the legacy defect `iono-group-sign-for-phase` (so with `doppio.config(legacy=True)`) defaults to
-`"group"`. Measured on the Hartebeesthoek table of GR035 (`del_delays` reads the delay column of
-a `.del` file with `struct`, as in `tests/test_data.py`):
+`"group"`. `write_del` raises `ValueError` for a table that is not what the file would claim (it
+reads the three metadata keys above): delays against a reference station, or `format="v1"` on a
+table that was not computed with `step=1.0` and `padding` equal to the `padding` of the call. A
+Parquet file written before these keys existed reads back without them and is refused as well:
+compute the table again. `write_del` also raises for a scan with a row inside a leap second, which
+a time tag of a `.del` file cannot label, and for an `experiment` with a path separator in it.
+Measured on the Hartebeesthoek table of GR035 (`del_delays` reads the delay column of a `.del`
+file with `struct`, as in `tests/test_data.py`):
 
 ```python
 >>> hh = pl.DataFrame(delays).filter(pl.col("station") == "Hh")

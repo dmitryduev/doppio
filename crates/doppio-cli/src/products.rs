@@ -560,7 +560,7 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
     let mut rows = Vec::new();
     let mut files = Vec::new();
     for table in doppio::del_tables(&delays, format, dispersive)? {
-        let path = args.dir.join(format!("{}_{}.del", exp.name, table.station));
+        let path = doppio::file_in(&args.dir, &format!("{}_{}.del", exp.name, table.station))?;
         std::fs::write(&path, table.to_bytes(ctx.config().legacy.del_negate_phase)?)?;
         let n: usize = table.scans.iter().map(|s| s.len()).sum();
         rows.push(vec![
@@ -574,9 +574,22 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
     }
     // a .del file cannot carry metadata: what the tables were computed for goes into the notes
     let mut record = ctx.provenance();
+    // the tables of this experiment that an earlier run left in the directory look like part of
+    // this one, and the record that described them is replaced below: name them
+    let mine: Vec<String> = rows.iter().map(|row| format!("{}_{}.del", exp.name, row[0])).collect();
+    let earlier = |name: &String| {
+        name.starts_with(&format!("{}_", exp.name)) && name.ends_with(".del") && name.len() == exp.name.len() + 7
+    };
+    let mut stale: Vec<String> = std::fs::read_dir(&args.dir)?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| earlier(name) && !mine.contains(name))
+        .collect();
+    stale.sort();
+    let stale = (!stale.is_empty()).then(|| format!("not from this run: {}", stale.join(", ")));
+    record.notes.extend(stale.iter().map(|s| format!("{s} (an earlier run wrote them; this record is not theirs)")));
     let product = delays.schema_ref().metadata().get(doppio::PRODUCT_KEY).cloned().unwrap_or_default();
     record.notes.push(format!("SFXC delay tables {format:?}, dispersive terms {dispersive:?}, from: {product}"));
-    let provenance = args.dir.join(format!("{}.provenance.json", exp.name));
+    let provenance = doppio::file_in(&args.dir, &format!("{}.provenance.json", exp.name))?;
     std::fs::write(&provenance, serde_json::to_string_pretty(&record)?)?;
     let mut out = output::stdout();
     match global.json {
@@ -594,6 +607,14 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
         provenance.display()
     );
     notes(global, &ctx, &summary);
+    if let (Some(stale), false) = (stale, global.quiet) {
+        eprintln!(
+            "note: {stale}: an earlier run left them in {}, and {} no longer describes them. Delete them, or run \
+             their stations again",
+            args.dir.display(),
+            provenance.display()
+        );
+    }
     if rows.is_empty() && !global.quiet {
         eprintln!("note: no rows: {NO_STATION}");
     }

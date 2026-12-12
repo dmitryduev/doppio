@@ -149,6 +149,7 @@ fn refuses_what_cannot_be_represented() {
     assert!(broken(&|t| t.scans[0].source = "x".repeat(80)).is_ok());
     assert!(broken(&|t| t.scans[0].scan = "No0001".into()).is_err()); // legacy has no scan-name field
     assert!(broken(&|t| t.scans[0].phase.pop().map(|_| ()).unwrap()).is_err()); // ragged columns
+    assert!(broken(&|t| t.format = DelFormat::V1 { n_padding: -1 }).is_err()); // a header `parse` refuses
     // unsupported headers
     assert!(DelTable::parse(&[5, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
     assert!(DelTable::parse(&[11, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, b'E', b'f', 0]).is_err());

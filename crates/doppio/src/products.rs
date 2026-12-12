@@ -172,16 +172,26 @@ fn target_of(ctx: &Context, exp: &Experiment, plan: &Plan, name: &str) -> Result
 /// experiment name, the [`Plan`]; reference station, link and count where there is one). The
 /// [`Provenance`] says with what; this says of what.
 pub const PRODUCT_KEY: &str = "doppio.product";
+/// Schema metadata keys beside [`PRODUCT_KEY`], for a program to read: station 1 of a delay or
+/// uvw table (`geocentre`, or the VEX code of the reference station), and the step and the padding
+/// of the [`Plan`] in seconds. [`del_tables`] checks them against what an SFXC file claims.
+pub const REFERENCE_KEY: &str = "doppio.reference";
+pub const STEP_KEY: &str = "doppio.step";
+pub const PADDING_KEY: &str = "doppio.padding";
+/// What a product table says of itself: copied into the Parquet file metadata and put back.
+const TABLE_KEYS: [&str; 4] = [PRODUCT_KEY, REFERENCE_KEY, STEP_KEY, PADDING_KEY];
 
 /// Run `per_item` over every (scan, source, station) of the plan in parallel and assemble the
 /// table: key columns, `names` as Float64 columns, plus whatever `extra` adds. `product` starts
-/// the [`PRODUCT_KEY`] metadata.
+/// the [`PRODUCT_KEY`] metadata; `reference` is the [`REFERENCE_KEY`] of a product that has a
+/// station 1.
 #[allow(clippy::too_many_arguments)]
 fn run<const N: usize>(
     ctx: &Context,
     exp: &Experiment,
     plan: &Plan,
     product: String,
+    reference: Option<&str>,
     names: [&str; N],
     near_field_only: bool,
     per_item: impl Fn(&Item, usize) -> Result<Vec<Row<N>>> + Sync,
@@ -271,7 +281,9 @@ fn run<const N: usize>(
     }
     let (fields, arrays): (Vec<Field>, Vec<ArrayRef>) = columns.into_iter().unzip();
     let product = format!("{product}; experiment {}; {plan:?}", exp.name);
-    let schema = Schema::new_with_metadata(fields, [(PRODUCT_KEY, product)]);
+    let own = [(PRODUCT_KEY, product), (STEP_KEY, plan.step.to_string()), (PADDING_KEY, plan.padding.to_string())];
+    let mut schema = Schema::new_with_metadata(fields, own);
+    schema.metadata.extend(reference.map(|station| (REFERENCE_KEY, station)));
     RecordBatch::try_new(Arc::new(schema), arrays).map_err(|e| Error::Other(format!("arrow: {e}")))
 }
 
@@ -380,6 +392,7 @@ fn delay_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&
         exp,
         plan,
         format!("delays against {}", reference.unwrap_or("the geocentre")),
+        Some(reference.unwrap_or("geocentre")),
         DELAY_COLUMNS,
         false,
         |item, i| {
@@ -444,6 +457,7 @@ fn uvw_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&st
         exp,
         plan,
         format!("uvw against {}", reference.unwrap_or("the geocentre")),
+        Some(reference.unwrap_or("geocentre")),
         ["u", "v", "w"],
         false,
         |item, i| {
@@ -469,6 +483,7 @@ pub fn pointings(ctx: &Context, exp: &Experiment, plan: &Plan, refraction: bool)
         exp,
         plan,
         format!("pointings, refraction {refraction}"),
+        None,
         names,
         false,
         |item, i| {
@@ -537,6 +552,7 @@ pub fn doppler(
         exp,
         plan,
         format!("Doppler, count {count:?}, {link:?}"),
+        None,
         names,
         true,
         |item, i| {
@@ -623,7 +639,8 @@ fn pq(e: impl std::fmt::Display) -> Error {
 /// `doppio.provenance` holds the [`Provenance`] as JSON (crate version, configuration as TOML and
 /// its SHA-256, every data file with its SHA-256, EOP row kinds, ephemeris, stations without
 /// loading coefficients); `doppio.version` and `doppio.config.sha256` repeat two of its fields,
-/// and `doppio.product` is the table's own [`PRODUCT_KEY`] metadata.
+/// and `doppio.product`, `doppio.reference`, `doppio.step` and `doppio.padding` are the table's
+/// own schema metadata ([`PRODUCT_KEY`] and the keys beside it).
 pub fn write_parquet(path: impl AsRef<Path>, table: &RecordBatch, provenance: &Provenance) -> Result<()> {
     let json = serde_json::to_string(provenance).map_err(|e| Error::Other(format!("provenance: {e}")))?;
     write_parquet_metadata(
@@ -637,7 +654,7 @@ pub fn write_parquet(path: impl AsRef<Path>, table: &RecordBatch, provenance: &P
 }
 
 /// Parquet (zstd) with these key-value pairs in the file metadata, plus `doppio.version` and the
-/// table's [`PRODUCT_KEY`].
+/// table's own keys ([`TABLE_KEYS`]).
 pub(crate) fn write_parquet_metadata(
     path: impl AsRef<Path>,
     table: &RecordBatch,
@@ -645,8 +662,10 @@ pub(crate) fn write_parquet_metadata(
 ) -> Result<()> {
     let mut metadata: Vec<KeyValue> = pairs.into_iter().map(|(k, v)| KeyValue::new(k, v)).collect();
     metadata.push(KeyValue::new("doppio.version".to_string(), env!("CARGO_PKG_VERSION").to_string()));
-    if let Some(product) = table.schema_ref().metadata().get(PRODUCT_KEY) {
-        metadata.push(KeyValue::new(PRODUCT_KEY.to_string(), product.clone()));
+    for key in TABLE_KEYS {
+        if let Some(value) = table.schema_ref().metadata().get(key) {
+            metadata.push(KeyValue::new(key.to_string(), value.clone()));
+        }
     }
     let props = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::default()))
@@ -673,10 +692,10 @@ pub fn read_parquet(path: impl AsRef<Path>) -> Result<(RecordBatch, Provenance)>
     let json = value(KEY_PROVENANCE)
         .ok_or_else(|| Error::Missing(format!("{KEY_PROVENANCE} in the metadata of {}", path.display())))?;
     let provenance = serde_json::from_str(&json).map_err(|e| Error::parse(KEY_PROVENANCE, e.to_string()))?;
-    let product = value(PRODUCT_KEY);
+    let own: Vec<(&str, String)> = TABLE_KEYS.iter().filter_map(|&key| Some((key, value(key)?))).collect();
     let (rows, schema) = (meta.num_rows().max(1) as usize, builder.schema().clone());
     let mut batches = builder.with_batch_size(rows).build().map_err(pq)?;
-    let table = match batches.next() {
+    let mut table = match batches.next() {
         Some(batch) => batch.map_err(pq)?,
         None => RecordBatch::new_empty(schema),
     };
@@ -684,13 +703,7 @@ pub fn read_parquet(path: impl AsRef<Path>) -> Result<(RecordBatch, Provenance)>
         return Err(Error::Other(format!("{}: more than one record batch", path.display())));
     }
     // the reader hands out batches without schema metadata: put the table's own back
-    let table = match product {
-        Some(product) => {
-            let schema = table.schema().as_ref().clone().with_metadata([(PRODUCT_KEY, product)]);
-            table.with_schema(Arc::new(schema)).map_err(pq)?
-        }
-        None => table,
-    };
+    table.schema_metadata_mut().extend(own);
     Ok((table, provenance))
 }
 
@@ -734,8 +747,30 @@ impl Dispersive {
 /// source with `u, v, w`, the delay with the dispersive terms as `dispersive` says, phase 0 and
 /// amplitude 1. The station clock is not included (SFXC applies the VEX `$CLOCK` itself). With
 /// `DelFormat::V1 { n_padding }` the table must have been computed with `Plan::padding =
-/// n_padding` seconds at a 1 s step.
+/// n_padding` seconds at a 1 s step. The table's schema metadata ([`REFERENCE_KEY`], [`STEP_KEY`],
+/// [`PADDING_KEY`]) must say so: a table that is not what the file would claim is an error, and
+/// so is a row inside a leap second.
 pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersive) -> Result<Vec<DelTable>> {
+    let bad = |detail: String| Error::parse("SFXC delay table", detail);
+    let own = |key: &str| delays.schema_ref().metadata().get(key).map_or("(absent)", String::as_str);
+    if own(REFERENCE_KEY) != "geocentre" {
+        return Err(bad(format!(
+            "it holds delays against the geocentre, and this table has {REFERENCE_KEY} = {} in its schema metadata. \
+             Compute it with `delays` (Python: `delay_table` without `reference`)",
+            own(REFERENCE_KEY)
+        )));
+    }
+    if let DelFormat::V1 { n_padding } = format
+        && (own(STEP_KEY).parse() != Ok(1.0) || own(PADDING_KEY).parse() != Ok(f64::from(n_padding)))
+    {
+        return Err(bad(format!(
+            "version 1 with {n_padding} s of padding needs delays at a 1 s step with {n_padding} s of padding, and \
+             this table has {STEP_KEY} = {}, {PADDING_KEY} = {} in its schema metadata. Compute it with that plan, \
+             or write version 0",
+            own(STEP_KEY),
+            own(PADDING_KEY)
+        )));
+    }
     let (mjd, sec) = (column::<Int32Array>(delays, "mjd")?, column::<Float64Array>(delays, "sec")?);
     let text = |name| column::<StringArray>(delays, name);
     let (scan, station, source) = (text("scan")?, text("station")?, text("source")?);
@@ -767,6 +802,19 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
             });
         }
         *last = i;
+        // ponytail: a scan across a leap second is refused, not written: its 23:59:60 would get the
+        // tag 86400, which is also 0 h of the next day (two rows, one tag). Write leap-aware tags
+        // once it is known what SFXC expects there; the last leap second was in 2016.
+        if sec.value(i) >= 86_400.0 {
+            return Err(bad(format!(
+                "scan {} of station {} has a row inside a leap second (MJD {}, {} s), which a time tag of the table \
+                 cannot label. Leave the scan out (`doppio sfxc --scan` names the scans to keep)",
+                scan.value(i),
+                station.value(i),
+                mjd.value(i),
+                sec.value(i)
+            )));
+        }
         let block = table.scans.last_mut().unwrap();
         // seconds since 0h of the block's first day keep growing past midnight
         block.time.push((mjd.value(i) - block.mjd) as f64 * 86_400.0 + sec.value(i));
@@ -784,6 +832,22 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
     Ok(tables.into_iter().map(|(t, _)| t).collect())
 }
 
+/// `dir/name` for a file named after input text (the experiment name and the station codes of a
+/// VEX file): `name` must be one plain path component, or the file would land outside `dir`.
+pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf> {
+    if Path::new(name).file_name() != Some(name.as_ref()) {
+        return Err(Error::parse(
+            format!("file name {name:?}"),
+            format!(
+                "a path separator in the experiment name or the station code it is made of would put the file \
+                 outside {}. Rename it (VEX: exper_name, the $STATION def)",
+                dir.display()
+            ),
+        ));
+    }
+    Ok(dir.join(name))
+}
+
 /// Write `<experiment>_<St>.del` for every station of a [`delays`] table into `dir`; returns the
 /// paths. `dispersive` as for [`del_tables`] ([`Dispersive::of`] gives the choice that goes with
 /// a configuration); `legacy_negate_phase` is `[legacy] del_negate_phase` (defect
@@ -799,7 +863,7 @@ pub fn write_del(
     std::fs::create_dir_all(&dir)?;
     let mut paths = Vec::new();
     for table in del_tables(delays, format, dispersive)? {
-        let path = dir.as_ref().join(format!("{experiment}_{}.del", table.station));
+        let path = file_in(dir.as_ref(), &format!("{experiment}_{}.del", table.station))?;
         std::fs::write(&path, table.to_bytes(legacy_negate_phase)?)?;
         paths.push(path);
     }
@@ -809,6 +873,17 @@ pub fn write_del(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file named after VEX text stays in the directory it was meant for. Regression:
+    /// `exper_name = ../review;` put the SFXC tables and their record beside the directory.
+    #[test]
+    fn file_names_from_input_stay_in_the_directory() {
+        let dir = Path::new("out");
+        assert_eq!(file_in(dir, "GR035_Hh.del").unwrap(), dir.join("GR035_Hh.del"));
+        for name in ["../review_Hh.del", "/x_Hh.del", "a/b_Hh.del", "GR035_/.del", ".."] {
+            assert!(file_in(dir, name).is_err(), "{name}");
+        }
+    }
 
     /// A file with several row groups (a table beyond a million rows has them) reads back as one batch.
     #[test]

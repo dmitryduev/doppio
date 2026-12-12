@@ -177,8 +177,8 @@ impl DelTable {
 
     /// Serialise the table. Fails if it cannot be represented: station code not two ASCII
     /// characters, a name longer than 80 bytes, columns of unequal length, a scan name in a legacy
-    /// table, or a data row with `t == 0` and `delay == 0` (the reader would take it for the
-    /// end of the scan: shift the scan's `mjd` back by one day or drop the row).
+    /// table, negative padding, or a data row with `t == 0` and `delay == 0` (the reader would take
+    /// it for the end of the scan: shift the scan's `mjd` back by one day or drop the row).
     ///
     /// `legacy_negate_phase` reproduces LEGACY defect B29 (pypride `classes.py:2488-2495`,
     /// `bindel.dump`): the phase column is written with the opposite sign, so a read/write round trip
@@ -193,6 +193,10 @@ impl DelTable {
             DelFormat::Legacy => out.extend_from_slice(&3i32.to_le_bytes()),
             DelFormat::V0 => {
                 out.extend_from_slice(&[11i32.to_le_bytes(), 0i32.to_le_bytes(), 0i32.to_le_bytes()].concat())
+            }
+            // (the reader refuses such a header too)
+            DelFormat::V1 { n_padding } if n_padding < 0 => {
+                return Err(bad(format!("{n_padding} s of padding: a version-1 table has 0 or more")));
             }
             DelFormat::V1 { n_padding } => {
                 out.extend_from_slice(&[11i32.to_le_bytes(), 1i32.to_le_bytes(), n_padding.to_le_bytes()].concat())
