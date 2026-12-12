@@ -1095,8 +1095,9 @@ pub fn plan(
     let (a, b) = runs.iter().map(|&(a, b)| (a, b)).find(|&(a, _)| at(a) == window.start).expect("the window of a run");
     let mid = (a + b) / 2;
     let largest = out.stations.iter().filter_map(|s| s.diameter).fold(0.0, f64::max);
-    // sensitivity is that of the baselines that can observe: a station that is never up in the
-    // window is in no scan, and must not be the strong end of the baseline that has to detect
+    // sensitivity is that of the baselines that observe the target: a station that never has it
+    // up in the window is in no target scan (the scheduler still puts it on a fringe finder or a
+    // calibrator it reaches), and must not be the strong end of the baseline that has to detect
     // ponytail: up at some time in the window counts in full, also a station that sets after its
     // first minutes. Baselines per scan (see `Snr::weakest`) when such an array is planned.
     let in_window = |i: usize| out.windows[0].stations.contains(&out.stations[i].code);
