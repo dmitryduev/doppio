@@ -1001,7 +1001,7 @@ fn uv(e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
     c.render(buf);
     put(buf, plot, 1, 0, "v ↑  u →", theme::muted());
     let line = format!(
-        " {} stations · {live} of {} baselines on source now · longest {:.0} Mλ = {:.0} km: λ/B = {:.2} mas ",
+        " {} stations · {live} of {} baselines co-visible now · longest {:.0} Mλ = {:.0} km: λ/B = {:.2} mas ",
         tracks.len(),
         pairs.len(),
         longest / 1e6,

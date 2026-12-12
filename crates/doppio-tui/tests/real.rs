@@ -71,7 +71,7 @@ fn gr035_scene_equals_direct_facade_calls() {
     let bl = &s.baselines[b];
     let (o_hh, o_ys) = (observer(&ctx, &exp, "Hh", t0), observer(&ctx, &exp, "Ys", t0));
 
-    // 2013-12-29 02:00, 06:00 and 07:10 UTC (the fly-by): Europe and South Africa on source
+    // 2013-12-29 02:00, 06:00 and 07:10 UTC (the fly-by): Mars Express up over Europe and South Africa
     for i in [50, 74, 81] {
         let (utc, f) = (pipeline.epochs()[i], pipeline.carrier()[i]);
         // delays: the baseline is the difference of two geocentric delays for the same wavefront
@@ -142,6 +142,15 @@ fn gr035_scene_equals_direct_facade_calls() {
             }
         }
     }
+    // observing is being scheduled on the target, not on a calibrator: a scan on Mars Express with the station
+    // overlaps the step around every such sample (the uv coverage and the beam are summed over these)
+    let on_target = |j: usize, i: usize| {
+        let (lo, hi) = ((i as f64 - 0.5) * s.time.step, (i as f64 + 0.5) * s.time.step);
+        s.scans.iter().any(|x| x.near_field && x.stations.contains(&j) && x.t_start < hi && x.t_stop > lo)
+    };
+    let observing = (0..s.n_rx()).flat_map(|j| (0..n).map(move |i| (j, i))).filter(|&(j, i)| s.observing(j, i));
+    let off: Vec<(usize, usize)> = observing.clone().filter(|&(j, i)| !on_target(j, i)).collect();
+    assert!(observing.count() > 100 && off.is_empty(), "observing during scans on other sources only: {off:?}");
     // the store listing behind the scene: every file with its size
     assert!(s.data.iter().any(|d| d.name.ends_with("de440s.bsp") && d.bytes > 30_000_000));
     assert!(s.data.iter().any(|d| d.name == "GR035.vix") && s.data.iter().all(|d| d.bytes > 0));
@@ -187,6 +196,12 @@ fn gr035_scene_equals_direct_facade_calls() {
     app.still("mission", 0.5).unwrap();
     let text = export::text(&export::frame(&app, 160, 48));
     assert!(text.contains("legacy Δ") && text.contains("Mars Express (MEX)") && text.contains("579 scans, 220 on MEX"));
+    // the count at the cursor follows the scan that runs there: 06:05 UTC is on the calibrator, 06:07 on the target
+    for (utc, source, on) in [(1_388_297_100.0, "J1232-0224", 0), (1_388_297_220.0, "M363-0600", 9)] {
+        app.still("mission", (utc - app.scene.time.epoch_unix) / app.scene.time.span()).unwrap();
+        let text = export::text(&export::frame(&app, 160, 48));
+        assert!(text.contains(source) && text.contains(&format!("on target  {on} of 29 telescopes")), "{text}");
+    }
 }
 
 /// Missing data is the facade's error, with the file, the store and the URL, and a hint at `doppio data fetch`.

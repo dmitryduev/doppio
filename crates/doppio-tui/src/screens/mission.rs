@@ -169,19 +169,26 @@ fn readouts(app: &App, buf: &mut Buffer, area: Rect) {
         let style = if d < 1e6 { theme::fg(theme::HOT).add_modifier(Modifier::BOLD) } else { theme::text() };
         lines.push(kv(&moon.name, Span::styled(format!("{:.0} km away", d / 1e3), style)));
     }
-    if let Some(scan) = s.scan_at(app.t) {
+    let scan = s.scan_at(app.t);
+    if let Some(scan) = scan {
         let state = if app.t < scan.t_stop { "" } else { ", over" };
         let style = if scan.near_field { theme::fg(theme::SIGNAL) } else { theme::fg(theme::CREMA) };
         lines.push(kv("scan", Span::styled(format!("{} {}{state}", scan.name, scan.source), style)));
     }
-    let n_on = (0..s.n_rx()).filter(|&j| s.station_series[j].visible[i]).count();
-    lines.push(kv("on source", text(format!("{n_on} of {} telescopes", s.n_rx()))));
-    // Elevation bars for whoever is on source; a tall panel keeps its last rows for a Doppler strip.
+    // On the target at the cursor: `Scene::observing` holds for the whole step around a sample, in which the array
+    // may go to the calibrator and back, so under a schedule the scan named above has the last word.
+    let running = scan.filter(|x| app.t < x.t_stop);
+    let on = |j: usize| running.is_some_and(|x| x.near_field && x.stations.contains(&j)) || s.scans.is_empty();
+    let n_on = (0..s.n_rx()).filter(|&j| s.observing(j, i) && on(j)).count();
+    lines.push(kv("on target", text(format!("{n_on} of {} telescopes", s.n_rx()))));
+    // Elevation bars for whoever has the target up, scheduled on it or not, under a count of their own; a tall
+    // panel keeps its last rows for a Doppler strip.
     let strip = inner.height >= 26 && !st.doppler.is_empty();
     let room = (inner.height as usize).saturating_sub(lines.len() + 1 + if strip { 9 } else { 0 });
     if room >= 3 {
-        lines.push(Line::raw(""));
-        lines.extend(ui::on_source(app, inner.width, room - 1));
+        let n_up = (0..s.n_rx()).filter(|&j| s.station_series[j].visible[i]).count();
+        lines.push(kv("target up", text(format!("at {n_up}, by elevation:"))));
+        lines.extend(ui::target_up(app, inner.width, room - 1));
     }
     let chart_rows = if strip { (inner.height as usize).saturating_sub(lines.len() + 1).min(16) as u16 } else { 0 };
     Paragraph::new(lines).render(inner, buf);

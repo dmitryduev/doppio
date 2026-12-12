@@ -106,7 +106,9 @@ predictions where they reach, the UT1 = UTC stand-in beyond, GPT3 troposphere, n
 uplink table, so there is no Doppler. Every frame is badged PLANNED, or PLANNING GRADE beyond the predictions;
 `backspace` returns to the plan. The same from the command line, for a file written earlier or by `doppio plan`:
 `crema juic27060.vex --craft juice --near-field 'JUIC*'`. The frequency set-up of the file is a template and
-nothing validated it against a field system (see the CLI page).
+nothing validated it against a field system (see the CLI page). `e` and `o` write the plan for the request on
+screen and no other: while the plan that is held still answers the request before the last change, or the array
+is empty, nothing is written and the status line says why.
 
 ![opened](docs/explore-plan-opened.svg)
 

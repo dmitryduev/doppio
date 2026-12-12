@@ -97,7 +97,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
             mark(buf, unit_of(j), "○", theme::muted(), None);
         }
     }
-    let legend = format!(" ● on source  ○ below limit  ▲ uplink  ✦ sub-{code} point  ☼ sub-solar point ");
+    let legend = format!(" ● target up  ○ below limit  ▲ uplink  ✦ sub-{code} point  ☼ sub-solar point ");
     if usize::from(inner.width) > legend.chars().count() {
         put(buf, inner, 0, i32::from(inner.height) - 1, &legend, theme::muted());
     }
@@ -109,7 +109,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
             Line::from(vec![Span::styled(format!(" {k:<10}"), theme::label()), Span::styled(v, theme::text())])
         };
         let state = if ss.visible[i] {
-            Span::styled("on source", theme::fg(theme::GOOD))
+            Span::styled("target up", theme::fg(theme::GOOD))
         } else if s.target.occulted[i] && ss.el[i] > st.min_el {
             Span::styled(format!("occulted by {}", s.bodies[s.target.center].name), theme::fg(theme::HOT))
         } else {
@@ -144,7 +144,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
         // The local sky takes the lower part of a tall panel; the elevation bars get what is left in between.
         let dial = if inner.height >= 30 { (inner.width / 2 + 1).min(inner.height - 18) } else { 0 };
         let room = (inner.height as usize).saturating_sub(lines.len() + 1 + dial as usize);
-        lines.extend(ui::on_source(app, inner.width, room));
+        lines.extend(ui::target_up(app, inner.width, room));
         Paragraph::new(lines).render(inner, buf);
         if dial > 0 {
             sky(app, buf, Rect { y: inner.bottom() - dial, height: dial, ..inner });
@@ -262,7 +262,7 @@ pub fn earth(c: &mut Braille, o: &Ortho, sun: Option<V3>) {
 }
 
 /// The target's path across the sky of the selected station: zenith in the centre, horizon on the rim, north up
-/// and east right as on a compass. The path is bright while the station is on source.
+/// and east right as on a compass. The path is bright while the station can see the target.
 fn sky(app: &App, buf: &mut Buffer, area: Rect) {
     let (s, x, j) = (&app.scene, app.idx(), app.sel);
     let (st, ss) = (&s.stations[j], &s.station_series[j]);

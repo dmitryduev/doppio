@@ -442,6 +442,14 @@ fn toggle(e: &mut Explore) {
 /// Writes the VEX file of the plan into the working directory and returns what opens it in experiment mode.
 fn write(e: &mut Explore) -> Option<Options> {
     let plan = match &e.plan.outcome {
+        // a row or the array changed and the new plan is not in yet, or the array is empty: the plan that is
+        // held answers another request than the one on screen, and its file would be taken for this one
+        Some(Ok(o)) if request(e).as_ref() != Some(&o.plan.request) => {
+            let why = "nothing written: this plan is not for the request on screen. Wait for the new plan (an \
+                       empty array gets none: x takes a station in), then e or o again.";
+            e.plan.wrote = Some(Err(why.into()));
+            return None;
+        }
         Some(Ok(o)) if !o.plan.scans.is_empty() => &o.plan,
         Some(Ok(o)) => {
             let why = o.plan.notes.last().cloned().unwrap_or_default();

@@ -16,7 +16,7 @@ spacecraft 1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes
 
 | ![crema, the globe: the Earth as Mars Express sees it, with the telescopes of GR035](crates/doppio-tui/docs/globe.svg) | ![crema, the orrery: the Mars system as seen from Earth at the fly-by of Phobos](crates/doppio-tui/docs/orrery-mars.svg) |
 |---|---|
-| The Earth as Mars Express saw it at 06:05 UTC, and who was on source | 07:09:49 UTC: Mars Express meets Phobos, seen from Earth, to scale |
+| The Earth as Mars Express saw it at 06:05 UTC, and who had the spacecraft in the sky | 07:09:49 UTC: Mars Express meets Phobos, seen from Earth, to scale |
 | ![crema, the spacecraft library: JUICE in the solar system on 2027-03-01, with its card](crates/doppio-tui/docs/explore-juice.svg) | ![crema, the station catalogue: the European VLBI Network on the globe, Effelsberg selected](crates/doppio-tui/docs/explore-juice-evn.svg) |
 | JUICE on 2027-03-01, 0.56 au away: one of 31 spacecraft in the library | The EVN: 24 of the 238 stations in the catalogue |
 
@@ -219,7 +219,7 @@ spacecraft and the stations, and its Plan tab is `doppio plan` in pictures. `?` 
 |---|---|
 | The inner solar system on the day: Mars 11.6 light-minutes from Earth | The orbit of Mars Express about Mars, 7 hours a lap, to scale |
 | ![crema, the sky around JUICE with calibrators and its track over four days](crates/doppio-tui/docs/explore-juice-sky.svg) | ![crema, the uv-plane: coverage of GR035 and its dirty beam](crates/doppio-tui/docs/uv.svg) |
-| The sky around JUICE: calibrators of the RFC, 3C 279 under two degrees away | The uv coverage of GR035 and the beam it makes, 0.84 × 0.63 mas |
+| The sky around JUICE: calibrators of the RFC, 3C 279 under two degrees away | The uv coverage of GR035 on Mars Express and the beam it makes, 0.83 × 0.65 mas |
 
 The rest of the gallery, every screen with its keys: [crates/doppio-tui/README.md](crates/doppio-tui/README.md).
 

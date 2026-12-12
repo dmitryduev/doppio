@@ -27,8 +27,8 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ az / el Hh 308.9° / 55│  [  ]      slower / faster: ×14400 down through ×0 to ×−14400        │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆───     │
 │ altitude   634 km abov│  ←  →      scrub time (Shift: ×10; Home / End: the ends; 0: now)     │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆───    │
 │ Phobos     10184 km aw│  ↑  ↓      select a station, defect or row                           │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆── │
-│ on source  10 of 29 te│  r         swap the selected and the reference station               │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
-│                       │  enter     maximise the main view, esc to restore                    │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ on target  10 of 29 te│  r         swap the selected and the reference station               │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ target up  at 10, by e│  enter     maximise the main view, esc to restore                    │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ Hh ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ │  mouse     wheel scrubs, click a tab                                 │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ Ys ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 47│  ?         this help; any key closes it                              │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ Mc ▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 42° │  q         quit                                                      │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│

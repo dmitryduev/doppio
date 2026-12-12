@@ -883,18 +883,24 @@ impl Pipeline {
             .collect();
         let mut series: Vec<StationSeries> = Vec::new();
         for (j, d) in details.iter().enumerate() {
-            // a sample is scheduled if a scan with the station overlaps the step around it
-            let scheduled = (0..n).map(|i| {
+            // a sample is scheduled if a scan with the station overlaps the step around it, and on the target if
+            // such a scan is on the target
+            // ponytail: one flag per step: a step in which the array goes to the calibrator and back is on the
+            // target throughout, with the uv point of its sample. Per-station data intervals if the uv tracks or
+            // the beam are ever read to better than a step.
+            let scheduled = |i: usize, on_target: bool| {
                 let (lo, hi) = ((i as f64 - 0.5) * step, (i as f64 + 0.5) * step);
-                scans.iter().any(|s| s.t_start < hi && s.t_stop > lo && s.stations.contains(&j))
-            });
+                let mine = |s: &&Scan| s.stations.contains(&j) && (s.near_field || !on_target);
+                scans.iter().filter(mine).any(|s| s.t_start < hi && s.t_stop > lo)
+            };
             let moves = |y: &&Vec<f64>| y.iter().any(|x| x.is_finite() && *x != 0.0);
             let terms = DOPPLER_TERMS.iter().zip(&d.doppler).filter(|(_, y)| moves(y));
             series.push(StationSeries {
                 az: d.az.clone(),
                 el: d.el.clone(),
                 visible: (0..n).map(|i| d.el[i] > 0.0 && !tg.occulted[i]).collect(),
-                scheduled: scheduled.collect(),
+                scheduled: (0..n).map(|i| scheduled(i, false)).collect(),
+                on_target: (0..n).map(|i| scheduled(i, true)).collect(),
                 doppler: if has_uplink { d.shift.clone() } else { vec![] },
                 terms: terms.map(|(name, y)| Term { name, y: y.clone() }).collect(),
                 tx: d.tx.iter().map(|k| k.map(|k| tx_index[k])).collect(),
@@ -909,6 +915,7 @@ impl Pipeline {
             series.push(StationSeries {
                 visible: (0..n).map(|i| el[i] > 0.0 && !tg.occulted[i]).collect(),
                 scheduled: (0..n).map(on_air).collect(),
+                on_target: vec![false; n],
                 az,
                 el,
                 doppler: vec![],

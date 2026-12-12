@@ -179,6 +179,9 @@ pub struct StationSeries {
     pub visible: Vec<bool>,
     /// The station takes part in a scan (on any source) at this sample. Equal to `visible` without a schedule.
     pub scheduled: Vec<bool>,
+    /// The station takes part in a scan on the target (`Scan::near_field`) at this sample: `scheduled` without
+    /// the calibrator scans. Equal to `visible` without a schedule; never set for an uplink-only station.
+    pub on_target: Vec<bool>,
     /// Doppler shift [Hz]: received carrier minus the carrier transmitted one round-trip light time earlier times
     /// the turnaround ratio. Sum of `terms`; NaN where no uplink reaches the sample; empty without a link.
     pub doppler: Vec<f64>,
@@ -387,15 +390,16 @@ impl Scene {
         let (a, b) = (s1.min(s2), s1.max(s2));
         self.baselines.iter().position(|bl| bl.a == a && bl.b == b).map(|i| (i, s1 > s2))
     }
-    /// Series of whether stations `a` and `b` are both on source.
+    /// Series of whether stations `a` and `b` both have the target above their limit and not occulted.
     pub fn covisible(&self, a: usize, b: usize) -> Vec<bool> {
         let (va, vb) = (&self.station_series[a].visible, &self.station_series[b].visible);
         va.iter().zip(vb).map(|(a, b)| *a && *b).collect()
     }
-    /// Station `j` observes the target at sample `i`: scheduled, and the target above its limit and not occulted.
+    /// Station `j` observes the target at sample `i`: scheduled on it (a scan on a calibrator does not count), and
+    /// the target above its limit and not occulted.
     pub fn observing(&self, j: usize, i: usize) -> bool {
         let st = &self.station_series[j];
-        st.visible.get(i) == Some(&true) && st.scheduled.get(i) == Some(&true)
+        st.visible.get(i) == Some(&true) && st.on_target.get(i) == Some(&true)
     }
     /// Uplink segment transmitting at time `t` [s since epoch].
     pub fn uplink_at(&self, t: f64) -> Option<&UplinkSegment> {
@@ -474,6 +478,7 @@ impl Scene {
                 el: vec![0.0],
                 visible: vec![false],
                 scheduled: vec![false],
+                on_target: vec![false],
                 doppler: vec![],
                 terms: vec![],
                 tx: vec![None],

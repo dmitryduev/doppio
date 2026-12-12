@@ -234,7 +234,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
     put(buf, inner, i32::from(inner.width) - 2, i32::from(inner.height) / 2 - 1, "u", theme::muted());
     put(buf, inner, i32::from(inner.width) / 2 + 1, 0, "v", theme::muted());
     let foot = if inner.width >= 44 {
-        format!("{now} baselines on source · {points} uv points")
+        format!("{now} baselines on target · {points} uv points")
     } else {
         format!("{now} bl · {points} pts")
     };
@@ -255,7 +255,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
             inner,
             i32::from(inner.width) / 2,
             i32::from(inner.height) / 2,
-            "no baseline on source yet",
+            "no baseline on target yet",
             theme::muted(),
         );
     } else {
@@ -303,7 +303,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
             kv("longest", format!("{:.0} km = {:.0} Mλ", longest / 1e3, longest / lambda / 1e6)),
             kv("λ / B", format!("{:.2} mas", lambda / longest * MAS)),
             Line::raw(""),
-            kv("on source", format!("{now} of {} baselines", s.baselines.len())),
+            kv("on target", format!("{now} of {} baselines", s.baselines.len())),
             kv("uv points", format!("{points}")),
             kv("summed", format!("{} (every {STRIDE}rd sample)", app.beam.n)),
         ];

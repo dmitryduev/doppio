@@ -929,10 +929,17 @@ fn plan_tab_from_an_offline_plan() {
     press(&mut app, KeyCode::Char('x'));
     assert_eq!(app.explore.as_ref().unwrap().plan.picked.len(), 6, "two stations of the rest joined, one by one");
 
-    // the VEX file of the plan that is there, and the experiment it opens
+    // the plan that is held answers the request before these changes: nothing of it is written
     let dir = std::env::temp_dir().join(format!("crema-plan-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     app.explore.as_mut().unwrap().plan.dir = dir.clone();
+    press(&mut app, KeyCode::Char('e'));
+    let e = app.explore.as_ref().unwrap();
+    assert!(matches!(&e.plan.wrote, Some(Err(why)) if why.starts_with("nothing written")), "{:?}", e.plan.wrote);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "a file of the plan for another request");
+    // the VEX file of the plan for the request on screen, and the experiment it opens
+    let plan = mock_plan_for(&plan::request(e).unwrap());
+    app.apply(Msg::Explore(Reply::Plan(Ok(Box::new(Outcome::new(plan))))));
     press(&mut app, KeyCode::Char('o'));
     let opts = app.depart().expect("the planned experiment to open");
     let exp = Experiment::parse(&std::fs::read_to_string(&opts.vex).unwrap()).unwrap();

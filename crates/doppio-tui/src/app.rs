@@ -63,7 +63,7 @@ impl Screen {
                 "Who can see the target when, who observes, who is transmitting, and what the link is doing right now."
             }
             Screen::Orrery => "Where everything is, with light pulses that take the true light time there and back.",
-            Screen::Globe => "The Earth from the spacecraft: day and night, who is on source, and the baselines.",
+            Screen::Globe => "The Earth from the spacecraft: day and night, who has it in the sky, and the baselines.",
             Screen::Wavefront => {
                 "Why near-field VLBI needs its own model: a curved wavefront against a quasar's plane wave."
             }

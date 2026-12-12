@@ -4,7 +4,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 ---
  crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
 ╭ wavefront · curved and plane fronts ─╮╭ delays from Ys ──────────────────────╮
-│     ⠑⠢⣄↑ MEX, drawn at 3.3 R⊕⣠⠔⠊     ││ Ys → Hh  both on source              │
+│     ⠑⠢⣄↑ MEX, drawn at 3.3 R⊕⣠⠔⠊     ││ Ys → Hh  target up at both           │
 │⢆⡀      ⠉⠒⠤⣀⡀            ⢀⣀⠤⠒⠉      ⢀⡰││ plane wave   -1.841751 ms            │
 │⠂⠘⠢⢆⠐✦⠂⠐ ⠂⠐ ⠊⠙⠑⠒⠒⠒⠒⠒⠒⠒⠒⠊⠋⠑✦⠂⠐ ⠂⠐ ⠂⡰⠔⠃⠐││ curved front -1.841794 ms            │
 │   ⠈⠑⠢⢄⡀ ·                    ⢀⡠⠔⠊⠁   ││ difference   -43.36 ns = -365 turns  │

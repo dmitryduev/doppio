@@ -164,7 +164,7 @@ fn terms(app: &App, buf: &mut Buffer, area: Rect, win: (f64, f64)) {
 fn waterfall(app: &App, buf: &mut Buffer, area: Rect) {
     let (s, x) = (&app.scene, app.idx());
     let which = app.waterfall.min(WATERFALL.len() - 1);
-    // The delay series behind the fringes [s], who it belongs to, and when that baseline is on source.
+    // The delay series behind the fringes [s], who it belongs to, and when both its stations see the target.
     let (tau, pair, live): (Vec<f64>, String, Vec<bool>) = match baseline(app) {
         Some((_, _, live)) if which == 4 => (legacy_delay(app), name(app), live),
         Some((b, sign, live)) => {
@@ -185,7 +185,7 @@ fn waterfall(app: &App, buf: &mut Buffer, area: Rect) {
         return;
     }
     let img = Rect { height: inner.height - 1, ..inner };
-    // One time span for the whole experiment: the longest whose fastest fringe, while the baseline is on source,
+    // One time span for the whole experiment: the longest whose fastest fringe, while both stations see the target,
     // still takes six pixels per turn. With the span fixed, the fringes visibly speed up and slow down.
     let step = s.time.step;
     let rate = |k: usize| ((tau[(k + 1).min(tau.len() - 1)] - tau[k]) / step * (f0 + bw / 2.0)).abs();

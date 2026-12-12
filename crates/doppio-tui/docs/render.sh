@@ -18,7 +18,7 @@ svg() {
         --export-svg "crates/doppio-tui/docs/$name.svg" --size 160x48 "$@"
 }
 svg boot --screen boot --t 1
-svg mission --screen mission
+svg mission --screen mission --t 0.50134    # 06:07 UTC: in a Mars Express scan (06:05 is on the calibrator)
 svg orrery --screen orrery
 svg orrery-mars --screen orrery --zoom 1 --t 0.5435    # 07:09 UTC: the Phobos fly-by
 svg orrery-moon --screen orrery --zoom 2

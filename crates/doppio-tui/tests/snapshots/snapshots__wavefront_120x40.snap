@@ -4,7 +4,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 ---
  crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wave  5 Obs  6 uv  7 Bugs  8 Data  9 Papers
 ╭ wavefront · curved and plane fronts ─────────────────────────────────────────╮╭ delays from Ys ──────────────────────╮
-│⠁⠈ ⠁⠈ ⠉⠣⡄⠁⠈⠈ ⠈ ⠁⠈⠉↑ Mars Express, drawn 3.3 Earth radii away⠉⠈ ⠁⠈ ⠁⠈ ⢡⠜⠁⠁⠈ ⠁⠈ ││ Ys → Hh  both on source              │
+│⠁⠈ ⠁⠈ ⠉⠣⡄⠁⠈⠈ ⠈ ⠁⠈⠉↑ Mars Express, drawn 3.3 Earth radii away⠉⠈ ⠁⠈ ⠁⠈ ⢡⠜⠁⠁⠈ ⠁⠈ ││ Ys → Hh  target up at both           │
 │⢆       ⠈⠱⢄         ⠈⠑⠢⣀⡀                    ∙·· .   ⢀⣀⠔⠊⠁∙        ⡠⠎⠁       ⡰││ plane wave   -1.841751 ms            │
 │ ⠑⢄  ✦     ⠙⠢⢄        ∙ ⠈⠉⠒⠢⠤⢄⣀⣀              ⣀⣀⡠⠤⠔⠒⠉⠁          ⡠⠔⠋        ⡠⠊ ││ curved front -1.841794 ms            │
 │⠂⠐ ⠛⠴⡀⠂⠂ ⠂⠐⠐ ⠘⠑⠢⢔ ⠂⠐ ⠂⠐ ⠂⠐ ⠂⠐ ⠂⠐⠉⠋⠙⠑⠒⠒⠒⠒⠒⠒⠊⠙⠉⠋⠐ ⠂⠐ ⠂⠐ ⠂⠐ ⠂⠐ ⠂⡰⠔⠊⠑ ⠂⠐ ⠂⠐ ⢂⠴⠋⠂⠐ ││ difference   -43.36 ns = -365 turns  │

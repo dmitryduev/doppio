@@ -420,6 +420,7 @@ impl Scene {
                     az: s.az.clone(),
                     el: s.el.clone(),
                     scheduled: visible.clone(),
+                    on_target: visible.clone(),
                     visible,
                     doppler,
                     terms,

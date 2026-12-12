@@ -259,7 +259,7 @@ fn table(app: &App, buf: &mut Buffer, area: Rect) {
         lines.extend([
             Line::from(vec![
                 Span::styled(format!(" {reference} → {}", s.stations[j].code), theme::strong()),
-                Span::styled(if on(j) { "  both on source" } else { "  not co-visible" }, theme::muted()),
+                Span::styled(if on(j) { "  target up at both" } else { "  not co-visible" }, theme::muted()),
             ]),
             kv("plane wave", format!("{:+.6} ms", pw * 1e3), theme::fg(theme::CREMA)),
             kv("curved front", format!("{:+.6} ms", (pw + cv) * 1e3), theme::fg(theme::SIGNAL)),

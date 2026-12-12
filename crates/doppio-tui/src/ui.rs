@@ -463,8 +463,9 @@ pub fn with_side(app: &App, area: Rect, side: u16, min_main: u16) -> (Rect, Rect
     (main, panel)
 }
 
-/// Who is on source right now, as elevation bars, highest first: at most `rows` lines for a panel `width` wide.
-pub fn on_source(app: &App, width: u16, rows: usize) -> Vec<Line<'static>> {
+/// Who has the target up right now (scheduled on it or not), as elevation bars, highest first: at most `rows`
+/// lines for a panel `width` wide.
+pub fn target_up(app: &App, width: u16, rows: usize) -> Vec<Line<'static>> {
     let (s, i, x) = (&app.scene, app.i(), app.idx());
     let mut up: Vec<usize> = (0..s.n_rx()).filter(|&j| s.station_series[j].visible[i]).collect();
     up.sort_by(|&a, &b| s.station_series[b].el[i].total_cmp(&s.station_series[a].el[i]));
