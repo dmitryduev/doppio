@@ -1,5 +1,7 @@
 """doppio.fringe on GR035 T6Zc spectra: frifit 2015 with its defects, and the default."""
 
+import re
+
 import pyarrow as pa
 import pyarrow.parquet
 
@@ -20,6 +22,7 @@ def test_fringe_cal5(tmp_path):
     assert default.column("delay").to_pylist() == t.column("delay").to_pylist()
     delay_txt, phase_txt = legacy.frifit_text()
     assert "2013-12-28T22:42:13.000000     -22.494" in delay_txt
+    assert re.search(r"Produced by doppio \S+ on \d{4}-\d\d-\d\dT[\d:.]+ UTC", delay_txt)
     legacy.write_parquet(tmp_path / "cal5.parquet")
     assert pa.parquet.read_table(tmp_path / "cal5.parquet").num_rows == 10
     assert len(legacy.provenance["inputs"]) == 3

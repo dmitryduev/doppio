@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayIterator, ArrayRef, RecordBatch, StructArray};
 use arrow_schema::Field;
+use doppio::doppio_core::{Epoch, Utc};
 use doppio::doppio_fringe::Peak;
 use doppio::doppio_fringe::flag::Flagging;
 use doppio::doppio_fringe::legacy::FringeOptions;
@@ -79,7 +80,10 @@ impl FringeTable {
     }
     /// frifit's two text files: (delay.txt, phase.txt) contents, kept points only.
     fn frifit_text(&self) -> (String, String) {
-        self.fringes.frifit_text("(Python)")
+        // stamped with the time of the call, as `doppio fringe --txt` stamps its files
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+        let utc: Epoch<Utc> = Epoch::from_mjd(40587.0 + now / 86400.0);
+        self.fringes.frifit_text(utc.to_string().trim_end_matches(" UTC"))
     }
 }
 

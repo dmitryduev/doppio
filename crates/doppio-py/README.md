@@ -2,8 +2,10 @@
 
 doppio (DOPPler + Interferometric Observables) computes what is needed to observe a spacecraft with
 radio telescopes: VLBI delays in the far and the near field, one-, two- and three-way Doppler,
-pointings and uvw, and the delay tables of the SFXC correlator. It is a Rust rewrite of pypride, the
-code behind the PRIDE experiments of Duev et al. (2012, A&A 541, A43; 2016, A&A 593, A34).
+pointings and uvw, and the delay tables of the SFXC correlator. After the correlator it fits the
+fringes (`doppio fringe`: from correlated spectra to residual delays and phases). It is a Rust rewrite
+of pypride, the code behind the PRIDE experiments of Duev et al. (2012, A&A 541, A43; 2016, A&A 593,
+A34), and of frifit, its fringe fitter.
 
 One install gives three things:
 

@@ -521,9 +521,10 @@ proposals file with `Proposals::load`, checks every request, and writes the deci
 `doppio.fringe(spectra_dir, experiment, st1, st2, source)` does what `doppio fringe` does (docs/CLI.md) and
 returns a `FringeTable`: an Arrow table (`pyarrow.table(t)`, `polars.DataFrame(t)`) with `write_parquet`,
 `provenance` and `frifit_text()`. `frifit=["all"]` switches frifit's defects back on; `flagging` is
-`"robust"` (the default) or `"none"`. A file written by `write_parquet` carries its provenance under
-`doppio.fringe.provenance` and is read back with `pyarrow.parquet.read_table`; `doppio.read_parquet`
-reads the product tables of a context and refuses it.
+`"robust"` (the default) or `"none"`. A file written by `write_parquet` carries its provenance in the
+file metadata under `doppio.fringe.provenance` (`pyarrow.parquet.read_metadata(path).metadata`); its
+rows are read back with `pyarrow.parquet.read_table`. `doppio.read_parquet` reads the product tables
+of a context and refuses it.
 
 ```python
 exp = doppio.Experiment("crates/doppio-io/tests/data/GR035.vix")
