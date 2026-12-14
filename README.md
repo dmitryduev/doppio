@@ -24,7 +24,7 @@ spacecraft 1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes
 
 One install gives three ways in: `doppio` on the command line, `doppio` in Python, and `crema`, the
 terminal UI on top. It is a rewrite, in Rust, of [pypride](https://github.com/dmitryduev/pypride), my
-PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.1, MIT, written with an AI coding
+PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.2, MIT, written with an AI coding
 assistant: the fine print is [further down](#before-you-rely-on-it), at full size.
 
 ## Try it
@@ -249,7 +249,7 @@ in `crema`. If you are an agent, start there.
 
 ## Before you rely on it
 
-- Version 0.1, first released on 2026-11-30, developed on macOS with CI on Linux.
+- Version 0.2; the first release was on 2026-11-30. Developed on macOS with CI on Linux.
 - The SFXC tables were read back by two independent readers. No correlation was run on them.
 - doppio and its [verification reports](docs/VERIFICATION.md) were written with an AI coding assistant
   (Claude Code) under my direction. A "referee" in those reports is an independent automated pass that
