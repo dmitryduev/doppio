@@ -798,6 +798,7 @@ fn station_kernels() {
     config.stations.earth_fixed_is_itrf93 = true;
     // an alias may name a station that only the kernel has
     config.stations.aliases.insert("NNO2".into(), "NEW_NORCIA2".into());
+    config.stations.prefer_kernel = vec!["NNO2".into()];
     let ctx = context(config, t.shift(-600.0), t.shift(600.0));
     let (ht, orbiter, uplink) = (ctx.observer("HART15M").unwrap(), ctx.target("-41").unwrap(), Ramp::constant(7.166e9));
     let from = |name: &str| {

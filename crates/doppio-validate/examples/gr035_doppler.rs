@@ -192,7 +192,7 @@ fn rob_orbit(c: &mut Config) {
     c.spacecraft[0] = SpacecraftConfig {
         name: "mex".into(),
         id: Some(-41),
-        kernels: vec!["kernels/esa/MEX_ROB_130101_131231_001.BSP".into()],
+        kernels: vec!["esa/MARS-EXPRESS/spk/MEX_ROB_130101_131231_001.BSP".into()],
         ..Default::default()
     };
 }

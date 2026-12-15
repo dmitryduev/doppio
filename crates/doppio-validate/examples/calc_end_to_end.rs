@@ -1316,6 +1316,9 @@ fn stage_c(lab: &Lab) -> Result<Value> {
     // The ionosphere is off: the X-band delays carry their own dual-band calibration.
     let mut c = Config::default();
     c.data.offline = true;
+    // The comparison below uses C04 directly. Extending its span with finals
+    // would admit sessions that the reference series cannot evaluate.
+    c.eop.series = doppio::config::EopSource::C04;
     c.media.ionosphere = IonosphereModel::Off;
     c.media.troposphere = lab.troposphere();
     let ctx = match lab.context(c.clone(), None, &[]) {
@@ -1426,6 +1429,9 @@ fn stage_c(lab: &Lab) -> Result<Value> {
     let used: Vec<usize> = (0..n)
         .filter(|&i| s.obs.delay_flag[i] == 0 && s.obs.iono_flag[i] == 0 && s.obs.iono_delay[i].is_finite())
         .collect();
+    if used.is_empty() {
+        return Ok(json!({ "not_run": "no usable dual-band delay observations" }));
+    }
     let cable: Vec<f64> = used
         .iter()
         .map(|&i| {

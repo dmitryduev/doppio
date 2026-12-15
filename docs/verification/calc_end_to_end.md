@@ -87,13 +87,13 @@ delay: replacing the matched ephemeris by DE440 changes the delay by at most 0.0
   values there equal the ERFA matrix form `xys00a` (referee check), so this too is a sub-microarcsecond
   difference between two realisations.
 * **Calc reads its EOP table with TT as the time argument.** The table (`Solve/CalcERP`) holds USNO
-  finals at 0h UTC: six of the first eight rows of R11285 and seven of I26324 equal today's
-  finals2000A there to 0.1 us (median difference 0.00 us; it would be -0.7 to -0.9 us for a table
+  finals at 0h UTC: six of the first eight rows of R11285 and seven of I26324 match the original run's
+  finals2000A snapshot to 0.1 us (median difference 0.00 us; it would be -0.7 to -0.9 us for a table
   at 0h TT; Python check with `--finals`). Calc's per-scan a priori is a cubic spline of that table evaluated
   TT - UTC (66-69 s) late: to 0.012 us and 0.04 uas in all five sessions (best-fit lags 66.24, 67.13, 67.21,
   68.99, 69.17 s against TT - UTC of 66.184, 67.184, 67.184, 69.184, 69.184 s; a TAI argument is excluded).
   The Calc source sets the time of the table to TT unless the EOP file declares UTC. That the table holds
-  0h UTC values can be verified against today's finals only for the two 2026 sessions; for 2011 and 2013
+  0h UTC values can be verified against that snapshot only for the two 2026 sessions; for 2011 and 2013
   it rests on the same file name and code default. At the UTC epoch itself the
   table gives UT1 0.6-2.0 us larger. This is a property of Calc/Solve's a priori, not of doppio;
   stage B looks the table up the way Calc does. Its size in the delay is 0.41-1.72 ps rms, 2.87 ps at

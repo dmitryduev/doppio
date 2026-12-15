@@ -901,6 +901,9 @@ fn load_stations(
             }
         }
     }
+    for (alias, name) in later {
+        cat.add_alias(name, alias)?;
+    }
     // A cached SCHED fallback must not displace a requested kernel. If the user
     // put SCHED first, only an explicit preference overrides that choice.
     let fallback: Vec<_> = held
@@ -927,9 +930,6 @@ fn load_stations(
             (old.solutions, old.provenance) = (st.solutions, st.provenance + &antenna);
             old.psd.clear();
         }
-    }
-    for (alias, name) in later {
-        cat.add_alias(name, alias)?;
     }
     for o in &cfg.overrides {
         let solution = Solution {
