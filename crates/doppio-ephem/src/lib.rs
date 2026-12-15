@@ -20,6 +20,6 @@ mod worldline;
 pub use gm::{GM_DE440_TPC, parse_gm};
 pub use kepler::{KeplerElements, KeplerOrbit, propagate as two_body};
 pub use kernels::{KernelOptions, Kernels, tdb_minus_tt_fb};
-pub use spk::{Segment, Spk, epoch_from_et};
+pub use spk::{FRAME_EARTH_FIXED, FRAME_ITRF93, Segment, Spk, epoch_from_et};
 pub use tabulated::{Interp, TableOptions, TabulatedOrbit};
 pub use worldline::{KernelBody, Spacecraft};

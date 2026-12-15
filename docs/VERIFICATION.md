@@ -127,6 +127,19 @@ Doppler at DSS-63 (24091 two-way, 8125 three-way). Report: [gr035_doppler.md](ve
 One defect of doppio was found and fixed here (Doppler had no antenna axis-offset term, -1.6 to +1.1 mHz).
 Not tested by real data: the ramped uplink (no usable observation falls on a ramp).
 
+**Station kernels against the catalogue** (`[stations] kernels`; ITRF93 brought to ITRF2020, distances in
+3D). Printed by `cargo test -p doppio --test data -- --nocapture dsn_stations mex_two_way`; the ESTRACK
+rows and the sign of the transformation are also tests without the data store.
+
+| what | level |
+|---|---|
+| NAIF's DSN kernel (810-005 module 301 Rev. P) minus the catalogue, the antennas in both (eleven, ten after 2010) and DSS-65 against DSS65A | 0.03-0.10 m at 2003.0, the epoch of the table; 0.03-0.15 m on 2013-12-29; 0.07-0.21 m at 2026.0 |
+| sign of the transformation: DSS-26, DSS-43 and DSS-56 of that table against ITRF2020 at 2003.0 | 34-64 mm and 4-5 mm/yr; applied the other way round 114-243 mm and 6.5-17 mm/yr |
+| ESTRACK kernel (`ESTRACK_V07.BSP`) minus the catalogue on 2013-12-29 | New Norcia 3.85 m (3.24 m at 2000.0, 4.44 m at 2026.0; 3.86 m from the value adopted for the Doppler experiment), Cebreros 0.54 m, Malargue 22.67 m |
+| two-way Doppler at New Norcia, 140 ten-second counts, catalogue position against the kernel's | mean -5.6 mHz (sd 11.8) against -16.2 mHz (sd 12.9) |
+
+The catalogue is therefore never replaced by a kernel unless the configuration names the station.
+
 **Independent re-implementations by the referees**, sharing no code with doppio (SPICE or jplephem, ERFA,
 numpy): the sky offsets of both astrometry experiments to 0.001-0.03 mas; all 11 Doppler arc means to
 0.08 mHz and all 11 station differences to 0.07 mHz; the consensus delay of the Calc comparison to 0.01 ps

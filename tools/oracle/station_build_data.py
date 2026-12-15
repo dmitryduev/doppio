@@ -234,7 +234,8 @@ ONSALA85  ONS_DBBC
 IRBENE32  IRBENE Ir
 # the Miyun 50-m antenna is BEIJING in the RFC (the glo.sit row MIYUN50 is that position, 0.35 m away)
 BEIJING   MIYUN50
-NWNORCIA  NNO DSS32
+# NEW_NORCIA: the name of the ESTRACK station kernels (the NAIF name of id 398990)
+NWNORCIA  NNO DSS32 NEW_NORCIA
 CEBREROS  CEB
 MALARGUE  MLG
 """)

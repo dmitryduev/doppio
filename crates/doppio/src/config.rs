@@ -277,6 +277,17 @@ pub struct StationsConfig {
     pub legacy_frozen_tide_rate: bool,
     /// LEGACY `thermal-sign`: thermal deformation with the opposite sign.
     pub legacy_thermal_sign: bool,
+    /// SPK kernels with ground stations (centre 399; frame ITRF93, or its alias EARTH_FIXED): the
+    /// DSN and ESTRACK station kernels. `earthstns` is NAIF's generic DSN kernel, fetched into
+    /// `kernels/`; anything else is a path (absolute, or relative to the data store). A later file
+    /// takes precedence. A kernel adds the stations the catalogue lacks and leaves the others as
+    /// the catalogue has them. (This key and the next are recorded only when set: a configuration
+    /// without them keeps the SHA-256 it had before they existed.)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kernels: Vec<String>,
+    /// Stations whose catalogue coordinates the kernels replace (catalogue name, alias or code).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub prefer_kernel: Vec<String>,
     /// Extra names: alias -> catalogue name (e.g. a VEX `site_name` the catalogue does not know).
     pub aliases: BTreeMap<String, String>,
     /// Coordinate overrides.
@@ -297,6 +308,8 @@ impl Default for StationsConfig {
             legacy_otl_en_swap: false,
             legacy_frozen_tide_rate: false,
             legacy_thermal_sign: false,
+            kernels: Vec::new(),
+            prefer_kernel: Vec::new(),
             aliases: BTreeMap::new(),
             overrides: Vec::new(),
         }
@@ -665,6 +678,11 @@ impl Config {
         if self.stations.legacy_site_epoch_2000 && self.stations.catalogue != StationCatalogue::LegacyGlo {
             return bad("[stations]: legacy_site_epoch_2000 needs catalogue = \"legacy-glo\"".into());
         }
+        if self.stations.kernels.is_empty() && !self.stations.prefer_kernel.is_empty() {
+            return bad(
+                "[stations]: prefer_kernel names stations, but kernels names no kernel to take them from".into()
+            );
+        }
         // every enabled id is in force: applying the list again, in order, changes nothing
         let mut again = self.clone();
         for id in &self.legacy.enable {
@@ -725,6 +743,10 @@ mod tests {
             epoch: "2010-01-01".into(),
         });
         c.stations.aliases.insert("WARK".into(), "WARK12M".into());
+        // the station kernels are in the record when set, and only then: the hash of every
+        // configuration without them is what products written before the keys existed carry
+        assert!(example_text.contains("\nkernels = []") && !Config::default().to_toml().contains("kernel"));
+        (c.stations.kernels, c.stations.prefer_kernel) = (vec!["earthstns".into()], vec!["DSS14".into()]);
         let back = Config::from_toml(&c.to_toml()).unwrap();
         assert_eq!(back, c);
         assert_eq!(back.sha256(), c.sha256());
@@ -741,6 +763,7 @@ mod tests {
         assert!(Config::from_toml("[[spacecraft]]\nname = \"mex\"\nmission = \"mex\"\nid = -28").is_err());
         assert!(Config::from_toml("[[spacecraft]]\nname = \"mex\"\nmission = \"mex\"\nid = -41").is_ok());
         assert!(Config::from_toml("[stations]\nlegacy_site_epoch_2000 = true").is_err());
+        assert!(Config::from_toml("[stations]\nprefer_kernel = [\"DSS14\"]").is_err()); // no kernel
         let c = Config::from_toml("[legacy]\nenable = [\"double-shapiro\", \"eop-c04-14\"]").unwrap();
         assert!(c.model.legacy_double_shapiro && c.eop.series == EopSource::LegacyC14);
     }

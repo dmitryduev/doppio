@@ -246,40 +246,47 @@ fn intensive_against_calc() {
 
 /// (d) Two-way X-band Doppler of Mars Express at New Norcia on 2013-12-29 (ESA MaRS level 2,
 /// IFMS closed loop): ten 1-s counts averaged, against the pipeline with everything doppio has.
+/// And with New Norcia where the ESTRACK kernel of the ESA SPICE Service has it, 3.85 m from the
+/// catalogue: these data are why a kernel never replaces a catalogue station unasked.
 #[test]
 fn mex_two_way_doppler_at_new_norcia() {
-    let Some(ctx) = context(config(Some("mex")), "2013-12-29T01:00:00", "2013-12-29T04:00:00") else { return };
-    let (nno, mex) = (ctx.observer("NWNORCIA").unwrap(), ctx.target("mex").unwrap());
+    let span = ("2013-12-29T01:00:00", "2013-12-29T04:00:00");
+    let Some(ctx) = context(config(Some("mex")), span.0, span.1) else { return };
     // both passes of the store (`cargo run -p doppio --example fetch` gets them). The 100-s sample
     // committed with doppio-io is no substitute: two counts at 39 deg cannot carry these bounds.
     let dir = Path::new(&std::env::var_os("DOPPIO_DATA").unwrap()).join("pds/mexmrs_3624/level02/closed_loop/ifms/dp1");
     let files = ["m32icl1l02_d1x_133630120_00.tab", "m32icl1l02_d1x_133630203_00.tab"].map(|f| dir.join(f));
-    let (mut raw, mut full, mut mars, mut lowest) = (Vec::new(), Vec::new(), Vec::new(), 90.0f64);
-    let mut down_only = Vec::new();
-    for file in &files {
-        let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        let l2 = MarsL2::parse(&text).unwrap();
-        for rows in (0..l2.len()).collect::<Vec<_>>().chunks_exact(10).step_by(6) {
-            // ten consecutive 1-s counts with data and one uplink frequency
-            let (a, b) = (rows[0], rows[9]);
-            let whole = rows.iter().all(|&i| l2.observed[i].is_finite() && l2.tx_freq[i] == l2.tx_freq[a]);
-            if !whole || (l2.utc[b].since(l2.utc[a]) - 9.0).abs() > 1e-6 {
-                continue;
+    // observed minus computed: [vacuum, with media, down-leg media only, the MaRS prediction]
+    let residuals = |ctx: &Context| {
+        let (nno, mex) = (ctx.observer("NWNORCIA").unwrap(), ctx.target("mex").unwrap());
+        let (mut out, mut lowest): ([Vec<f64>; 4], f64) = (Default::default(), 90.0);
+        for file in &files {
+            let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            let l2 = MarsL2::parse(&text).unwrap();
+            for rows in (0..l2.len()).collect::<Vec<_>>().chunks_exact(10).step_by(6) {
+                // ten consecutive 1-s counts with data and one uplink frequency
+                let (a, b) = (rows[0], rows[9]);
+                let whole = rows.iter().all(|&i| l2.observed[i].is_finite() && l2.tx_freq[i] == l2.tx_freq[a]);
+                if !whole || (l2.utc[b].since(l2.utc[a]) - 9.0).abs() > 1e-6 {
+                    continue;
+                }
+                let mid = l2.utc[a].shift(4.5);
+                let observed = rows.iter().map(|&i| l2.observed[i]).sum::<f64>() / 10.0;
+                let uplink = Ramp::constant(l2.tx_freq[a]);
+                let link = Link::TwoWay { uplink: &uplink, turnaround: 880.0 / 749.0 };
+                let d = ctx.doppler(&nno, &mex, &link, mid, Some(10.0)).unwrap();
+                out[0].push(observed - d.vacuum);
+                out[1].push(observed - d.frequency);
+                out[2].push(observed - (d.vacuum + d.downlink.total()));
+                out[3].push(rows.iter().map(|&i| l2.residual[i]).sum::<f64>() / 10.0);
+                lowest = lowest.min(d.downlink.el / DEG);
             }
-            let mid = l2.utc[a].shift(4.5);
-            let observed = rows.iter().map(|&i| l2.observed[i]).sum::<f64>() / 10.0;
-            let uplink = Ramp::constant(l2.tx_freq[a]);
-            let link = Link::TwoWay { uplink: &uplink, turnaround: 880.0 / 749.0 };
-            let d = ctx.doppler(&nno, &mex, &link, mid, Some(10.0)).unwrap();
-            raw.push(observed - d.vacuum);
-            full.push(observed - d.frequency);
-            down_only.push(observed - (d.vacuum + d.downlink.total()));
-            mars.push(rows.iter().map(|&i| l2.residual[i]).sum::<f64>() / 10.0);
-            lowest = lowest.min(d.downlink.el / DEG);
         }
-    }
-    let n = raw.len();
-    let (raw, full, mars, down_only) = (stats(&raw), stats(&full), stats(&mars), stats(&down_only));
+        (out, lowest)
+    };
+    let (out, lowest) = residuals(&ctx);
+    let n = out[0].len();
+    let [raw, full, down_only, mars] = out.map(|x| stats(&x));
     println!(
         "MEX two-way at New Norcia, {n} ten-second counts from {} file(s), elevation down to {lowest:.1} deg:",
         files.len()
@@ -294,6 +301,75 @@ fn mex_two_way_doppler_at_new_norcia() {
     assert!(full.0.abs() < raw.0.abs(), "the media terms must improve the agreement");
     // the up leg on its own: without its media (troposphere scaled by 880/749) the mean is 22 mHz off
     assert!(full.0.abs() < down_only.0.abs(), "the uplink-leg media must improve the agreement");
+
+    // the same counts with New Norcia taken from the ESTRACK kernel
+    let mut moved = config(Some("mex"));
+    moved.stations.kernels = vec![repo("doppio-data/tests/data/ESTRACK_V07.BSP").to_string_lossy().into_owned()];
+    moved.stations.prefer_kernel = vec!["NWNORCIA".into()];
+    let (out, _) = residuals(&context(moved, span.0, span.1).unwrap());
+    let kernel = stats(&out[1]);
+    println!("  observed - doppio (ESTRACK kernel): mean {:+.2} mHz, sd {:.2} mHz", kernel.0 / MHZ, kernel.1 / MHZ);
+    assert!(kernel.0.abs() > full.0.abs() + 5.0 * MHZ && kernel.1 > full.1, "{kernel:?} against {full:?}");
+}
+
+/// `[stations] kernels = ["earthstns"]`: the DSN antennas of NAIF's generic station kernel (DSN
+/// 810-005 module 301 Rev. P, ITRF93 at 2003.0), from the store. Against the catalogue where both
+/// have an antenna, and DSS-55, which only the kernel has, as the uplink of a three-way link.
+#[test]
+fn dsn_stations_from_the_naif_kernel() {
+    let t = "2013-12-29T04:17:00";
+    let mut with_kernel = config(Some("mex"));
+    with_kernel.stations.kernels = vec!["earthstns".into()];
+    let Some(ctx) = context(with_kernel.clone(), t, t) else { return };
+    // the antennas the catalogue lacks come from the kernel, the others stay as they are
+    let (catalogue, filled) = (doppio::station_catalogue(&config(None)).unwrap(), ctx.stations());
+    let added: Vec<&str> = filled.stations()[catalogue.stations().len()..].iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(added, ["DSS23", "DSS24", "DSS25", "DSS33", "DSS53", "DSS54", "DSS55"]);
+    // every antenna in both, as the kernel has it (the catalogue's DSS65 is the pad the antenna
+    // stood on until 2005, 61 m from where the kernel and the catalogue's DSS65A have it since)
+    let both = ["DSS13", "DSS14", "DSS15", "DSS26", "DSS34", "DSS35", "DSS36", "DSS43", "DSS45", "DSS56", "DSS63"];
+    with_kernel.stations.prefer_kernel = both.iter().chain(&["DSS65"]).map(|s| s.to_string()).collect();
+    let kernel = doppio::station_catalogue(&with_kernel).unwrap();
+    println!("DSN station kernel minus the catalogue, ITRF2020 [m]:");
+    for (date, bound) in [("2003-01-01", 0.10), ("2013-12-29", 0.15), ("2026-01-01", 0.21)] {
+        let tt = utc(date).to_tt();
+        let apart = |a: &str, b: &str| {
+            let (a, b) = (kernel.get(a).unwrap().itrs_position(tt), catalogue.get(b).unwrap().itrs_position(tt));
+            Some((a.unwrap() - b.ok()?).norm())
+        };
+        let rows: Vec<(&str, f64)> = both.iter().filter_map(|&name| Some((name, apart(name, name)?))).collect();
+        let text: Vec<String> = rows.iter().map(|(name, d)| format!("{name} {d:.3}")).collect();
+        let moved = (apart("DSS65", "DSS65A").unwrap(), apart("DSS65", "DSS65").unwrap());
+        println!("  {date}: {}; DSS-65 from DSS65A {:.3}, from DSS65 {:.1}", text.join(", "), moved.0, moved.1);
+        // the catalogue has no DSS-15 after 2010-04-04
+        assert_eq!(rows.len(), if date == "2003-01-01" { 11 } else { 10 });
+        assert!(rows.iter().all(|&(_, d)| d < bound) && moved.0 < bound && (moved.1 - 61.1).abs() < 0.1, "{date}");
+    }
+
+    // DSS-55 -> Mars Express -> Hartebeesthoek, during an uplink pass of DSS-63, 864 m away: the
+    // Earth's rotation carries the two 0.044 m/s apart, 1.24 Hz at 8.42 GHz if along the line of sight
+    let (rx, mex, uplink) = (ctx.observer("HARTRAO").unwrap(), ctx.target("mex").unwrap(), Ramp::constant(7.1664e9));
+    let from = |name: &str| {
+        let tx = ctx.observer(name).unwrap();
+        let link = Link::ThreeWay { tx: &tx, uplink: &uplink, turnaround: 880.0 / 749.0 };
+        ctx.doppler(&rx, &mex, &link, utc(t), None).unwrap()
+    };
+    let (d55, d63) = (from("DSS55"), from("DSS63"));
+    let up = d55.uplink.unwrap();
+    println!(
+        "DSS-55 -> MEX -> Hartebeesthoek at {t}: {:.4} Hz, {:+.4} Hz from the DSS-63 uplink; DSS-55 sees MEX at {:.1} deg",
+        d55.frequency,
+        d55.frequency - d63.frequency,
+        up.el / DEG
+    );
+    assert!(up.el > 20.0 * DEG && (0.5..1.24).contains(&(d55.vacuum - d63.vacuum).abs()));
+    // on record: which kernel (the manifest's hash of the download) and which terms it ran without
+    let provenance = ctx.provenance();
+    let file = provenance.files.iter().find(|f| f.role == "station kernel").unwrap();
+    assert!(file.url.as_deref().is_some_and(|u| u.starts_with("https://naif.jpl.nasa.gov/")), "{file:?}");
+    let coordinates = &provenance.station_coordinates["DSS55"];
+    assert!(coordinates.contains(&file.sha256) && coordinates.contains("NAIF id 399055, ITRF93"), "{coordinates}");
+    assert!(provenance.stations_without_axis_offset.contains(&"DSS55".to_string()));
 }
 
 /// Three-way Doppler, the PRIDE observable: 1-s frequency detections of Mars Express at Urumqi and

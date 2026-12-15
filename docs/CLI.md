@@ -694,13 +694,56 @@ HARTRAO  code Hh  DOMES 30302S001  CDP 7232
 
 $ doppio info station ONSAL
 error: missing station "ONSAL" in the catalogue; similar names: ONSALA60, ONSALA85
-hint: `doppio info station` lists the catalogue; map another name with [stations.aliases] or add coordinates with [[stations.override]] in the configuration
+hint: `doppio info station` lists the catalogue; in the configuration, map another name with [stations.aliases], add coordinates with [[stations.override]] or read a station kernel with [stations] kernels
 [exit 3]
 ```
 
 The station is shown as a run with the same options would use it: `--config` applies the
-catalogue choice, aliases and coordinate overrides of a configuration. Without a name the whole
-catalogue is listed (238 stations), `--epoch` defaults to now.
+catalogue choice, aliases, station kernels and coordinate overrides of a configuration. Without a
+name the whole catalogue is listed (238 stations), `--epoch` defaults to now.
+
+Stations from SPICE kernels. `[stations] kernels` names SPK files that hold ground stations
+(segments about the centre of the Earth in the frame ITRF93, or in its alias EARTH_FIXED: the DSN
+and ESTRACK station kernels). `"earthstns"` is NAIF's kernel of the DSN antennas
+(`earthstns_itrf93_260814.bsp`, 27 kB), fetched into the store on first use (`doppio data fetch
+earthstns` before an offline run); anything else is a path, absolute or relative to the store. The
+positions are brought from ITRF93 to ITRF2020. The catalogue comes first: a kernel adds the
+stations the catalogue lacks (from the DSN kernel DSS23, DSS24, DSS25, DSS33, DSS53, DSS54 and
+DSS55) and leaves the others as they are, unless `prefer_kernel = ["DSS14"]` names them. A DSN
+antenna is `DSSnn` (alias `DSS-nn`, its NAIF name), any other station has the name of its segment
+(`KOUROU`, `NEW_NORCIA2`). Such a station has no mount, no axis offset and no ocean-loading
+coefficients, which the run says; how far the kernels are from the catalogue is in
+[GROUNDS.md](GROUNDS.md#status-and-known-gaps).
+
+```
+$ cat dsn.toml
+[stations]
+kernels = ["earthstns"]
+
+$ doppio info station DSS55 --epoch 2013-12-29 --config dsn.toml
+DSS55
+  aliases      DSS-55
+  coordinates  SPK kernel earthstns_itrf93_260814.bsp (SHA-256 007eb0aad5dd022c6d61bdbfb2395680bd1eb31c49a8637d0b0a1cfbea737c6b): DSS-55, NAIF id 399055, ITRF93, brought to ITRF2020
+  epoch        2013-12-29T00:00:00.000 UTC
+  position     4849525.2693 -360605.9085 4114495.2036 m (ITRS)
+  velocity     -4.11 20.60 12.75 mm/yr
+  geodetic     lon -4.252631 deg, lat 40.424297 deg, height 819.14 m (GRS80)
+  solutions    position solutions 1, post-seismic models 0
+  mount        not known: no axis-offset and no thermal term for this station
+  models       ocean loading no, thermal deformation no, gravitational deformation no
+
+$ doppio doppler $VEX/GR035.vix --scan No0249 --stations Hh --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY' --uplink 7166430851.9995 --tx DSS55 --config dsn.toml
+                    utc  scan    station  source     tx_station    frequency[Hz]       vacuum[Hz]  tropo[mHz]  iono[mHz]  el[deg]  light_time[s]
+2013-12-29T04:16:30.000  No0249  Hh       M363-0420  DSS55       8420745927.2079  8420745927.2012       0.047      0.313   66.233     695.106261
+2013-12-29T04:17:30.000  No0249  Hh       M363-0420  DSS55       8420745869.2663  8420745869.2598       0.026      0.316   66.239     695.103050
+2013-12-29T04:18:30.000  No0249  Hh       M363-0420  DSS55       8420745815.2835  8420745815.2771       0.005      0.318   66.243     695.099840
+GR035: 3 Doppler predictions (instantaneous) in 0.0 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
+note: stations without ocean loading (no coefficients): DSS55
+note: stations without axis offset and thermal deformation (mount unknown): DSS55
+```
+
+With `--tx DSS63`, the antenna that did transmit then, 864 m from DSS-55, the three frequencies are
+1.22 Hz lower.
 
 ```
 $ doppio info source 3C273B
@@ -906,7 +949,7 @@ would delete 0 files, 0 B of legacy-de
 
 * `data fetch PACK|RESOURCE|VEX...`: packs `core`, `legacy-de`, `mex-gr035`, `vex-em081`, `vgosdb`, `plan`;
   single resources `de440s` ... `de405`, `leap-seconds`, `finals`, `c04`, `c04-14`, `c04-08`,
-  `c04-05`, `gpt3`, `mar099s`; or VEX files (see above). A file that cannot be fetched is reported
+  `c04-05`, `gpt3`, `mar099s`, `earthstns`; or VEX files (see above). A file that cannot be fetched is reported
   in its row and the others are still fetched; the exit code is then 1, or 3 when the store is
   offline. Packs and resources are downloaded four files at a time, at most two from one host.
 * `data update` brings what the store already holds up to date, files that go stale and

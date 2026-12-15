@@ -109,7 +109,9 @@ Hartebeesthoek: 13 m of path, 371 turns of phase.*
 
 Six ESA missions load by name (`--spacecraft mex`, `vex`, `juice`, `mpo`, `tgo`, `rosetta`); any other
 orbit (SPICE kernels, a Horizons table, a CCSDS OEM file) is a `[[spacecraft]]` table in the
-configuration. `doppio plan` knows 31 spacecraft and takes anything JPL Horizons has.
+configuration. `doppio plan` knows 31 spacecraft and takes anything JPL Horizons has. An uplink antenna
+the catalogue lacks (DSS-53, -54 and -55 at Madrid, say) comes from a SPICE station kernel:
+`[stations] kernels = ["earthstns"]`.
 
 Parquet files and SFXC tables record every data file that went into them, with its SHA-256 and, for what
 doppio downloaded, its URL. Ten years from now "which ephemeris was that" will have an answer. For the

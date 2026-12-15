@@ -225,8 +225,9 @@ fn hint(e: &anyhow::Error) -> Option<&'static str> {
              `doppio data ls` shows what the store holds",
         ),
         Error::Missing(m) if m.starts_with("station") => Some(
-            "`doppio info station` lists the catalogue; map another name with [stations.aliases] or add \
-             coordinates with [[stations.override]] in the configuration",
+            "`doppio info station` lists the catalogue; in the configuration, map another name with \
+             [stations.aliases], add coordinates with [[stations.override]] or read a station kernel with \
+             [stations] kernels",
         ),
         Error::Missing(m) if m.starts_with("source") => {
             Some("`doppio info source` lists ICRF3; a spacecraft needs --spacecraft or a [[spacecraft]] table")

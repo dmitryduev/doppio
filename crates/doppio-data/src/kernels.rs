@@ -1,4 +1,5 @@
-//! NAIF generic kernels: planetary ephemerides, the Mars satellite ephemeris, text kernels.
+//! NAIF generic kernels: planetary ephemerides, the Mars satellite ephemeris, the DSN stations,
+//! text kernels.
 //! All cached under `kernels/`. URLs answered on 2026-11-21 (see `tests/live.rs`).
 //!
 //! The kernels are distributed by NAIF at JPL, which encourages users of SPICE resources to
@@ -43,6 +44,17 @@ pub fn de(name: &str) -> Result<Resource> {
         "de440s" | "de440" | "de442" => resource.mirror(format!("{SSD}/{file}")),
         _ => resource,
     })
+}
+
+/// `earthstns_itrf93_260814.bsp` (27 kB): NAIF's generic kernel of the DSN antennas, made from
+/// DSN 810-005 module 301 Rev. P (Table 2: ITRF93 at 2003.0, with the plate motion of each complex;
+/// 0.03 m per coordinate when measured, "as much as 0.1 meter" since, DSS-33 "a few meters").
+// ponytail: the file name is pinned, since NAIF names a new file at each revision of the module
+// and keeps no alias of the latest one. When the next revision comes out this file moves to
+// `stations/a_old_versions/`: put the new name here (or that path, to stay on Rev. P).
+pub fn earth_stations() -> Resource {
+    let file = "earthstns_itrf93_260814.bsp";
+    Resource::new(format!("{NAIF}/spk/stations/{file}"), format!("kernels/{file}"), Kind::Daf)
 }
 
 /// Leap-seconds kernel `naif0012.tls` (last entry 2017-01-01). A new leap second would come

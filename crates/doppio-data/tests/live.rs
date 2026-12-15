@@ -14,7 +14,7 @@ use doppio_data::catalogs::{Icrf3Band, ItrfFile, ItrfRelease, icrf3, itrf2020, o
 use doppio_data::daf::spk_segments;
 use doppio_data::eop::{C04Series, c04, finals_all, finals_daily, leap_seconds, update_leap_seconds};
 use doppio_data::esa::{MISSIONS, meta_kernel, mission, orbit_spks, select_by_name, spk_index};
-use doppio_data::kernels::{DE_NAMES, de, gm_de440, lsk, mars_satellites, pck00011};
+use doppio_data::kernels::{DE_NAMES, de, earth_stations, gm_de440, lsk, mars_satellites, pck00011};
 use doppio_data::media::{
     IonexCenter, gpt3_grid, ionex, legacy_ionex, legacy_vmf1_site, vmf3_grid, vmf3_orography, vmf3_site, vmf3_site_year,
 };
@@ -38,7 +38,8 @@ fn everything() -> Vec<Resource> {
         all.extend(pack(name).unwrap());
     }
     all.extend(DE_NAMES.iter().map(|n| de(n).unwrap()));
-    all.extend([lsk(), gm_de440(), pck00011(), mars_satellites(), leap_seconds(), finals_all(), finals_daily()]);
+    all.extend([lsk(), gm_de440(), pck00011(), mars_satellites(), earth_stations()]);
+    all.extend([leap_seconds(), finals_all(), finals_daily()]);
     all.extend([C04Series::C20, C04Series::LegacyC14, C04Series::LegacyC08, C04Series::LegacyC05].map(c04));
     all.extend([Icrf3Band::Sx, Icrf3Band::K, Icrf3Band::XKa].map(icrf3));
     for release in [ItrfRelease::Itrf2020, ItrfRelease::U2023, ItrfRelease::U2024] {

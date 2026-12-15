@@ -7,19 +7,25 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use doppio_core::{Body, EarthOrientation, Ephemeris, Epoch, Error, Result, State, Tdb, Utc, Vec3, Worldline};
+use doppio_core::{Body, EarthOrientation, Ephemeris, Epoch, Error, Result, State, Tdb, Tt, Utc, Vec3, Worldline};
 use doppio_data::eop::{C04Series, c04, finals_all, leap_seconds, load_leap_seconds};
 use doppio_data::media::{IonexCenter, gpt3_grid, ionex, legacy_vmf1_site, vmf3_site};
 use doppio_data::{LeapSeconds, Resource, Store, esa, kernels};
 use doppio_earth::{EarthModel, EopKind, EopSeries};
-use doppio_ephem::{Interp, KernelBody, Kernels, TableOptions, TabulatedOrbit};
+use doppio_ephem::{
+    FRAME_EARTH_FIXED, FRAME_ITRF93, Interp, KernelBody, Kernels, Segment, Spk, TableOptions, TabulatedOrbit,
+    epoch_from_et,
+};
 use doppio_media::{ElectronDensity, Gpt3Grid, Ionex, VmfSite};
 use doppio_model::ModelOptions;
+use doppio_station::itrf::itrf93_to_itrf2020;
 use doppio_station::station::{Solution, Station};
 use doppio_station::{Site, SourceCatalog, StationCatalog};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, EopSource, IonosphereModel, SolarPlasma, StationCatalogue, TroposphereModel, sha256_hex};
+use crate::config::{
+    Config, EopSource, IonosphereModel, SolarPlasma, StationCatalogue, StationsConfig, TroposphereModel, sha256_hex,
+};
 use crate::observe::{Observer, Target};
 
 /// TPXO7.2 ocean-loading coefficients for 225 VLBI stations, as shipped with pypride
@@ -566,8 +572,116 @@ fn load_eop(config: &Config, store: &Store, t1: Epoch<Utc>, files: &mut Files) -
     }
 }
 
+/// The motion of one station segment as a position solution in ITRF2020, valid over the coverage
+/// of the segment.
+// ponytail: one linear solution per segment, which is all PINPOINT writes ("a constant position
+// or constant velocity", PINPOINT User's Guide) and all the DSN and ESTRACK kernels hold. A
+// segment that is not a straight line to 1 mm over its coverage is refused; evaluate the SPK at
+// each epoch if such a kernel ever turns up.
+// ponytail: the transformation as published, all 14 parameters. On the antennas ITRF2020 has
+// too, the DSN table is closer with the rotation alone (43 against 69 mm rms at 2003.0,
+// docs/verification/gr035_doppler.md), both within the 0.1 m the DSN states for it. Apply the
+// rotation alone to a DSN kernel if its positions ever have to be better than that.
+fn kernel_solution(spk: &Spk, seg: &Segment) -> Result<Solution> {
+    // SPK epochs are TDB: at 1e-9 m/s the 2 ms between TDB and TT do not matter
+    let tt = |et: f64| Epoch::<Tt>::new(51_544, 43_200.0 + et);
+    let at = |et: f64| spk.state_in_frame(seg, epoch_from_et(et)).map(|s| itrf93_to_itrf2020(s, tt(et)));
+    let reference = 0.0f64.clamp(seg.start, seg.stop);
+    let state = at(reference)?;
+    for end in [seg.start, seg.stop] {
+        let off = (at(end)?.pos - (state.pos + state.vel * (end - reference))).norm();
+        if off > 1e-3 {
+            return Err(Error::Other(format!(
+                "{}: the station of segment '{}' ({}) does not move at a constant velocity ({off:.3} m off the \
+                 straight line at an end of its coverage), which is all that is read from a station kernel: \
+                 give its coordinates at the epoch with [[stations.override]]",
+                spk.name(),
+                seg.name,
+                seg.target
+            )));
+        }
+    }
+    Ok(Solution {
+        pos: state.pos,
+        vel: state.vel,
+        epoch: tt(reference),
+        valid_from: Some(tt(seg.start)),
+        valid_until: Some(tt(seg.stop)),
+    })
+}
+
+/// The ground stations of the SPK kernels of `[stations] kernels`, in ITRF2020: one station per
+/// name, one position solution per segment in load order, so that a later file or segment takes
+/// precedence where it has coverage, as in SPICE.
+///
+/// A station is a segment about the centre of the Earth (399) in the frame ITRF93, or in
+/// EARTH_FIXED, which is taken as ITRF93: that is what NAIF ties the alias to for accurate work,
+/// and the DSN kernel holds the same numbers under either name. (The ESTRACK kernel does not say
+/// which terrestrial frame its geodetic coordinates are in; they are good to metres.) The name is
+/// `DSSnn`, with NAIF's own `DSS-nn` as an alias, for the ids 3990nn that NAIF assigns to the DSN
+/// antennas (NAIF IDs Required Reading, "Ground Stations"). The ids of other stations are defined
+/// in frame kernels, which doppio does not read: their name is the segment identifier, where
+/// PINPOINT writes the name of the site.
+fn kernel_stations(cfg: &StationsConfig, store: &Store, files: &mut Files) -> Result<Vec<Station>> {
+    let mut out: Vec<Station> = Vec::new();
+    for kernel in &cfg.kernels {
+        let path = match kernel.as_str() {
+            "earthstns" => fetch(store, &kernels::earth_stations(), "DSN station kernel")?,
+            path => resolve(store, path),
+        };
+        let bytes = files.read("station kernel", &path)?;
+        let sha256 = sha256_hex(&bytes);
+        let file = path.file_name().map_or_else(|| kernel.clone(), |f| f.to_string_lossy().into_owned());
+        let spk = Spk::from_bytes(&path.display().to_string(), &bytes)?;
+        let mut stations = 0;
+        for seg in spk.segments() {
+            let frame = match seg.frame {
+                FRAME_ITRF93 => "ITRF93",
+                FRAME_EARTH_FIXED => "EARTH_FIXED taken as ITRF93",
+                _ => continue,
+            };
+            if seg.center != Body::EARTH {
+                continue;
+            }
+            stations += 1;
+            let id = seg.target.0;
+            let (name, naif) = match (id, seg.name.trim()) {
+                (399_005..=399_099, _) => (format!("DSS{:02}", id - 399_000), format!("DSS-{:02}", id - 399_000)),
+                (_, "") => (id.to_string(), id.to_string()),
+                (_, site) => (site.to_ascii_uppercase().replace(' ', "_"), site.to_string()),
+            };
+            let provenance =
+                format!("SPK kernel {file} (SHA-256 {sha256}): {naif}, NAIF id {id}, {frame}, brought to ITRF2020");
+            let solution = kernel_solution(&spk, seg)?;
+            match out.iter_mut().find(|st| st.name == name) {
+                Some(st) => {
+                    st.solutions.push(solution);
+                    if !st.provenance.contains(&provenance) {
+                        st.provenance = format!("{}; {provenance}", st.provenance);
+                    }
+                }
+                None => {
+                    let mut st = Station::new(name, solution, provenance);
+                    if naif.starts_with("DSS-") {
+                        st.aliases.push(naif);
+                    }
+                    out.push(st);
+                }
+            }
+        }
+        if stations == 0 {
+            return Err(Error::Other(format!(
+                "{}: no ground station in this kernel: a station is a segment about the Earth (399) in the frame \
+                 ITRF93 (13000) or EARTH_FIXED (10081)",
+                path.display()
+            )));
+        }
+    }
+    Ok(out)
+}
+
 /// The station catalogue of `[stations]`: catalogue choice, loading coefficients, aliases,
-/// coordinate overrides.
+/// station kernels, coordinate overrides.
 fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<StationCatalog> {
     let cfg = &config.stations;
     let mut cat = StationCatalog::builtin()?;
@@ -584,6 +698,36 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
     }
     for (alias, name) in &cfg.aliases {
         cat.add_alias(name, alias)?;
+    }
+    // The catalogue first: a kernel fills in the stations it lacks. What the catalogue has (some
+    // of it checked against tracking data) a kernel replaces only where `prefer_kernel` says so.
+    let mut held: Vec<(String, Option<Station>)> = Vec::new();
+    for st in kernel_stations(cfg, store, files)? {
+        let known = std::iter::once(&st.name).chain(&st.aliases).find_map(|n| cat.get(n).ok());
+        match known.map(|old| old.name.clone()) {
+            Some(name) => held.push((name, Some(st))),
+            None => {
+                held.push((st.name.clone(), None));
+                cat.insert(st)?;
+            }
+        }
+    }
+    for wanted in &cfg.prefer_kernel {
+        let name = cat.get(wanted).map(|st| st.name.clone()).unwrap_or_default();
+        let Some((_, from_kernel)) = held.iter_mut().find(|(n, _)| *n == name) else {
+            let names: Vec<&str> = held.iter().map(|(n, _)| n.as_str()).collect();
+            return Err(Error::Missing(format!(
+                "station {wanted:?} of [stations] prefer_kernel in the kernels of [stations] kernels, which hold {}",
+                names.join(", ")
+            )));
+        };
+        if let Some(st) = from_kernel.take() {
+            let old = cat.get_mut(&name)?;
+            // the antenna parameters stay the catalogue's, and so does the note on them
+            let antenna = old.provenance.find("; antenna").map_or(String::new(), |i| old.provenance[i..].to_string());
+            (old.solutions, old.provenance) = (st.solutions, st.provenance + &antenna);
+            old.psd.clear();
+        }
     }
     for o in &cfg.overrides {
         let solution = Solution {
@@ -613,7 +757,8 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
 }
 
 /// The station catalogue a run with `config` uses (catalogue choice, loading coefficients,
-/// aliases, coordinate overrides), without building a [`Context`]: nothing is fetched.
+/// aliases, station kernels, coordinate overrides), without building a [`Context`]: nothing is
+/// fetched but NAIF's DSN station kernel, if `[stations] kernels` names it and the store lacks it.
 pub fn station_catalogue(config: &Config) -> Result<StationCatalog> {
     load_stations(config, &Store::configured(&config.data.dir, config.data.offline)?, &mut Files::default())
 }

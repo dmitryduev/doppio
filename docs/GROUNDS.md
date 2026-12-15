@@ -67,7 +67,7 @@ algorithm comes from.
 | language | Python 2.7 with a Fortran extension (f2py) | Rust (edition 2024); bindings for Python 3.11 and later |
 | ephemerides | JPL binary files (DE403, 405, 421, 430) read by Fortran with the epoch in one double; spacecraft orbits from ESOC text files, interpolated component by component | NAIF SPK kernels read natively (DE440s by default), two-part epochs, one self-consistent ephemeris per run; orbits of ESA missions found through the ESA SPICE Service, or from SPK files, Horizons tables or CCSDS OEM files |
 | Earth orientation | one IERS C04 file in the package (05, 08 or 14 C04 over the years); IERS 2010 sub-daily model; UT1-UTC interpolated without zonal-tide regularisation | 20 C04, finals2000A beyond its end; IAU 2006/2000A; zonal tides removed and restored around the interpolation; Desai-Sibois 2016 sub-daily model; UT1 libration; exact rotation rate for Doppler |
-| station catalogue | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information |
+| station catalogue | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information; on request, stations from SPICE station kernels (DSN, ESTRACK) for what the catalogue lacks |
 | troposphere | VMF1 site product, or ray-traced slant delays | VMF3 site product, GPT3 climatology for stations the product lacks; VMF1 as a legacy input. Ray-traced delays are not implemented |
 | ionosphere | IGS maps, interpolated at fixed longitude, applied with the group sign to delays and to Doppler | CODE maps rotated with the Sun between epochs; group sign in delays, phase sign in Doppler; optional solar plasma |
 | data handling | catalogues and downloaded products inside the package directory | a data store with a manifest (URL, SHA-256), an offline mode, packs; a missing file is an error that names the file and its URL |
@@ -124,9 +124,39 @@ Model
 Stations
 
 - Seventeen stations, among them the uplink stations New Norcia, Cebreros, Malargue and DSS-14, have
-  catalogue coordinates taken from pypride, unverified (the public ESA kernel disagrees with the pypride
-  row by 3 m for New Norcia). Agency values for New Norcia, DSS-63 and DSS-14 were derived for the Doppler
-  experiment and are applied there as configuration overrides, not in the catalogue.
+  catalogue coordinates taken from pypride, unverified. Agency values for New Norcia, DSS-63 and DSS-14
+  were derived for the Doppler experiment and are applied there as configuration overrides, not in the
+  catalogue.
+- Stations from SPICE kernels (`[stations] kernels`) fill in what the catalogue lacks. They replace a
+  catalogue station only where `prefer_kernel` names it, because the public kernels are not better than
+  the catalogue (all distances in ITRF2020):
+  - The ESTRACK kernel of the ESA SPICE Service (`ESTRACK_V07.BSP`: "draft position information",
+    geodetic coordinates without velocities) has New Norcia 3.85 m from the catalogue on 2013-12-29
+    (3.24 m at 2000.0, 4.44 m at 2026.0: the catalogue row moves with the plate) and 3.86 m from the
+    JPL value adopted for the Doppler experiment; Cebreros 0.54 m and Malargue 22.67 m, of which
+    22.2 m in height (the kernel has the site at 1550 m, to the metre). With the kernel's New Norcia
+    the mean two-way Doppler residual of Mars Express at that station goes from -5.6 to -16.2 mHz
+    (140 ten-second counts of 2013-12-29, sd 11.8 and 12.9 mHz).
+  - NAIF's DSN kernel (`earthstns_itrf93_260814.bsp`: DSN 810-005 module 301 Rev. P, ITRF93 at
+    2003.0 with a plate-motion velocity per complex) is 0.03-0.10 m from the catalogue at 2003.0,
+    0.03-0.15 m on 2013-12-29 and 0.07-0.21 m at 2026.0, on the antennas both have (eleven at
+    2003.0, ten later) and on DSS-65: its velocities are 4-5 mm/yr from those of ITRF2020 (one
+    antenna per complex). The module states 0.03 m per coordinate when measured and "as much as 0.1
+    meter" since; its DSS-33 is an estimate "good to a few meters".
+  - ITRF93 is brought to ITRF2020 with all 14 published parameters: the DSN module gives its
+    coordinates as ITRF93 without qualification. The Doppler report found the table closer to
+    ITRF2020 with the rotation alone (43 against 69 mm rms at 2003.0, on eight antennas); doppio
+    does not act on that.
+  - The alias EARTH_FIXED is read as ITRF93, which is what NAIF ties it to for accurate work. The
+    ESTRACK kernel does not say which terrestrial frame its coordinates are in: the transformation
+    moves its stations by 0.07-0.21 m at the end of 2013.
+  - A kernel station has no mount, axis offset or ocean-loading coefficients; the provenance lists
+    it. Only kernels with constant station velocities are read (all that the DSN and ESTRACK
+    kernels hold); frame kernels are not read, so a station outside NAIF's DSN numbers has the
+    name of its SPK segment.
+- The catalogue's DSS65 is where that antenna stood before it was moved by 61 m in 2005 (the ITRF2020
+  solution is open-ended). The later position is DSS65A in the catalogue and DSS-65 in the DSN kernel,
+  0.06-0.16 m apart between 2003 and 2026.
 - An epoch outside every ITRF2020 solution interval of a station is an error (for example DSS-15 after
   2010-04-04, Mauna Kea before 2000-04-26, gaps at TIGO Concepcion).
 

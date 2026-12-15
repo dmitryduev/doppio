@@ -46,12 +46,22 @@ place says how the Rust differs from its original.
 | closed-form near-field delay (cross-check model `sekido_fukushima_delay`) | `crates/doppio-model/src/nearfield.rs` | ported from pypride `delay_nf_fukushima` (`vintlib.py:16960-17131`) | Sekido and Fukushima 2006, J. Geod. 80, 137 | pypride, as above |
 
 Written from format descriptions, with no code taken over: the DAF and SPK reader and the meta-kernel
-parser (NAIF Required Reading documents), the netCDF-3 reader (netCDF User's Guide), the NGS card reader,
-the DSN Orbit Data File reader (TRK-2-18), the VEX 1.5 reader and writer, the IONEX reader (Schaer,
-Gurtner and Feltens 1998). The layout of SFXC delay tables in `crates/doppio-io/src/del.rs` was read from
-the SFXC sources `delay_table_akima.cc` and `generate_delay_model_calc.c` and from pypride; it is a file
-layout, not code. The physical models (the consensus delay of the IERS Conventions, the light-time terms
-of Moyer 2000, and the others) are implemented from the papers that the module documentation cites.
+parser (NAIF Required Reading documents), the reading of ground stations from SPK kernels in
+`crates/doppio/src/context.rs` (NAIF's SPK, Frames and NAIF IDs Required Reading, the PINPOINT User's
+Guide and the comment areas of NAIF's DSN and ESA's ESTRACK station kernels), the netCDF-3 reader
+(netCDF User's Guide), the NGS card reader, the DSN Orbit Data File reader (TRK-2-18), the VEX 1.5
+reader and writer, the IONEX reader (Schaer, Gurtner and Feltens 1998). The layout of SFXC delay tables
+in `crates/doppio-io/src/del.rs` was read from the SFXC sources `delay_table_akima.cc` and
+`generate_delay_model_calc.c` and from pypride; it is a file layout, not code. The physical models (the
+consensus delay of the IERS Conventions, the light-time terms of Moyer 2000, and the others) are
+implemented from the papers that the module documentation cites.
+The transformation from ITRF93 to ITRF2020 in `crates/doppio-station/src/itrf.rs` takes its fourteen
+parameters from the ITRF93 row of "Transformation parameters from ITRF2020 to past ITRFs" of the ITRF
+product centre at IGN (https://itrf.ign.fr/docs/solutions/itrf2020/Transfo-ITRF2020_TRFs.txt, read on
+2026-12-15 from the copy of 2025-12-23 in the Internet Archive, the site being under maintenance) and
+its model from that file, which is eq. 4.3 of the IERS Conventions (2010); the row is the sum of
+ITRF2014 to ITRF93 (Conventions, chapter 4 as updated on 2019-04-01, Table 4.1) and ITRF2020 to ITRF2014
+(Altamimi et al. 2023; the first row of the same file).
 The zenith delays of `crates/doppio-media/src/zenith.rs` are such formulas (Saastamoinen 1972 as refined
 by Davis et al. 1985; Askne and Nordius 1987): the wet delay uses the constants of TU Wien's `asknewet.f`,
 and both are tested on the examples printed in the headers of `saasthyd.f` and `asknewet.f`. The
@@ -384,7 +394,7 @@ every product lists the files that were used. No source needs a login.
 | data.iana.org | second source of `leap-seconds.list` (`eop.rs`) | IANA, time zone database | none seen |
 | datacenter.iers.org | `finals2000A.all` and `finals2000A.daily` (Bulletins A and B, with predictions); second source of 14 C04 (`eop.rs`) | IERS data centre | none seen in the files |
 | maia.usno.navy.mil | second source of the `finals2000A` files (`eop.rs`) | U.S. Naval Observatory | none seen in the files or in `readme.finals2000A` on that server |
-| naif.jpl.nasa.gov | planetary ephemerides as SPK: DE440s (the default), DE440, DE442s, DE442, DE430, DE421, DE405; the Mars satellite ephemeris `mar099s.bsp` (`kernels.rs`) | NAIF, JPL | NAIF: "Referencing your use of SPICE or NAIF/PDS resources in publications, tools and findings is encouraged": Acton 1996 and Acton et al. 2018. DE440: Park et al. 2021 |
+| naif.jpl.nasa.gov | planetary ephemerides as SPK: DE440s (the default), DE440, DE442s, DE442, DE430, DE421, DE405; the Mars satellite ephemeris `mar099s.bsp`; the DSN station kernel `earthstns_itrf93_260814.bsp`, when `[stations] kernels` names `earthstns` (`kernels.rs`) | NAIF, JPL | NAIF: "Referencing your use of SPICE or NAIF/PDS resources in publications, tools and findings is encouraged": Acton 1996 and Acton et al. 2018. DE440: Park et al. 2021. The station kernel holds Tables 2 and 3 of "301 Coverage and Geometry", DSN No. 810-005, 301, Rev. P (JPL, 2026-05-22; https://deepspace.jpl.nasa.gov/dsndocs/810-005/301/301P.pdf), which its comment area names as its only source |
 | ssd.jpl.nasa.gov | `de440t.bsp`, and second source of DE440s, DE440 and DE442 (`kernels.rs`); JPL Horizons API: the list of spacecraft, state-vector tables of a spacecraft for a time span, object data sheets (`horizons.rs`, `orbits.rs`) | JPL Solar System Dynamics | Horizons manual: "Giorgini, JD and JPL Solar System Dynamics Group, NASA/JPL Horizons On-Line Ephemeris System, <https://ssd.jpl.nasa.gov/horizons/>, data retrieved YYYY-MON-DD." |
 | spiftp.esac.esa.int | meta-kernels, directory listings and orbit kernels of Mars Express, Venus Express, JUICE, BepiColombo, ExoMars TGO and Rosetta (`esa.rs`, `orbits.rs`) | ESA SPICE Service | "ESA SPICE Service, Mars Express Operational SPICE Kernel Dataset, https://doi.org/10.5270/esa-trn5vp1", and the same line for the other missions (DOIs under [how to acknowledge](#how-to-acknowledge)) |
 | vmf.geo.tuwien.ac.at | VMF3 site-wise coefficients per day or per year, VMF3 grids and their orography, VMF1 site-wise coefficients (to reproduce old results), the 1-degree GPT3 grid (`media.rs`). The 5-degree GPT3 grid is shipped (above): the store unpacks it and downloads nothing | TU Wien, VMF Data Server | "re3data.org: VMF Data Server; editing status 2020-12-14; re3data.org - Registry of Research Data Repositories. http://doi.org/10.17616/R3RD2H", and an acknowledgement of the ECMWF. VMF3 and GPT3: Landskron and Böhm 2018; VMF1: Boehm, Werl and Schuh 2006 |

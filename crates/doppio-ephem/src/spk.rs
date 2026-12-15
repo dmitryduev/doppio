@@ -14,13 +14,20 @@ const FRAME_J2000: i32 = 1;
 const FRAME_ECLIPJ2000: i32 = 17;
 /// Obliquity of the SPICE `ECLIPJ2000` frame (IAU 1976 mean obliquity at J2000) (rad).
 const ECLIPJ2000_OBLIQUITY: f64 = 84_381.448 * ARCSEC;
+/// `ITRF93`, the terrestrial frame of the DSN station kernels (NAIF Frames Required Reading,
+/// "Frame Identifiers Reserved for Earth Fixed Frames").
+pub const FRAME_ITRF93: i32 = 13_000;
+/// `EARTH_FIXED`, the alias under which station kernels are also written (NAIF's `earthstns_fx`,
+/// ESA's ESTRACK kernels): a frame kernel of the kernel set ties it to `ITRF93` or `IAU_EARTH`.
+pub const FRAME_EARTH_FIXED: i32 = 10_081;
 
 /// Summary of one SPK segment (one trajectory arc of `target` relative to `center`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segment {
     pub target: Body,
     pub center: Body,
-    /// NAIF frame id of the stored states (1 = J2000, treated as ICRF; 17 = ECLIPJ2000).
+    /// NAIF frame id of the stored states (1 = J2000, treated as ICRF; 17 = ECLIPJ2000; an
+    /// Earth-fixed frame for ground stations, see [`Spk::state_in_frame`]).
     pub frame: i32,
     /// SPK data type (1, 2, 3, 8, 9, 12, 13, 18, 19, 21 can be evaluated).
     pub data_type: i32,
@@ -113,9 +120,7 @@ impl Spk {
     /// Interpolation arguments are formed from the two-part epoch (no 6e-8 s quantisation).
     pub fn state(&self, target: Body, tdb: Epoch<Tdb>) -> Result<Option<(Body, State)>> {
         let Some(seg) = self.find(target, tdb) else { return Ok(None) };
-        let s = self.raw(seg, tdb)?;
-        let km = |a: usize| doppio_core::Vec3::new(s[a], s[a + 1], s[a + 2]) * 1e3;
-        let (pos, vel) = (km(0), km(3));
+        let State { pos, vel } = self.state_in_frame(seg, tdb)?;
         let state = match seg.frame {
             FRAME_J2000 => State { pos, vel },
             FRAME_ECLIPJ2000 => {
@@ -130,6 +135,15 @@ impl Spk {
             }
         };
         Ok(Some((seg.center, state)))
+    }
+
+    /// State [m, m/s] of a segment of this file at `tdb`, in the segment's OWN frame and relative
+    /// to its centre: what a caller that knows the frame needs where [`Spk::state`] refuses it
+    /// (a ground station in an Earth-fixed frame, [`FRAME_ITRF93`] or [`FRAME_EARTH_FIXED`]).
+    pub fn state_in_frame(&self, seg: &Segment, tdb: Epoch<Tdb>) -> Result<State> {
+        let s = self.raw(seg, tdb)?;
+        let km = |a: usize| doppio_core::Vec3::new(s[a], s[a + 1], s[a + 2]) * 1e3;
+        Ok(State { pos: km(0), vel: km(3) })
     }
 
     /// Raw record `[x, y, z, vx, vy, vz]` of a segment of this file, in file units (km, km/s for

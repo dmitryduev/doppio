@@ -88,7 +88,8 @@ impl StationCatalog {
     ///    the RFC accuracy itself is 1-30 cm for these mostly astronomical dishes);
     /// 3. rows of the pypride `glo.sit` for the rest (ESTRACK, DSS14, Westerbork array, ...):
     ///    decimetre-to-metre quality, uncertain epochs (the ESA SPICE kernel ESTRACK_V07 puts
-    ///    New Norcia 3.2 m away) - check `Station::provenance` before trusting them.
+    ///    New Norcia 3.2 m away at 2000.0 and 3.85 m at the end of 2013, Malargue 22.7 m) - check
+    ///    `Station::provenance` before trusting them.
     ///
     /// Mount, axis offset and thermal parameters: IVS antenna-info (2025-10-26), else the RFC
     /// axis-offset file; gravitational deformation: IVS models v2023-01-24. No ocean-loading

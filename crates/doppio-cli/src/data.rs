@@ -16,8 +16,8 @@ use crate::output::{self, Downloads, Progress};
 use crate::{Global, exit_code, products, usage};
 
 /// Single resources `data fetch` knows by name, besides the planetary ephemerides.
-const RESOURCES: [&str; 9] =
-    ["leap-seconds", "finals", "c04", "c04-14", "c04-08", "c04-05", "gpt3", "mar099s", "naif0012"];
+const RESOURCES: [&str; 10] =
+    ["leap-seconds", "finals", "c04", "c04-14", "c04-08", "c04-05", "gpt3", "mar099s", "earthstns", "naif0012"];
 
 #[derive(Subcommand)]
 pub enum Data {
@@ -28,7 +28,7 @@ Packs:      core (42 MB: DE440s, leap seconds, EOP; the GPT3 grid is bundled),
             vgosdb (16 MB), plan (4 MB: spacecraft list, station catalogue;
             the calibrator catalogue is bundled)
 Resources:  de440s de440 de440t de442s de442 de430 de421 de405, leap-seconds, finals,
-            c04, c04-14, c04-08, c04-05, gpt3, mar099s, naif0012
+            c04, c04-14, c04-08, c04-05, gpt3, mar099s, earthstns, naif0012
 
 Examples:
   doppio data fetch core                          before the first run
@@ -146,7 +146,8 @@ fn resources(name: &str) -> anyhow::Result<Vec<Resource>> {
         "c04-05" => c04(C04Series::LegacyC05),
         "gpt3" => media::gpt3_grid(true),
         "mar099s" => kernels::mars_satellites(),
-        "naif0012" => kernels::lsk(), // not read by doppio: for tools/oracle and SPICE users
+        "earthstns" => kernels::earth_stations(), // read with [stations] kernels = ["earthstns"]
+        "naif0012" => kernels::lsk(),             // not read by doppio: for tools/oracle and SPICE users
         de if kernels::DE_NAMES.contains(&de) => kernels::de(de)?,
         _ => {
             return Err(usage(format!(

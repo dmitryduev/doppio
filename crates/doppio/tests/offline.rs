@@ -613,6 +613,110 @@ fn station_options() {
     assert!(!ctx.target("3C273B").unwrap().is_near_field() && ctx.target("no such thing").is_err());
 }
 
+/// `[stations] kernels`: stations from an SPK kernel, here the ESTRACK kernel of the ESA SPICE
+/// Service (frame EARTH_FIXED). The catalogue comes first: a kernel adds the stations the
+/// catalogue lacks and replaces only what `prefer_kernel` names, and the coordinates say which
+/// file they are from.
+#[test]
+fn station_kernels() {
+    use sha2::Digest;
+    let t = Epoch::<Utc>::from_ymd_hms(2013, 12, 28, 23, 30, 0.0);
+    let kernel = "doppio-data/tests/data/ESTRACK_V07.BSP";
+    let sha256: String = sha2::Sha256::digest(bytes(kernel)).iter().map(|b| format!("{b:02x}")).collect();
+    let catalogue = |kernels: &[PathBuf], prefer: &[&str]| {
+        let mut config = Config::default();
+        config.stations.kernels = kernels.iter().map(|k| k.to_string_lossy().into_owned()).collect();
+        config.stations.prefer_kernel = prefer.iter().map(|p| p.to_string()).collect();
+        doppio::station_catalogue(&config)
+    };
+    let on = |cat: &doppio_station::StationCatalog, name: &str, t: Epoch<Utc>| {
+        cat.get(name).unwrap().itrs_position(t.to_tt()).unwrap()
+    };
+    let at = |cat: &doppio_station::StationCatalog, name: &str| on(cat, name, t);
+    let builtin = catalogue(&[], &[]).unwrap();
+    let filled = catalogue(&[repo(kernel)], &[]).unwrap();
+    // 15 of the 18 stations are new: New Norcia (under its NAIF name), Cebreros and Malargue are
+    // in the catalogue, and stay as they are there
+    assert_eq!(filled.stations().len(), builtin.stations().len() + 15);
+    assert_eq!(filled.get("new_norcia").unwrap().name, "NWNORCIA");
+    assert!(["NWNORCIA", "CEBREROS", "MALARGUE"].iter().all(|n| at(&filled, n) == at(&builtin, n)));
+    // Kourou as the comment area of the kernel gives it (5.2514391 deg, -52.8046646 deg, -14.67 m
+    // on the ellipsoid of the SPICE constants): ITRF93 to ITRF2020 is 0.1 m, the ellipsoid 0.4 m
+    let kourou = filled.get("kourou").unwrap();
+    let g = kourou.geodetic(t.to_tt()).unwrap();
+    assert!((g.lat / DEG - 5.251_439_1).abs() < 3e-6 && (g.lon / DEG + 52.804_664_6).abs() < 3e-6, "{g:?}");
+    assert!((g.height + 14.67).abs() < 1.0, "{g:?}");
+    for part in ["ESTRACK_V07.BSP", sha256.as_str(), "NAIF id 399501", "EARTH_FIXED taken as ITRF93"] {
+        assert!(kourou.provenance.contains(part), "{part} in {}", kourou.provenance);
+    }
+    // the kernel covers 1950 to 2050
+    assert!(kourou.itrs_position(Epoch::from_ymd(2051, 1, 1, 0.0)).is_err());
+    // what "EARTH_FIXED taken as ITRF93" amounts to: it moves the 18 stations by 0.07 to 0.21 m
+    let spk = doppio_ephem::Spk::from_bytes(kernel, &bytes(kernel)).unwrap();
+    let tdb = doppio_ephem::epoch_from_et(t.to_tt() - Epoch::from_ymd(2000, 1, 1, 43_200.0));
+    let shifts = spk.segments().iter().map(|seg| {
+        let raw = spk.state_in_frame(seg, tdb).unwrap();
+        (doppio_station::itrf::itrf93_to_itrf2020(raw, t.to_tt()).pos - raw.pos).norm()
+    });
+    let (least, most) = shifts.fold((f64::INFINITY, 0.0f64), |(a, b), d| (a.min(d), b.max(d)));
+    assert!((0.065..0.075).contains(&least) && (0.205..0.215).contains(&most), "{least} to {most} m");
+
+    // asked for (by an alias, too), the kernel replaces the catalogue's stations: New Norcia moves
+    // by 3.85 m at this epoch, Cebreros by 0.54 m, Malargue by 22.67 m (22.2 m of it in height:
+    // the kernel has the site at 1550 m, to the metre). Mount, axis offset and loading stay.
+    // New Norcia, which the catalogue moves with the plate and the kernel does not: 3.24 m at
+    // 2000.0, 4.44 m at 2026.0; and 3.86 m from the value adopted for the Doppler experiment
+    // (docs/verification/gr035_uplink_stations.json)
+    let replaced = catalogue(&[repo(kernel)], &["NNO", "CEBREROS", "MALARGUE"]).unwrap();
+    for (year, metres) in [(2000, 3.24), (2026, 4.44)] {
+        let t = Epoch::from_ymd(year, 1, 1, 0.0);
+        let moved = (on(&replaced, "NWNORCIA", t) - on(&builtin, "NWNORCIA", t)).norm();
+        assert!((moved - metres).abs() < 0.02, "{year}: {moved} m");
+    }
+    let adopted = Vec3::new(-2_414_067.594_2, 4_907_869.487_4, -3_270_604.724_5);
+    assert!(((at(&replaced, "NWNORCIA") - adopted).norm() - 3.86).abs() < 0.02);
+    for (name, metres) in [("NWNORCIA", 3.85), ("CEBREROS", 0.54), ("MALARGUE", 22.67)] {
+        let moved = (at(&replaced, name) - at(&builtin, name)).norm();
+        assert!((moved - metres).abs() < 0.02, "{name}: {moved} m");
+        let st = replaced.get(name).unwrap();
+        assert!(st.provenance.contains(&sha256) && st.provenance.ends_with("; antenna: RFC 2026c axof"));
+        assert!(st.mount.is_some() && st.ocean_loading.is_some(), "{name}");
+    }
+
+    // a kernel station as the uplink of a three-way link: the 4.5-m antenna of New Norcia, which
+    // only the kernel has, against the 35-m one 270 m away (below 0.6 Hz at 2e-8 rad/s x 270 m)
+    let mut config = Config::default();
+    config.stations.kernels = vec![repo(kernel).to_string_lossy().into_owned()];
+    let ctx = context(config, t.shift(-600.0), t.shift(600.0));
+    let (ht, orbiter, uplink) = (ctx.observer("HART15M").unwrap(), ctx.target("-41").unwrap(), Ramp::constant(7.166e9));
+    let from = |name: &str| {
+        let tx = ctx.observer(name).unwrap();
+        let link = Link::ThreeWay { tx: &tx, uplink: &uplink, turnaround: 880.0 / 749.0 };
+        ctx.doppler(&ht, &orbiter, &link, t, None).unwrap().vacuum
+    };
+    let shift = from("NEW_NORCIA2") - from("NWNORCIA");
+    assert!(shift != 0.0 && shift.abs() < 0.6, "{shift} Hz");
+    let provenance = ctx.provenance();
+    assert!(provenance.station_coordinates["NEW_NORCIA2"].contains(&sha256));
+    assert!(provenance.files.iter().any(|f| f.role == "station kernel" && f.sha256 == sha256));
+
+    // refused by name: a station to prefer that no kernel holds, a kernel without a ground
+    // station, and a station that does not move at the constant velocity its segment gives
+    let message = |r: doppio_core::Result<doppio_station::StationCatalog>| r.unwrap_err().to_string();
+    let missing = message(catalogue(&[repo(kernel)], &["ONSALA60"]));
+    assert!(missing.contains("\"ONSALA60\"") && missing.contains("KOUROU"), "{missing}");
+    let orbit = message(catalogue(&[repo("doppio-ephem/tests/data/mex_t19_excerpt.bsp")], &[]));
+    assert!(orbit.contains("no ground station") && orbit.contains("mex_t19_excerpt.bsp"), "{orbit}");
+    // Kiruna's x [km] is stored twice, at 1950 and at 2050: the second one a metre further out
+    let (mut curved, x) = (bytes(kernel), 2_251.508_595_564_984_f64);
+    let second = curved.windows(8).enumerate().filter(|(_, w)| *w == x.to_le_bytes()).nth(1).unwrap().0;
+    curved[second..second + 8].copy_from_slice(&(x + 1e-3).to_le_bytes());
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("curved.bsp");
+    std::fs::write(&path, curved).unwrap();
+    let curved = message(catalogue(&[path], &[]));
+    assert!(curved.contains("KIRUNA1") && curved.contains("0.500 m"), "{curved}");
+}
+
 /// `[media] solar_plasma`: a per-station electron column to the spacecraft, common to all
 /// stations to a part in 1e4, with the group sign in delays and the phase sign in Doppler.
 #[test]

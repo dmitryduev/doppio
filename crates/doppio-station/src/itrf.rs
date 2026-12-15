@@ -2,11 +2,41 @@
 //! position line and one velocity line per DOMES/SOLN, with validity intervals) and the
 //! post-seismic deformation table (`ITRF2020-psd-vlbi.dat` style). ITRF2020 is the work of IGN and
 //! the IERS (Altamimi et al. 2023, J. Geod. 97, 47); the embedded files are listed in
-//! `REFERENCES.md` at the root of the repository.
+//! `REFERENCES.md` at the root of the repository. Also here: ITRF93, the frame of the DSN station
+//! kernels, to ITRF2020 ([`itrf93_to_itrf2020`]).
 
-use doppio_core::{Epoch, Error, Result, Tt, Vec3};
+use doppio_core::constants::MAS;
+use doppio_core::{Epoch, Error, Result, State, Tt, Vec3};
 
 use crate::station::{Psd, PsdTerm, Solution, Station, YEAR, epoch_from_year};
+
+/// ITRF2020 -> ITRF93 at 2015.0 and the rates per year: translation [mm], scale [ppb], rotation
+/// [mas]. The ITRF93 row of "Transformation parameters from ITRF2020 to past ITRFs" (IGN/IERS ITRF
+/// product centre, itrf.ign.fr, file `Transfo-ITRF2020_TRFs.txt`), which equals the ITRF2014 ->
+/// ITRF93 row of IERS Conventions (2010) Table 4.1 (chapter 4 as updated on 2019-04-01) plus the
+/// ITRF2020 -> ITRF2014 row of the same file (Altamimi et al. 2023).
+const ITRF93_T: [[f64; 2]; 3] = [[-65.8, -2.8], [1.9, -0.2], [-71.3, -2.3]];
+const ITRF93_D: [f64; 2] = [4.47, 0.12];
+const ITRF93_R: [[f64; 2]; 3] = [[-3.36, -0.11], [-4.33, -0.19], [0.75, 0.07]];
+
+/// A position [m] and velocity [m/s] given in ITRF93 at `epoch`, in ITRF2020 at the same epoch.
+///
+/// The table's model (its eq. 1, which is eq. 4.3 of the IERS Conventions) goes the other way:
+/// `X93 = X + T + D X + R x X`, with `X` in ITRF2020, the parameters taken at the epoch (eq. 2)
+/// and `R` the vector of the three rotations. It is inverted here to first order, which leaves
+/// 5 nm (the parameters are 3e-8 at most), and differentiated for the velocity (eq. 4.4). In
+/// 2015 the translation is 97 mm, the scale 28 mm in height and the rotation up to 171 mm at the
+/// surface; the rotation grows by up to 7 mm a year.
+pub fn itrf93_to_itrf2020(state: State, epoch: Epoch<Tt>) -> State {
+    let years = (epoch - epoch_from_year(2015.0)) / YEAR;
+    let vec = |p: &[[f64; 2]; 3], k: usize| Vec3::new(p[0][k], p[1][k], p[2][k]);
+    let (t0, t1) = (vec(&ITRF93_T, 0) * 1e-3, vec(&ITRF93_T, 1) * 1e-3);
+    let (d0, d1) = (ITRF93_D[0] * 1e-9, ITRF93_D[1] * 1e-9);
+    let (r0, r1) = (vec(&ITRF93_R, 0) * MAS, vec(&ITRF93_R, 1) * MAS);
+    let (t, d, r) = (t0 + t1 * years, d0 + d1 * years, r0 + r1 * years);
+    let (x, v) = (state.pos, state.vel);
+    State { pos: x - (t + x * d + r.cross(x)), vel: v - (t1 + x * d1 + r1.cross(x)) / YEAR - (v * d + r.cross(v)) }
+}
 
 /// SINEX epoch `YY:DDD:SSSSS`; `00:000:00000` (open-ended) gives `None`.
 fn sinex_epoch(s: &str) -> Result<Option<Epoch<Tt>>> {

@@ -537,7 +537,9 @@ pyarrow.table(t).select(["scan", "delay", "phase_connected", "snr"])
 `config` is `None` (the defaults: the correct modern physics), a mapping, TOML text, or the path
 of a TOML file (`pathlib.Path`, or a one-line `str` that names an existing file). Unknown keys are
 errors. `doppio.config()` returns the complete TOML, every key with its value;
-`crates/doppio/config.example.toml` documents them.
+`crates/doppio/config.example.toml` documents them. (Two lists of `[stations]`, `kernels` and
+`prefer_kernel`, are in it only when set: stations from SPICE kernels, as in
+[CLI.md](CLI.md#info).)
 
 ```python
 >>> print("\n".join(doppio.config().splitlines()[:11]))

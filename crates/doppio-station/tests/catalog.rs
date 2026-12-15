@@ -5,8 +5,10 @@ mod common;
 
 use common::{f, fixture, test_data, vec3};
 use doppio_core::constants::MAS;
-use doppio_core::{Epoch, Tt, Vec3};
+use doppio_core::{Epoch, State, Tt, Vec3};
+use doppio_station::itrf::itrf93_to_itrf2020;
 use doppio_station::legacy;
+use doppio_station::station::YEAR;
 use doppio_station::{Mount, Station, StationCatalog};
 
 fn epoch(date: &str) -> Epoch<Tt> {
@@ -204,6 +206,41 @@ fn rfc_fallback_alignment() {
     );
     assert!(ep < 2e-5 && ev < 2e-5);
     assert!(dp.norm() > 0.005 && dv.z > 0.003);
+}
+
+/// ITRF93 to ITRF2020, with the signs of the published table: three antennas of DSN 810-005
+/// module 301 Rev. P, Table 2 (ITRF93 at 2003.0, with the plate motion of their complex), one per
+/// complex, that ITRF2020 has as well. Transformed they are 34 to 64 mm from the catalogue; with
+/// the correction applied the other way round, 114 to 243 mm. The rates likewise: 4 to 5 mm/yr
+/// from the ITRF2020 velocities (the DSN plate motion is a model), 6.5 to 17 mm/yr the wrong way.
+#[test]
+fn itrf93_to_itrf2020_on_dsn_antennas() {
+    let cat = StationCatalog::builtin().unwrap();
+    let t = epoch("2003-01-01");
+    for (name, x, v) in [
+        ("DSS26", [-2_354_890.797, -4_647_166.328, 3_668_871.755], [-0.0180, 0.0065, -0.0038]),
+        ("TIDBIN64", [-4_460_894.917, 2_682_361.507, -3_674_748.152], [-0.0335, -0.0041, 0.0392]),
+        ("DSS56", [4_849_421.679, -360_549.659, 4_114_646.987], [-0.0100, 0.0242, 0.0156]),
+    ] {
+        let itrf93 = State { pos: Vec3::from(x), vel: Vec3::from(v) / YEAR };
+        let itrf2020 = itrf93_to_itrf2020(itrf93, t);
+        let truth = cat.get(name).unwrap().itrs_state(t).unwrap();
+        let wrong = State { pos: itrf93.pos * 2.0 - itrf2020.pos, vel: itrf93.vel * 2.0 - itrf2020.vel };
+        let off = |s: State| ((s.pos - truth.pos).norm(), (s.vel - truth.vel).norm() * YEAR);
+        let ((right, right_rate), (wrong, wrong_rate)) = (off(itrf2020), off(wrong));
+        eprintln!(
+            "{name}: 810-005 in ITRF2020 minus the catalogue {:.1} mm, {:.1} mm/yr (wrong sign {:.1} mm, {:.1} mm/yr)",
+            right * 1e3,
+            right_rate * 1e3,
+            wrong * 1e3,
+            wrong_rate * 1e3
+        );
+        assert!(right < 0.07 && wrong > 0.11, "{name}: {right} m, wrong sign {wrong} m");
+        assert!(right_rate < 0.0055 && wrong_rate > 0.006, "{name}: {right_rate} m/yr, wrong sign {wrong_rate} m/yr");
+        // the velocity is the derivative of the position: the same antenna a year on
+        let later = itrf93_to_itrf2020(State { pos: itrf93.pos + itrf93.vel * YEAR, ..itrf93 }, t + YEAR);
+        assert!((later.pos - itrf2020.pos - itrf2020.vel * YEAR).norm() < 1e-9);
+    }
 }
 
 /// `legacy_site_epoch_2000`: pypride propagated every glo.sit row from 2000.0 although the
