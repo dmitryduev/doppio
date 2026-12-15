@@ -114,6 +114,9 @@ impl VmfSite {
                 .map(str::parse)
                 .collect::<std::result::Result<_, _>>()
                 .map_err(|_| bad("not a number"))?;
+            if v.iter().any(|x| !x.is_finite()) {
+                return Err(bad("non-finite value"));
+            }
             // column positions of p, T, e after "mjd ah aw zhd zwd", and whether gradients follow
             let (met, has_grad) = match (kind, v.len()) {
                 (VmfKind::Vmf3, 8) => (5, false),
@@ -260,6 +263,7 @@ ONSALA60  56654.75  0.00122000  0.00054000  2.3200  0.0900  1008.00  12.00  7.00
     #[test]
     fn rejects_malformed() {
         assert!(VmfSite::parse_vmf3("").is_err());
+        assert!(VmfSite::parse_vmf3("ONSALA60  56654 0.0012 0.0005 2.3 0.05 1000 10 5 0.2 0.1 NaN -0.1").is_err());
         assert!(VmfSite::parse_vmf3("ONSALA60  56654.00  0.0012  0.0005  2.3\n").is_err());
         assert!(VmfSite::parse_vmf3("ONSALA60  56654.00  0.0012  0.0005  2.3  x  1000  10  5\n").is_err());
     }

@@ -172,6 +172,26 @@ impl Files {
     }
 }
 
+/// The VMF3 parser accepts both kinds of daily records. A file put into the store by hand
+/// must not switch the gradient term on or off behind the configuration's back.
+fn vmf3_product(text: &str, gradients: bool) -> Result<VmfSite> {
+    let site = VmfSite::parse_vmf3(text)?;
+    if site.has_gradients() != gradients {
+        let expected = if gradients { "V3GR with gradients" } else { "VMF3 without gradients" };
+        return Err(Error::parse("troposphere site product", format!("expected {expected}; check the daily files")));
+    }
+    Ok(site)
+}
+
+#[test]
+fn vmf3_columns_match_the_requested_product() {
+    let plain = "ONSALA60 56654.00 0.0012 0.0005 2.3 0.05 1000 10 5";
+    let with = format!("{plain} -0.7 0.3 0.1 -0.1");
+    assert!(vmf3_product(plain, false).is_ok() && vmf3_product(&with, true).is_ok());
+    assert!(vmf3_product(plain, true).unwrap_err().to_string().contains("V3GR with gradients"));
+    assert!(vmf3_product(&with, false).unwrap_err().to_string().contains("VMF3 without gradients"));
+}
+
 /// `Store::fetch` with an error that names the resource and says how to get it.
 fn fetch(store: &Store, r: &Resource, what: &str) -> Result<PathBuf> {
     store.fetch(r).map_err(|e| {
@@ -425,7 +445,11 @@ impl ContextBuilder {
                                 Err(e) => return Err(e),
                             }
                         }
-                        Some(if vmf1 { VmfSite::parse_vmf1(&text)? } else { VmfSite::parse_vmf3(&text)? })
+                        Some(if vmf1 {
+                            VmfSite::parse_vmf1(&text)?
+                        } else {
+                            vmf3_product(&text, model == TroposphereModel::V3gr)?
+                        })
                     }
                 };
                 Some(Tropo { site, gpt3 })

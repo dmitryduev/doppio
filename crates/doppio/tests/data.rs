@@ -171,7 +171,7 @@ fn gr035_gradients_from_v3gr() {
     }
     let (rms, max, at) = summary(&all);
     println!("all: {} rows, rms {rms:.1} ps, max {max:.1} ps at {at:.1} deg", all.len());
-    // millimetres of zenith gradient, mapped: a wrong unit or sign convention is far outside
+    // Millimetres of zenith gradient, mapped. A wrong unit is far outside these bounds.
     assert!((5.0..40.0).contains(&rms) && max < 500.0 && at < 10.0, "{rms} {max} {at}");
     // the change IS the gradient term of the product (its other columns equal the VMF3 file's)
     let (onsala, mex, t) =
@@ -182,6 +182,13 @@ fn gr035_gradients_from_v3gr() {
     let (tw, to) = (with.troposphere.unwrap(), without.troposphere.unwrap());
     assert_eq!(with.troposphere_source, Some(TropoSource::Site { kind: VmfKind::Vmf3, gradients: true }));
     assert!(tw.gradient != 0.0 && to.gradient == 0.0 && (tw.total - to.total - tw.gradient).abs() < 1e-18);
+    // Check the sign separately. At 08 UT interpolate the Onsala gradients [mm] one third
+    // of the way from 06 to 12 UT (2013363.v3gr_r), then apply Chen & Herring (1997).
+    let [nh, eh, nw, ew] =
+        [(-0.550, -0.483), (0.310, 0.079), (0.049, 0.261), (-0.018, -0.272)].map(|(a, b)| (2.0 * a + b) / 3.0);
+    let mapped = |n, e, c| (n * with.az.cos() + e * with.az.sin()) / (with.el.sin() * with.el.tan() + c);
+    let mm = mapped(nh, eh, 0.0031) + mapped(nw, ew, 0.0007);
+    assert!((tw.gradient * 299_792_458_000.0 - mm).abs() < 1e-8);
     let files = grad.provenance().files;
     assert!(files.iter().any(|f| f.path == "vmf3/v3gr/2013/2013363.v3gr_r" && f.url.is_some()));
     assert!(!files.iter().any(|f| f.path.ends_with(".vmf3_r")));
