@@ -25,7 +25,8 @@ legacy_frozen_eop_rate = false        # LEGACY frozen-eop-rate
 legacy_ut1_utc_interpolation = false  # LEGACY ut1-utc-interpolation
 
 [stations]
-catalogue = "builtin"    # builtin (ITRF2020-u2024 + fallbacks) | legacy-glo (pypride glo.sit coordinates)
+catalogue = "builtin"    # builtin (ITRF2020-u2024 + fallbacks, then the SCHED locations catalogue of the store)
+                         # | sched (SCHED coordinates first) | legacy-glo (pypride glo.sit coordinates)
 legacy_site_epoch_2000 = false  # LEGACY site-epoch-2000 (needs catalogue = "legacy-glo")
 solid_tide = true
 pole_tide = true

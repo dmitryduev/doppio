@@ -690,8 +690,10 @@ fn mock_plan_for(ask: &doppio::plan::Request) -> doppio::plan::ObservingPlan {
     (config.media.troposphere, config.media.ionosphere) = (TroposphereModel::Off, IonosphereModel::Off);
     let leap = doppio::doppio_data::parse_leap_seconds(&text("doppio-data/tests/data/leap-seconds.list")).unwrap();
     let eop = doppio::doppio_earth::EopSeries::parse_c04(&text("doppio-earth/tests/data/eop/eopc04_14.2013-12.cat"));
+    let mut store = doppio::doppio_data::Store::at(std::env::temp_dir().join("crema-no-store"));
+    store.offline = true;
     let ctx = Context::builder(config)
-        .store(doppio::doppio_data::Store::at(std::env::temp_dir().join("crema-no-store")))
+        .store(store)
         .leap_seconds(leap)
         .ephemeris(Arc::new(eph))
         .eop(eop.unwrap())

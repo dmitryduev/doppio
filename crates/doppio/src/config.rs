@@ -224,9 +224,16 @@ impl EopConfig {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StationCatalogue {
-    /// The embedded catalogue of doppio-station (ITRF2020-u2024, RFC and legacy fallbacks).
+    /// The embedded catalogue of doppio-station (ITRF2020-u2024, RFC and legacy fallbacks). Where
+    /// the data store has the SCHED locations catalogue (it is fetched, not shipped), that one
+    /// supplies positions missing from all three tiers, ahead of VEX coordinates. It also
+    /// replaces the map position of Dwingeloo in the legacy rows.
     #[default]
     Builtin,
+    /// Coordinates from the SCHED locations catalogue for matching station names (the entry
+    /// valid at the epoch), for a like-for-like run against software that reads that catalogue;
+    /// antenna parameters stay those of the builtin catalogue. The file must be in the store.
+    Sched,
     /// Coordinates from the pypride `glo.sit` / `glo.vel` (bundled) wherever they have the
     /// station; antenna parameters stay those of the builtin catalogue.
     LegacyGlo,

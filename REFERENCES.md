@@ -12,7 +12,7 @@ attribution in the code where it is used and in this file. Several of these cata
 from sources that state no licence. They have been re-published for years, and their authors are owed
 credit, which they get here. Where a source does state terms, its entry gives them, and a file under
 a licence that does not fit doppio's is downloaded instead of shipped (the station catalogue of the
-EVN Observation Planner, GPL-3.0). What depends on time (Earth
+EVN Observation Planner and the locations catalogue of SCHED, both GPL-3.0). What depends on time (Earth
 orientation, leap seconds, planetary and spacecraft ephemerides, daily troposphere and ionosphere
 products, the Horizons list of spacecraft) is not shipped either: doppio downloads it on use. If
 you made one of these files and want it corrected, credited differently or removed, please open an
@@ -53,7 +53,10 @@ Guide and the comment areas of NAIF's DSN and ESA's ESTRACK station kernels), th
 reader and writer (VEX File Definition and VEX
 Parameter Tables, rev. 1.5b1 of January 2002, https://vlbi.org/vlbi-standards/vex/: among the rest the
 literal blocks, the experiment source type of `source_type` and `axis_type`, `axis_offset` of `$ANTENNA`),
-the IONEX reader (Schaer, Gurtner and Feltens 1998). The layout of SFXC delay tables
+the IONEX reader (Schaer, Gurtner and Feltens 1998), the reader of SCHED's locations catalogue in
+`crates/doppio-station/src/sched.rs` (the SCHED User Manual: "Keyin Free-format Input" and the
+parameters of the station and locations catalogues; that `BEGIN` and `END` are MJD and default to 0
+and 100000 was read from SCHED's `rdloc.f`, a convention, not code). The layout of SFXC delay tables
 in `crates/doppio-io/src/del.rs` was read from the SFXC sources `delay_table_akima.cc` and
 `generate_delay_model_calc.c` and from pypride; it is a file layout, not code. The physical models (the
 consensus delay of the IERS Conventions, the light-time terms of Moyer 2000, and the others) are
@@ -405,6 +408,7 @@ every product lists the files that were used. No source needs a login.
 | vmf.geo.tuwien.ac.at | VMF3 site-wise coefficients per day or per year, the same per day with the horizontal gradients of the GRAD model (V3GR, read with `[media] troposphere = "v3gr"`), VMF3 grids and their orography, VMF1 site-wise coefficients (to reproduce old results), the 1-degree GPT3 grid (`media.rs`). The 5-degree GPT3 grid is shipped (above): the store unpacks it and downloads nothing | TU Wien, VMF Data Server | "re3data.org: VMF Data Server; editing status 2020-12-14; re3data.org - Registry of Research Data Repositories. http://doi.org/10.17616/R3RD2H", and an acknowledgement of the ECMWF; products from operational weather models are under CC BY 4.0 (https://vmf.geo.tuwien.ac.at/terms.html). VMF3 and GPT3: Landskron and Böhm 2018a; gradients (GRAD, V3GR): Landskron and Böhm 2018b; VMF1: Boehm, Werl and Schuh 2006 |
 | download.aiub.unibe.ch | global ionosphere maps of CODE in IONEX format, final and rapid (`media.rs`) | CODE, Astronomical Institute of the University of Bern | Dach et al. 2026, "CODE final product series for the IGS", DOI 10.48620/97773; rapid series: DOI 10.48620/97772 (as `AIUB_AFTP.TXT` of 2026-05-19 on that server asks) |
 | gssc.esa.int (FTP) | the combined ionosphere maps of the IGS, which pypride used, and the CODE maps: second source of the final ones, first source of the rapid ones (`media.rs`) | IGS products, mirrored by the ESA GNSS Science Support Centre | IGS: Johnston, Riddell and Hausler 2017 |
+| raw.githubusercontent.com | `locations.dat`, the locations catalogue of SCHED: positions, rates, epochs, validity intervals and axis offsets of some 250 antennas and array pads, 78 kB (`catalogs.rs`). It stands in for the stations that ITRF2020, the RFC and the pypride rows lack, and comes first with `[stations] catalogue = "sched"` | NRAO SCHED (R. C. Walker), as maintained with pySCHED at JIVE: https://github.com/jive-vlbi/sched, default branch `python`; the catalogue is assembled from sub-catalogues whose origin each entry states in `FRAME` (GSFC geodetic solutions, the VLA, observatories) | GPL-3.0 (the `LICENSE` of the repository; the file itself states no terms). For that reason the file is fetched and parsed and never shipped; the unit tests of its reader use made-up entries |
 | raw.githubusercontent.com | `stations_catalog.inp`, the station catalogue of the EVN Observation Planner: dish diameters, networks, mount limits, slew rates and SEFDs (`catalogs.rs`) | B. Marcote, JIVE: `vlbiplanobs` (https://github.com/bmarcote/vlbi_calculator) | GPL-3.0. For that reason the file is fetched and parsed and never shipped; the unit test of its parser uses made-up input |
 | ivsopar.obspm.fr | vgosDB sessions for the comparison with Calc (`obsdata.rs`) | IVS data centre at Paris Observatory | IVS: Nothnagel, Artz, Behrend and Malkin 2017 |
 | pds-geosciences.wustl.edu | Mars Express radio-science (MaRS) level-2 Doppler tables for the verification experiments (`obsdata.rs`) | NASA PDS Geosciences Node (the data set is ESA's, MEX-M-MRS-1/2/3) | the Geosciences Node: "PDS data sets should be cited in the same way that published research is cited", after the PDS page "Citing PDS3 Data", whose example names the data set and "NASA Planetary Data System" as publisher. The citation of this data set itself was not looked up |
@@ -526,6 +530,8 @@ the sources themselves ask of their users, for the parts that a run actually use
   10.5270/esa-tyidsbu.
 - EVN Observation Planner (station sensitivities in planning): B. Marcote, `vlbiplanobs`,
   https://github.com/bmarcote/vlbi_calculator (GPL-3.0).
+- SCHED locations catalogue (station positions outside ITRF2020 and the RFC): R. C. Walker, the SCHED
+  User Manual, NRAO; maintained with pySCHED at JIVE, https://github.com/jive-vlbi/sched (GPL-3.0).
 - Natural Earth (the coastlines in `crema`): no credit is required; "Made with Natural Earth."
 
 ## Dependencies

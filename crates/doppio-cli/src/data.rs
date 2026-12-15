@@ -9,15 +9,28 @@ use doppio::doppio_core::constants::ARCSEC;
 use doppio::doppio_core::{Epoch, Error, Utc};
 use doppio::doppio_data::eop::{C04Series, c04, finals_all, leap_seconds};
 use doppio::doppio_data::orbits::When;
-use doppio::doppio_data::{Resource, Status, Store, Verdict, bundled, host, kernels, media, offline_flag, packs};
+use doppio::doppio_data::{
+    Resource, Status, Store, Verdict, bundled, catalogs, host, kernels, media, offline_flag, packs,
+};
 use doppio::library::{self, Spacecraft};
 
 use crate::output::{self, Downloads, Progress};
 use crate::{Global, exit_code, products, usage};
 
 /// Single resources `data fetch` knows by name, besides the planetary ephemerides.
-const RESOURCES: [&str; 10] =
-    ["leap-seconds", "finals", "c04", "c04-14", "c04-08", "c04-05", "gpt3", "mar099s", "earthstns", "naif0012"];
+const RESOURCES: [&str; 11] = [
+    "leap-seconds",
+    "finals",
+    "c04",
+    "c04-14",
+    "c04-08",
+    "c04-05",
+    "gpt3",
+    "mar099s",
+    "earthstns",
+    "naif0012",
+    "sched-locations",
+];
 
 #[derive(Subcommand)]
 pub enum Data {
@@ -28,7 +41,7 @@ Packs:      core (42 MB: DE440s, leap seconds, EOP; the GPT3 grid is bundled),
             vgosdb (16 MB), plan (4 MB: spacecraft list, station catalogue;
             the calibrator catalogue is bundled)
 Resources:  de440s de440 de440t de442s de442 de430 de421 de405, leap-seconds, finals,
-            c04, c04-14, c04-08, c04-05, gpt3, mar099s, earthstns, naif0012
+            c04, c04-14, c04-08, c04-05, gpt3, mar099s, earthstns, naif0012, sched-locations
 
 Examples:
   doppio data fetch core                          before the first run
@@ -148,6 +161,7 @@ fn resources(name: &str) -> anyhow::Result<Vec<Resource>> {
         "mar099s" => kernels::mars_satellites(),
         "earthstns" => kernels::earth_stations(), // read with [stations] kernels = ["earthstns"]
         "naif0012" => kernels::lsk(),             // not read by doppio: for tools/oracle and SPICE users
+        "sched-locations" => catalogs::sched_locations(),
         de if kernels::DE_NAMES.contains(&de) => kernels::de(de)?,
         _ => {
             return Err(usage(format!(

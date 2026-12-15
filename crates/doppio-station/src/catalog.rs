@@ -91,6 +91,9 @@ impl StationCatalog {
     ///    New Norcia 3.2 m away at 2000.0 and 3.85 m at the end of 2013, Malargue 22.7 m) - check
     ///    `Station::provenance` before trusting them.
     ///
+    /// Below these the pipeline puts the locations catalogue of SCHED where its data store has
+    /// it ([`crate::sched`]); that file is not embedded.
+    ///
     /// Mount, axis offset and thermal parameters: IVS antenna-info (2025-10-26), else the RFC
     /// axis-offset file; gravitational deformation: IVS models v2023-01-24. No ocean-loading
     /// coefficients are embedded (see [`StationCatalog::apply_blq`]).

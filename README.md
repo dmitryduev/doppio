@@ -206,9 +206,10 @@ GR035: 20 delays (10 near field) against the geocentre in 0.0 s; ephemeris de440
 are the spacecraft. In GR035, `--near-field @target` also works because all sources marked
 `source_type = target` are Mars Express. Leave both
 out and Mars Express is promoted to a quasar, with a note only because this schedule marks its targets;
-the silence for one that does not is on the list of known gaps. A station the catalogue lacks runs on
-its VEX coordinates, an antenna without a known mount on the mount of the VEX file, and the run says
-so. Doppler, SFXC tables, Parquet with provenance and `--json` on everything:
+the silence for one that does not is on the list of known gaps. A station that neither the builtin
+catalogue nor the fetched one of SCHED has runs on its VEX coordinates, an antenna without a known
+mount on the mount of the VEX file, and the run says so. Doppler, SFXC tables, Parquet with
+provenance and `--json` on everything:
 [docs/CLI.md](docs/CLI.md), every command with its real output.
 
 **`crema`, to look.** The picture at the top is this command:

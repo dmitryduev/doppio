@@ -131,7 +131,9 @@ output or has gone (`2>&1 | head -1`) costs those lines, not the downloads or th
 Static catalogues ship inside doppio and need no download: station and source positions, antenna
 tables and ocean loading are compiled in; the GPT3 grid and the calibrator catalogue (the Radio
 Fundamental Catalogue) are unpacked into the store when first asked for (`bundled`), with or without
-a network.
+a network. One station catalogue is fetched: the locations catalogue of SCHED (78 kB; GPL-3.0 and
+therefore not shipped), by the first run with a network or by `doppio data fetch sched-locations`.
+It stands in for the stations that the builtin catalogue lacks; a run without it says so.
 
 A VEX file as argument fetches whatever *that experiment* needs with the options given: the orbit
 of the spacecraft, EOP, troposphere and ionosphere products of its days. *Online, same store* (15 s):
@@ -144,6 +146,7 @@ GR035  kernels/de440s.bsp                                    ready (planetary ep
 GR035  esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP  ready (spacecraft orbit)
 GR035  kernels/mar099s.bsp                                   ready (planet centre (satellite ephemeris))
 GR035  eop/eopc04.1962-now                                   ready (EOP)
+GR035  catalogs/sched_locations.dat                          ready (station positions (SCHED locations catalogue))
 GR035  vmf3/gpt3_5.grd                                       ready (troposphere (GPT3))
 GR035  vmf3/site/2013/2013362.vmf3_r                         ready (troposphere (site product))
 GR035  vmf3/site/2013/2013363.vmf3_r                         ready (troposphere (site product))
@@ -173,18 +176,18 @@ N08C1  Network Monitoring Expt
   span   2008-03-10T14:00:00.000 .. 2008-03-10T19:00:00.000 UTC (5.00 h)
   scans  37 (No0001 .. No0037)
 
-station  site      coordinates from                 scans  clock[us]
-Ef       EFLSBERG  catalogue                           37     11.567
-Wb       WSTRBORK  catalogue                           37   1055.605
-Jb       JODRELL1  catalogue                           30     -1.315
-On       ONSALA85  catalogue                           37    -19.081
-Mc       MEDICINA  catalogue                           37    -47.141
-Nt       NOTO      catalogue                           23     -2.745
-Tr       TORUN     catalogue                           37      7.544
-Ur       URUMQI    catalogue                           37      3.261
-Sh       SHANGHAI  catalogue                           37     17.654
-Hh       HART      catalogue                           37      6.997
-Cm       CAMBG32M  VEX file (not in the catalogue)     30    950.193
+station  site      coordinates from  scans  clock[us]
+Ef       EFLSBERG  catalogue            37     11.567
+Wb       WSTRBORK  catalogue            37   1055.605
+Jb       JODRELL1  catalogue            30     -1.315
+On       ONSALA85  catalogue            37    -19.081
+Mc       MEDICINA  catalogue            37    -47.141
+Nt       NOTO      catalogue            23     -2.745
+Tr       TORUN     catalogue            37      7.544
+Ur       URUMQI    catalogue            37      3.261
+Sh       SHANGHAI  catalogue            37     17.654
+Hh       HART      catalogue            37      6.997
+Cm       CAMBG32M  catalogue            30    950.193
 
 source                  ra            dec  type  scans
 3C84        03h19m48.1601s  41d30'42.104"     -      2
@@ -196,10 +199,13 @@ mode     channels  lowest[MHz]  highest[MHz]
 NME.6CM        16      4974.49       4998.49
 ```
 
-A station that is not in the catalogue (Cambridge here) runs on the coordinates of the VEX file,
-and every run says so. A catalogue station whose mount the antenna tables do not know (4 of 238:
-Dwingeloo, Evpatoria, Hitachi, Pushchino) takes mount and axis offset of the VEX `$ANTENNA` block,
-with a note. `--scans` lists the scans, which is where the names for `--scan` come from:
+Cambridge under the schedule name `CAMBG32M` comes from the SCHED locations catalogue of
+the store, where it is `CAMB32`. Its delays agree with those of the VEX coordinates to 0.04 ps.
+The RFC's `CAMBRIDG` has a different position and axis offset. Without the SCHED file the row
+reads `VEX file (not in the catalogue)`: a station that no
+catalogue has runs on the coordinates of the VEX file, and every run says so. A catalogue station
+whose mount the antenna tables do not know (Evpatoria, Hitachi, Pushchino; Dwingeloo without the
+SCHED catalogue) takes mount and axis offset of the VEX `$ANTENNA` block, with a note. `--scans` lists the scans, which is where the names for `--scan` come from:
 
 ```
 $ doppio info experiment $VEX/GR035.vix --scans | grep -E '^(scan|No012[2-5])'
@@ -715,8 +721,18 @@ hint: `doppio info station` lists the catalogue; in the configuration, map anoth
 ```
 
 The station is shown as a run with the same options would use it: `--config` applies the
-catalogue choice, aliases, station kernels and coordinate overrides of a configuration. Without a
-name the whole catalogue is listed (238 stations), `--epoch` defaults to now.
+catalogue choice, aliases, station kernels and coordinate overrides of a configuration. Without a name the whole
+catalogue is listed (238 builtin stations, 378 with the SCHED locations catalogue of 2026-05-07 in
+the store, most of the 140 more being pads of the VLA, the ATCA and Westerbork), `--epoch` defaults
+to now.
+
+The order of the station catalogues: ITRF2020-u2024, the RFC for what ITRF2020 lacks, 17 rows of
+pypride for what both lack, then any configured station kernels, then the SCHED locations catalogue (the entry whose `BEGIN` and `END`
+hold the epoch), then the coordinates of the VEX file. One pypride row yields to SCHED. Dwingeloo's
+position was read off a map and is 32 m from SCHED's 2018 entry, 27 m of it in height.
+`[stations] catalogue = "sched"` puts the SCHED coordinates first wherever that catalogue has the
+station under the same name, for a like-for-like run against software that reads it: the 29
+stations of GR035 then move by 1.1 cm (median) and at most 21 cm (Urumqi) on 2013-12-29.
 
 Stations from SPICE kernels. `[stations] kernels` names SPK files that hold ground stations
 in the two-state linear PINPOINT format (type 8, degree 1) about the centre of the Earth in
@@ -724,7 +740,7 @@ ITRF93. For a kernel labelled EARTH_FIXED, confirm its frame kernel binds that a
 before setting `[stations] earth_fixed_is_itrf93 = true`. Other bindings are unsupported. `"earthstns"` is NAIF's kernel of the DSN antennas
 (`earthstns_itrf93_260814.bsp`, 27 kB), fetched into the store on first use (`doppio data fetch
 earthstns` before an offline run); anything else is a path, absolute or relative to the store. The
-positions are brought from ITRF93 to ITRF2020. The catalogue comes first: a kernel adds the
+positions are brought from ITRF93 to ITRF2020. The builtin catalogue comes first: a kernel adds the
 stations the catalogue lacks (from the DSN kernel DSS23, DSS24, DSS25, DSS33, DSS53, DSS54 and
 DSS55) and leaves the others as they are, unless `prefer_kernel = ["DSS14"]` names them. A DSN
 antenna is `DSSnn` with alias `DSS-nn`. The exception is `DSS-65`, which moved in 2005. Choose
@@ -1028,7 +1044,7 @@ would delete 0 files, 0 B of legacy-de
 
 * `data fetch PACK|RESOURCE|VEX...`: packs `core`, `legacy-de`, `mex-gr035`, `vex-em081`, `vgosdb`, `plan`;
   single resources `de440s` ... `de405`, `leap-seconds`, `finals`, `c04`, `c04-14`, `c04-08`,
-  `c04-05`, `gpt3`, `mar099s`, `earthstns`; or VEX files (see above). A file that cannot be fetched is reported
+  `c04-05`, `gpt3`, `mar099s`, `earthstns`, `sched-locations`; or VEX files (see above). A file that cannot be fetched is reported
   in its row and the others are still fetched; the exit code is then 1, or 3 when the store is
   offline. Packs and resources are downloaded four files at a time, at most two from one host.
 * `data update` brings what the store already holds up to date, files that go stale and

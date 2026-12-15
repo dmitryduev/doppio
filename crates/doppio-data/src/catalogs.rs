@@ -1,5 +1,6 @@
 //! Static catalogues and grids: ICRF3, ITRF2020 (VLBI), the ocean-pole-tide coefficient grid, the
-//! Radio Fundamental Catalogue and the station catalogue of the EVN Observation Planner.
+//! Radio Fundamental Catalogue, the station catalogue of the EVN Observation Planner and the
+//! locations catalogue of SCHED.
 //! URLs answered on 2026-11-21 (see `tests/live.rs`). Who provides each file, the paper to cite and
 //! the terms of the source: `REFERENCES.md` at the root of the repository.
 
@@ -108,6 +109,24 @@ pub fn planner_stations() -> Resource {
     Resource::new(
         "https://raw.githubusercontent.com/bmarcote/vlbi_calculator/main/src/vlbiplanobs/data/stations_catalog.inp",
         "catalogs/planobs_stations_catalog.inp",
+        Kind::Text,
+    )
+    .max_age_days(30.0)
+}
+
+/// The locations catalogue of NRAO SCHED (`catalogs/locations.dat`): positions, rates, reference
+/// epochs, validity intervals and axis offsets of some 250 VLBI antennas and array pads in keyin
+/// format, 78 kB, read by `doppio_station::sched::parse_locations`. From the SCHED that is
+/// maintained today, JIVE's fork with pySCHED (<https://github.com/jive-vlbi/sched>; the
+/// catalogue of NRAO's last release is on its branch `nrao-master`). That repository is GPL-3.0:
+/// the file is fetched, never bundled. Refreshed monthly.
+// ponytail: the tip of the default branch, as for the planner catalogue. pySCHED itself clones its
+// catalogues from a branch per data format (`data_files_v1.27` on 2026-12-15, with the same
+// bytes); name that branch here if the two drift apart.
+pub fn sched_locations() -> Resource {
+    Resource::new(
+        "https://raw.githubusercontent.com/jive-vlbi/sched/python/catalogs/locations.dat",
+        "catalogs/sched_locations.dat",
         Kind::Text,
     )
     .max_age_days(30.0)

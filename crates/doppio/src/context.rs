@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use doppio_core::{Body, EarthOrientation, Ephemeris, Epoch, Error, Result, State, Tdb, Tt, Utc, Vec3, Worldline};
+use doppio_data::catalogs::sched_locations;
 use doppio_data::eop::{C04Series, c04, finals_all, leap_seconds, load_leap_seconds};
 use doppio_data::media::{IonexCenter, gpt3_grid, ionex, legacy_vmf1_site, v3gr_site, vmf3_site};
 use doppio_data::{LeapSeconds, Resource, Store, esa, kernels};
@@ -20,7 +21,7 @@ use doppio_media::{ElectronDensity, Gpt3Grid, Ionex, VmfSite};
 use doppio_model::ModelOptions;
 use doppio_station::itrf::itrf93_to_itrf2020;
 use doppio_station::station::{Solution, Station};
-use doppio_station::{Site, SourceCatalog, StationCatalog};
+use doppio_station::{Site, SourceCatalog, StationCatalog, sched};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
@@ -391,7 +392,7 @@ impl ContextBuilder {
         };
 
         // 4. catalogues
-        let mut stations = load_stations(&config, &store, &mut files)?;
+        let mut stations = load_stations(&config, &store, &mut files, Some(&mut prov.notes))?;
         for st in std::mem::take(&mut self.stations) {
             prov.injected.push(format!("station {}", st.name));
             match stations.get_mut(&st.name) {
@@ -733,9 +734,109 @@ fn kernel_stations(
     Ok(out)
 }
 
+/// Names that SCHED's stations catalogue gives to antennas whose entry in its locations catalogue
+/// goes by another `DBNAME`: (`DBNAME`, station name). The station name is what SCHED writes as
+/// the VEX `site_name`. Only the antennas that the builtin catalogue lacks.
+// ponytail: six names by hand (stations_RDBE.dat of 2026-12). The complete mapping is that
+// catalogue: fetch and read it (keyin with array values) when schedules bring more names.
+const SCHED_STATION_NAMES: [(&str, &str); 6] = [
+    ("CAMB32", "CAMBG32M"),
+    ("JODLMKI", "JB1_MERL"),
+    ("JB_Mk_2", "JB2_MERL"),
+    ("VLA_E8", "VLA1"),
+    ("ASKAP32", "ASKAP"),
+    ("KP12", "KITTPEAK"),
+];
+
+/// The SCHED locations catalogue as a tier of `cat`: its stations that `cat` lacks are added, and
+/// ITRF2020, the RFC and the pypride rows stay as they are, with one exception: the pypride row
+/// of Dwingeloo was read off a map (its tag says so; it is 32 m from the entry of SCHED, 27 m of
+/// that in height) and yields. With `first` the coordinates of SCHED replace those of every
+/// station it has under the same name. Antenna parameters stay; a mount comes from SCHED where
+/// the antenna tables have none. Without the file (offline and never fetched, or no answer) the
+/// tier is left out and `notes` says so, unless it was asked to come `first`.
+fn sched_tier(
+    cat: &mut StationCatalog,
+    first: bool,
+    store: &Store,
+    files: &mut Files,
+    notes: Option<&mut Vec<String>>,
+) -> Result<()> {
+    let role = "station positions (SCHED locations catalogue)";
+    // a copy that could not be refreshed is still the catalogue
+    // A catalogue-only query uses the cache. Only a full run fetches the optional tier.
+    let source = if notes.is_some() {
+        fetch(store, &sched_locations(), role).or_else(|e| store.cached(&sched_locations()).map_err(|_| e))
+    } else {
+        store.cached(&sched_locations())
+    };
+    let path = match source {
+        Ok(path) => path,
+        Err(e) if first => return Err(e),
+        Err(_) => {
+            if let Some(notes) = notes {
+                notes.push(format!(
+                    "the SCHED locations catalogue ({}) is not in the data store: a station that the builtin catalogue \
+                 lacks runs on the coordinates of the VEX file, and Dwingeloo on a map position 32 m from SCHED's. A \
+                 run with the network fetches it, and so does `doppio data fetch sched-locations`",
+                    sched_locations().path
+                ));
+            }
+            return Ok(());
+        }
+    };
+    let mut codes = Vec::new();
+    for mut st in sched::parse_locations(&files.text(role, &path)?)? {
+        // A SCHED code can name a different antenna in the IVS. Register the codes last.
+        for code in std::mem::take(&mut st.aliases) {
+            codes.push((st.name.clone(), code));
+        }
+        if !cat.contains(&st.name) {
+            // As in plan::select_stations, list one antenna once when two names are within a
+            // metre. Keep both keys so that either spelling in a schedule still resolves.
+            let here = st.solutions.last().expect("a SCHED entry has a position").pos;
+            let same = |old: &&Station| old.solutions.last().is_some_and(|s| (s.pos - here).norm() <= 1.0);
+            if let Some(name) = cat.stations().iter().find(same).map(|s| s.name.clone()) {
+                cat.add_alias(&name, &st.name)?;
+            } else {
+                cat.insert(st)?;
+            }
+            continue;
+        }
+        let old = cat.get_mut(&st.name)?;
+        // not where the name is an alias or the code of another station
+        let map_position = old.name == "DWINGELO" && old.provenance.contains("GoogleMaps");
+        if (first || map_position) && old.name.eq_ignore_ascii_case(&st.name) {
+            let antenna = old.provenance.find("; antenna:").map_or("", |at| &old.provenance[at..]);
+            (old.solutions, old.provenance) = (st.solutions, st.provenance + antenna);
+            old.psd.clear();
+            if let (None, Some(mount)) = (old.mount, st.mount) {
+                (old.mount, old.axis_offset) = (Some(mount), st.axis_offset);
+                old.provenance.push_str("; antenna: SCHED locations");
+            }
+        }
+    }
+    for (name, alias) in SCHED_STATION_NAMES {
+        if cat.contains(name) && !cat.contains(alias) {
+            cat.add_alias(name, alias)?;
+        }
+    }
+    for (name, code) in codes {
+        if !cat.contains(&code) {
+            cat.add_alias(&name, &code)?;
+        }
+    }
+    Ok(())
+}
+
 /// The station catalogue of `[stations]`: catalogue choice, loading coefficients, aliases,
 /// station kernels, coordinate overrides.
-fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<StationCatalog> {
+fn load_stations(
+    config: &Config,
+    store: &Store,
+    files: &mut Files,
+    notes: Option<&mut Vec<String>>,
+) -> Result<StationCatalog> {
     let cfg = &config.stations;
     let mut cat = StationCatalog::builtin()?;
     if cfg.catalogue == StationCatalogue::LegacyGlo {
@@ -748,6 +849,8 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
                 Err(_) => cat.insert(st)?,
             }
         }
+    } else {
+        sched_tier(&mut cat, cfg.catalogue == StationCatalogue::Sched, store, files, notes)?;
     }
     // an alias of a catalogue station is in force before the kernels are read (it can say that a
     // kernel's name is a station the catalogue has); one of a station that only a kernel holds waits
@@ -777,7 +880,17 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
             }
         }
     }
-    for wanted in &cfg.prefer_kernel {
+    // A cached SCHED fallback must not displace a requested kernel. If the user
+    // put SCHED first, only an explicit preference overrides that choice.
+    let fallback: Vec<_> = held
+        .iter()
+        .filter_map(|(name, _)| {
+            let old = cat.get(name).ok()?;
+            (cfg.catalogue == StationCatalogue::Builtin && old.provenance.starts_with(sched::PROVENANCE))
+                .then(|| name.clone())
+        })
+        .collect();
+    for wanted in cfg.prefer_kernel.iter().chain(&fallback) {
         let name = cat.get(wanted).map(|st| st.name.clone()).unwrap_or_default();
         let Some((_, from_kernel)) = held.iter_mut().find(|(n, _)| *n == name) else {
             let names: Vec<&str> = held.iter().map(|(n, _)| n.as_str()).collect();
@@ -827,8 +940,10 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
 /// The station catalogue a run with `config` uses (catalogue choice, loading coefficients,
 /// aliases, station kernels, coordinate overrides), without building a [`Context`]: nothing is
 /// fetched but NAIF's DSN station kernel, if `[stations] kernels` names it and the store lacks it.
+/// The SCHED locations catalogue takes part if the store already has it.
 pub fn station_catalogue(config: &Config) -> Result<StationCatalog> {
-    load_stations(config, &Store::configured(&config.data.dir, config.data.offline)?, &mut Files::default())
+    let store = Store::configured(&config.data.dir, config.data.offline)?;
+    load_stations(config, &store, &mut Files::default(), None)
 }
 
 /// Provenance records of the files read: the URL from the store manifest where it knows the file,

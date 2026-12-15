@@ -6,13 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
-use doppio::config::{FarField, IonosphereModel, TroposphereModel};
+use doppio::config::{FarField, IonosphereModel, StationCatalogue, TroposphereModel};
 use doppio::{Config, Context, Link, Plan, SpacecraftConfig, StationOverride, Target};
 use doppio_core::constants::DEG;
 use doppio_core::{Epoch, Error, Ramp, Utc};
 use doppio_io::{DelFormat, Experiment, MarsL2};
 use doppio_media::{TropoSource, VmfKind};
 use doppio_model::{near_field_delay, sekido_fukushima_delay};
+use doppio_station::Mount;
 use sha2::Digest;
 
 const PS: f64 = 1e-12;
@@ -263,6 +264,57 @@ fn provenance_of_a_real_run() {
     assert_eq!(doppio::read_parquet(&path).unwrap().1, p);
 }
 
+/// The SCHED locations catalogue of the store. By default it replaces Dwingeloo's map position
+/// (the pypride row is 32 m from the one contributed to SCHED in 2018) and leaves the
+/// stations of GR035 alone; put first, it moves them by a centimetre (median), Urumqi by 21 cm.
+/// The entry valid at the epoch is the one used: Mauna Kea has three.
+#[test]
+fn sched_locations_of_the_store() {
+    if std::env::var_os("DOPPIO_DATA").is_none() {
+        eprintln!("SKIP: DOPPIO_DATA is not set");
+        return;
+    }
+    let catalogue = |choice| {
+        let mut c = config(None);
+        c.stations.catalogue = choice;
+        doppio::station_catalogue(&c).unwrap_or_else(|e| panic!("{e} (`doppio data fetch sched-locations`)"))
+    };
+    let (fill, first) = (catalogue(StationCatalogue::Builtin), catalogue(StationCatalogue::Sched));
+    let tt = utc("2013-12-29T00:00:00").to_tt();
+
+    let dwingeloo = fill.get("DWINGELO").unwrap();
+    assert!(dwingeloo.provenance.starts_with("SCHED locations 20"), "{}", dwingeloo.provenance);
+    assert_eq!((dwingeloo.mount, dwingeloo.axis_offset), (Some(Mount::AzEl), Some(1.901)));
+    let map_read =
+        doppio_station::StationCatalog::builtin().unwrap().get("DWINGELO").unwrap().itrs_position(tt).unwrap();
+    let (position, geodetic) = (dwingeloo.itrs_position(tt).unwrap(), dwingeloo.geodetic(tt).unwrap());
+    assert!(((position - map_read).norm() - 32.245).abs() < 0.01, "{} m", (position - map_read).norm());
+    assert!((geodetic.height - 70.3).abs() < 0.2 && dwingeloo.ocean_loading.is_some(), "{} m", geodetic.height);
+
+    let mauna_kea = first.get("MK-VLBA").unwrap();
+    assert!(mauna_kea.solutions.len() == 3 && mauna_kea.provenance.contains("; antenna: IVS"));
+    assert_eq!(mauna_kea.solution(tt).unwrap().valid_from, mauna_kea.solutions[1].valid_from);
+    assert!(fill.get("MK-VLBA").unwrap().provenance.starts_with("ITRF2020"));
+
+    // The Cambridge name used in N08C1 must survive the merge alongside the RFC's CAMBRIDG.
+    let cm = fill.get("CAMBG32M").unwrap();
+    assert_eq!(cm.name, "CAMB32");
+    assert!(cm.provenance.starts_with("SCHED locations"));
+    assert_eq!(cm.axis_offset, Some(1.503));
+
+    let exp = Experiment::parse(&std::fs::read_to_string(repo("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
+    let at = |cat: &doppio_station::StationCatalog, name: &str| cat.get(name).unwrap().itrs_position(tt).unwrap();
+    let mut moved: Vec<(f64, &str)> = exp
+        .stations
+        .iter()
+        .map(|s| ((at(&first, &s.site_name) - at(&fill, &s.site_name)).norm(), &*s.site_name))
+        .collect();
+    moved.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (median, most) = (moved[moved.len() / 2].0, moved[moved.len() - 1]);
+    eprintln!("GR035, SCHED first against the default: median {median:.4} m, most {most:?}");
+    assert!((0.005..0.02).contains(&median) && most.1 == "URUMQI" && (0.15..0.3).contains(&most.0), "{moved:?}");
+}
+
 /// (c) Far field: the IVS Intensive of 2013-12-29 (Kokee - Wettzell) against Calc's theoretical
 /// delay. Calc's a-priori coordinates are injected; Earth orientation (20 C04), ephemeris (DE440),
 /// tides and axis offsets are doppio's own. Calc's theoretical has no ocean loading, so that is off.
@@ -390,7 +442,11 @@ fn dsn_stations_from_the_naif_kernel() {
     let Some(ctx) = context(with_kernel.clone(), t, t) else { return };
     // the antennas the catalogue lacks come from the kernel, the others stay as they are
     let (catalogue, filled) = (doppio::station_catalogue(&config(None)).unwrap(), ctx.stations());
-    let added: Vec<&str> = filled.stations()[catalogue.stations().len()..].iter().map(|s| s.name.as_str()).collect();
+    // Some of these names can already be in the SCHED fallback. Check the
+    // actual source of the solution, independently of catalogue order.
+    let mut added: Vec<&str> =
+        filled.stations().iter().filter(|s| s.provenance.starts_with("SPK kernel")).map(|s| s.name.as_str()).collect();
+    added.sort_unstable();
     assert_eq!(added, ["DSS23", "DSS24", "DSS25", "DSS33", "DSS53", "DSS54", "DSS55"]);
     // every antenna in both, as the kernel has it (the catalogue's DSS65 is the pad the antenna
     // stood on until 2005, 61 m from where the kernel and the catalogue's DSS65A have it since)

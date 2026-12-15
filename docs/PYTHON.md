@@ -60,6 +60,10 @@ A `Context` loads everything a time span needs (leap seconds, ephemerides, Earth
 catalogues, troposphere and ionosphere tables) once; afterwards it is immutable and thread safe.
 A station is a catalogue name, alias or code (`doppio.GEOCENTRE` is the geocentre); a target is a
 spacecraft of the configuration, a solar-system body, an ICRF3 source, or `(ra, dec)` in radians.
+The SCHED locations catalogue fills gaps in the builtin catalogue and replaces Dwingeloo's map
+position. A context downloads it when online. For offline use, run `doppio data fetch sched-locations`
+in advance. Set `config["stations"] = {"catalogue": "sched"}` to prefer SCHED positions where the
+catalogues use the same station name.
 
 ```python
 >>> d = ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
@@ -273,7 +277,7 @@ Parquet (zstd, provenance in the file metadata) and SFXC delay tables:
 [('leap seconds', 'time/leap-seconds.list'), ('planetary ephemeris', 'kernels/de440s.bsp'),
  ('spacecraft orbit', 'esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP'),
  ('planet centre (satellite ephemeris)', 'kernels/mar099s.bsp'), ('EOP', 'eop/eopc04.1962-now'),
- ('troposphere (GPT3)', 'vmf3/gpt3_5.grd')]
+ ('station positions (SCHED locations catalogue)', 'catalogs/sched_locations.dat')]
 ```
 
 `write_del(directory, experiment, *, format="v0", padding=0, ionosphere=None)`: the delay column of
@@ -385,7 +389,7 @@ Two vocabularies meet here, and the names say which is which:
 261
 >>> stations = doppio.stations()              # the planner station catalogue joined to doppio's
 >>> len(stations)
-75
+82
 >>> next(s for s in stations if s["station"] == "EFLSBERG")
 {'code': 'Ef', 'country': 'Germany', 'decommissioned': False, 'diameter': 100.0,
  'elevation_limits': [0.15707963267948966, 1.5533430342749532], 'mount': 'AzEl', 'name': 'Effelsberg',
@@ -459,7 +463,7 @@ keyword argument it is written `from_`; in a mapping it is `"from"`.
 note: EOP predictions without dX, dY: celestial pole offsets taken as zero (< 0.3 mas)
 note: Earth orientation: 6 of the daily values used are IERS predictions
 note: planning context: troposphere from the GPT3 climatology, no ionosphere
-note: EVN antennas without a catalogue SEFD at 8.4 GHz, left out: JODRELL2, ONSALA85, SARDINIA, JODRELL1
+note: EVN antennas without a catalogue SEFD at 8.4 GHz, left out: JODRELL2, ONSALA85, SARDINIA, JODRELL1, GMRT
 note: no downlink carrier on record for JUICE at X band: planned for the centre of the deep-space allocation, 8425.0 MHz
 ```
 

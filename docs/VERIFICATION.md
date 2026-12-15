@@ -146,6 +146,17 @@ numpy): the sky offsets of both astrometry experiments to 0.001-0.03 mas; all 11
 rms, its gravitational delay, pole tide, solid tide, EOP interpolation and sub-daily EOP terms to the
 printed digits. They use the same input data, so they validate the computation, not the inputs.
 
+**The SCHED locations catalogue** of 2026-05-07 has 258 entries for 256 antennas and pads.
+It adds 140 station entries to the 238 built in. Thirteen more names resolve to existing stations
+within one metre. It supplies one missing schedule name, Cambridge (`CAMBG32M`) in N08C1. Its delays agree with those
+from the VEX coordinates within 0.04 ps at 30 s steps, with GPT3 and no ionosphere. GR035,
+EM081c and N11X1 need no extra names. With `[stations] catalogue = "sched"`, the median position difference
+across the 29 stations of GR035 is 1.1 cm on 2013-12-29, the maximum 21 cm at Urumqi. In 84,105 rows
+at 10 s steps, the maximum geometric delay change per station, expressed as a length, has a median
+of 0.9 cm and reaches 17 cm. At the same epoch the SCHED entry for Dwingeloo differs by 32.245 m from
+the map position it replaces, with ellipsoidal heights of 70.3 m and 43.0 m respectively. Its
+`FRAME` identifies a contribution dated 2018-08-07 but gives no survey method or uncertainty.
+
 **Not verified.** No SFXC correlation was run on doppio's delay tables (they were read back, not
 correlated). No visibilities of either paper were reprocessed. The unit-level oracles of each crate (ERFA,
 SPICE, IERS test cases) are described in the crate tests, not here.

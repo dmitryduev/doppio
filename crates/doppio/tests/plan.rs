@@ -29,8 +29,10 @@ fn context(t0: Epoch<Utc>, t1: Epoch<Utc>) -> Context {
     config.model.bodies = eph.gravitating().iter().map(|b| b.0).collect();
     config.media.troposphere = doppio::config::TroposphereModel::Off;
     config.media.ionosphere = doppio::config::IonosphereModel::Off;
+    let mut store = doppio_data::Store::at(Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-store"));
+    store.offline = true;
     Context::builder(config)
-        .store(doppio_data::Store::at(Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-store")))
+        .store(store)
         .leap_seconds(doppio_data::parse_leap_seconds(&text("doppio-data/tests/data/leap-seconds.list")).unwrap())
         .ephemeris(Arc::new(eph))
         .eop(doppio_earth::EopSeries::parse_c04(&text("doppio-earth/tests/data/eop/eopc04_14.2013-12.cat")).unwrap())

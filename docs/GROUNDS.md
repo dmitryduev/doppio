@@ -40,8 +40,9 @@ computed by the pipeline from the data store (GR035 loads in about a second); th
 Static catalogues ship inside doppio (station and source positions, calibrators with flux densities,
 antenna tables, ocean loading, the troposphere climatology). Downloaded on first use (the README shows how):
 what depends on time (planetary and spacecraft ephemerides, Earth orientation, leap seconds, daily
-atmosphere products) and the planner's station catalogue (antenna sensitivities; it is GPL-3.0 and
-therefore not shipped). Behind a proxy that inspects TLS, set `DOPPIO_NATIVE_TLS=1`: downloads then trust
+atmosphere products) and two station catalogues that are GPL-3.0 and therefore not shipped: the
+planner's (antenna sensitivities) and the locations catalogue of SCHED (the stations outside
+ITRF2020 and the RFC). Behind a proxy that inspects TLS, set `DOPPIO_NATIVE_TLS=1`: downloads then trust
 the certificates of the system. [REFERENCES.md](../REFERENCES.md) says where every file and every ported
 algorithm comes from.
 
@@ -67,7 +68,7 @@ algorithm comes from.
 | language | Python 2.7 with a Fortran extension (f2py) | Rust (edition 2024); bindings for Python 3.11 and later |
 | ephemerides | JPL binary files (DE403, 405, 421, 430) read by Fortran with the epoch in one double; spacecraft orbits from ESOC text files, interpolated component by component | NAIF SPK kernels read natively (DE440s by default), two-part epochs, one self-consistent ephemeris per run; orbits of ESA missions found through the ESA SPICE Service, or from SPK files, Horizons tables or CCSDS OEM files |
 | Earth orientation | one IERS C04 file in the package (05, 08 or 14 C04 over the years); IERS 2010 sub-daily model; UT1-UTC interpolated without zonal-tide regularisation | 20 C04, finals2000A beyond its end; IAU 2006/2000A; zonal tides removed and restored around the interpolation; Desai-Sibois 2016 sub-daily model; UT1 libration; exact rotation rate for Doppler |
-| station catalogue | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information; on request, stations from SPICE station kernels (DSN, ESTRACK) for what the catalogue lacks |
+| station catalogue | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information; on request, stations from SPICE station kernels (DSN, ESTRACK) for what the builtin catalogue lacks, then the locations catalogue of SCHED |
 | troposphere | VMF1 site product, or ray-traced slant delays | VMF3 site product, on request with TU Wien's horizontal gradients (V3GR); GPT3 climatology for stations the product lacks; VMF1 as a legacy input. Ray-traced delays are not implemented |
 | ionosphere | IGS maps, interpolated at fixed longitude, applied with the group sign to delays and to Doppler | CODE maps rotated with the Sun between epochs; group sign in delays, phase sign in Doppler; optional solar plasma |
 | data handling | catalogues and downloaded products inside the package directory | a data store with a manifest (URL, SHA-256), an offline mode, packs; a missing file is an error that names the file and its URL |
@@ -158,9 +159,18 @@ Stations
 - The catalogue's DSS65 is where that antenna stood before it was moved by 61 m in 2005 (the ITRF2020
   solution is open-ended). The later position is DSS65A in the catalogue and DSS-65 in the DSN kernel,
   0.06-0.16 m apart between 2003 and 2026.
-- Four catalogue stations (Dwingeloo, Evpatoria, Hitachi 32 m, Pushchino) are in no antenna table.
-  A product of an experiment takes their mount and axis offset from the VEX `$ANTENNA` block and notes
-  it; a call for a station by name, and crema, run them without axis offset. None has thermal parameters.
+- Four builtin stations (Dwingeloo, Evpatoria, Hitachi 32 m, Pushchino) lack antenna parameters.
+  SCHED supplies Dwingeloo's when available. Where a mount is still missing, experiment products
+  take it and the axis offset from the VEX `$ANTENNA` block, with a note. A call for a station
+  by name, and crema, omit the offset when the catalogue has no mount.
+  None has thermal parameters.
+- The SCHED locations catalogue is a tier only where the store has it (a run with the network fetches
+  it; one without says that it is missing), so the coordinates of a station outside ITRF2020 and the RFC
+  can differ between two stores. The provenance names the file and its SHA-256. SCHED replaces
+  just one pypride row by default, Dwingeloo's map position, 32 m from the 2018 contribution.
+  Names come from `DBNAME`, with `DBCODE` as an alias where free. Six other VEX names are mapped
+  by hand (Cambridge, two at Jodrell Bank, VLA1, ASKAP, Kitt Peak). The station names in SCHED's
+  separate equipment catalogue are not all aliases here.
 - An epoch outside every ITRF2020 solution interval of a station is an error (for example DSS-15 after
   2010-04-04, Mauna Kea before 2000-04-26, gaps at TIGO Concepcion).
 

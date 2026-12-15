@@ -50,8 +50,11 @@ fn builder(mut config: Config) -> doppio::ContextBuilder {
     let eph = MockEphemeris::solar_system(Epoch::from_ymd(2013, 12, 29, 0.0), 0.983 * AU, 56.7 * DEG, 200.0 * DEG);
     config.model.bodies = eph.gravitating().iter().map(|b| b.0).collect();
     let vmf = text("doppio-media/tests/data/2013362.vmf3_r") + &text("doppio-media/tests/data/2013363.vmf3_r.00h");
+    // offline: with a network the SCHED locations catalogue would be fetched into it
+    let mut store = doppio_data::Store::at(Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-store"));
+    store.offline = true;
     Context::builder(config)
-        .store(doppio_data::Store::at(Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-store")))
+        .store(store)
         .leap_seconds(doppio_data::parse_leap_seconds(&text("doppio-data/tests/data/leap-seconds.list")).unwrap())
         .ephemeris(Arc::new(eph))
         .eop(doppio_earth::EopSeries::parse_c04(&text("doppio-earth/tests/data/eop/eopc04_14.2013-12.cat")).unwrap())
@@ -957,6 +960,62 @@ fn what_the_schedule_says_of_targets_and_mounts() {
     let (station, axis, el) = (strs(&by_type, "station"), f64s(&by_type, "axis_offset"), f64s(&by_type, "el"));
     let hb = (0..by_type.num_rows()).find(|&i| station.value(i) == "Hb").unwrap();
     assert!((axis.value(hb) + 1.5 / C * el.value(hb).cos()).abs() < 1e-15, "{} s", axis.value(hb));
+}
+
+/// The SCHED locations catalogue as a tier, on made-up entries in a store of the test. By default
+/// it adds what the builtin catalogue lacks and replaces only the row of Dwingeloo, which was
+/// read off a map; `catalogue = "sched"` puts its coordinates first, for a station under its own
+/// name only. Without the file the default goes
+/// on without it and says so; "sched" is an error that names the file and where it comes from.
+#[test]
+fn sched_locations_tier() {
+    use doppio::config::StationCatalogue::{Builtin, Sched};
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sched-store");
+    let file = root.join("catalogs/sched_locations.dat");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let entries = "\
+ VERSION = \"made up\"
+ DBNAME=WETTZELL  X= 4075539.0  Y= 931735.0  Z= 4801629.0  EPOCH=58849  FRAME='not the ITRF' /
+ DBNAME=SHANGHAI  X= 1.0  Y= 2.0  Z= 3.0  FRAME='an alias of SESHAN25 in the builtin catalogue' /
+ DBNAME=CAMB32  DBCODE=CM  AXISTYPE=ALTAZ  AXISOFF=1.503  X= 3920356.0  Y= 2542.0  Z= 5014284.0  FRAME='new' /
+ DBNAME=CAMCOPY  DBCODE=Hh  X= 3920356.1  Y= 2542.0  Z= 5014284.0 /
+ DBNAME=DWINGELO  AXISTYPE=ALTAZ  AXISOFF=1.9  X= 3839348.0  Y= 430403.0  Z= 5057990.0  FRAME='a survey' /
+";
+    std::fs::write(&file, entries).unwrap();
+    let catalogue = |choice| {
+        let mut config = Config::default();
+        (config.data.dir, config.data.offline) = (root.to_string_lossy().into_owned(), true);
+        config.stations.catalogue = choice;
+        doppio::station_catalogue(&config)
+    };
+    let fill = catalogue(Builtin).unwrap();
+    // added, and found by the name that SCHED writes into the VEX file
+    let cambridge = fill.get("CAMBG32M").unwrap();
+    assert_eq!((cambridge.name.as_str(), cambridge.axis_offset), ("CAMB32", Some(1.503)));
+    // A second name for the same dish still works, but never takes an existing IVS code.
+    assert_eq!(fill.get("Cm").unwrap().name, "CAMB32");
+    assert_eq!(fill.get("CAMCOPY").unwrap().name, "CAMB32");
+    assert_eq!(fill.get("Hh").unwrap().name, "HARTRAO");
+    assert!(fill.get("WETTZELL").unwrap().provenance.starts_with("ITRF2020"));
+    let dwingeloo = fill.get("DWINGELO").unwrap();
+    assert_eq!(dwingeloo.provenance, "SCHED locations made up (a survey); antenna: SCHED locations");
+    assert_eq!((dwingeloo.solutions[0].pos.z, dwingeloo.axis_offset), (5057990.0, Some(1.9)));
+    let first = catalogue(Sched).unwrap();
+    let wettzell = first.get("WETTZELL").unwrap();
+    assert!(wettzell.provenance.starts_with("SCHED locations made up (not the ITRF); antenna: IVS"));
+    assert_eq!((wettzell.solutions[0].pos.x, wettzell.thermal.is_some()), (4075539.0, true));
+    assert!(first.get("SHANGHAI").unwrap().provenance.starts_with("ITRF2020"));
+
+    std::fs::remove_file(&file).unwrap();
+    let without = catalogue(Builtin).unwrap();
+    assert!(without.get("CAMBG32M").is_err() && without.get("DWINGELO").unwrap().provenance.contains("GoogleMaps"));
+    let Err(Error::Missing(message)) = catalogue(Sched) else {
+        panic!("the catalogue that was asked for is not there")
+    };
+    assert!(message.contains("catalogs/sched_locations.dat") && message.contains("github"), "{message}");
+    let t0 = Epoch::<Utc>::from_ymd(2013, 12, 28, 0.0);
+    let said = context(Config::default(), t0, t0.shift(3600.0)).provenance().notes;
+    assert!(said.iter().any(|note| note.contains("SCHED locations catalogue")), "{said:?}");
 }
 
 /// A VEX station instead of the geocentre as station 1: the numbers of `Context::delay` and

@@ -3,6 +3,7 @@
 //! * [`Station`] / [`StationCatalog`]: ITRF2020 positions with solution intervals and
 //!   post-seismic deformation, mounts, axis offsets, thermal and gravitational deformation
 //!   parameters, with an embedded default catalogue and readers for the raw files.
+//! * [`sched`]: the locations catalogue of NRAO SCHED as stations, for the antennas that those lack.
 //! * [`StationInfo`] ([`planning`]): what a planner needs besides the position (dish diameter,
 //!   networks, mount limits, slew rates, SEFD per band), from an external catalogue.
 //! * [`Source`] / [`SourceCatalog`]: ICRF3 S/X. [`rfc::Calibrator`]: the Radio Fundamental
@@ -31,6 +32,7 @@ mod otl_table;
 pub mod planning;
 pub mod pole_tide;
 pub mod rfc;
+pub mod sched;
 pub mod site;
 pub mod solid_tide;
 pub mod source;
