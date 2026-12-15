@@ -356,6 +356,18 @@ fn info_del_is_the_table_and_its_differences() {
     };
     let scans = &json(&compare(&other).out)["scans"];
     assert_eq!((scans[0]["rows"].as_u64(), scans[1]["rows"].as_u64()), (Some(0), Some(13)));
+    // Named scans remain distinct even on the same source and identical grid.
+    let mut named = other.clone();
+    named.format = DelFormat::V0;
+    named.scans[0].scan = "Different".into();
+    assert!(compare(&named).err.contains("no shared time tags"));
+    // If a legacy block fits two scans equally, neither file order is safe.
+    let mut duplicate = other.clone();
+    duplicate.scans.push(duplicate.scans[0].clone());
+    std::fs::write(&second, duplicate.to_bytes(false).unwrap()).unwrap();
+    for (a, b) in [(&first, &second), (&second, &first)] {
+        assert!(expect(2, &["info", "del", path(a), path(b)]).err.contains("ambiguous delay blocks"));
+    }
     // Apply the tag tolerance even when the last and first rows almost touch.
     other.scans[0].time.iter_mut().for_each(|t| *t += 120.000_000_5);
     assert_eq!(json(&compare(&other).out)["scans"][1]["rows"], 1);

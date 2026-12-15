@@ -821,8 +821,10 @@ paired by time tag (to 1 us), and FILE minus the other table is summarised per b
 largest difference of delay, u, v, w and phase, the number of rows that share a tag, and the
 number of tags only the first or only the second table has. Blocks are paired by source and
 overlapping time span, so a table without scan names (pypride's layout) or with padding rows
-compares with one that has them. Matching scan starts (after padding) take precedence when
-neighbouring blocks overlap. A block only one table has is a row without statistics.
+compares with one that has them. Scan names must agree when both files supply them. Matching
+scan starts (after padding) take precedence when neighbouring blocks overlap. If more than one
+match remains possible the command reports the ambiguity and exits with code 2. A block
+only one table has is a row without statistics.
 
 ```
 $ doppio sfxc $VEX/GR035.vix -d $OUT/del --stations Hh --spacecraft mex --near-field 'M36*,MEXFLYBY' -q

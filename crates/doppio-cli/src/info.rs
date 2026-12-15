@@ -538,10 +538,11 @@ struct Difference {
 }
 
 /// Two delay tables, block by block. A block of the second belongs to a block of the first when
-/// it has the same source and their spans overlap (the pypride layout has no scan names to go
-/// by, and padding rows move the first tag); rows pair up when their time tags agree to 1 us.
+/// their scan names agree where available, they have the same source and their spans overlap
+/// (the pypride layout has no scan names and padding rows move the first tag).
+/// Rows pair up when their time tags agree to 1 us.
 /// Blocks that only one table has come out with no shared rows.
-fn differences(first: &DelTable, second: &DelTable) -> Vec<Difference> {
+fn differences(first: &DelTable, second: &DelTable) -> anyhow::Result<Vec<Difference>> {
     // seconds from 0 h of one day for both tables: whole seconds stay exact
     let day = first.scans.iter().chain(&second.scans).map(|s| s.mjd).min().unwrap_or(0);
     let tags = |s: &DelScan| -> Vec<f64> {
@@ -561,30 +562,37 @@ fn differences(first: &DelTable, second: &DelTable) -> Vec<Difference> {
         _ => 0.0,
     };
     for exact_start in [true, false] {
+        let mut reserved = taken.clone();
         for (i, a) in first.scans.iter().enumerate() {
             if partners[i].is_some() || a.is_empty() {
                 continue;
             }
             let ta = &ours[i];
-            let partner = second
-                .scans
-                .iter()
-                .enumerate()
-                .filter_map(|(k, b)| {
-                    if taken[k] || b.source != a.source || b.is_empty() {
-                        return None;
-                    }
-                    let tb = &theirs[k];
-                    let delta = ((ta[0] + padding(first)) - (tb[0] + padding(second))).abs();
-                    let overlap = ta[ta.len() - 1].min(tb[tb.len() - 1]) - ta[0].max(tb[0]);
-                    (overlap >= -TOLERANCE && (!exact_start || delta <= TOLERANCE)).then_some((k, delta))
-                })
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some((k, _)) = partner {
-                taken[k] = true;
-                partners[i] = Some(k);
+            let mut candidates = second.scans.iter().enumerate().filter(|(k, b)| {
+                if taken[*k] || b.source != a.source || b.is_empty() {
+                    return false;
+                }
+                if !a.scan.is_empty() && !b.scan.is_empty() && a.scan != b.scan {
+                    return false;
+                }
+                let tb = &theirs[*k];
+                let delta = ((ta[0] + padding(first)) - (tb[0] + padding(second))).abs();
+                let overlap = ta[ta.len() - 1].min(tb[tb.len() - 1]) - ta[0].max(tb[0]);
+                overlap >= -TOLERANCE && (!exact_start || delta <= TOLERANCE)
+            });
+            let Some((k, _)) = candidates.next() else { continue };
+            // Check in both directions. Choosing by file order can silently mix two scans.
+            if reserved[k] || candidates.next().is_some() {
+                return Err(usage(format!(
+                    "ambiguous delay blocks for {} at {}: compare tables with distinct scan names or matching starts",
+                    a.source,
+                    a.epoch(0)
+                )));
             }
+            reserved[k] = true;
+            partners[i] = Some(k);
         }
+        taken = reserved;
     }
     let mut out = Vec::new();
     for ((a, ta), partner) in first.scans.iter().zip(ours).zip(partners) {
@@ -633,7 +641,7 @@ fn differences(first: &DelTable, second: &DelTable) -> Vec<Difference> {
             max: [f64::NAN; 5],
         });
     }
-    out
+    Ok(out)
 }
 
 /// The table doppio computes for the station of `table` on its grid, as `doppio sfxc` writes it:
@@ -689,7 +697,7 @@ fn del_differences(
     name: &str,
     second: &DelTable,
 ) -> anyhow::Result<u8> {
-    let all = differences(first, second);
+    let all = differences(first, second)?;
     let mut out = output::stdout();
     let quantities = ["delay", "u", "v", "w", "phase"];
     if global.json {
