@@ -917,7 +917,8 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
 /// means: a ramp of the uplink inside a step is integrated exactly), so it is on the grid of the
 /// table and is zero at the scan start, also where padding rows come before it. If the uplink
 /// fails to cover the longest recording including its padding, every station gets phase 0. Each
-/// such scan and source is returned once as `scan (source)`.
+/// such scan and source is returned once as `scan (source)`. A spacecraft after the first
+/// phase centre is rejected because SFXC reads only the first centre's phase.
 pub fn del_doppler_phase(
     ctx: &Context,
     exp: &Experiment,
@@ -973,13 +974,30 @@ pub fn del_doppler_phase(
                     job.time.clone_from(&block.time);
                 }
             } else {
+                let target = target_of(ctx, exp, plan, &block.source)?;
+                // SFXC reads phase centre zero for fringe rotation. Legacy tables
+                // have no scan names, so identify the scan by its unpadded start.
+                if target.is_near_field()
+                    && exp.scans.iter().any(|s| {
+                        let same_scan = if block.scan.is_empty() {
+                            s.start.since(block.epoch(start)).abs() < 1e-6
+                        } else {
+                            s.name == block.scan
+                        };
+                        same_scan && s.sources.iter().skip(1).any(|name| name == &block.source)
+                    })
+                {
+                    return Err(bad(
+                        "SFXC uses the first phase centre for Doppler correction. Put the spacecraft first and use only one spacecraft per scan",
+                    ));
+                }
                 jobs.push(Job {
                     scan: block.scan.clone(),
                     source: block.source.clone(),
                     mjd: block.mjd,
                     time: block.time.clone(),
                     start,
-                    target: target_of(ctx, exp, plan, &block.source)?,
+                    target,
                 });
             }
         }

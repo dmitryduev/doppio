@@ -446,6 +446,27 @@ fn doppler_phase_of_del_tables() {
     doppio::del_doppler_phase(&ctx, &exp, &plan, &link, reference, &mut tables).unwrap();
     assert!(tables.iter().all(|t| t.scans[1].phase.iter().all(|p| *p == 0.0)));
     assert!(doppio::del_doppler_phase(&ctx, &exp, &plan, &link, f64::NAN, &mut tables).is_err());
+
+    // A correction on a secondary centre would be ignored. Exercise both named and
+    // legacy tables, and the supported order with the spacecraft first.
+    let calibrator = exp.scans[2].sources[0].clone();
+    exp.scans.truncate(1);
+    exp.scans[0].sources.insert(0, calibrator);
+    for format in [DelFormat::V1 { n_padding: 2 }, DelFormat::V0, DelFormat::Legacy] {
+        let mut plan = plan.clone();
+        if format != (DelFormat::V1 { n_padding: 2 }) {
+            plan.padding = 0.0;
+        }
+        let check = |exp: &doppio_io::Experiment| {
+            let delays = doppio::delays(&ctx, exp, &plan).unwrap();
+            let mut tables = doppio::del_tables(&delays, format, Dispersive::Off).unwrap();
+            doppio::del_doppler_phase(&ctx, exp, &plan, &one_way, 8.42e9, &mut tables)
+        };
+        assert!(check(&exp).unwrap_err().to_string().contains("first phase centre"));
+        exp.scans[0].sources.swap(0, 1);
+        assert!(check(&exp).unwrap().is_empty());
+        exp.scans[0].sources.swap(0, 1);
+    }
 }
 
 /// A table says what it was computed for (`doppio.product`), and the provenance lists only the

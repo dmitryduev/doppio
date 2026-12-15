@@ -340,7 +340,8 @@ derivative, no media) and HZ the frequency at which the carrier is to stand. The
 for `doppio doppler`: `--downlink HZ`, or `--uplink` with `--tx` or a table, and `--turnaround`.
 SFXC adds the column to the fringe-stopping phase `2 pi f delay` of the station, in both sidebands
 since its revision of 2014-04-14. For a scan with multiple phase centres, SFXC's fringe
-rotation uses the phase of the first one. Place the spacecraft first to hold its carrier at HZ.
+rotation uses the phase of the first one. With `--doppler-phase` the spacecraft must be first.
+The command rejects a spacecraft at any later centre before writing the files.
 This is the Doppler phase correction of Duev et al. 2012 and 2016, with the sign of the Python 3
 pyPRIDE and of pypride's `bindel` route; how the sign was settled is in
 [VERIFICATION.md](VERIFICATION.md). Blocks captured on 2026-12-15:
