@@ -919,6 +919,7 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
 /// fails to cover the longest recording including its padding, every station gets phase 0. Each
 /// such scan and source is returned once as `scan (source)`. A spacecraft after the first
 /// phase centre is rejected because SFXC reads only the first centre's phase.
+/// Only version 1 records padding. Other formats require a plan without padding.
 pub fn del_doppler_phase(
     ctx: &Context,
     exp: &Experiment,
@@ -955,6 +956,12 @@ pub fn del_doppler_phase(
         })
     };
     for table in tables.iter() {
+        if !matches!(table.format, DelFormat::V1 { .. }) && plan.padding != 0.0 {
+            return Err(Error::parse(
+                "SFXC Doppler phase",
+                "version 0 and legacy tables require a plan without padding",
+            ));
+        }
         let start = start_row(table);
         for block in &table.scans {
             block.validate_rows()?;

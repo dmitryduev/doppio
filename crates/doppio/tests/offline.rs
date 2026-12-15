@@ -454,7 +454,12 @@ fn doppler_phase_of_del_tables() {
     exp.scans[0].sources.insert(0, calibrator);
     for format in [DelFormat::V1 { n_padding: 2 }, DelFormat::V0, DelFormat::Legacy] {
         let mut plan = plan.clone();
-        if format != (DelFormat::V1 { n_padding: 2 }) {
+        if !matches!(format, DelFormat::V1 { .. }) {
+            // Without a padding count the first row must be the nominal scan start.
+            let padded = doppio::delays(&ctx, &exp, &plan).unwrap();
+            let mut tables = doppio::del_tables(&padded, format, Dispersive::Off).unwrap();
+            let err = doppio::del_doppler_phase(&ctx, &exp, &plan, &one_way, 8.42e9, &mut tables).unwrap_err();
+            assert!(err.to_string().contains("without padding"));
             plan.padding = 0.0;
         }
         let check = |exp: &doppio_io::Experiment| {
