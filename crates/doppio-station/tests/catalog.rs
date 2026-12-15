@@ -77,6 +77,12 @@ fn builtin_coverage_and_aliases() {
         ("MIYUN50", "BEIJING"),
         ("CEB", "CEBREROS"),
         ("Ir", "IRBENE32"),
+        // SCHED's station names of the AuScope antennas, the IVS name and code of Yamaguchi
+        ("KATHERIN", "KATH12M"),
+        ("YARRAGAD", "YARRA12M"),
+        ("YAMAGUCH", "YAMAGU32"),
+        ("Ym", "YAMAGU32"),
+        ("GBTS", "NRAO_140"),
     ] {
         assert_eq!(cat.get(key).unwrap().name, name, "{key}");
     }
@@ -94,6 +100,8 @@ fn builtin_coverage_and_aliases() {
     assert_eq!(ao("RICHMOND").0, Mount::Richmond);
     assert_eq!(ao("GILCREEK").0, Mount::XyNorth);
     assert_eq!(ao("PIETOWN"), (Mount::AzEl, 2.1375));
+    // the RFC lists Yamaguchi as YAMAGUCH, which is an alias here: aliases come before the antenna tables
+    assert_eq!(ao("YAMAGU32"), (Mount::AzEl, 0.0));
     // the arrays of the two PRIDE papers have valid coordinates, mounts and axis offsets at their epochs:
     // EM081c (2011-03-28, Duev+ 2012) and GR035 (2013-12-28/29, Duev+ 2016, uplinks NNO, DSS-63, DSS-14)
     let em081c = ["On", "Wz", "Mc", "Ma", "Ys", "Mh", "Sv", "Zc", "Hh", "Sc"];

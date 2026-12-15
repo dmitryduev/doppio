@@ -115,8 +115,18 @@ pub struct Source {
     pub dec: f64,
     /// `ref_coord_frame`, normally `"J2000"`.
     pub frame: String,
-    /// `source_type` if given (`"calibrator"`, `"target"`).
+    /// `source_type` if given: the experiment source type (`"target"`, `"calibrator"`, `"dummy"`),
+    /// which the VEX 1.5 parameter tables put in field 2 after the generic type (`star`) and JIVE's
+    /// schedules write alone; without one of the three, the first field.
     pub source_type: Option<String>,
+}
+
+impl Source {
+    /// Whether the schedule calls the source a target (`source_type = target`): in a spacecraft
+    /// schedule, the pointings at the spacecraft.
+    pub fn is_target(&self) -> bool {
+        self.source_type.as_deref() == Some("target")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,12 +362,14 @@ fn scan(def: &Def) -> Result<Scan> {
 }
 
 fn source(def: &Def) -> Result<Source> {
+    let kinds = def.first("source_type").map_or(&[][..], |s| &s.fields[..]);
+    let experiment_type = kinds.iter().find(|kind| matches!(kind.as_str(), "target" | "calibrator" | "dummy"));
     Ok(Source {
         name: def.name.clone(),
         ra: parse_ra(field(required(def, "ra")?, 0)?)?,
         dec: parse_dec(field(required(def, "dec")?, 0)?)?,
         frame: field(required(def, "ref_coord_frame")?, 0)?.to_string(),
-        source_type: def.first("source_type").and_then(|s| s.fields.first()).cloned(),
+        source_type: experiment_type.or(kinds.first()).cloned(),
     })
 }
 

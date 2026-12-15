@@ -108,7 +108,7 @@ Model
   loading, the second-order solar term of the consensus model (needed within about 2 deg of the Sun),
   light deflection in pointings, space-borne stations and GNSS targets.
 - Troposphere: no gridded VMF3, so a station missing from the TU Wien site list runs on the GPT3
-  climatology (for GR035: Cebreros, Malargue, Yamaguchi) and is named in the provenance; the site
+  climatology (for GR035: Cebreros, Malargue) and is named in the provenance; the site
   files carry no gradients; ray-traced delays are not implemented.
 - The near-field (light-time) model fails for a body farther than the planetary ephemeris reaches back
   in light time (about 1e7 au). Natural sources go through the far-field model.
@@ -157,6 +157,9 @@ Stations
 - The catalogue's DSS65 is where that antenna stood before it was moved by 61 m in 2005 (the ITRF2020
   solution is open-ended). The later position is DSS65A in the catalogue and DSS-65 in the DSN kernel,
   0.06-0.16 m apart between 2003 and 2026.
+- Four catalogue stations (Dwingeloo, Evpatoria, Hitachi 32 m, Pushchino) are in no antenna table.
+  A product of an experiment takes their mount and axis offset from the VEX `$ANTENNA` block and notes
+  it; a call for a station by name, and crema, run them without axis offset. None has thermal parameters.
 - An epoch outside every ITRF2020 solution interval of a station is an error (for example DSS-15 after
   2010-04-04, Mauna Kea before 2000-04-26, gaps at TIGO Concepcion).
 
@@ -174,7 +177,8 @@ Products and interfaces
   so the two rows on either side of it are tagged 1 s apart and are 2 s apart.
 - pypride's text products are not written. There is no single-epoch mode on the command line.
 - A spacecraft scan of a schedule is computed as a far-field source, without a warning, if `--spacecraft`
-  and `--near-field` are both forgotten.
+  and `--near-field` are both forgotten and the schedule does not mark the source `source_type = target`
+  (where it does, a note names the sources).
 - Python: the tests that need the data store were run on Python 3.13 on macOS only; CI runs those that
   need none on Linux with Python 3.12. The release workflow builds wheels for Linux (x86_64, aarch64) and
   macOS (arm64, x86_64) and checks only that each installs and starts.

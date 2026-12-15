@@ -49,7 +49,9 @@ pub struct Plan {
     /// [`Context::target`]). A trailing `*` in the source name matches any ending (`("M36*", "mex")`).
     /// A VEX source that is itself named like a spacecraft of the context needs no entry. Every
     /// other source is a far-field source at its VEX coordinates (J2000 only). A pattern that
-    /// matches no source of the experiment is an error.
+    /// matches no source of the experiment is an error. Left empty with exactly one spacecraft in
+    /// the context, the sources that the VEX file marks `source_type = target` are that
+    /// spacecraft, and a note of the provenance names them; with patterns, the patterns decide alone.
     pub near_field: Vec<(String, String)>,
 }
 
@@ -111,10 +113,29 @@ struct Row<const N: usize> {
 }
 
 /// An observer for a VEX station: the catalogue entry of its `site_name` (or def name), else the
-/// coordinates of the VEX file itself (recorded as such in the provenance).
+/// coordinates of the VEX file itself (recorded as such in the provenance). A catalogue station
+/// whose mount the antenna tables do not know takes mount and axis offset of the `$ANTENNA` def
+/// (VEX 1.5 parameter tables: `axis_type`, `axis_offset`), and a note of the provenance says so.
 fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Observer> {
+    let mount = match st.axis_type {
+        AxisType::AzEl => Some(Mount::AzEl),
+        AxisType::HaDec => Some(Mount::Equatorial),
+        AxisType::XYNorthSouth => Some(Mount::XyNorth),
+        AxisType::XYEastWest => Some(Mount::XyEast),
+        AxisType::Other(_) => None,
+    };
     if let Ok(known) = ctx.stations().get(&st.site_name) {
-        return ctx.observer_for(known.clone());
+        let mut known = known.clone();
+        if let (None, Some(mount)) = (known.mount, mount) {
+            (known.mount, known.axis_offset) = (Some(mount), Some(st.axis_offset));
+            known.provenance.push_str("; antenna: VEX $ANTENNA");
+            ctx.note(format!(
+                "{}: mount {mount:?} and axis offset {} m are those of the VEX $ANTENNA block (the antenna tables do \
+                 not know the station); no thermal deformation",
+                known.name, st.axis_offset
+            ));
+        }
+        return ctx.observer_for(known);
     }
     let solution = Solution {
         pos: st.position,
@@ -124,14 +145,7 @@ fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Obs
         valid_until: None,
     };
     let mut station = Station::new(&st.site_name, solution, "VEX $SITE coordinates (station not in the catalogue)");
-    station.mount = match st.axis_type {
-        AxisType::AzEl => Some(Mount::AzEl),
-        AxisType::HaDec => Some(Mount::Equatorial),
-        AxisType::XYNorthSouth => Some(Mount::XyNorth),
-        AxisType::XYEastWest => Some(Mount::XyEast),
-        AxisType::Other(_) => None,
-    };
-    station.axis_offset = station.mount.map(|_| st.axis_offset);
+    (station.mount, station.axis_offset) = (mount, mount.map(|_| st.axis_offset));
     ctx.observer_for(station)
 }
 
@@ -145,8 +159,9 @@ fn pattern_matches(pattern: &str, name: &str) -> bool {
 }
 
 /// A scan source as a target: what [`Plan::near_field`] maps it to, else a spacecraft of the
-/// context of the same name, else the coordinates of the VEX `$SOURCE` (what the correlator
-/// phase-centres on).
+/// context of the same name, else the only spacecraft of the context for a source that the VEX
+/// file marks `source_type = target` when the plan has no pattern at all, else the coordinates of
+/// the VEX `$SOURCE` (what the correlator phase-centres on).
 fn target_of(ctx: &Context, exp: &Experiment, plan: &Plan, name: &str) -> Result<Target> {
     if let Some((_, target)) = plan.near_field.iter().find(|(pattern, _)| pattern_matches(pattern, name)) {
         return ctx.target(target);
@@ -155,6 +170,11 @@ fn target_of(ctx: &Context, exp: &Experiment, plan: &Plan, name: &str) -> Result
         return ctx.target(name);
     }
     let s = exp.source(name)?;
+    // the experiment source type of the VEX 1.5 parameter tables. With several spacecraft it does
+    // not say which one, and nothing is guessed (`run` notes what became of such sources)
+    if let (true, [only]) = (plan.near_field.is_empty() && s.is_target(), ctx.spacecraft().as_slice()) {
+        return ctx.target(only);
+    }
     // the model takes the coordinates as ICRS: B1950 ones read so are off by tens of arcminutes
     // ponytail: refused, not converted. Precess FK4 to ICRS here if such schedules turn up.
     if !s.frame.eq_ignore_ascii_case("J2000") {
@@ -227,6 +247,32 @@ fn run<const N: usize>(
     for name in exp.scans.iter().flat_map(|s| &s.sources) {
         if !targets.contains_key(name.as_str()) {
             targets.insert(name.as_str(), target_of(ctx, exp, plan, name)?);
+        }
+    }
+    // without patterns: what became of the sources that the schedule itself calls targets
+    if plan.near_field.is_empty() {
+        let marked = |near: bool| {
+            let is = |name: &str, target: &Target| {
+                target.is_near_field() == near && exp.source(name).is_ok_and(|s| s.is_target())
+            };
+            let names: Vec<&str> = targets.iter().filter(|(name, target)| is(name, target)).map(|(n, _)| *n).collect();
+            (!names.is_empty()).then(|| names.join(", "))
+        };
+        let craft = ctx.spacecraft();
+        if let (Some(names), [only]) = (marked(true), craft.as_slice()) {
+            ctx.note(format!(
+                "VEX sources of source_type target computed in the near field of {only} (no near-field pattern \
+                 was given): {names}"
+            ));
+        }
+        if let Some(names) = marked(false) {
+            let why = match craft.len() {
+                0 => "no spacecraft is configured".to_string(),
+                n => format!("{n} spacecraft are configured, {}: say which with near-field patterns", craft.join(", ")),
+            };
+            ctx.note(format!(
+                "VEX sources of source_type target computed in the far field at their VEX coordinates ({why}): {names}"
+            ));
         }
     }
     let mut items = Vec::new();

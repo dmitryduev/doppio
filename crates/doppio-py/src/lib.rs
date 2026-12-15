@@ -493,7 +493,9 @@ impl Context {
     /// `step` seconds of every scan (`padding` seconds added before and after), for the VEX station
     /// codes in `stations` (default: all). `frequency` [Hz] of the dispersive terms (default: the
     /// centre of the station's channels). `near_field` maps VEX source names (a trailing `*`
-    /// matches any ending) to targets: `{"M36*": "mex"}`; other sources are far field. With
+    /// matches any ending) to targets: `{"M36*": "mex"}`; other sources are far field. Without
+    /// it and with one spacecraft, the sources the VEX file marks `source_type = target` are that
+    /// spacecraft, and the provenance notes name them. With
     /// `reference` (a VEX station code) that station is station 1 instead of the geocentre: row
     /// epoch = UTC arrival there, per-station columns are station minus reference.
     #[pyo3(signature = (experiment, *, step=1.0, padding=0.0, stations=None, frequency=None, near_field=None, reference=None))]

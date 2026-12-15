@@ -7,14 +7,17 @@
 //! * a statement is `key = field : field : ...`; a link is `ref $BLOCK = name : qualifier : ...` and is
 //!   stored as a statement whose key is `"ref $BLOCK"`;
 //! * a field may be a quoted string (`"JIVE + METSAHOVI"`). A `"` only opens a string at the start of
-//!   a field: the arc-second mark in `dec = -11d43'44.1";` is an ordinary character.
+//!   a field: the arc-second mark in `dec = -11d43'44.1";` is an ordinary character;
+//! * the lines between `start_literal(<string>);` and the line that starts with
+//!   `end_literal(<string>);` are free text ("Literal Block Construct" of the VEX 1.5 definition:
+//!   any character, parsing outside the format) and are skipped; the two statements stay in the tree.
 //!
-//! Nothing is interpreted here and nothing is dropped: blocks the typed view does not know
-//! (`$TAPELOG_OBS`, `$BITSTREAMS`, ...) stay available through [`Vex::block`].
+//! Nothing is interpreted here and nothing but the text of literal blocks is dropped: blocks the
+//! typed view does not know (`$TAPELOG_OBS`, `$BITSTREAMS`, ...) stay available through [`Vex::block`].
 //!
-// ponytail: `start_literal(...); ... end_literal(...);` sections are not treated specially (their
-// text is split into statements like everything else); none of the SCHED/log2vex files has one.
-// Add a literal mode to `split_statements` when a file with free-form literals turns up.
+// ponytail: the `<string>` of a literal block is read as a statement like any other, so one with a
+// `;`, a `*`, a quote or a run of blanks in it is not recognised (the definition allows all but `)`).
+// sked writes none or a word; scan the raw text for the closing `)` if such a file turns up.
 
 use doppio_core::{Error, Result};
 
@@ -179,12 +182,14 @@ fn split_statements(text: &str) -> Result<Vec<(usize, String)>> {
     let mut cur = String::new();
     let (mut line, mut start_line) = (1, 1);
     let (mut in_quote, mut in_comment, mut escaped) = (false, false, false);
-    for c in text.chars() {
+    // byte offset where statements resume after a literal block
+    let mut resume = 0;
+    for (i, c) in text.char_indices() {
         if c == '\n' {
             line += 1;
             in_comment = false;
         }
-        if in_comment {
+        if in_comment || i < resume {
             continue;
         }
         if in_quote {
@@ -196,7 +201,14 @@ fn split_statements(text: &str) -> Result<Vec<(usize, String)>> {
         match c {
             '*' => in_comment = true,
             ';' => {
-                out.push((start_line, std::mem::take(&mut cur).trim_end().to_string()));
+                let statement = std::mem::take(&mut cur).trim_end().to_string();
+                if let Some(string) = statement.strip_prefix("start_literal(").and_then(|s| s.strip_suffix(')')) {
+                    resume = literal_end(text, i, string).ok_or_else(|| {
+                        let end = format!("no line after it starts with end_literal({string});");
+                        Error::parse("VEX", format!("line {start_line}: unterminated literal block: {end}"))
+                    })?;
+                }
+                out.push((start_line, statement));
             }
             c if c.is_whitespace() => {
                 // collapse runs of blanks/newlines; drop leading ones
@@ -224,6 +236,22 @@ fn split_statements(text: &str) -> Result<Vec<(usize, String)>> {
         ));
     }
     Ok(out)
+}
+
+/// Where a literal block opened by the `start_literal(<string>);` that ends at byte `from` is
+/// over: the offset of the first later line that starts with `end_literal(<string>)`. The block is
+/// the lines in between (VEX 1.5 definition, "Literal Block Construct": the start statement is the
+/// last one on its line, the end statement the first one on its line).
+fn literal_end(text: &str, from: usize, string: &str) -> Option<usize> {
+    let end = format!("end_literal({string})");
+    let mut at = from + text[from..].find('\n')? + 1;
+    for line in text[at..].split_inclusive('\n') {
+        if line.trim_start().starts_with(&end) {
+            return Some(at);
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// Index of the first `sep` outside quoted strings.
@@ -345,6 +373,22 @@ endscan;
         let broken = SAMPLE.replace("def fB;", "def fC;");
         let v = Vex::parse(&broken).unwrap();
         assert!(v.resolve(&v.def("MODE", "m1").unwrap().statements, "FREQ", None).is_err());
+    }
+
+    /// A literal block may hold anything (VEX 1.5 definition): text that would open a string, a
+    /// block or a def is not VEX, and only the line that starts with the same `end_literal` closes it.
+    #[test]
+    fn literal_blocks_are_skipped() {
+        let text = "VEX_rev = 1.5;\n$SCHEDULING_PARAMS;\ndef SKED;\n  start_literal(x); * free text follows\n  \
+                    a \"quote; $SITE; def y; enddef;\n  end_literal(); is not the end\n  end_literal(x);\n  \
+                    after = 1;\nenddef;\n$SITE;\n";
+        let v = Vex::parse(text).unwrap();
+        assert_eq!(v.blocks.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["SCHEDULING_PARAMS", "SITE"]);
+        let def = v.def("SCHEDULING_PARAMS", "SKED").unwrap();
+        let keys: Vec<_> = def.statements.iter().map(|s| (s.key.as_str(), s.line)).collect();
+        assert_eq!(keys, [("start_literal(x)", 4), ("end_literal(x)", 7), ("after", 8)]);
+        let open = Vex::parse(&text.replace("  end_literal(x);\n", "")).unwrap_err().to_string();
+        assert!(open.contains("line 4") && open.contains("end_literal(x)"), "{open}");
     }
 
     #[test]

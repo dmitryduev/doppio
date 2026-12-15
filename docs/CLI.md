@@ -197,7 +197,9 @@ NME.6CM        16      4974.49       4998.49
 ```
 
 A station that is not in the catalogue (Cambridge here) runs on the coordinates of the VEX file,
-and every run says so. `--scans` lists the scans, which is where the names for `--scan` come from:
+and every run says so. A catalogue station whose mount the antenna tables do not know (4 of 238:
+Dwingeloo, Evpatoria, Hitachi, Pushchino) takes mount and axis offset of the VEX `$ANTENNA` block,
+with a note. `--scans` lists the scans, which is where the names for `--scan` come from:
 
 ```
 $ doppio info experiment $VEX/GR035.vix --scans | grep -E '^(scan|No012[2-5])'
@@ -224,15 +226,35 @@ options tell doppio what they are:
 
 Every other source is a far-field source at its VEX coordinates, which must be J2000: a source
 of the selected scans with another `ref_coord_frame` (B1950) is refused, not converted (exit
-code 2). Forgetting the mapping does not go unnoticed:
+code 2).
+
+Without `--near-field` and with exactly one spacecraft, the schedule's own word is taken: the
+sources whose `source_type` is `target` (VEX 1.5; GR035 marks its 128 spacecraft pointings so)
+are the spacecraft, and a note names them. The rows are those of the mapping above:
 
 ```
 $ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spacecraft mex
                     utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
 2013-12-28T22:49:30.000  No0122  Hh       J1232-0224  -0.003539591500108    42163.8     974.2  -22309.5         0.97    9.576
 ...
-GR035: 6 delays (0 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
-note: no scan source was taken as mex: every row is a far-field delay at the VEX coordinates. Map the spacecraft pointings with --near-field 'PATTERN'; the sources are J1232-0224, M362-2250
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250   -0.002991793643916    49198.0     974.0  -22315.5         1.03    8.082
+...
+GR035: 6 delays (3 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+note: VEX sources of source_type target computed in the near field of mex (no near-field pattern was given): M362-2250
+```
+
+Patterns, when given, decide alone. With several spacecraft nothing is guessed: the marked
+sources stay far-field sources and the note asks for patterns; with no spacecraft the note says
+that they were computed in the far field. A schedule without `source_type` (EM081c) cannot say
+which sources are the spacecraft, and forgetting the mapping does not go unnoticed there either:
+
+```
+$ doppio delay $VEX/em081c.vex --step 60 --spacecraft vex -n 1
+                    utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2011-03-28T08:45:00.000  No0001  On       J2225-0457  -0.009815968976601    16777.4     624.5      17.8        -0.24   27.374
+...
+EM081C: 2131 delays (0 near field) against the geocentre in 0.1 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+note: no scan source was taken as vex: every row is a far-field delay at the VEX coordinates. Map the spacecraft pointings with --near-field 'PATTERN'; the sources are J2211-1328, J2225-0457, V0853, V0857, V0901, V0905, V0909, V0913, V0917, V0921, V0925, V0929, V0933, V0937, V0941, V0945, V0949, V0953, V0957, V1001, V1005, V1009
 ```
 
 ### 4. The delay tables for SFXC
@@ -249,8 +271,6 @@ Yg       target/doppio-out/del/GR035_Yg.del    160  19860
 Ke       target/doppio-out/del/GR035_Ke.del    160  19860
 ...
 GR035: 29 SFXC delay tables (796404 delays, 301911 near field) in 5.3 s; provenance in target/doppio-out/del/GR035.provenance.json; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
-note: stations on the GPT3 climatology (not in the troposphere site product): YAMAGU32
-note: stations without axis offset and thermal deformation (mount unknown): YAMAGU32
 ```
 
 One `<EXPERIMENT>_<St>.del` per station: geocentric delay and (u, v, w) every second, phase 0,
@@ -363,8 +383,6 @@ $ doppio delay $VEX/GR035.vix --scan No0123 --step 60 --spacecraft mex --near-fi
 2013-12-28T22:52:00.000  No0123  Hb       M362-2250  -0.009891686061212   -36270.9    -268.0   22309.9        -1.19   37.213
 4 of 36 rows; -n 0 prints all, -o FILE.parquet or --json give every column
 GR035: 36 delays (36 near field) against Hh in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
-note: stations on the GPT3 climatology (not in the troposphere site product): YAMAGU32
-note: stations without axis offset and thermal deformation (mount unknown): YAMAGU32
 ```
 
 The whole experiment as Parquet (77 MB):
@@ -373,8 +391,6 @@ The whole experiment as Parquet (77 MB):
 $ doppio delay $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' -o $OUT/delays.parquet
 target/doppio-out/delays.parquet: 783648 rows, 23 columns
 GR035: 783648 delays (297077 near field) against the geocentre in 5.3 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
-note: stations on the GPT3 climatology (not in the troposphere site product): YAMAGU32
-note: stations without axis offset and thermal deformation (mount unknown): YAMAGU32
 ```
 
 The file metadata carry `doppio.provenance` (JSON: the configuration as TOML and its SHA-256, every

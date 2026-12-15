@@ -111,14 +111,16 @@ impl StationCatalog {
                 }
             }
         }
-        cat.apply_antenna_info(&ivs::parse_antenna_info(ANTENNA_INFO)?, "IVS antenna-info 2025-10-26");
-        cat.apply_axis_offsets(&rfc::parse_axis_offsets(RFC_AXOF)?, "RFC 2026c axof");
-        cat.apply_gravity_deformation(GRAVITY)?;
+        // before the antenna tables: they name some antennas by what is an alias here (the
+        // YAMAGUCH of the IVS and the RFC is the YAMAGU32 of the schedules)
         for line in ALIASES.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
             let mut words = line.split_whitespace();
             let name = words.next().unwrap_or_default();
             words.try_for_each(|alias| cat.add_alias(name, alias))?;
         }
+        cat.apply_antenna_info(&ivs::parse_antenna_info(ANTENNA_INFO)?, "IVS antenna-info 2025-10-26");
+        cat.apply_axis_offsets(&rfc::parse_axis_offsets(RFC_AXOF)?, "RFC 2026c axof");
+        cat.apply_gravity_deformation(GRAVITY)?;
         Ok(cat)
     }
 

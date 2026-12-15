@@ -42,7 +42,11 @@ fn span(exp: &Experiment) -> (Epoch<Utc>, Epoch<Utc>) {
 }
 
 /// A context with every provider injected from files of the repository.
-fn context(mut config: Config, t0: Epoch<Utc>, t1: Epoch<Utc>) -> Context {
+fn context(config: Config, t0: Epoch<Utc>, t1: Epoch<Utc>) -> Context {
+    builder(config).build(t0, t1).unwrap()
+}
+
+fn builder(mut config: Config) -> doppio::ContextBuilder {
     let eph = MockEphemeris::solar_system(Epoch::from_ymd(2013, 12, 29, 0.0), 0.983 * AU, 56.7 * DEG, 200.0 * DEG);
     config.model.bodies = eph.gravitating().iter().map(|b| b.0).collect();
     let vmf = text("doppio-media/tests/data/2013362.vmf3_r") + &text("doppio-media/tests/data/2013363.vmf3_r.00h");
@@ -59,8 +63,6 @@ fn context(mut config: Config, t0: Epoch<Utc>, t1: Epoch<Utc>) -> Context {
             .unwrap(),
         )
         .ionex(doppio_media::Ionex::from_bytes(&bytes("doppio-media/tests/data/CODG3620.13I.Z")).unwrap())
-        .build(t0, t1)
-        .unwrap()
 }
 
 fn f64s<'a>(t: &'a RecordBatch, name: &str) -> &'a Float64Array {
@@ -74,9 +76,9 @@ fn epoch(t: &RecordBatch, i: usize) -> Epoch<Utc> {
     Epoch::new(mjd.value(i), f64s(t, "sec").value(i))
 }
 
-/// The plan of the tests: Hobart, Yamaguchi (no mount on record, not in the VMF3 list) and the
-/// renamed Ceduna, 20 s steps, the spacecraft pointings of the schedule
-/// mapped to the mock orbiter (NAIF -41), X-band carrier.
+/// The plan of the tests: Hobart, Yamaguchi (the YAMAGU32 of the schedule is the YAMAGUCH of the
+/// RFC axis offsets and of the VMF3 list) and the renamed Ceduna, 20 s steps, the spacecraft
+/// pointings of the schedule mapped to the mock orbiter (NAIF -41), X-band carrier.
 fn plan() -> Plan {
     Plan {
         step: 20.0,
@@ -247,12 +249,14 @@ fn experiment_to_products() {
         assert!(provenance.injected.iter().any(|x| x == what), "{what} not recorded as injected");
     }
     // the station no catalogue knows ran on VEX coordinates, without loading coefficients and on
-    // the troposphere climatology; Yamaguchi has no mount on record: all of it is on record
+    // the troposphere climatology: all of it is on record. Yamaguchi has its mount and its site
+    // troposphere through its alias
     assert!(provenance.station_coordinates["CEDUNA-X"].contains("VEX"));
     assert!(provenance.station_coordinates["HOBART12"].contains("ITRF2020"));
+    assert!(provenance.station_coordinates["YAMAGU32"].contains("RFC 2026c axof"));
     assert_eq!(provenance.stations_without_ocean_loading, ["CEDUNA-X"]);
-    assert_eq!(provenance.stations_on_gpt3, ["CEDUNA-X", "YAMAGU32"]);
-    assert_eq!(provenance.stations_without_axis_offset, ["YAMAGU32"]);
+    assert_eq!(provenance.stations_on_gpt3, ["CEDUNA-X"]);
+    assert!(provenance.stations_without_axis_offset.is_empty());
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gr035_delays.parquet");
     doppio::write_parquet(&path, &delays, &provenance).unwrap();
     let (back, back_provenance) = doppio::read_parquet(&path).unwrap();
@@ -907,6 +911,50 @@ fn misread_inputs_are_refused() {
         panic!("B1950 coordinates must not be read as J2000")
     };
     assert!(what.contains("J1232-0224") && detail.contains("B1950"), "{what}: {detail}");
+}
+
+/// Without a pattern and with one spacecraft, the sources that the schedule marks `source_type =
+/// target` (VEX 1.5 parameter tables) are that spacecraft, and the provenance names them; with
+/// two spacecraft nothing is guessed and the note asks for patterns. A catalogue station whose
+/// mount no antenna table knows (Pushchino) takes mount and axis offset of the VEX `$ANTENNA` def.
+#[test]
+fn what_the_schedule_says_of_targets_and_mounts() {
+    let mut exp = gr035_evening();
+    exp.scans.truncate(13); // twelve calibrator scans, then a pointing at the spacecraft
+    let hobart = exp.stations.iter_mut().find(|s| s.code == "Hb").unwrap();
+    (hobart.site_name, hobart.axis_offset) = ("PUSHCHIN".into(), 1.5);
+    let (t0, t1) = span(&exp);
+    let Target::Body { worldline, .. } = context(Config::default(), t0, t1).target("-41").unwrap() else {
+        panic!("the mock orbiter is a body")
+    };
+    let craft = |names: &[&str]| {
+        let targets = names.iter().fold(builder(Config::default()), |b, name| b.target(name, worldline.clone()));
+        targets.build(t0, t1).unwrap()
+    };
+    let unmapped = Plan { near_field: Vec::new(), ..plan() };
+    let near =
+        |t: &RecordBatch| t.column_by_name("near_field").unwrap().as_any().downcast_ref::<BooleanArray>().cloned();
+    let note = |ctx: &Context, word: &str| ctx.provenance().notes.into_iter().find(|n| n.contains(word));
+
+    let one = craft(&["orbiter"]);
+    let (by_pattern, by_type) =
+        (doppio::delays(&one, &exp, &plan()).unwrap(), doppio::delays(&one, &exp, &unmapped).unwrap());
+    assert!(near(&by_type).unwrap().true_count() > 10 && by_pattern.columns() == by_type.columns());
+    let named = note(&one, "source_type").unwrap();
+    assert!(named.contains("near field of orbiter") && named.ends_with(": M362-1820"), "{named}");
+    let two = craft(&["orbiter", "other"]);
+    assert_eq!(near(&doppio::delays(&two, &exp, &unmapped).unwrap()).unwrap().true_count(), 0);
+    let asks = note(&two, "source_type").unwrap();
+    assert!(asks.contains("2 spacecraft are configured, orbiter, other") && asks.contains("patterns"), "{asks}");
+
+    // azimuth-elevation mount of the VEX def: delay = -(AO/c) cos(el)
+    assert!(one.stations().get("PUSHCHIN").unwrap().mount.is_none());
+    let said = note(&one, "$ANTENNA").unwrap();
+    assert!(said.contains("PUSHCHIN") && said.contains("AzEl") && said.contains("1.5 m"), "{said}");
+    assert!(one.provenance().stations_without_axis_offset.is_empty());
+    let (station, axis, el) = (strs(&by_type, "station"), f64s(&by_type, "axis_offset"), f64s(&by_type, "el"));
+    let hb = (0..by_type.num_rows()).find(|&i| station.value(i) == "Hb").unwrap();
+    assert!((axis.value(hb) + 1.5 / C * el.value(hb).cos()).abs() < 1e-15, "{} s", axis.value(hb));
 }
 
 /// A VEX station instead of the geocentre as station 1: the numbers of `Context::delay` and

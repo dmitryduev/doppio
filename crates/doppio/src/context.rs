@@ -106,6 +106,13 @@ pub(crate) struct Tropo {
     pub gpt3: Gpt3Grid,
 }
 
+/// The name under which the troposphere site product has a station: its catalogue name, else one
+/// of its aliases (the product goes by IVS names: the YAMAGU32 of the schedules is its YAMAGUCH).
+pub(crate) fn site_product_name<'a>(product: &VmfSite, station: &'a Station) -> Option<&'a str> {
+    let has = |name: &&str| product.stations().binary_search(&name.trim().to_ascii_uppercase()).is_ok();
+    std::iter::once(&station.name).chain(&station.aliases).map(String::as_str).find(has)
+}
+
 /// Everything a job needs, loaded once. `Sync`: share it between threads.
 pub struct Context {
     pub(crate) config: Config,
@@ -888,6 +895,15 @@ impl Context {
         self.provenance.lock().unwrap().clone()
     }
 
+    /// Record in the provenance notes what a run did that its numbers do not show; once, however
+    /// many products of the context do it.
+    pub(crate) fn note(&self, text: String) {
+        let mut p = self.provenance.lock().unwrap();
+        if !p.notes.contains(&text) {
+            p.notes.push(text);
+        }
+    }
+
     /// The geocentre as an observer: the phase centre of correlator delay tables.
     pub fn geocentre(&self) -> Observer {
         Observer::geocentre()
@@ -913,7 +929,7 @@ impl Context {
                 note(&mut p.stations_without_axis_offset, &station.name);
             }
             if let Some(Tropo { site: Some(vmf), .. }) = &self.tropo
-                && !vmf.stations().iter().any(|s| s.eq_ignore_ascii_case(&station.name))
+                && site_product_name(vmf, &station).is_none()
             {
                 note(&mut p.stations_on_gpt3, &station.name);
             }

@@ -30,7 +30,8 @@ pub struct Select {
     step: Option<f64>,
     /// VEX sources that are a spacecraft or a planet, not a far-field source. A trailing `*`
     /// matches any ending; TARGET may be left out when there is one spacecraft. A source named
-    /// like the spacecraft needs no mapping
+    /// like the spacecraft needs no mapping. Without the option and with one spacecraft, the
+    /// sources that the VEX file marks `source_type = target` are the spacecraft
     #[arg(long, value_delimiter = ',', value_name = "PATTERN[=TARGET]")]
     near_field: Vec<String>,
     /// Frequency [Hz] of ionosphere and solar plasma [default: centre of the station's channels]
@@ -387,8 +388,11 @@ fn deliver(
 const NO_STATION: &str = "none of the selected stations takes part in the selected scans";
 
 /// A spacecraft was configured but no VEX source was mapped to it: say so, with the source names.
+/// Not where the schedule marks sources `source_type = target`: the library notes what became of
+/// those.
 fn near_field_note(global: &Global, ctx: &Context, exp: &Experiment, plan: &Plan, near: usize) {
-    if near == 0 && plan.near_field.is_empty() && !ctx.spacecraft().is_empty() && !global.quiet {
+    let marked = exp.scans.iter().flat_map(|s| &s.sources).any(|name| exp.source(name).is_ok_and(|s| s.is_target()));
+    if near == 0 && !marked && plan.near_field.is_empty() && !ctx.spacecraft().is_empty() && !global.quiet {
         let mut sources: Vec<&str> = exp.scans.iter().flat_map(|s| &s.sources).map(String::as_str).collect();
         sources.sort_unstable();
         sources.dedup();

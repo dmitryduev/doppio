@@ -600,12 +600,21 @@ fn delay_table_is_the_library_table() {
     assert!(text.out.lines().nth(1).unwrap().contains(&first), "{}", text.out);
     let quiet = on_gr035(&store, "delay", &cat(&[&SELECT, &["-n", "0", "--quiet"]]));
     assert_eq!((quiet.out.lines().count(), quiet.err.as_str()), (21, ""));
-    // without the mapping the spacecraft scans are far field: the run says so
+    // without the mapping the one spacecraft is what the schedule marks source_type = target:
+    // the same rows, and the run names the sources
     let vex = sample("GR035.vix");
-    let unmapped =
-        expect(0, &cat(&[&["delay", &vex], &SELECT, &["--spacecraft", "mex", "--data-dir", &store, "--offline"]]));
+    let one = ["--spacecraft", "mex", "--data-dir", &store, "--offline"];
+    let marked = expect(0, &cat(&[&["delay", &vex], &SELECT, &["--json"], &one]));
+    assert_eq!(rows(&marked.out), lines);
     assert!(
-        unmapped.err.contains("no scan source was taken as mex") && unmapped.err.contains("M362-2250"),
+        marked.err.contains("source_type target computed in the near field of mex") && marked.err.contains("M362-2250"),
+        "{}",
+        marked.err
+    );
+    // a calibrator scan has nothing to take, marked or mapped: the run says so
+    let unmapped = expect(0, &cat(&[&["delay", &vex, "--scan", "No0122", "--stations", "Hh"], &one]));
+    assert!(
+        unmapped.err.contains("no scan source was taken as mex") && unmapped.err.contains("J1232-0224"),
         "{}",
         unmapped.err
     );

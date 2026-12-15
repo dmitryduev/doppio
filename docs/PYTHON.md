@@ -202,6 +202,9 @@ Table(783648 rows: mjd, sec, scan, station, source, near_field, delay, geometric
 ```
 
 `exp.start` and `exp.stop` are what `Context(start=, stop=)` needs for the experiment.
+Without `near_field` and with exactly one spacecraft in the context, the sources that the VEX file
+marks `source_type = target` are the spacecraft (GR035 marks its 128 pointings so: the table is the
+same), and `provenance["notes"]` names them; with a mapping, the mapping decides alone.
 `delay_table`, `uvw_table`, `pointing_table` and `doppler_table` run over scans x stations in Rust
 (rayon) and return a `doppio.Table`: an Arrow record batch plus the provenance of its numbers. The
 table speaks the Arrow PyCapsule interface, so pyarrow and polars take it as it is, sharing the
@@ -265,7 +268,7 @@ Parquet (zstd, provenance in the file metadata) and SFXC delay tables:
 ['GR035_Cd.del', 'GR035_Hb.del', 'GR035_Yg.del', 'GR035_Ke.del']
 >>> back = doppio.read_parquet("delays.parquet")
 >>> back.provenance["ephemeris"], back.provenance["eop_kinds"], back.provenance["stations_on_gpt3"]
-('de440s', {'final': 5, 'rapid': 0, 'predicted': 0}, ['YAMAGU32'])
+('de440s', {'final': 5, 'rapid': 0, 'predicted': 0}, [])
 >>> [(f["role"], f["path"]) for f in back.provenance["files"]][:6]
 [('leap seconds', 'time/leap-seconds.list'), ('planetary ephemeris', 'kernels/de440s.bsp'),
  ('spacecraft orbit', 'esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP'),

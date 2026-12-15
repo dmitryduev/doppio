@@ -196,6 +196,10 @@ fn concrete_values() {
     assert_eq!(e.scans[i].sources, ["J1232-0224"]);
     assert_eq!((e.scans[i + 1].start, e.scans[i + 1].sources[0].as_str()), (utc("2013-12-29T07:11:00"), "M363-0700"));
     assert_eq!(e.source("M363-0700").unwrap().source_type.as_deref(), Some("target"));
+    assert!(e.source("M363-0700").unwrap().is_target() && !e.source("J1232-0224").unwrap().is_target());
+    // the VEX 1.5 parameter tables put the experiment type second, after the generic type
+    let two_fields = raw.replacen("source_type = target;", "source_type = star : target;", 1);
+    assert_eq!(Experiment::parse(&two_fields).unwrap().sources.iter().filter(|s| s.is_target()).count(), 128);
     // phase-reference calibrator: 12h32m00.0160120s, -02d24'04.794880"
     let cal = e.source("J1232-0224").unwrap();
     close(cal.ra, 3.281_220_158_174_838_4, 3e-15, "J1232-0224 ra");

@@ -236,6 +236,15 @@ IRBENE32  IRBENE Ir
 BEIJING   MIYUN50
 # NEW_NORCIA: the name of the ESTRACK station kernels (the NAIF name of id 398990)
 NWNORCIA  NNO DSS32 NEW_NORCIA
+# SCHED's station names of the two AuScope 12-m antennas (stations_RDBE.dat: STATION=KATHERIN with
+# DBNAME=KATH12M, STATION=YARRAGAD with DBNAME=YARRA12M), which it writes as the VEX site_name
+KATH12M   KATHERIN
+YARRA12M  YARRAGAD
+# Yamaguchi 32 m: YAMAGU32 in SCHED and VEX files, YAMAGUCH for the IVS (ns-codes, code Ym), in the
+# RFC axis offsets and in the VMF3 site list
+YAMAGU32  YAMAGUCH Ym
+# the 43-m (140 ft) telescope at Green Bank as a tracking station (pypride cats/station.names)
+NRAO_140  GBTS
 CEBREROS  CEB
 MALARGUE  MLG
 """)

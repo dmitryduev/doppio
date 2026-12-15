@@ -203,8 +203,10 @@ GR035: 20 delays (10 near field) against the geocentre in 0.0 s; ephemeris de440
 ```
 
 `--spacecraft mex` loads the orbit of the ESA mission; `--near-field` says which sources of the schedule
-are the spacecraft. Leave both out and Mars Express is promoted to a quasar without a warning, which is
-on the list of known gaps. A station the catalogue lacks runs on its VEX coordinates, and the run says
+are the spacecraft (without it, the ones the schedule itself marks `source_type = target`). Leave both
+out and Mars Express is promoted to a quasar, with a note only because this schedule marks its targets;
+the silence for one that does not is on the list of known gaps. A station the catalogue lacks runs on
+its VEX coordinates, an antenna without a known mount on the mount of the VEX file, and the run says
 so. Doppler, SFXC tables, Parquet with provenance and `--json` on everything:
 [docs/CLI.md](docs/CLI.md), every command with its real output.
 

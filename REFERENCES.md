@@ -50,7 +50,10 @@ parser (NAIF Required Reading documents), the reading of ground stations from SP
 `crates/doppio/src/context.rs` (NAIF's SPK, Frames and NAIF IDs Required Reading, the PINPOINT User's
 Guide and the comment areas of NAIF's DSN and ESA's ESTRACK station kernels), the netCDF-3 reader
 (netCDF User's Guide), the NGS card reader, the DSN Orbit Data File reader (TRK-2-18), the VEX 1.5
-reader and writer, the IONEX reader (Schaer, Gurtner and Feltens 1998). The layout of SFXC delay tables
+reader and writer (VEX File Definition and VEX
+Parameter Tables, rev. 1.5b1 of January 2002, https://vlbi.org/vlbi-standards/vex/: among the rest the
+literal blocks, the experiment source type of `source_type` and `axis_type`, `axis_offset` of `$ANTENNA`),
+the IONEX reader (Schaer, Gurtner and Feltens 1998). The layout of SFXC delay tables
 in `crates/doppio-io/src/del.rs` was read from the SFXC sources `delay_table_akima.cc` and
 `generate_delay_model_calc.c` and from pypride; it is a file layout, not code. The physical models (the
 consensus delay of the IERS Conventions, the light-time terms of Moyer 2000, and the others) are
@@ -206,7 +209,9 @@ The built-in station and source catalogues. Unless said otherwise the files are 
 **`station_aliases.txt`**
 
 - What: other names under which stations appear in VEX files and schedules.
-- Made by: the author of doppio: pypride `cats/station.names` (2013) plus agency mnemonics. MIT.
+- Made by: the author of doppio: pypride `cats/station.names` (2013) plus agency mnemonics, the IVS
+  name of Yamaguchi (`ns-codes.txt`) and the names that NRAO SCHED gives the two AuScope 12-m antennas
+  in its station catalogue (`stations_RDBE.dat`: KATHERIN, YARRAGAD; the names only). MIT.
 
 **`source_aliases.txt`**
 

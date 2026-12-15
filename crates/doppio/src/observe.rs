@@ -26,7 +26,7 @@ use doppio_station::geodesy::az_el_gcrs;
 use doppio_station::{Site, antenna};
 
 use crate::config::FarField;
-use crate::context::Context;
+use crate::context::{Context, site_product_name};
 
 /// A place that receives (or transmits): a ground station with all its site displacements, or
 /// the geocentre.
@@ -341,12 +341,13 @@ impl Context {
         let up = el > 0.0;
 
         if let (Some(t), true) = (&self.tropo, up) {
-            // the site product where it has the station and epoch, the GPT3 climatology otherwise
-            let model = match &t.site {
-                Some(product) => TropoModel::SiteOrGpt3(product, &t.gpt3),
-                None => TropoModel::Gpt3(&t.gpt3),
+            // the site product where it has the station (under its name or an alias) and the
+            // epoch, the GPT3 climatology otherwise
+            let (model, name) = match &t.site {
+                Some(product) => (TropoModel::SiteOrGpt3(product, &t.gpt3), site_product_name(product, station)),
+                None => (TropoModel::Gpt3(&t.gpt3), None),
             };
-            let r = troposphere(&model, &station.name, &geodetic, utc, &azel)?;
+            let r = troposphere(&model, name.unwrap_or(&station.name), &geodetic, utc, &azel)?;
             terms.troposphere = Some(r.delay);
             terms.troposphere_source = Some(r.source);
             out.tropo_rate = Some(r.rate.total);

@@ -591,12 +591,19 @@ impl Pipeline {
                 sources.join(", ")
             );
         };
+        // as in doppio's products: without a pattern, the one spacecraft is what the schedule marks
+        // `source_type = target`
+        let no_pattern = near.is_empty() && config.spacecraft.len() == 1;
+        let marked: Vec<String> =
+            exp.sources.iter().filter(|s| no_pattern && s.is_target()).map(|s| s.name.clone()).collect();
         let is_target = |source: &str| {
             let matches = |pattern: &str| match pattern.strip_suffix('*') {
                 Some(prefix) => source.len() >= prefix.len() && source[..prefix.len()].eq_ignore_ascii_case(prefix),
                 None => source.eq_ignore_ascii_case(pattern),
             };
-            source.eq_ignore_ascii_case(&target) || near.iter().any(|(p, t)| *t == target && matches(p))
+            source.eq_ignore_ascii_case(&target)
+                || near.iter().any(|(p, t)| *t == target && matches(p))
+                || marked.iter().any(|name| name == source)
         };
 
         // --- uplink table and observing band ------------------------------------------------------------------

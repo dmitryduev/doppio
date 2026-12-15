@@ -69,8 +69,8 @@ The path of `doppio delay`, `doppio sfxc` and of the experiment calls of the Pyt
    nothing is fetched. `Context::builder` takes any provider from the caller instead (this is how the
    offline tests run on an analytic solar system). The context is immutable and `Sync`.
 4. **Plan.** `doppio::Plan`: the time step, the stations, the frequency of the dispersive terms and which
-   VEX sources are near-field targets (`("M36*", "mex")`). Every other source is a far-field source at its
-   VEX coordinates.
+   VEX sources are near-field targets (`("M36*", "mex")`; without a pattern and with one spacecraft, the
+   sources of `source_type = target`). Every other source is a far-field source at its VEX coordinates.
 5. **Compute.** `doppio::delays`, `doppler`, `pointings`, `uvw` (and `delays_against`, `uvw_against` for a
    reference station other than the geocentre) evaluate the observation-level call for every row of
    scans x stations x epochs in parallel (rayon) and return one Arrow `RecordBatch`: `mjd` (Int32), `sec`
