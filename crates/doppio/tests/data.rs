@@ -506,9 +506,11 @@ fn sched_locations_of_the_store() {
     let builtin = doppio_station::StationCatalog::builtin().unwrap();
     let infos = doppio::library::station_infos(&doppio_data::Store::open().unwrap()).unwrap();
     let before = doppio::library::join_stations(&infos, &builtin);
-    let after = doppio::library::join_stations(&infos, &fill);
-    for (i, st) in builtin.stations().iter().enumerate() {
-        assert_eq!(before[i].map(|s| &s.name), after[i].map(|s| &s.name), "{}", st.name);
+    for catalogue in [&fill, &first] {
+        let after = doppio::library::join_stations(&infos, catalogue);
+        for (i, st) in builtin.stations().iter().enumerate() {
+            assert_eq!(before[i].map(|s| &s.name), after[i].map(|s| &s.name), "{}", st.name);
+        }
     }
 
     let exp = Experiment::parse(&std::fs::read_to_string(repo("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();

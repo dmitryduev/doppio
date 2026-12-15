@@ -263,19 +263,15 @@ pub fn join<'a>(infos: &'a [StationInfo], catalog: &crate::StationCatalog) -> Ve
             matches!((info.diameter, dish), (Some(a), Some(b)) if (a / b - 1.0).abs() < 0.1)
         };
         let target = match (by_name, by_position) {
-            // The planner lists Westerbork at pad RT0 and VLA1 at the array centre. The extra
-            // pad keys from SCHED must not take away the arrays' observing capabilities.
-            (Some(n), Some(p)) if sched(n) != sched(p) => {
-                if sched(n) {
-                    p
-                } else {
-                    n
-                }
-            }
             (Some(n), Some(p)) if n == p || dist(n) <= SAME_ANTENNA => p,
             (Some(n), Some(p)) => match (same_dish(n), same_dish(p)) {
                 (true, false) => n,
                 (false, true) => p,
+                // Westerbork is listed at RT0 and VLA1 at the array centre. Extra SCHED pads
+                // must not displace existing matches, nor overrule a known dish diameter when
+                // SCHED supplies the coordinates of the original station too.
+                _ if sched(p) && !sched(n) => n,
+                _ if sched(n) && !sched(p) => p,
                 // ASKAP is an alias for pad 32 in SCHED, but the planner describes pad 29.
                 _ if !stations[n].name.eq_ignore_ascii_case(&info.sched_name) => p,
                 _ => continue,
