@@ -80,7 +80,9 @@ The path of `doppio delay`, `doppio sfxc` and of the experiment calls of the Pyt
    configuration and its SHA-256, every data file with role, hash and, for downloaded files, URL, the kinds
    of EOP rows used, the stations that ran without a model). What the table was computed for (product, experiment,
    plan, link, count) is its own schema metadata `doppio.product`. `doppio::write_del` writes one SFXC delay table
-   per station; its delay column leaves the dispersive terms out unless `Dispersive::Group` or `Phase` asks for them.
+   per station; its delay column leaves the dispersive terms out unless `Dispersive::Group` or `Phase` asks for them,
+   its u, v, w run from the station to the geocentre as SFXC's generator has them (minus the table's), and
+   `doppio::del_doppler_phase` fills the phase column of the spacecraft scans on request.
 
 The observation level is usable on its own: `Context::observer` / `Context::geocentre`, `Context::target`
 (a spacecraft of the configuration, a solar-system body, then a radio source) and `Context::delay`,

@@ -580,14 +580,7 @@ pub fn doppler(
         "axis_offset_down",
         "axis_offset_up",
     ];
-    // uplink stations as observers, once
-    let uplinks: Vec<(&str, &Ramp, Observer)> = match link {
-        DopplerLink::OneWay { .. } => Vec::new(),
-        DopplerLink::Uplink { stations, .. } => {
-            stations.iter().map(|(n, r)| Ok((n.as_str(), r, ctx.observer(n)?))).collect::<Result<_>>()?
-        }
-    };
-    let first_match = ctx.config().legacy.ramp_first_match;
+    let uplinks = uplink_observers(ctx, link)?;
     run(
         ctx,
         exp,
@@ -604,38 +597,8 @@ pub fn doppler(
             let down = point_at(worldline.as_ref(), &rx, item.scan.start.to_tt())?.leg.map_or(0.0, |l| l.total);
             let mut rows = Vec::new();
             for utc in epochs(item, plan) {
-                let (tx, d) = match link {
-                    DopplerLink::OneWay { frequency } => (
-                        0,
-                        ctx.doppler(&item.observer, item.target, &Link::OneWay { frequency: *frequency }, utc, count)?,
-                    ),
-                    DopplerLink::Uplink { turnaround, .. } => {
-                        let sent = utc.shift(-2.0 * down);
-                        let mut on = uplinks.iter().enumerate().filter(|(_, u)| u.1.freq(sent).is_ok());
-                        let Some((k, (name, ramp, tx))) = on.next() else { continue };
-                        if let (Some((_, other)), false) = (on.next(), first_match) {
-                            return Err(Error::Other(format!(
-                                "uplink at {sent} is ambiguous between {name} and {} (legacy ramp-first-match picks the first)",
-                                other.0
-                            )));
-                        }
-                        // the station's own uplink is a two-way link: one frequency standard generates
-                        // it and measures the downlink, so the VEX clock rate of the station cancels
-                        // ponytail: a transmitter that is ANOTHER station of the VEX file runs without
-                        // its $CLOCK rate (y * f, sub-mHz; PRIDE uplinks come from ESTRACK and the DSN,
-                        // not from VEX stations). Look its clock entry up here if one ever does both.
-                        let link = if tx.name == item.observer.name {
-                            Link::TwoWay { uplink: ramp, turnaround: *turnaround }
-                        } else {
-                            Link::ThreeWay { tx, uplink: ramp, turnaround: *turnaround }
-                        };
-                        match ctx.doppler(&item.observer, item.target, &link, utc, count) {
-                            Ok(d) => (k + 1, d),
-                            // the count interval reaches past the end of the uplink
-                            Err(Error::OutOfRange { what, .. }) if what == "ramp table" => continue,
-                            Err(e) => return Err(e),
-                        }
-                    }
+                let Some((tx, d)) = predict(ctx, link, &uplinks, &item.observer, item.target, down, utc, count)? else {
+                    continue;
                 };
                 let up = d.uplink;
                 let values = [
@@ -665,6 +628,64 @@ pub fn doppler(
             vec![(Field::new("tx_station", DataType::Utf8, true), Arc::new(tx) as ArrayRef)]
         },
     )
+}
+
+/// The uplink stations of a link as observers, once per product: (name, ramp, observer).
+fn uplink_observers<'a>(ctx: &Context, link: &'a DopplerLink) -> Result<Vec<(&'a str, &'a Ramp, Observer)>> {
+    match link {
+        DopplerLink::OneWay { .. } => Ok(Vec::new()),
+        DopplerLink::Uplink { stations, .. } => {
+            stations.iter().map(|(n, r)| Ok((n.as_str(), r, ctx.observer(n)?))).collect()
+        }
+    }
+}
+
+/// The Doppler prediction of one reception at `rx` under an experiment-level link, with the
+/// transmitting station (index into `uplinks` + 1; 0 = one-way). `down` is the down-leg light
+/// time [s] near `utc`: the station whose ramp covers the transmission is the transmitter.
+/// `None`: no uplink reaches the reception, or the count interval runs past its end.
+#[allow(clippy::too_many_arguments)]
+fn predict(
+    ctx: &Context,
+    link: &DopplerLink,
+    uplinks: &[(&str, &Ramp, Observer)],
+    rx: &Observer,
+    target: &Target,
+    down: f64,
+    utc: Epoch<Utc>,
+    count: Option<f64>,
+) -> Result<Option<(usize, crate::Doppler)>> {
+    let turnaround = match link {
+        DopplerLink::OneWay { frequency } => {
+            return Ok(Some((0, ctx.doppler(rx, target, &Link::OneWay { frequency: *frequency }, utc, count)?)));
+        }
+        DopplerLink::Uplink { turnaround, .. } => *turnaround,
+    };
+    let sent = utc.shift(-2.0 * down);
+    let mut on = uplinks.iter().enumerate().filter(|(_, u)| u.1.freq(sent).is_ok());
+    let Some((k, (name, ramp, tx))) = on.next() else { return Ok(None) };
+    if let (Some((_, other)), false) = (on.next(), ctx.config().legacy.ramp_first_match) {
+        return Err(Error::Other(format!(
+            "uplink at {sent} is ambiguous between {name} and {} (legacy ramp-first-match picks the first)",
+            other.0
+        )));
+    }
+    // the station's own uplink is a two-way link: one frequency standard generates
+    // it and measures the downlink, so the VEX clock rate of the station cancels
+    // ponytail: a transmitter that is ANOTHER station of the VEX file runs without
+    // its $CLOCK rate (y * f, sub-mHz; PRIDE uplinks come from ESTRACK and the DSN,
+    // not from VEX stations). Look its clock entry up here if one ever does both.
+    let link = if tx.name == rx.name {
+        Link::TwoWay { uplink: ramp, turnaround }
+    } else {
+        Link::ThreeWay { tx, uplink: ramp, turnaround }
+    };
+    match ctx.doppler(rx, target, &link, utc, count) {
+        Ok(d) => Ok(Some((k + 1, d))),
+        // the count interval reaches past the end of the uplink
+        Err(Error::OutOfRange { what, .. }) if what == "ramp table" => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -786,7 +807,9 @@ impl Dispersive {
 /// SFXC delay tables, one per station, from a [`delays`] table: geocentric convention (time tag
 /// = UTC arrival at the geocentre, `delay = t_station - t_geocentre`), one block per scan and
 /// source with `u, v, w`, the delay with the dispersive terms as `dispersive` says, phase 0 and
-/// amplitude 1. The station clock is not included (SFXC applies the VEX `$CLOCK` itself). With
+/// amplitude 1. `u, v, w` are those of the table with the opposite sign: SFXC's own generator
+/// writes the vector from the station to the geocentre, so that `w` is `c` times the geometric
+/// delay (see `doppio_io::del`). The station clock is not included (SFXC applies the VEX `$CLOCK` itself). With
 /// `DelFormat::V1 { n_padding }` the table must have been computed with `Plan::padding =
 /// n_padding` seconds at a 1 s step. The table's schema metadata ([`REFERENCE_KEY`], [`STEP_KEY`],
 /// [`PADDING_KEY`]) must say so: a table that is not what the file would claim is an error, and
@@ -859,9 +882,10 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
         let block = table.scans.last_mut().unwrap();
         // seconds since 0h of the block's first day keep growing past midnight
         block.time.push((mjd.value(i) - block.mjd) as f64 * 86_400.0 + sec.value(i));
-        block.u.push(u.value(i));
-        block.v.push(v.value(i));
-        block.w.push(w.value(i));
+        // the table has the baseline geocentre -> station; the file takes station -> geocentre
+        block.u.push(-u.value(i));
+        block.v.push(-v.value(i));
+        block.w.push(-w.value(i));
         block.delay.push(match dispersive {
             Dispersive::Off => delay.value(i) - (or0(ionosphere, i) + or0(plasma, i)),
             Dispersive::Group => delay.value(i),
@@ -871,6 +895,100 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
         block.amplitude.push(1.0);
     }
     Ok(tables.into_iter().map(|(t, _)| t).collect())
+}
+
+/// The Doppler phase of the spacecraft scans, into the phase column of SFXC tables: for every
+/// block of `tables` (those of [`del_tables`] for `exp` and `plan`) on a near-field target,
+///
+/// `phase(t) = 2 pi * integral from the scan start to t of (reference - f(t')) dt'` [rad],
+///
+/// `f` being the frequency of `link` as received at the geocentre on the time tags of the table
+/// (the phase centre of the correlator: the exact light-time derivative, no propagation media),
+/// `reference` [Hz] the frequency at which the carrier is to stand. SFXC adds the column to the
+/// fringe-stopping phase `2 pi f delay` of the station, for both sidebands (`delay_correction.cc`,
+/// since its revision of 2014-04-14), which adds it to the sky phase of the station's signal as
+/// the geocentre would have received it: with this column a carrier that drifts with the Doppler
+/// shift stays at `reference` for the length of a scan. It is the Doppler phase correction of
+/// Duev et al. 2012 (A&A 541, A43) and 2016 (A&A 593, A34), with the sign pypride's `bindel.dump`
+/// and the Python 3 pyPRIDE write. Every station of a scan gets the same numbers.
+///
+/// The integral is the sum over the steps of the table of the cycles received in each (count
+/// means: a ramp of the uplink inside a step is integrated exactly), so it is on the grid of the
+/// table and is zero at the scan start, also where padding rows come before it. A block that the
+/// uplink does not reach from its first to its last row keeps phase 0; these blocks are
+/// returned, as `scan (source)`, once per scan and source.
+pub fn del_doppler_phase(
+    ctx: &Context,
+    exp: &Experiment,
+    plan: &Plan,
+    link: &DopplerLink,
+    reference: f64,
+    tables: &mut [DelTable],
+) -> Result<Vec<String>> {
+    let uplinks = uplink_observers(ctx, link)?;
+    let geocentre = ctx.geocentre();
+    // version 1 has `n_padding` rows at 1 s before the scan start
+    let start_row =
+        |table: &DelTable| if let DelFormat::V1 { n_padding } = table.format { n_padding as usize } else { 0 };
+    // The phase is the geocentre's: one computation per distinct block (source, day, time tags, row
+    // of the scan start), whatever the station.
+    let mut jobs: Vec<(String, i32, Vec<f64>, usize, Target)> = Vec::new();
+    let job_of = |jobs: &[(String, i32, Vec<f64>, usize, Target)], block: &DelScan, start: usize| {
+        jobs.iter().position(|j| (&j.0, j.1, &j.2, j.3) == (&block.source, block.mjd, &block.time, start))
+    };
+    for table in tables.iter() {
+        for block in &table.scans {
+            if job_of(&jobs, block, start_row(table)).is_none() {
+                let target = match jobs.iter().find(|j| j.0 == block.source) {
+                    Some(known) => known.4.clone(),
+                    None => target_of(ctx, exp, plan, &block.source)?,
+                };
+                jobs.push((block.source.clone(), block.mjd, block.time.clone(), start_row(table), target));
+            }
+        }
+    }
+    let phase_of = |(_, mjd, time, start, target): &(String, i32, Vec<f64>, usize, Target)| {
+        let (Target::Body { worldline, .. }, Some(&first)) = (target, time.first()) else { return Ok(None) };
+        let epoch = |seconds: f64| Epoch::<Utc>::new(*mjd, seconds);
+        // who transmits: from the round-trip light time at the first row, as for the Doppler table
+        let at = point_at(worldline.as_ref(), &ctx.terrestrial(&geocentre), epoch(first).to_tt())?;
+        let down = at.leg.map_or(0.0, |l| l.total);
+        let (mut turns, mut phase) = (0.0, vec![0.0]);
+        for row in time.windows(2) {
+            let dt = row[1] - row[0];
+            let middle = epoch(row[0]).shift(0.5 * dt);
+            let Some((_, d)) = predict(ctx, link, &uplinks, &geocentre, target, down, middle, Some(dt))? else {
+                return Ok(None);
+            };
+            turns += (reference - d.vacuum) * dt;
+            phase.push(std::f64::consts::TAU * turns);
+        }
+        let at_start = phase[(*start).min(phase.len() - 1)];
+        Ok(Some(phase.into_iter().map(|p| p - at_start).collect::<Vec<f64>>()))
+    };
+    let phases: Vec<Option<Vec<f64>>> = jobs.par_iter().map(phase_of).collect::<Result<_>>()?;
+    let mut without = Vec::new();
+    for table in tables.iter_mut() {
+        let start = start_row(table);
+        for block in &mut table.scans {
+            let Some(job) = job_of(&jobs, block, start) else { continue };
+            match &phases[job] {
+                Some(phase) => block.phase.clone_from(phase),
+                // a far-field source: nothing to do, nothing to say
+                None if !jobs[job].4.is_near_field() => {}
+                None => {
+                    let label = match block.scan.is_empty() {
+                        true => format!("{} ({})", block.epoch(0), block.source),
+                        false => format!("{} ({})", block.scan, block.source),
+                    };
+                    if !without.contains(&label) {
+                        without.push(label);
+                    }
+                }
+            }
+        }
+    }
+    Ok(without)
 }
 
 /// The rows of an SFXC delay table as an Arrow table, whoever wrote the file: the key columns of

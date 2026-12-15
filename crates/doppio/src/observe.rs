@@ -590,7 +590,8 @@ impl Context {
     /// Closed-loop receivers (DSN ODF, ESA IFMS) deliver count means; PRIDE frequency detections
     /// are instantaneous values at their time tag (a phase polynomial evaluated at mid-window:
     /// measured on GR035, docs/verification/gr035_doppler.md), so they take `count = None`.
-    /// Media terms are evaluated at mid-count. Fails for a far-field source.
+    /// Media terms are evaluated at mid-count. The receiver may be the geocentre, which has no media
+    /// (the transmitter of a two- or three-way link is a ground station). Fails for a far-field source.
     pub fn doppler(
         &self,
         rx: &Observer,
@@ -639,8 +640,9 @@ impl Context {
             Link::TwoWay { uplink, turnaround } => (rx, uplink, turnaround),
             Link::ThreeWay { tx, uplink, turnaround } => (tx, uplink, turnaround),
         };
-        if tx.is_geocentre() || rx.is_geocentre() {
-            return Err(Error::Other(format!("2/3-way Doppler of {name} needs ground stations at both ends")));
+        // the geocentre can receive (no media there: the frequency a correlator's phase centre sees)
+        if tx.is_geocentre() {
+            return Err(Error::Other(format!("2/3-way Doppler of {name} needs a ground station that transmits")));
         }
         let transmitter = self.terrestrial(tx);
         let up = Uplink { ramp, turnaround };

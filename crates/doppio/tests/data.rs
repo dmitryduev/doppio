@@ -348,6 +348,52 @@ fn gridded_vmf3_against_the_site_product() {
     }
 }
 
+/// The u, v, w of the SFXC tables against SFXC's own generator (Calc 10): three scan starts of the
+/// table it wrote for Effelsberg in EC094A on 2023-10-19 (seconds of day, source, u, v, w [m],
+/// delay [s]; REFERENCES.md says where the table is from). SFXC has the vector from the station to
+/// the geocentre, the opposite of the baseline of doppio's delay table, to 0.12 m; the delays
+/// agree to 0.4 ns with the climatological troposphere (the store has no site product of 2023).
+#[test]
+fn del_uvw_is_what_sfxc_generates() {
+    const SFXC: [(f64, &str, [f64; 3], f64); 3] = [
+        (50400.0, "J1800+3848", [1753012.7926802065, -1528039.0483260194, -5925888.588805188], -0.01976728404392919),
+        (50940.0, "J1720-2258", [941394.9277975481, -6056177.932692803, -1720638.5953062156], -0.0057396687085152715),
+        (57480.0, "J1642+3948", [-1611520.6065758516, -1375418.277795655, -6002944.144885838], -0.02002360100059887),
+    ];
+    let mut c = config(None);
+    (c.media.troposphere, c.media.ionosphere) = (TroposphereModel::Gpt3, IonosphereModel::Off);
+    let Some(ctx) = context(c, "2023-10-19T13:00:00", "2023-10-19T17:00:00") else { return };
+    // a schedule that has Effelsberg, moved to these epochs and to these sources at their ICRF3 positions
+    let mut exp = Experiment::parse(&std::fs::read_to_string(repo("doppio-io/tests/data/n08c1.vix")).unwrap()).unwrap();
+    let mut scan = exp.scans.iter().find(|s| s.stations.iter().any(|x| x.code == "Ef")).unwrap().clone();
+    scan.stations.retain(|x| x.code == "Ef");
+    scan.stations[0].data_stop = 0.0;
+    let icrf = doppio_station::SourceCatalog::icrf3().unwrap();
+    exp.scans.clear();
+    for (sec, name, ..) in SFXC {
+        let at = icrf.get(name).unwrap();
+        let source =
+            doppio_io::experiment::Source { name: name.into(), ra: at.ra, dec: at.dec, ..exp.sources[0].clone() };
+        exp.sources.push(source);
+        exp.scans.push(doppio_io::experiment::Scan {
+            name: name.into(),
+            start: Epoch::new(60236, sec),
+            sources: vec![name.into()],
+            ..scan.clone()
+        });
+    }
+    let delays = doppio::delays(&ctx, &exp, &Plan::default()).unwrap();
+    let table = &doppio::del_tables(&delays, DelFormat::V0, doppio::Dispersive::Off).unwrap()[0];
+    assert_eq!((table.station.as_str(), table.scans.len()), ("Ef", 3));
+    for (block, (sec, name, uvw, delay)) in table.scans.iter().zip(SFXC) {
+        assert_eq!((block.source.as_str(), &block.time[..], block.mjd), (name, &[sec][..], 60236));
+        let ours = [block.u[0], block.v[0], block.w[0]];
+        println!("{name}: u, v, w {ours:?} m, SFXC {uvw:?} m; delay - SFXC {:+.1} ps", (block.delay[0] - delay) / PS);
+        assert!(ours.iter().zip(uvw).all(|(a, b)| (a - b).abs() < 0.2), "{name}: {ours:?} against {uvw:?}");
+        assert!((block.delay[0] - delay).abs() < 500.0 * PS, "{name}: {} against {delay}", block.delay[0]);
+    }
+}
+
 /// (e) The provenance of a real run names every data file with a hash and survives Parquet.
 #[test]
 fn provenance_of_a_real_run() {

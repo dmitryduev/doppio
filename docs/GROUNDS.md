@@ -182,10 +182,14 @@ Stations
 Products and interfaces
 
 - The SFXC tables were read back by two independent readers; no correlation was run on them. Their
-  phase column is zero. The delay column leaves ionosphere and solar plasma out unless
-  `--ionosphere group|phase` asks for them: a correlator applies one delay to the sample shift and to
-  the fringe phase, and a dispersive delay has opposite signs for the two. pypride wrote the group
-  sign, which moves the GR035 phase-referenced position by (-0.39, +0.05) mas with 0.25 mas scatter.
+  u, v, w have the sign of SFXC's own generator (station to geocentre), checked against a table it
+  wrote; doppio 0.2.0 wrote the opposite. Their phase column is zero unless `doppio sfxc
+  --doppler-phase` asks for the Doppler phase of the spacecraft scans; its sign rests on a reading
+  of SFXC's source, and the Python package does not offer it. The delay column leaves ionosphere and
+  solar plasma out unless `--ionosphere group|phase` asks for them: a correlator applies one delay
+  to the sample shift and to the fringe phase, and a dispersive delay has opposite signs for the
+  two. pypride wrote the group sign, which moves the GR035 phase-referenced position by (-0.39,
+  +0.05) mas with 0.25 mas scatter.
 - A scan with a row inside a leap second cannot be written as an SFXC table: 23:59:60 and 0 h of the
   next day would get the same time tag, so `doppio sfxc` and `write_del` refuse the scan. It is not
   known what SFXC expects there. A version-0 or legacy table at a step that passes over the leap

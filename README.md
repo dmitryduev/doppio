@@ -256,7 +256,8 @@ in `crema`. If you are an agent, start there.
 ## Before you rely on it
 
 - Version 0.2; the first release was on 2026-11-30. Developed on macOS with CI on Linux.
-- The SFXC tables were read back by two independent readers. No correlation was run on them.
+- The SFXC tables were read back by two independent readers, and their u, v, w agree with a table of
+  SFXC's own generator. No correlation was run on them.
 - doppio and its [verification reports](docs/VERIFICATION.md) were written with an AI coding assistant
   (Claude Code) under my direction. A "referee" in those reports is an independent automated pass that
   re-derived the numbers with separate code or checked the provenance; it is not a human reviewer.

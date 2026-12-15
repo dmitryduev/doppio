@@ -126,7 +126,7 @@ fn help_names_every_command_and_the_exit_codes() {
 #[test]
 fn mistakes_exit_with_2_and_say_what_to_do() {
     let vex = sample("em081c.vex");
-    let cases: [(&[&str], &str); 14] = [
+    let cases: [(&[&str], &str); 16] = [
         (&["frobnicate"], "unrecognized subcommand"),
         (&["delay", "no-such-file.vex"], "cannot read the VEX file"),
         (&["delay", &vex, "--stations", "Zz"], "is not in the VEX file; it has"),
@@ -134,6 +134,9 @@ fn mistakes_exit_with_2_and_say_what_to_do() {
         (&["delay", &vex, "--reference", "Zz"], "is not in the VEX file"),
         (&["doppler", &vex], "--downlink HZ"),
         (&["doppler", &vex, "--uplink", "7.1e9"], "--tx STATION"),
+        // the Doppler phase of the SFXC tables and the link it is computed for come together
+        (&["sfxc", &vex, "-d", "nowhere", "--doppler-phase", "8.4e9"], "--downlink HZ"),
+        (&["sfxc", &vex, "-d", "nowhere", "--downlink", "8.4e9"], "--doppler-phase HZ"),
         (&["data", "fetch", "no-such-pack"], "is not a pack (core, legacy-de"),
         (&["config", "show", "--spacecraft", "voyager"], "[[spacecraft]] table"),
         // 0, NaN and infinity used to give NaN rows with exit code 0, or an error about EOP
@@ -810,7 +813,8 @@ fn sfxc_delay_tables() {
     // the default: no dispersive terms (and no ionosphere map read, so equal to rounding only)
     for k in 0..121 {
         assert!((table.scans[0].delay[k + 1] - (delay[k] - ionosphere[k])).abs() < 1e-17, "row {k}");
-        assert_eq!(table.scans[0].u[k + 1], column("u")[k]);
+        // u, v, w from the station to the geocentre, as SFXC's generator has them
+        assert_eq!(table.scans[0].u[k + 1], -column("u")[k]);
         assert_eq!(table.scans[0].time[k + 1], column("sec")[k]);
     }
     // the record beside the tables says what they are and has no ionosphere map
@@ -871,6 +875,49 @@ fn sfxc_delay_tables() {
     let vex = sample("GR035.vix");
     let coarse = expect(2, &["sfxc", &vex, "-d", path(&dir), "--step", "2", "--data-dir", &store, "--offline"]);
     assert!(coarse.err.contains("1 s grid"), "{}", coarse.err);
+}
+
+/// `sfxc --doppler-phase`: the phase column of the spacecraft scan is 2 pi times the integral
+/// from the scan start of the reference minus the three-way frequency at the geocentre, the same
+/// in the tables of both stations; the calibrator scan keeps 0.
+#[test]
+fn sfxc_doppler_phase() {
+    let Some(store) = store() else { return };
+    let (ctx, exp, _) = library(&store);
+    let (dir, ramps) = (scratch("sfxc-phase"), sample("ramp.mex"));
+    let reference = 8_420_769_000.0;
+    let args = ["--scan", "No0122,No0123", "--stations", "Hh,Ur", "-d", path(&dir)];
+    let run =
+        on_gr035(&store, "sfxc", &cat(&[&args, &["--doppler-phase", "8420769000", "--uplink", &ramps, "--json"]]));
+    assert_eq!(json(&run.out)["scans_without_doppler_phase"], serde_json::json!([]));
+    let read =
+        |station: &str| DelTable::parse(&std::fs::read(dir.join(format!("GR035_{station}.del"))).unwrap()).unwrap();
+    let (hh, ur) = (read("Hh"), read("Ur"));
+    assert!(hh.scans[0].phase.iter().all(|p| *p == 0.0), "the calibrator scan");
+    let block = &hh.scans[1];
+    assert_eq!((block.source.as_str(), &block.phase, block.phase[1]), ("M362-2250", &ur.scans[1].phase, 0.0));
+    assert_eq!(block.epoch(1), exp.scans[1].start);
+    // New Norcia was transmitting (the Doppler test above): its ramp, received at the geocentre
+    let table = UplinkTable::parse(&std::fs::read_to_string(&ramps).unwrap()).unwrap();
+    let (tx, uplink) = (ctx.observer("NWNORCIA").unwrap(), table.ramp("NWNORCIA").unwrap());
+    let link = doppio::Link::ThreeWay { tx: &tx, uplink: &uplink, turnaround: 880.0 / 749.0 };
+    let (gc, mex) = (ctx.geocentre(), ctx.target("mex").unwrap());
+    let f: Vec<f64> =
+        (0..block.len()).map(|k| ctx.doppler(&gc, &mex, &link, block.epoch(k), None).unwrap().vacuum).collect();
+    let mut worst = 0.0f64;
+    for k in 1..block.len() - 1 {
+        let rate = (block.phase[k + 1] - block.phase[k - 1]) / 2.0 / std::f64::consts::TAU;
+        worst = worst.max((rate - (reference - (f[k - 1] + 4.0 * f[k] + f[k + 1]) / 6.0)).abs());
+    }
+    // the geocentre receives 11 kHz below Hartebeesthoek, which sees the spacecraft set: 10.9 kHz
+    // under the reference at the start, and 0.7 kHz of drift in the 120 s
+    println!("phase rate against the geocentric frequency: {worst:.1e} Hz; reference - f = {} Hz", reference - f[1]);
+    assert!(worst < 1e-4 && (10_800.0..10_900.0).contains(&(reference - f[1])) && f[121] - f[1] > 600.0);
+    // what the column is goes on record, and a one-way carrier fills it too
+    let record = std::fs::read_to_string(dir.join("GR035.provenance.json")).unwrap();
+    assert!(record.contains("phase column: Doppler phase against 8420769000 Hz at the geocentre"), "{record}");
+    on_gr035(&store, "sfxc", &cat(&[&args, &["--doppler-phase", "8.42e9", "--downlink", "8.42e9"]]));
+    assert!(read("Hh").scans[1].phase[122].abs() > 1e6 && read("Hh").scans[0].phase[122] == 0.0);
 }
 
 #[test]

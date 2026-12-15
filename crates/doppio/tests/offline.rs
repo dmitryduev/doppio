@@ -3,6 +3,7 @@
 //! an analytic solar system (`doppio_model::mock`) with a Mars-Express-like orbiter, all injected
 //! through `Context::builder`. No network, no data store.
 
+use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -284,10 +285,15 @@ fn experiment_to_products() {
         for j in 0..block.len() {
             let i = mine[k];
             assert_eq!(block.epoch(j), epoch(&delays, i));
+            // u, v, w as SFXC's generator writes them: from the station to the geocentre, the
+            // opposite of the table's baseline, so that w is c times the geometric delay (to the
+            // aberration, 1e-4 of an Earth radius, for a far-field source)
             assert_eq!(
-                (block.delay[j], block.u[j], block.amplitude[j]),
-                (col("delay").value(i), col("u").value(i), 1.0)
+                (block.delay[j], block.u[j], block.v[j], block.amplitude[j]),
+                (col("delay").value(i), -col("u").value(i), -col("v").value(i), 1.0)
             );
+            let (w, geometric) = (block.w[j], C * col("geometric").value(i));
+            assert!((w - geometric).abs() < 700.0 && w.abs() > 1e5, "row {i}: w {w} m, c tau {geometric} m");
             k += 1;
         }
     }
@@ -368,6 +374,68 @@ fn hobart_uplink() -> (Experiment, DopplerLink) {
     let link =
         DopplerLink::Uplink { stations: vec![("HOBART12".into(), Ramp::constant(7.166e9))], turnaround: 880.0 / 749.0 };
     (exp, link)
+}
+
+/// The Doppler phase of SFXC tables: 2 pi times the integral from the scan start of (reference -
+/// frequency received at the geocentre). Its rate, by central differences over the 1-s rows, is
+/// that against the instantaneous prediction at the geocentre; it is zero at the scan start, after
+/// the padding rows, and the same for every station. A calibrator scan, and a spacecraft scan
+/// that the uplink does not reach to its end, keep phase 0, and the second is named.
+#[test]
+fn doppler_phase_of_del_tables() {
+    let mut exp = gr035_evening();
+    exp.scans.retain(|s| ["Hb", "Ym"].iter().all(|code| s.stations.iter().any(|x| &x.code == code)));
+    let craft: Vec<usize> = (0..exp.scans.len()).filter(|&i| exp.scans[i].sources[0].starts_with('M')).collect();
+    let calibrator = (0..exp.scans.len()).find(|&i| !exp.scans[i].sources[0].starts_with('M')).unwrap();
+    exp.scans = [craft[0], craft[1], calibrator].map(|i| exp.scans[i].clone()).to_vec();
+    let (t0, t1) = span(&exp);
+    let ctx = context(Config::default(), t0.shift(-5.0), t1.shift(5.0));
+    let plan = Plan { step: 1.0, padding: 2.0, stations: vec!["Hb".into(), "Ym".into()], ..plan() };
+    let (gc, hobart, orbiter) = (ctx.geocentre(), ctx.observer("HOBART12").unwrap(), ctx.target("-41").unwrap());
+    // Hobart transmits a ramped carrier whose last cycle reaches the geocentre 30 s into the
+    // second spacecraft scan
+    let down = ctx.pointing(&gc, &orbiter, exp.scans[1].start, false).unwrap().light_time.unwrap();
+    let (start, end) = (exp.scans[0].start.shift(-7200.0), exp.scans[1].start.shift(30.0 - 2.0 * down));
+    let ramp = Ramp::new(vec![RampSegment { start, end, f0: 7.166e9, rate: 0.5 }]).unwrap();
+    let turnaround = 880.0 / 749.0;
+    let link = DopplerLink::Uplink { stations: vec![("HOBART12".into(), ramp.clone())], turnaround };
+    let received = |utc: Epoch<Utc>| {
+        let three_way = Link::ThreeWay { tx: &hobart, uplink: &ramp, turnaround };
+        ctx.doppler(&gc, &orbiter, &three_way, utc, None).unwrap().vacuum
+    };
+    // the carrier is to stand 100 Hz above where it is at the start of the first scan
+    let reference = received(exp.scans[0].start).round() + 100.0;
+    let delays = doppio::delays(&ctx, &exp, &plan).unwrap();
+    let mut tables = doppio::del_tables(&delays, DelFormat::V1 { n_padding: 2 }, Dispersive::Off).unwrap();
+    let without = doppio::del_doppler_phase(&ctx, &exp, &plan, &link, reference, &mut tables).unwrap();
+    assert_eq!(without, [format!("{} ({})", exp.scans[1].name, exp.scans[1].sources[0])]);
+    let (hb, ym) = (&tables[0].scans, &tables[1].scans);
+    assert_eq!((tables.len(), hb.len(), &hb[0].phase), (2, 3, &ym[0].phase));
+    assert!(hb[1].phase.iter().chain(&hb[2].phase).all(|p| *p == 0.0));
+    let phase = &hb[0].phase;
+    assert_eq!((phase[2], hb[0].epoch(2)), (0.0, exp.scans[0].start));
+    // the rate over two rows against the instantaneous frequency at the three of them (Simpson's
+    // rule for its mean: the frequency of this orbiter curves by 7 mHz/s^2)
+    let f: Vec<f64> = (0..phase.len()).map(|k| received(hb[0].epoch(k))).collect();
+    let mut worst = 0.0f64;
+    for k in 1..phase.len() - 1 {
+        let rate = (phase[k + 1] - phase[k - 1]) / 2.0;
+        worst = worst.max((rate / TAU - (reference - (f[k - 1] + 4.0 * f[k] + f[k + 1]) / 6.0)).abs());
+    }
+    let drift = (f[f.len() - 1] - f[0]).abs();
+    println!(
+        "Doppler phase rate / 2 pi - (reference - geocentric frequency): up to {worst:.1e} Hz; drift {drift:.0} Hz"
+    );
+    assert!(worst < 1e-4 && drift > 100.0, "{worst} Hz, drift {drift} Hz");
+    // so the two padding rows before the start hold minus the turns of those 2 s
+    let before = 2.0 * reference - (f[0] + 4.0 * f[1] + f[2]) / 3.0;
+    assert!((phase[0] / TAU + before).abs() < 1e-4 && before > 200.0, "{} against -{before} turns", phase[0] / TAU);
+    // one-way: the same integral of the transmitted frequency as the geocentre receives it
+    let one_way = DopplerLink::OneWay { frequency: 8.42e9 };
+    doppio::del_doppler_phase(&ctx, &exp, &plan, &one_way, 8.42e9, &mut tables).unwrap();
+    let (phase, at) = (&tables[1].scans[1].phase, tables[1].scans[1].epoch(10));
+    let f = ctx.doppler(&gc, &orbiter, &Link::OneWay { frequency: 8.42e9 }, at, None).unwrap().vacuum;
+    assert!(((phase[11] - phase[9]) / 2.0 / TAU - (8.42e9 - f)).abs() < 2e-3 && (8.42e9 - f).abs() > 1e3);
 }
 
 /// A table says what it was computed for (`doppio.product`), and the provenance lists only the

@@ -48,7 +48,8 @@
 //!   parallel; each table says what it was computed for in its schema metadata ([`PRODUCT_KEY`]);
 //!   [`write_parquet`] / [`read_parquet`] keep that and the [`Provenance`] in the file metadata;
 //!   [`write_del`] writes SFXC delay tables, by default without the dispersive terms
-//!   ([`Dispersive`]); [`del_rows`] gives the rows of one that was read.
+//!   ([`Dispersive`]), [`del_doppler_phase`] fills their phase column for the spacecraft scans,
+//!   and [`del_rows`] gives the rows of a table that was read.
 //!
 //! * [`library`], for planning before an experiment exists: the spacecraft library (a curated
 //!   table plus everything JPL Horizons has a trajectory for) with orbits on demand, calibrators
@@ -100,7 +101,7 @@ pub use context::{Context, ContextBuilder, EopKinds, FileUse, Provenance, statio
 pub use observe::{Delay, DelayModel, Doppler, LegTerms, Link, Observer, Pointing, StationTerms, Target};
 pub use plan::{ObservingPlan, plan_observation};
 pub use products::{
-    DELAY_COLUMNS, Dispersive, DopplerLink, PADDING_KEY, PRODUCT_KEY, Plan, REFERENCE_KEY, STEP_KEY, del_rows,
-    del_tables, delays, delays_against, doppler, experiment_span, file_in, observer_of, pointings, read_parquet, uvw,
+    DELAY_COLUMNS, Dispersive, DopplerLink, PADDING_KEY, PRODUCT_KEY, Plan, REFERENCE_KEY, STEP_KEY, del_doppler_phase,
+    del_rows, del_tables, delays, delays_against, doppler, experiment_span, file_in, observer_of, pointings, read_parquet, uvw,
     uvw_against, write_del, write_parquet,
 };

@@ -133,6 +133,17 @@ An uplink can also be a list of ramp segments `(start, stop, f0 [Hz], rate [Hz/s
 transmitting station's UTC clock; `doppio.read_uplink` reads pypride's `ramp.<spacecraft>` tables
 into exactly that form (see below).
 
+The receiver may be the geocentre, which has no media of its own (the transmitter is a ground
+station): `vacuum` is then the frequency at the phase centre of a correlator, the one that `doppio
+sfxc --doppler-phase` integrates.
+
+```python
+>>> g = ctx.doppler(doppio.GEOCENTRE, "mex", "2013-12-29T02:00:00", uplink=7_166_445_042.992,
+...                 turnaround=880 / 749, tx="NWNORCIA")
+>>> g.vacuum, g.downlink.troposphere
+(8420884290.376162, None)
+```
+
 ### Epochs
 
 One epoch is a `str` (ISO 8601 or VEX, parsed by doppio), `(mjd, sec)` (MJD day and seconds of
@@ -281,7 +292,11 @@ Parquet (zstd, provenance in the file metadata) and SFXC delay tables:
  ('station positions (SCHED locations catalogue)', 'catalogs/sched_locations.dat')]
 ```
 
-`write_del(directory, experiment, *, format="v0", padding=0, ionosphere=None)`: the delay column of
+`write_del(directory, experiment, *, format="v0", padding=0, ionosphere=None)`: u, v, w go into a
+`.del` table as SFXC's own generator writes them, from the station to the geocentre: minus the `u`,
+`v`, `w` columns of the delay table. The phase column is 0; the Doppler phase of the spacecraft
+scans is an option of `doppio sfxc` (`--doppler-phase`, in Rust `doppio::del_doppler_phase`), not of
+this method. The delay column of
 a `.del` table is geometry, troposphere and antenna terms. The dispersive terms (ionosphere, solar
 plasma) are left out unless `ionosphere=` asks for them: `"group"` writes the `delay` column,
 `"phase"` the `phase_delay` column, `"off"` (the default) `delay` minus the two terms. A correlator

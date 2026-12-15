@@ -8,8 +8,9 @@
 Reads the Parquet file with pyarrow and the SFXC table with `struct` (layout from SFXC
 delay_table_akima.cc: int32 header size, header, per scan two 81-byte names, int32 MJD, rows of 7
 float64 ended by a zero row), neither through doppio, and compares time tags, delays and u of the
-station. The third argument is the `--ionosphere` choice the tables were written with (default
-off, as `doppio sfxc`): the .del delay is then the Parquet `delay` without `ionosphere` and
+station (the .del table has u, v, w from the station to the geocentre: minus the Parquet column).
+The third argument is the `--ionosphere` choice the tables were written with (default off, as
+`doppio sfxc`): the .del delay is then the Parquet `delay` without `ionosphere` and
 `solar_plasma` (off), `delay` (group) or `phase_delay` (phase). Exit code 1 if they differ; with
 `off` the delays may differ by rounding (the term was never added in one file and is subtracted
 from the other): 1e-17 s is allowed.
@@ -59,7 +60,8 @@ delay = {"off": lambda: table["delay"].to_numpy() - (column_or_0("ionosphere") +
 ok = True
 for name, column in [("time [s]", 0), ("u [m]", 1), (f"delay [s], dispersive terms {choice}", 4)]:
     theirs = np.concatenate([rows[body, column] + (mjd * 86400.0 if column == 0 else 0.0) for mjd, rows in scans])
-    ours = {0: table["mjd"].to_numpy() * 86400.0 + table["sec"].to_numpy(), 1: table["u"].to_numpy(), 4: delay}[column]
+    ours = {0: table["mjd"].to_numpy() * 86400.0 + table["sec"].to_numpy(), 1: -table["u"].to_numpy(),
+            4: delay}[column]
     if len(ours) != len(theirs):
         sys.exit(f"{name}: {len(ours)} rows in the Parquet table, {len(theirs)} in the .del table")
     worst = np.abs(ours - theirs).max()

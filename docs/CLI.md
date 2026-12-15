@@ -284,8 +284,12 @@ Ke       target/doppio-out/del/GR035_Ke.del    160  19860
 GR035: 29 SFXC delay tables (796404 delays, 301911 near field) in 5.3 s; provenance in target/doppio-out/del/GR035.provenance.json; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
 ```
 
-One `<EXPERIMENT>_<St>.del` per station: geocentric delay and (u, v, w) every second, phase 0,
-amplitude 1, no station clock (SFXC applies the VEX `$CLOCK` itself). `--format v1` (default)
+One `<EXPERIMENT>_<St>.del` per station: geocentric delay and (u, v, w) every second, phase 0
+(unless `--doppler-phase` fills it, below), amplitude 1, no station clock (SFXC applies the VEX
+`$CLOCK` itself). u, v, w are the vector from the station to the geocentre projected on east, north
+and the source direction, as SFXC's own generator writes them: minus the `u`, `v`, `w` columns of
+`doppio delay`, so `w` is `c` times the geometric delay. The evidence is in
+[VERIFICATION.md](VERIFICATION.md) (doppio 0.2.0 wrote the other sign). `--format v1` (default)
 is the current SFXC layout with `--padding 1` second of rows before and after each scan; `v0` has
 no padding, `legacy` is pypride's header without scan names. A `.del` file cannot carry metadata,
 so `<EXPERIMENT>.provenance.json` beside the tables records the configuration, every data file
@@ -321,6 +325,54 @@ $ doppio sfxc $VEX/GR035.vix -d $OUT/del-group --stations Hh --scan No0123 --spa
 station  file                                      scans  rows
 Hh       target/doppio-out/del-group/GR035_Hh.del      1   123
 ```
+
+**The phase column and the Doppler shift.** After delay compensation and fringe rotation the
+signal of every station is the one an observer at the geocentre would have received, and there the
+carrier of a spacecraft drifts with the Doppler shift: by 0.7 kHz in the 120 s of the scan below.
+`--doppler-phase HZ` writes into the phase column of the spacecraft scans
+
+    phase(t) = 2 pi * integral from the scan start to t of (HZ - f(t')) dt'   [rad]
+
+where `f` is the frequency of the link as the geocentre receives it (the exact light-time
+derivative, no media) and HZ the frequency at which the carrier is to stand. The link is given as
+for `doppio doppler`: `--downlink HZ`, or `--uplink` with `--tx` or a table, and `--turnaround`.
+SFXC adds the column to the fringe-stopping phase `2 pi f delay` of the station, in both sidebands
+since its revision of 2014-04-14, so with it the carrier stays at HZ for the length of a scan. This
+is the Doppler phase correction of Duev et al. 2012 and 2016, with the sign of the Python 3
+pyPRIDE and of pypride's `bindel` route; how the sign was settled is in
+[VERIFICATION.md](VERIFICATION.md). Blocks captured on 2026-12-15:
+
+```
+$ doppio sfxc $VEX/GR035.vix -d $OUT/del-phase --stations Hh --scan No0122,No0123 --spacecraft mex --near-field 'M36*,MEXFLYBY' --doppler-phase 8420769000 --uplink $VEX/ramp.mex --quiet
+station  file                                      scans  rows
+Hh       target/doppio-out/del-phase/GR035_Hh.del      2   246
+$ doppio info del $OUT/del-phase/GR035_Hh.del
+target/doppio-out/del-phase/GR035_Hh.del  station Hh, version 1 (scan names, 1 s of padding rows around every scan)
+  blocks  2 (2 scans, 2 sources), 246 rows
+  span    2013-12-28T22:49:29.000 .. 2013-12-28T22:54:01.000 UTC, a row every 1 s
+
+  column                    smallest                largest
+  u[m]             5657214.931491713      5687751.804178404
+  v[m]             2721866.516879029     2735838.7343027685
+  w[m]            -1111036.585516538     -896511.4309708608
+  delay[s]    -0.0037060484433852326  -0.002990413339036456
+  phase[rad]       -68258.1199372684      7992377.996940299
+  amplitude                        1                      1
+```
+
+The phase is 0 at the start of each scan, also where padding rows come before it (-68 258 rad one
+second before 22:52:00, +7 992 378 rad at the last row), it is the same in the table of every
+station, and the calibrator scan No0122 keeps 0. At 22:52:00 the geocentre receives the three-way
+signal from New Norcia 10 860.8 Hz below the 8 420 769 000 Hz asked for here, and 11.6 kHz below
+what Hartebeesthoek receives (the `doppio doppler` block below), which sees the spacecraft set. The
+rate of the column equals `2 pi (HZ - f)` to 5e-6 Hz against the instantaneous prediction at the
+geocentre. A spacecraft scan that the link does not reach from its first to its last row keeps
+phase 0 and is named on stderr and in the record beside the tables (in the complete GR035 run that
+is one scan, No0013; two such runs took 9.4 and 10.4 s where the same runs without the phase took
+6.0 and 6.5 s). The option changes nothing but the phase column. With `--legacy del-negate-phase`
+(so with `--legacy all`) the column is written with the opposite sign, as every phase was by
+pypride's `bindel.dump`: that is the sign pypride's `vispy -dpc` wrote, which SFXC took in the
+upper sideband before 2014-04-14.
 
 The `note:` lines are the honest part of a run: a station without ocean-loading coefficients, on
 the troposphere climatology, without a known mount, or missing from the catalogue is named.
@@ -414,7 +466,8 @@ station, and for Doppler the count interval and the link). `doppio.step` and `do
 reference station) repeat three of these for a program to read. Only stations that have rows are
 listed in the provenance. Any Parquet reader will do; `tools/oracle/cli_outputs_check.py` reads
 this file with pyarrow and a `.del` table with `struct`, neither through doppio, and compares
-(the `.del` delay against `delay` without the dispersive terms, as `sfxc` wrote it):
+(the `.del` delay against `delay` without the dispersive terms, as `sfxc` wrote it, and its u
+against minus `u`):
 
 ```
 $ python -I tools/oracle/cli_outputs_check.py $OUT/delays.parquet $OUT/del/GR035_Hh.del
@@ -437,7 +490,7 @@ Columns of the delay table (Parquet and JSON; the text table shows a subset in p
 | `troposphere`, `atmosphere_coupling`, `ionosphere`, `solar_plasma`, `axis_offset`, `thermal`, `antenna_gravity` | s | the terms that add up, with `geometric`, to `delay`; dispersive terms at the group sign |
 | `clock` | s | VEX `$CLOCK` offset (station minus reference); not in `delay` |
 | `az`, `el` | rad | direction at the station, vacuum |
-| `u`, `v`, `w` | m | |
+| `u`, `v`, `w` | m | baseline from the reference to the station on east, north and the source direction; SFXC tables carry minus these |
 | `frequency` | Hz | what the dispersive terms were computed for |
 | `phase_delay` | s | `delay` with the dispersive terms at the phase sign |
 
@@ -870,7 +923,10 @@ file above has no ionosphere in its delays, so against a table computed with `--
 the difference is the ionospheric group delay at Hartebeesthoek, 0.97 to 2.28 ns; without the
 option every difference is 0. Two files compare the same way: `doppio info del theirs.del
 mine.del`. This is the tool for setting doppio's tables beside those of another program; the exit
-code is 0 whatever the differences are.
+code is 0 whatever the differences are. `--vex` computes no Doppler phase: for a table that has one,
+write doppio's with `sfxc --doppler-phase` on the same grid (`--format v0 --step 10` for a table
+of the Python 3 pyPRIDE, with `--ionosphere group` if its ionosphere was on) and compare the two
+files.
 
 ## museum
 
@@ -1258,30 +1314,34 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
 
 ## What is checked
 
-`cargo test -p doppio-cli` drives the built binary (27 tests):
+`cargo test -p doppio-cli` drives the built binary (28 tests):
 
 * always: the help of every command, exit codes of mistakes (also `--count 0`, `--frequency=inf`,
-  `--turnaround 0`), `config init` / `show` against `Config::default()` and `Config::legacy()`,
-  a legacy dump edited against one of its ids (refused), the configuration hash with and without
-  `--data-dir` / `--offline`, the museum against the registry, `info experiment`
-  against the parsed VEX file, `info del` on a real table against the reader and on a second
-  table that differs from it in known ways (1 ns in one block, 2 m in one row, a row less, a
-  block a day off, a block missing, no scan names), `fringe` on the GR035 calibrator against frifit's text file, `info station` / `source` against published coordinates
-  (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed and a missing
-  file, `data update` on an empty store, offline (refused), on a store with a fresh file and one
-  placed by hand (both listed, nothing fetched) and with a stale file whose download fails
-  (through a proxy that is not there: the row says so, exit code 1, the old file stays), `data
-  fetch` with a file that is no VEX file (refused before anything is fetched), with a file named
-  twice (brought in once) and with a stderr whose reader has gone (the table and the exit code
-  are as with one), the lines of the download progress as text, and that stderr carries no
+  `--turnaround 0`, `sfxc --doppler-phase` without a link and a link without it), `config init` /
+  `show` against `Config::default()` and `Config::legacy()`, a legacy dump edited against one of
+  its ids (refused), the configuration hash with and without `--data-dir` / `--offline`, the museum
+  against the registry, `info experiment` against the parsed VEX file, `info del` on a real table
+  against the reader and on a second table that differs from it in known ways (1 ns in one block,
+  2 m in one row, a row less, a block a day off, a block missing, no scan names), `fringe` on the
+  GR035 calibrator against frifit's text file, `info station` / `source` against published
+  coordinates (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed
+  and a missing file, `data update` on an empty store, offline (refused), on a store with a fresh
+  file and one placed by hand (both listed, nothing fetched) and with a stale file whose download
+  fails (through a proxy that is not there: the row says so, exit code 1, the old file stays),
+  `data fetch` with a file that is no VEX file (refused before anything is fetched), with a file
+  named twice (brought in once) and with a stderr whose reader has gone (the table and the exit
+  code are as with one), the lines of the download progress as text, and that stderr carries no
   progress line when it is not a terminal;
 * with `DOPPIO_DATA` pointing at a store that holds the GR035 inputs: the Parquet and JSON delay
   tables equal the library's table bit for bit, `--reference` equals `doppio::delays_against`,
   `uvw --legacy all` reads no media file and records a configuration that loads again, the
   `.del` tables read back equal the 1-s delay table under each `--ionosphere` choice (off: `delay`
   minus `ionosphere`; group, also through the legacy id: `delay`; phase: `phase_delay`) and their
-  provenance names the choice, `info del --vex` on such a table finds no difference and with
-  `--ionosphere group` the ionosphere, three-way Doppler from the uplink table equals
+  provenance names the choice, their u is minus the `u` column, `info del --vex` on such a table
+  finds no difference and with `--ionosphere group` the ionosphere, the phase column of `sfxc
+  --doppler-phase` is 0 at the scan start, the same for two stations, 0 in the calibrator scan,
+  and its rate is that of the reference minus the three-way frequency the library predicts at the
+  geocentre (to 1e-4 Hz), three-way Doppler from the uplink table equals
   the library's and a constant uplink at the table's frequency agrees to 1 mHz, the museum measures
   `double-shapiro` (near field only), `earth-shapiro` and `shapiro-rate-bracket`, and `info body
   mex` lands within 20 arcsec of the schedule's fly-by pointing, and `plan mex` for the night of
@@ -1304,10 +1364,12 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   now`): use the library (`Context::delay`).
 * Products are the tables above and SFXC `.del` files. pypride's text products (`vdm.*.txt`,
   `azel.*`, `pointing.*`, GBT tables) are not written.
-* The `.del` phase column is always 0. The delay column has no dispersive terms unless
-  `--ionosphere group|phase` asks for them (pypride wrote the group sign). The tables were checked
-  by reading them back (doppio's reader and an independent Python reader), not by running SFXC on
-  them.
+* The `.del` phase column is 0 unless `--doppler-phase` asks for the Doppler phase of the
+  spacecraft scans; pypride's ionospheric phase correction (`-ipc`) is not offered. The delay
+  column has no dispersive terms unless `--ionosphere group|phase` asks for them (pypride wrote the
+  group sign). The tables were checked by reading them back (doppio's reader and an independent
+  Python reader) and, for u, v, w, against a table of SFXC's own generator, not by running SFXC on
+  them: what the phase column does in the correlator is read from its source.
 * The provenance does not identify the VEX file or the uplink table (no hash of either): it
   records the experiment name, the plan and the link.
 * One-way Doppler takes a constant on-board frequency; two-/three-way picks the transmitter from

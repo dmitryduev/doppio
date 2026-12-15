@@ -57,11 +57,18 @@ literal blocks, the experiment source type of `source_type` and `axis_type`, `ax
 the IONEX reader (Schaer, Gurtner and Feltens 1998), the reader of SCHED's locations catalogue in
 `crates/doppio-station/src/sched.rs` (the SCHED User Manual: "Keyin Free-format Input" and the
 parameters of the station and locations catalogues; that `BEGIN` and `END` are MJD and default to 0
-and 100000 was read from SCHED's `rdloc.f`, a convention, not code). The layout of SFXC delay tables
-in `crates/doppio-io/src/del.rs` was read from the SFXC sources `delay_table_akima.cc` and
-`generate_delay_model_calc.c` and from pypride; it is a file layout, not code. The physical models (the
-consensus delay of the IERS Conventions, the light-time terms of Moyer 2000, and the others) are
-implemented from the papers that the module documentation cites.
+and 100000 was read from SCHED's `rdloc.f`, a convention, not code). The layout of SFXC delay tables in `crates/doppio-io/src/del.rs` was read from
+the SFXC sources `delay_table_akima.cc` and `generate_delay_model_calc.c` and from pypride; it is a file
+layout, not code. What SFXC expects in the columns was read from its source as well (GPL; nothing of it
+is in doppio): the orientation of u, v, w from `generate_delay_model_calc.c`, `uvw_model.cc`,
+`correlation_core.cc` and the routines `cuvm.f` and `csitu.f` of the Calc 10 copy in its tree, the use of
+the phase column from `delay_correction.cc` and its revisions of 2012-04-03 and 2014-04-14
+(github.com/jive-vlbi/sfxc at e920923, github.com/aardk/sfxc at d42dde9), with Keimpema et al. 2015 (Exp.
+Astron. 39, 259, doi:10.1007/s10686-015-9446-1) for what delay compensation and fringe rotation do. The
+Doppler phase of `doppio::del_doppler_phase` is the correction of Duev et al. 2012 and 2016 (below),
+computed from doppio's own Doppler model; its sign is derived in `docs/VERIFICATION.md`. The physical
+models (the consensus delay of the IERS Conventions, the light-time terms of Moyer 2000, and the others)
+are implemented from the papers that the module documentation cites.
 The transformation from ITRF93 to ITRF2020 in `crates/doppio-station/src/itrf.rs` takes its fourteen
 parameters from the ITRF93 row of "Transformation parameters from ITRF2020 to past ITRFs" of the ITRF
 product centre at IGN (https://itrf.ign.fr/docs/solutions/itrf2020/Transfo-ITRF2020_TRFs.txt, read on
@@ -437,6 +444,7 @@ catalogue are left.
 | files | origin | licence or terms |
 |---|---|---|
 | `doppio-io`: `GR035.vix`, `EC094A_Ef.del` | EVN/JIVE schedule of GR035 (VEX with clocks and EOP) and an SFXC delay table, taken from the examples and test data of a public GitHub repository of PRIDE delay-model software | that repository has no licence file |
+| `doppio`: three rows in `tests/data.rs` (`del_uvw_is_what_sfxc_generates`) | time tag, u, v, w and delay at three scan starts of the delay table that SFXC's own generator wrote for Effelsberg in EVN experiment EC094A (2023-10-19); the table was in the test data of the same repository (`tests/data/del_from_sfxc.del`) until its revision ef5a746 of 2025-05-21 | that repository has no licence file; fifteen numbers of a correlator's model output |
 | `doppio-io`: `em081c.vex`, `n11x1.vex` | EVN schedule files from the EVN archive at INAF-IRA | none stated; public archive |
 | `doppio-io`: `n08c1.vix` | example schedule in a public copy of the SFXC correlator source on GitHub | terms of that repository; not checked |
 | `doppio-io`: `Fdets.mex2013.12.28.Ht.complete.r2i.txt`, `Fdets.mex2013.12.28.Ht.flyby.r2i.txt`, `Fdets.mex2013.12.28.Ur.complete.r2i.txt` | PRIDE Doppler detections of GR035 (Hartebeesthoek, Urumqi), first 200 rows and the fly-by window, from the public examples repository of the Tudat project | not checked |

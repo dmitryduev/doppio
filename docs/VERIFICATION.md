@@ -221,6 +221,28 @@ of 0.9 cm and reaches 17 cm. At the same epoch the SCHED entry for Dwingeloo dif
 the map position it replaces, with ellipsoidal heights of 70.3 m and 43.0 m respectively. Its
 `FRAME` identifies a contribution dated 2018-08-07 but gives no survey method or uncertainty.
 
+**What SFXC expects in a delay table**, for the two columns where doppio and the Python 3 pyPRIDE
+(github.com/alfonsoSR/pride) wrote different things. "Read" is a reading of source code, "run" a computation
+by doppio against numbers another program wrote. SFXC's source was read at github.com/jive-vlbi/sfxc (revision
+e920923 of 2017-11-16, with its history) and github.com/aardk/sfxc (d42dde9 of 2025-09-10); nothing of it is
+in doppio.
+
+| column | evidence | what it shows |
+|---|---|---|
+| u, v, w | read: SFXC's generator writes Calc's `UVW/m` (`generate_delay_model_calc.c`). Calc projects its baseline, site 1 minus site 2, on east, north and the source direction (`cuvm.f`, `csitu.f`), and the generator makes the geocentre site 1 and the station site 2 | the vector from the station to the geocentre: `w = c * delay` to the size of the aberration |
+| | read: the correlator interpolates the three columns and writes them per station into its output (`uvw_model.cc`, `correlation_core.cc`) | it applies no sign of its own: what the table has is what the post-processing gets |
+| | run: the table SFXC's generator wrote for Effelsberg in EC094A (2023-10-19, 34 scans at 1 s), against doppio at its time tags for the 20 blocks on the 4 sources of ICRF3, 3480 rows | SFXC's u, v, w are minus doppio's baseline from the geocentre to the station to 0.05, 0.11 and 0.12 m (their difference, not their sum, is up to 12 197 km). The delays agree to 0.38 ns with the GPT3 troposphere |
+| | read: pypride, whose tables SFXC correlated for the 2012 and 2016 papers (`vintlib.py:12542-12578`): `c (dtau/dRA / cos Dec, dtau/dDec, tau)` with `tau = t_station - t_geocentre` | the same sign as SFXC's generator |
+| | the file `EC094A_Ef.del` of doppio's test data | no evidence: the Python 3 pyPRIDE wrote it at a revision that left u, v, w at 0 |
+| phase | read: the fringe-stopping phase of a station in turns is `f * delay + ... + phase / 2 pi` (`delay_correction.cc`), for both sidebands since the revision of 2014-04-14 ("correct sign for both lower and upper sidebands"); the revision of 2012-04-03 that introduced the column subtracted it in the upper sideband. The 2025 source has the line of 2014 | the column adds to `2 pi f delay`. Delay compensation and fringe rotation turn the signal of a station into that of an observer at the geocentre (Keimpema et al. 2015, section 2.1), so the column adds to the sky phase of that signal: a carrier received at the geocentre at `f(t)` stands at `f_ref` with `phase = 2 pi * integral of (f_ref - f)`, and drifts twice as fast with the other sign |
+| | read: pypride wrote both signs. `vispy.py:919` (option `-dpc`) writes `+2 pi * integral of (f - f(scan start))`, what SFXC took in the upper sideband before 2014-04-14; `bindel.phaseCor` with `bindel.dump` (`classes.py:2405-2495`) writes the opposite. The Python 3 pyPRIDE writes `2 pi * integral of (f_ref - f)` | the later pypride route and the Python 3 pyPRIDE agree with SFXC as it is now |
+| | run: the rate of doppio's column, by central differences over its 1 s rows, against the instantaneous three-way prediction at the geocentre | equal to 6e-6 Hz on a synthetic orbit whose frequency drifts by 1171 Hz in the scan, and to 5e-6 Hz on scan No0123 of GR035 through the New Norcia uplink (the ulp of 8.4 GHz is 2e-6 Hz) |
+
+doppio 0.2.0 wrote u, v, w with the sign of its own baseline, the opposite of SFXC's generator; the tables now
+carry the generator's sign (the `u`, `v`, `w` columns of `doppio delay` and `doppio uvw` keep theirs). The
+Doppler phase is `doppio sfxc --doppler-phase`, off by default. What the column does to a carrier inside SFXC
+is derived from the source, not observed.
+
 **Not verified.** No SFXC correlation was run on doppio's delay tables (they were read back, not
 correlated). No visibilities of either paper were reprocessed. The unit-level oracles of each crate (ERFA,
 SPICE, IERS test cases) are described in the crate tests, not here.

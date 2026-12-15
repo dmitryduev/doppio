@@ -9,7 +9,7 @@ use doppio::{Config, Context, RecordBatch};
 use serde_json::json;
 
 use crate::output::{self, Progress};
-use crate::products::{self, LinkArgs, Select};
+use crate::products::{self, CountedLink, Select};
 use crate::{Global, usage};
 
 #[derive(Args)]
@@ -34,7 +34,7 @@ pub struct Museum {
     #[command(flatten)]
     select: Select,
     #[command(flatten)]
-    link: LinkArgs,
+    link: CountedLink,
 }
 
 fn affects(a: Affects) -> &'static str {

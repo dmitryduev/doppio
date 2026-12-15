@@ -60,7 +60,7 @@ pub struct Output {
     rows: usize,
 }
 
-/// How the signal of a Doppler prediction is generated.
+/// How the signal of a spacecraft is generated.
 #[derive(Args)]
 pub struct LinkArgs {
     /// One-way: the proper frequency [Hz] the spacecraft transmits
@@ -76,9 +76,23 @@ pub struct LinkArgs {
     /// Transponder turn-around ratio (X/X 880/749, S/S 240/221, S/X 880/221)
     #[arg(long, default_value = "880/749", value_name = "RATIO", value_parser = ratio)]
     turnaround: f64,
+}
+
+/// The link of a Doppler prediction and its count interval.
+#[derive(Args)]
+pub struct CountedLink {
+    #[command(flatten)]
+    link: LinkArgs,
     /// Count interval [s]: the mean frequency over it, centred on the row epoch [default: instantaneous]
     #[arg(long, value_name = "SECONDS", value_parser = positive)]
     count: Option<f64>,
+}
+
+impl CountedLink {
+    /// The link and the count interval, if a link was given.
+    pub fn link(&self) -> anyhow::Result<Option<(DopplerLink, Option<f64>)>> {
+        Ok(self.link.link()?.map(|link| (link, self.count)))
+    }
 }
 
 fn ratio(text: &str) -> Result<f64, String> {
@@ -92,7 +106,7 @@ fn ratio(text: &str) -> Result<f64, String> {
 
 impl LinkArgs {
     /// The link, if one was given.
-    pub fn link(&self) -> anyhow::Result<Option<(DopplerLink, Option<f64>)>> {
+    pub fn link(&self) -> anyhow::Result<Option<DopplerLink>> {
         let link = match (&self.downlink, &self.uplink) {
             (Some(frequency), _) => DopplerLink::OneWay { frequency: *frequency },
             (None, Some(uplink)) => match (uplink.parse::<f64>(), &self.tx) {
@@ -112,7 +126,7 @@ impl LinkArgs {
             },
             (None, None) => return Ok(None),
         };
-        Ok(Some((link, self.count)))
+        Ok(Some(link))
     }
 }
 
@@ -156,7 +170,7 @@ pub struct Doppler {
     #[command(flatten)]
     select: Select,
     #[command(flatten)]
-    link: LinkArgs,
+    link: CountedLink,
     #[command(flatten)]
     output: Output,
 }
@@ -225,14 +239,21 @@ Examples:
   doppio sfxc gr035.vix -d del --spacecraft mex --near-field 'M36*,MEXFLYBY'
   doppio sfxc gr035.vix -d del --stations Ef,Hh --format v0
   doppio sfxc gr035.vix -d del --ionosphere group         as pypride did (also with --legacy all)
+  doppio sfxc gr035.vix -d del --spacecraft mex --near-field 'M36*,MEXFLYBY' \\
+      --doppler-phase 8420769000 --uplink ramp.mex        the carrier held at 8420.769 MHz
 
 One file per station: geocentric delay and (u, v, w) every second, phase 0, amplitude 1, no
-station clock (SFXC applies the VEX $CLOCK itself). The delay is geometry, troposphere and
+station clock (SFXC applies the VEX $CLOCK itself). u, v, w are the vector from the station
+to the geocentre, as SFXC's own generator writes them. The delay is geometry, troposphere and
 antenna terms. Ionosphere and solar plasma are left out unless --ionosphere asks for them: a
 correlator applies one delay to the sample shift and to the fringe phase, a dispersive delay
 has opposite signs for the two, and calibration after correlation (TECOR) assumes a model
-without it. <EXPERIMENT>.provenance.json beside the tables records the configuration, every
-data file that went in and what the tables were computed for.")]
+without it. --doppler-phase HZ fills the phase column of the spacecraft scans: 2 pi times the
+integral, from the start of each scan, of HZ minus the frequency of the link (--downlink or
+--uplink, as for `doppio doppler`) received at the geocentre. SFXC adds the column to its
+fringe-stopping phase, which holds the carrier at HZ while its Doppler shift drifts.
+<EXPERIMENT>.provenance.json beside the tables records the configuration, every data file
+that went in and what the tables were computed for.")]
 pub struct Sfxc {
     /// VEX file of the experiment
     vex: PathBuf,
@@ -251,6 +272,12 @@ pub struct Sfxc {
     /// [default: off; group with --legacy iono-group-sign-for-phase or all]
     #[arg(long, value_enum, value_name = "off|group|phase")]
     ionosphere: Option<Ionosphere>,
+    /// Doppler phase of the spacecraft scans in the phase column, against this frequency [Hz]
+    /// at which the carrier is to stand; needs --downlink or --uplink [default: phase 0]
+    #[arg(long, value_name = "HZ", value_parser = positive)]
+    doppler_phase: Option<f64>,
+    #[command(flatten)]
+    link: LinkArgs,
 }
 
 pub fn read_vex(path: &Path) -> anyhow::Result<Experiment> {
@@ -565,6 +592,21 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
         Format::V0 => DelFormat::V0,
         Format::Legacy => DelFormat::Legacy,
     };
+    let phase = match (args.doppler_phase, args.link.link()?) {
+        (Some(reference), Some(link)) => Some((reference, link)),
+        (Some(_), None) => {
+            return Err(usage(
+                "--doppler-phase needs to know how the carrier is generated: --downlink HZ (one-way), --uplink HZ \
+                 --tx STATION or --uplink TABLE (two-/three-way)",
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(usage(
+                "--downlink and --uplink go with --doppler-phase HZ (the frequency at which the carrier is to stand)",
+            ));
+        }
+        (None, None) => None,
+    };
     let (config, dispersive) = for_tables(config, &mut plan, format, args.ionosphere);
     let ctx = context(global, config, &exp, plan.padding)?;
     let started = Instant::now();
@@ -572,10 +614,19 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
         let _progress = Progress::start(global.quiet, format!("delays of {} scans", exp.scans.len()));
         doppio::delays(&ctx, &exp, &plan)?
     };
+    let mut tables = doppio::del_tables(&delays, format, dispersive)?;
+    // spacecraft scans whose phase stays 0: no uplink reaches them from the first to the last row
+    let without = match &phase {
+        Some((reference, link)) => {
+            let _progress = Progress::start(global.quiet, "Doppler phase of the spacecraft scans".to_string());
+            doppio::del_doppler_phase(&ctx, &exp, &plan, link, *reference, &mut tables)?
+        }
+        None => Vec::new(),
+    };
     std::fs::create_dir_all(&args.dir)?;
     let mut rows = Vec::new();
     let mut files = Vec::new();
-    for table in doppio::del_tables(&delays, format, dispersive)? {
+    for table in tables {
         let path = doppio::file_in(&args.dir, &format!("{}_{}.del", exp.name, table.station))?;
         std::fs::write(&path, table.to_bytes(ctx.config().legacy.del_negate_phase)?)?;
         let n: usize = table.scans.iter().map(|s| s.len()).sum();
@@ -605,11 +656,23 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
     record.notes.extend(stale.iter().map(|s| format!("{s} (an earlier run wrote them; this record is not theirs)")));
     let product = delays.schema_ref().metadata().get(doppio::PRODUCT_KEY).cloned().unwrap_or_default();
     record.notes.push(format!("SFXC delay tables {format:?}, dispersive terms {dispersive:?}, from: {product}"));
+    if let Some((reference, link)) = &phase {
+        let left = if without.is_empty() { String::new() } else { format!("; phase 0 in {}", without.join(", ")) };
+        record
+            .notes
+            .push(format!("phase column: Doppler phase against {reference} Hz at the geocentre, {link:?}{left}"));
+    }
     let provenance = doppio::file_in(&args.dir, &format!("{}.provenance.json", exp.name))?;
     std::fs::write(&provenance, serde_json::to_string_pretty(&record)?)?;
     let mut out = output::stdout();
     match global.json {
-        true => writeln!(out, "{}", serde_json::json!({ "tables": files, "provenance": provenance }))?,
+        true => {
+            let mut value = serde_json::json!({ "tables": files, "provenance": provenance });
+            if phase.is_some() {
+                value["scans_without_doppler_phase"] = serde_json::json!(without);
+            }
+            writeln!(out, "{value}")?
+        }
         false => output::table(&mut out, &["station", "file", "scans", "rows"], &rows)?,
     }
     out.flush()?;
@@ -633,6 +696,18 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
     }
     if rows.is_empty() && !global.quiet {
         eprintln!("note: no rows: {NO_STATION}");
+    }
+    if let (Some(_), false) = (&phase, global.quiet) {
+        match (near, without.as_slice()) {
+            (0, _) => eprintln!("note: no Doppler phase: no scan of the tables is on a near-field target"),
+            (_, []) => {}
+            (_, [first, rest @ ..]) => eprintln!(
+                "note: the Doppler phase stays 0 in {} of the spacecraft scans, which the link does not reach from the \
+                 first to the last row: {first}{}",
+                without.len(),
+                rest.last().map_or(String::new(), |last| format!(" ... {last}"))
+            ),
+        }
     }
     near_field_note(global, &ctx, &exp, &plan, near);
     Ok(0)
