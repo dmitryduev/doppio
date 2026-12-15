@@ -5,10 +5,10 @@
 //! Providers and what they ask of users (the full lines are in `REFERENCES.md` at the root of the
 //! repository): the ionosphere maps of CODE are a product of the Astronomical Institute of the
 //! University of Bern (Dach et al., "CODE final product series for the IGS"); the combined maps
-//! are a product of the IGS (Johnston, Riddell & Hausler 2017); VMF3, VMF1 and GPT3 come from the
-//! VMF Data Server of TU Wien (Landskron & Boehm 2018, J. Geod. 92, 349; Boehm, Werl & Schuh 2006,
-//! J. Geophys. Res. 111, doi:10.1029/2005JB003629), which asks to be cited and to acknowledge the
-//! ECMWF.
+//! are a product of the IGS (Johnston, Riddell & Hausler 2017); VMF3, its gradients (GRAD), VMF1
+//! and GPT3 come from the VMF Data Server of TU Wien (Landskron & Boehm 2018, J. Geod. 92, 349
+//! and 1387; Boehm, Werl & Schuh 2006, J. Geophys. Res. 111, doi:10.1029/2005JB003629), which
+//! asks to be cited and to acknowledge the ECMWF.
 
 use doppio_core::time::mjd_from_ymd;
 use doppio_core::{Epoch, Error, Result, Utc};
@@ -120,6 +120,17 @@ pub fn vmf3_site(day: Epoch<Utc>) -> Resource {
     )
 }
 
+/// The same records with the horizontal gradients of the GRAD model appended (`Gn_h Ge_h Gn_w
+/// Ge_w` [mm], for the Chen & Herring gradient mapping; Landskron & Boehm 2018, J. Geod. 92,
+/// 1387): TU Wien's site-wise V3GR product, operational series (2008 on).
+pub fn v3gr_site(day: Epoch<Utc>) -> Resource {
+    let (year, doy) = year_doy(day);
+    vmf(
+        format!("/trop_products/VLBI/V3GR/V3GR_OP/daily/{year}/{year}{doy:03}.v3gr_r"),
+        format!("vmf3/v3gr/{year}/{year}{doy:03}.v3gr_r"),
+    )
+}
+
 /// One year of VMF3 site-wise coefficients (27-30 MB): the operational series (2008 on) or,
 /// with `reanalysis`, the ERA-Interim one (1980-2019). The file of the running year grows
 /// daily, so it is refreshed daily.
@@ -211,6 +222,7 @@ mod tests {
     fn vmf_names() {
         let day = Epoch::from_ymd(2013, 12, 29, 3600.0);
         assert!(vmf3_site(day).urls[0].ends_with("/VMF3_OP/daily/2013/2013363.vmf3_r"));
+        assert!(v3gr_site(day).urls[0].ends_with("/VLBI/V3GR/V3GR_OP/daily/2013/2013363.v3gr_r"));
         assert!(legacy_vmf1_site(day).urls[0].ends_with("/VMF1_OP/daily/2013/2013363.vmf1_r"));
         assert!(vmf3_grid(day, 6, true).unwrap().urls[0].ends_with("/GRID/5x5/VMF3/VMF3_OP/2013/VMF3_20131229.H06"));
         assert!(vmf3_grid(day, 5, true).is_err());

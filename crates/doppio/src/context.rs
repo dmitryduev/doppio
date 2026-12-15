@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use doppio_core::{Body, EarthOrientation, Ephemeris, Epoch, Error, Result, State, Tdb, Tt, Utc, Vec3, Worldline};
 use doppio_data::eop::{C04Series, c04, finals_all, leap_seconds, load_leap_seconds};
-use doppio_data::media::{IonexCenter, gpt3_grid, ionex, legacy_vmf1_site, vmf3_site};
+use doppio_data::media::{IonexCenter, gpt3_grid, ionex, legacy_vmf1_site, v3gr_site, vmf3_site};
 use doppio_data::{LeapSeconds, Resource, Store, esa, kernels};
 use doppio_earth::{EarthModel, EopKind, EopSeries};
 use doppio_ephem::{
@@ -411,7 +411,11 @@ impl ContextBuilder {
                         // the day after the span closes the last 6-hour interval
                         for day in lead.day()..=t1.day() + 1 {
                             let date = Epoch::new(day, 0.0);
-                            let r = if vmf1 { legacy_vmf1_site(date) } else { vmf3_site(date) };
+                            let r = match model {
+                                TroposphereModel::Vmf1 => legacy_vmf1_site(date),
+                                TroposphereModel::V3gr => v3gr_site(date),
+                                _ => vmf3_site(date),
+                            };
                             match fetch(&store, &r, "troposphere site product") {
                                 Ok(path) => text.push_str(&files.text("troposphere (site product)", &path)?),
                                 Err(e) if day > t1.day() => prov.notes.push(format!(

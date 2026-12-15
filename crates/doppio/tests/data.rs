@@ -6,11 +6,12 @@
 
 use std::path::{Path, PathBuf};
 
-use doppio::config::{FarField, IonosphereModel};
+use doppio::config::{FarField, IonosphereModel, TroposphereModel};
 use doppio::{Config, Context, Link, Plan, SpacecraftConfig, StationOverride, Target};
 use doppio_core::constants::DEG;
 use doppio_core::{Epoch, Error, Ramp, Utc};
 use doppio_io::{DelFormat, Experiment, MarsL2};
+use doppio_media::{TropoSource, VmfKind};
 use doppio_model::{near_field_delay, sekido_fukushima_delay};
 use sha2::Digest;
 
@@ -126,6 +127,64 @@ fn gr035_near_field_delays() {
     let off = doppio::Dispersive::Off;
     let paths = doppio::write_del(dir.join("gr035_del_real"), "GR035", &table, DelFormat::V0, off, false).unwrap();
     assert_eq!(paths.len(), 2);
+}
+
+/// `[media] troposphere = "v3gr"` reads TU Wien's site product with gradients, and what it changes
+/// is the gradient term: the complete GR035 schedule, one row a minute, against the default. The
+/// table this prints is the one docs/CLI.md quotes.
+#[test]
+fn gr035_gradients_from_v3gr() {
+    let mut with = config(Some("mex"));
+    with.media.troposphere = TroposphereModel::V3gr;
+    let Some(plain) = context(config(Some("mex")), GR035.0, GR035.1) else { return };
+    let grad = context(with, GR035.0, GR035.1).unwrap();
+    let exp = Experiment::parse(&std::fs::read_to_string(repo("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
+    let near_field = vec![("M36*".into(), "mex".into()), ("MEXFLYBY".into(), "mex".into())];
+    let plan = Plan { step: 60.0, near_field, ..Plan::default() };
+    let (a, b) = (doppio::delays(&plain, &exp, &plan).unwrap(), doppio::delays(&grad, &exp, &plan).unwrap());
+    fn f64s<'a>(t: &'a arrow_array::RecordBatch, name: &str) -> &'a arrow_array::Float64Array {
+        t.column_by_name(name).unwrap().as_any().downcast_ref().unwrap()
+    }
+    let station: &arrow_array::StringArray = a.column_by_name("station").unwrap().as_any().downcast_ref().unwrap();
+    let (ta, tb, el) = (f64s(&a, "troposphere"), f64s(&b, "troposphere"), f64s(&a, "el"));
+    // per station: change of the troposphere term [ps] and the elevation [deg] of each row
+    let mut rows = std::collections::BTreeMap::<&str, Vec<(f64, f64)>>::new();
+    for i in (0..a.num_rows()).filter(|&i| arrow_array::Array::is_valid(ta, i)) {
+        rows.entry(station.value(i)).or_default().push(((tb.value(i) - ta.value(i)) / PS, el.value(i) / DEG));
+    }
+    println!("GR035, V3GR minus VMF3, troposphere term per station:\nstation  rows  rms[ps]  max[ps]  at el[deg]");
+    // (rms, largest, elevation of the largest) of rows of (change, elevation)
+    let summary = |d: &[(f64, f64)]| {
+        let worst = d.iter().fold((0.0f64, 0.0), |m, x| if x.0.abs() > m.0 { (x.0.abs(), x.1) } else { m });
+        ((d.iter().map(|x| x.0 * x.0).sum::<f64>() / d.len() as f64).sqrt(), worst.0, worst.1)
+    };
+    for (code, d) in &rows {
+        let (rms, max, at) = summary(d);
+        println!("{code:7}  {:4}  {rms:7.1}  {max:7.1}  {at:10.1}", d.len());
+    }
+    let all: Vec<(f64, f64)> = rows.into_values().flatten().collect();
+    println!("elevation[deg]  rows  rms[ps]  max[ps]");
+    for (lo, hi) in [(0.0, 10.0), (10.0, 20.0), (20.0, 40.0), (40.0, 90.0)] {
+        let band: Vec<(f64, f64)> = all.iter().copied().filter(|x| (lo..hi).contains(&x.1)).collect();
+        let (rms, max, _) = summary(&band);
+        println!("{lo:4.0} .. {hi:2.0}      {:5}  {rms:7.1}  {max:7.1}", band.len());
+    }
+    let (rms, max, at) = summary(&all);
+    println!("all: {} rows, rms {rms:.1} ps, max {max:.1} ps at {at:.1} deg", all.len());
+    // millimetres of zenith gradient, mapped: a wrong unit or sign convention is far outside
+    assert!((5.0..40.0).contains(&rms) && max < 500.0 && at < 10.0, "{rms} {max} {at}");
+    // the change IS the gradient term of the product (its other columns equal the VMF3 file's)
+    let (onsala, mex, t) =
+        (grad.observer("ONSALA60").unwrap(), grad.target("mex").unwrap(), utc("2013-12-29T08:00:00"));
+    let with = grad.delay(&grad.geocentre(), &onsala, &mex, t, None).unwrap().station2;
+    let without =
+        plain.delay(&plain.geocentre(), &plain.observer("ONSALA60").unwrap(), &mex, t, None).unwrap().station2;
+    let (tw, to) = (with.troposphere.unwrap(), without.troposphere.unwrap());
+    assert_eq!(with.troposphere_source, Some(TropoSource::Site { kind: VmfKind::Vmf3, gradients: true }));
+    assert!(tw.gradient != 0.0 && to.gradient == 0.0 && (tw.total - to.total - tw.gradient).abs() < 1e-18);
+    let files = grad.provenance().files;
+    assert!(files.iter().any(|f| f.path == "vmf3/v3gr/2013/2013363.v3gr_r" && f.url.is_some()));
+    assert!(!files.iter().any(|f| f.path.ends_with(".vmf3_r")));
 }
 
 /// (e) The provenance of a real run names every data file with a hash and survives Parquet.

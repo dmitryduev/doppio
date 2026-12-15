@@ -95,7 +95,8 @@ What `Context::delay` does for one row:
 * a natural source goes through the far-field model (IERS consensus formula plus three higher-order terms;
   `far_field = "consensus"` gives the bare formula), a target with a worldline through the light-time
   (near-field) model;
-* per station: troposphere (VMF3 site product, GPT3 where the product lacks the station), ionosphere (CODE
+* per station: troposphere (VMF3 site product, with gradients if V3GR is chosen; GPT3 where the product
+  lacks the station), ionosphere (CODE
   maps), optionally solar plasma, axis offset (at the vacuum elevation), thermal and gravitational antenna
   deformation, az/el;
 * the total is the sum; `Delay::phase_delay` flips the dispersive terms; the station clock of the VEX file

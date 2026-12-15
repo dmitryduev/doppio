@@ -1138,6 +1138,26 @@ hint: `doppio config init -` prints the reference configuration with every key
 [exit 2]
 ```
 
+Troposphere with gradients. `[media] troposphere = "vmf3"`, the default, reads TU Wien's site-wise
+VMF3 product, which has no horizontal gradients. `"v3gr"` reads the site-wise V3GR product: the
+same coefficients and zenith delays, and the north and east gradients of the GRAD model (Landskron
+and Böhm 2018, J. Geod. 92, 1387), which doppio maps as Chen and Herring (1997) do. It is a choice
+and not the default because it moves every delay. Measured on GR035 (29 stations, the whole
+schedule at one row a minute, 19309 rows), V3GR minus VMF3 in the troposphere term of a station:
+
+| elevation | rows | rms | largest |
+|---|---|---|---|
+| below 10 deg | 810 | 74.3 ps | 367.1 ps (Westerbork at 1.4 deg) |
+| 10 to 20 deg | 2902 | 14.4 ps | 73.3 ps |
+| 20 to 40 deg | 7941 | 4.9 ps | 18.4 ps |
+| above 40 deg | 7656 | 1.4 ps | 5.1 ps |
+| all | 19309 | 16.5 ps | 367.1 ps |
+
+Per station the rms is 0.7 ps (Ceduna, Katherine) to 47.6 ps (Westerbork), the median station 6.6 ps.
+A station the product lacks takes the gradients of the GPT3 climatology, so that every station of a
+run carries the term (`cargo test -p doppio --test data gr035_gradients -- --nocapture` prints the
+table per station).
+
 Products without media (`uvw`, `info body`) switch troposphere and ionosphere off and drop the ids
 that only choose their files (`tropo-vmf1`, `ionex-igs`), so `--legacy all` does not make them
 read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the ionosphere.

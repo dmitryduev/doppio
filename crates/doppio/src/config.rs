@@ -342,6 +342,10 @@ pub enum TroposphereModel {
     /// and is listed in the provenance.
     #[default]
     Vmf3,
+    /// The same product with the horizontal gradients of TU Wien's GRAD model (site-wise V3GR).
+    /// Not the default, because it moves every delay: on GR035 by 16.5 ps rms (1.4 ps above
+    /// 40 deg elevation, 74 ps below 10 deg; docs/CLI.md has the table).
+    V3gr,
     /// GPT3 climatology for every station.
     Gpt3,
     /// LEGACY `tropo-vmf1`: VMF1 site-wise product, GPT3 for stations it does not cover.
@@ -757,6 +761,10 @@ mod tests {
         assert_eq!(back, c);
         assert_eq!(back.sha256(), c.sha256());
         assert_ne!(c.sha256(), Config::default().sha256());
+        // the gradient product is a choice, under the name the reference gives it
+        let gradients = Config::from_toml("[media]\ntroposphere = \"v3gr\"").unwrap();
+        assert_eq!(gradients.media.troposphere, TroposphereModel::V3gr);
+        assert!(example_text.contains("| v3gr "));
     }
 
     #[test]

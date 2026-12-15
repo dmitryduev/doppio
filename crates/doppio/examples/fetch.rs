@@ -1,9 +1,10 @@
 //! Fetch into the data store everything the GR035 (Mars Express, 2013-12-28/29) and EM081c
-//! (Venus Express, 2011-03-28) jobs need, for the default and for the legacy configuration, so
-//! that they run offline afterwards:
+//! (Venus Express, 2011-03-28) jobs need, for the default and for the legacy configuration and
+//! for the troposphere with gradients, so that they run offline afterwards:
 //!
 //!     DOPPIO_DATA=/path/to/data cargo run -p doppio --example fetch
 
+use doppio::config::TroposphereModel;
 use doppio::{Config, Context, SpacecraftConfig};
 use doppio_core::{Epoch, Result, Utc};
 use doppio_data::eop::{C04Series, c04};
@@ -17,7 +18,11 @@ fn main() -> Result<()> {
     ];
     for (name, mission, start, stop) in jobs {
         let (t0, t1) = (Epoch::<Utc>::parse(start)?, Epoch::<Utc>::parse(stop)?);
-        for (label, mut config) in [("default", Config::default()), ("legacy", Config::legacy())] {
+        let mut gradients = Config::default();
+        gradients.media.troposphere = TroposphereModel::V3gr;
+        for (label, mut config) in
+            [("default", Config::default()), ("legacy", Config::legacy()), ("gradients", gradients)]
+        {
             config.spacecraft.push(SpacecraftConfig {
                 name: mission.into(),
                 mission: Some(mission.into()),

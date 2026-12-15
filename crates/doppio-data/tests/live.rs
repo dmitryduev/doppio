@@ -16,7 +16,8 @@ use doppio_data::eop::{C04Series, c04, finals_all, finals_daily, leap_seconds, u
 use doppio_data::esa::{MISSIONS, meta_kernel, mission, orbit_spks, select_by_name, spk_index};
 use doppio_data::kernels::{DE_NAMES, de, earth_stations, gm_de440, lsk, mars_satellites, pck00011};
 use doppio_data::media::{
-    IonexCenter, gpt3_grid, ionex, legacy_ionex, legacy_vmf1_site, vmf3_grid, vmf3_orography, vmf3_site, vmf3_site_year,
+    IonexCenter, gpt3_grid, ionex, legacy_ionex, legacy_vmf1_site, v3gr_site, vmf3_grid, vmf3_orography, vmf3_site,
+    vmf3_site_year,
 };
 use doppio_data::obsdata::{mars_l2, mars_l2_file, vgosdb};
 use doppio_data::packs::{PACKS, pack};
@@ -68,7 +69,7 @@ fn everything() -> Vec<Resource> {
     }
     all.push(legacy_ionex(day(2011, 3, 28)).unwrap());
     let gr035 = day(2013, 12, 29);
-    all.extend([vmf3_site(gr035), vmf3_site(day(2026, 11, 19)), legacy_vmf1_site(gr035)]);
+    all.extend([vmf3_site(gr035), vmf3_site(day(2026, 11, 19)), v3gr_site(gr035), legacy_vmf1_site(gr035)]);
     all.extend([vmf3_site_year(2013, false), vmf3_site_year(2013, true), vmf3_site_year(2026, false)]);
     all.extend([vmf3_grid(gr035, 6, true).unwrap(), vmf3_grid(gr035, 18, false).unwrap()]);
     all.extend([vmf3_orography(true), vmf3_orography(false), gpt3_grid(true), gpt3_grid(false)]);
