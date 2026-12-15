@@ -808,8 +808,9 @@ impl Dispersive {
 /// = UTC arrival at the geocentre, `delay = t_station - t_geocentre`), one block per scan and
 /// source with `u, v, w`, the delay with the dispersive terms as `dispersive` says, phase 0 and
 /// amplitude 1. `u, v, w` are those of the table with the opposite sign: SFXC's own generator
-/// writes the vector from the station to the geocentre, so that `w` is `c` times the geometric
-/// delay (see `doppio_io::del`). The station clock is not included (SFXC applies the VEX `$CLOCK` itself). With
+/// writes the vector from the station to the geocentre for a far-field source. In the near
+/// field this sign gives the angular derivatives of the path delay and `w = c * geometric`
+/// (see [`crate::Delay::uvw`]). The station clock is not included (SFXC applies the VEX `$CLOCK` itself). With
 /// `DelFormat::V1 { n_padding }` the table must have been computed with `Plan::padding =
 /// n_padding` seconds at a 1 s step. The table's schema metadata ([`REFERENCE_KEY`], [`STEP_KEY`],
 /// [`PADDING_KEY`]) must say so: a table that is not what the file would claim is an error, and
@@ -914,9 +915,9 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
 ///
 /// The integral is the sum over the steps of the table of the cycles received in each (count
 /// means: a ramp of the uplink inside a step is integrated exactly), so it is on the grid of the
-/// table and is zero at the scan start, also where padding rows come before it. A block that the
-/// uplink does not reach from its first to its last row keeps phase 0; these blocks are
-/// returned, as `scan (source)`, once per scan and source.
+/// table and is zero at the scan start, also where padding rows come before it. If the uplink
+/// fails to cover the longest recording including its padding, every station gets phase 0. Each
+/// such scan and source is returned once as `scan (source)`.
 pub fn del_doppler_phase(
     ctx: &Context,
     exp: &Experiment,
@@ -925,31 +926,70 @@ pub fn del_doppler_phase(
     reference: f64,
     tables: &mut [DelTable],
 ) -> Result<Vec<String>> {
+    if !reference.is_finite() || reference <= 0.0 {
+        return Err(Error::out_of_range("Doppler phase reference [Hz]", reference.to_string()));
+    }
     let uplinks = uplink_observers(ctx, link)?;
     let geocentre = ctx.geocentre();
     // version 1 has `n_padding` rows at 1 s before the scan start
     let start_row =
         |table: &DelTable| if let DelFormat::V1 { n_padding } = table.format { n_padding as usize } else { 0 };
-    // The phase is the geocentre's: one computation per distinct block (source, day, time tags, row
-    // of the scan start), whatever the station.
-    let mut jobs: Vec<(String, i32, Vec<f64>, usize, Target)> = Vec::new();
-    let job_of = |jobs: &[(String, i32, Vec<f64>, usize, Target)], block: &DelScan, start: usize| {
-        jobs.iter().position(|j| (&j.0, j.1, &j.2, j.3) == (&block.source, block.mjd, &block.time, start))
+    // Stations can stop at different times. Integrate the longest recording once so an
+    // uplink gap gives *every* station zero phase on that scan and source.
+    struct Job {
+        scan: String,
+        source: String,
+        mjd: i32,
+        time: Vec<f64>,
+        start: usize,
+        target: Target,
+    }
+    let mut jobs: Vec<Job> = Vec::new();
+    let job_of = |jobs: &[Job], block: &DelScan| {
+        jobs.iter().position(|j| {
+            j.scan == block.scan
+                && j.source == block.source
+                && j.mjd == block.mjd
+                && j.time.first() == block.time.first()
+        })
     };
     for table in tables.iter() {
+        let start = start_row(table);
         for block in &table.scans {
-            if job_of(&jobs, block, start_row(table)).is_none() {
-                let target = match jobs.iter().find(|j| j.0 == block.source) {
-                    Some(known) => known.4.clone(),
-                    None => target_of(ctx, exp, plan, &block.source)?,
-                };
-                jobs.push((block.source.clone(), block.mjd, block.time.clone(), start_row(table), target));
+            block.validate_rows()?;
+            let bad = |why: &str| {
+                Error::parse("SFXC Doppler phase", format!("scan {:?}/{:?}: {why}", block.scan, block.source))
+            };
+            if start >= block.len() {
+                return Err(bad("missing scan start"));
+            }
+            if let Some(k) = job_of(&jobs, block) {
+                let job = &mut jobs[k];
+                let n = job.time.len().min(block.len());
+                if start != job.start || job.time[..n] != block.time[..n] {
+                    return Err(bad("station time grids disagree"));
+                }
+                if block.len() > job.time.len() {
+                    job.time.clone_from(&block.time);
+                }
+            } else {
+                jobs.push(Job {
+                    scan: block.scan.clone(),
+                    source: block.source.clone(),
+                    mjd: block.mjd,
+                    time: block.time.clone(),
+                    start,
+                    target: target_of(ctx, exp, plan, &block.source)?,
+                });
             }
         }
     }
-    let phase_of = |(_, mjd, time, start, target): &(String, i32, Vec<f64>, usize, Target)| {
-        let (Target::Body { worldline, .. }, Some(&first)) = (target, time.first()) else { return Ok(None) };
-        let epoch = |seconds: f64| Epoch::<Utc>::new(*mjd, seconds);
+    let phase_of = |job: &Job| {
+        let target = &job.target;
+        let Target::Body { worldline, .. } = target else { return Ok(None) };
+        let time = &job.time;
+        let first = time[0];
+        let epoch = |seconds: f64| Epoch::<Utc>::new(job.mjd, seconds);
         // who transmits: from the round-trip light time at the first row, as for the Doppler table
         let at = point_at(worldline.as_ref(), &ctx.terrestrial(&geocentre), epoch(first).to_tt())?;
         let down = at.leg.map_or(0.0, |l| l.total);
@@ -963,20 +1003,23 @@ pub fn del_doppler_phase(
             turns += (reference - d.vacuum) * dt;
             phase.push(std::f64::consts::TAU * turns);
         }
-        let at_start = phase[(*start).min(phase.len() - 1)];
+        let at_start = phase[job.start];
         Ok(Some(phase.into_iter().map(|p| p - at_start).collect::<Vec<f64>>()))
     };
     let phases: Vec<Option<Vec<f64>>> = jobs.par_iter().map(phase_of).collect::<Result<_>>()?;
     let mut without = Vec::new();
     for table in tables.iter_mut() {
-        let start = start_row(table);
         for block in &mut table.scans {
-            let Some(job) = job_of(&jobs, block, start) else { continue };
+            let job = job_of(&jobs, block).expect("one job per scan and source");
             match &phases[job] {
-                Some(phase) => block.phase.clone_from(phase),
+                Some(phase) => {
+                    let n = block.len();
+                    block.phase.copy_from_slice(&phase[..n]);
+                }
                 // a far-field source: nothing to do, nothing to say
-                None if !jobs[job].4.is_near_field() => {}
+                None if !jobs[job].target.is_near_field() => {}
                 None => {
+                    block.phase.fill(0.0);
                     let label = match block.scan.is_empty() {
                         true => format!("{} ({})", block.epoch(0), block.source),
                         false => format!("{} ({})", block.scan, block.source),

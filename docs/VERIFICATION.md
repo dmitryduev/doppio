@@ -241,7 +241,10 @@ in doppio.
 doppio 0.2.0 wrote u, v, w with the sign of its own baseline, the opposite of SFXC's generator; the tables now
 carry the generator's sign (the `u`, `v`, `w` columns of `doppio delay` and `doppio uvw` keep theirs). The
 Doppler phase is `doppio sfxc --doppler-phase`, off by default. What the column does to a carrier inside SFXC
-is derived from the source, not observed.
+is derived from the source. In a scan with several phase centres, `delay_correction.cc` calls
+`phase(time)`, whose phase-centre argument defaults to 0 in `delay_table_akima.h`. Fringe rotation
+thus uses the first centre's phase. The offline test also gives the two stations unequal stop
+times and ends the uplink between them. Both stations then keep phase zero on the whole scan.
 
 **Not verified.** No SFXC correlation was run on doppio's delay tables (they were read back, not
 correlated). No visibilities of either paper were reprocessed. The unit-level oracles of each crate (ERFA,

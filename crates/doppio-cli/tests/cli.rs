@@ -126,7 +126,7 @@ fn help_names_every_command_and_the_exit_codes() {
 #[test]
 fn mistakes_exit_with_2_and_say_what_to_do() {
     let vex = sample("em081c.vex");
-    let cases: [(&[&str], &str); 16] = [
+    let cases: [(&[&str], &str); 17] = [
         (&["frobnicate"], "unrecognized subcommand"),
         (&["delay", "no-such-file.vex"], "cannot read the VEX file"),
         (&["delay", &vex, "--stations", "Zz"], "is not in the VEX file; it has"),
@@ -137,6 +137,10 @@ fn mistakes_exit_with_2_and_say_what_to_do() {
         // the Doppler phase of the SFXC tables and the link it is computed for come together
         (&["sfxc", &vex, "-d", "nowhere", "--doppler-phase", "8.4e9"], "--downlink HZ"),
         (&["sfxc", &vex, "-d", "nowhere", "--downlink", "8.4e9"], "--doppler-phase HZ"),
+        (
+            &["sfxc", &vex, "-d", "nowhere", "--doppler-phase", "8.4e9", "--uplink=nan", "--tx", "Hh"],
+            "--uplink needs a positive",
+        ),
         (&["data", "fetch", "no-such-pack"], "is not a pack (core, legacy-de"),
         (&["config", "show", "--spacecraft", "voyager"], "[[spacecraft]] table"),
         // 0, NaN and infinity used to give NaN rows with exit code 0, or an error about EOP

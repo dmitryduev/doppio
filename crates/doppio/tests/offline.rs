@@ -388,6 +388,9 @@ fn doppler_phase_of_del_tables() {
     let craft: Vec<usize> = (0..exp.scans.len()).filter(|&i| exp.scans[i].sources[0].starts_with('M')).collect();
     let calibrator = (0..exp.scans.len()).find(|&i| !exp.scans[i].sources[0].starts_with('M')).unwrap();
     exp.scans = [craft[0], craft[1], calibrator].map(|i| exp.scans[i].clone()).to_vec();
+    // One station stops before the uplink cuts out. It must receive the same zero phase as
+    // the longer recording, even when its own rows are all within the uplink.
+    exp.scans[1].stations.iter_mut().find(|s| s.code == "Hb").unwrap().data_stop = 15.0;
     let (t0, t1) = span(&exp);
     let ctx = context(Config::default(), t0.shift(-5.0), t1.shift(5.0));
     let plan = Plan { step: 1.0, padding: 2.0, stations: vec!["Hb".into(), "Ym".into()], ..plan() };
@@ -411,7 +414,8 @@ fn doppler_phase_of_del_tables() {
     assert_eq!(without, [format!("{} ({})", exp.scans[1].name, exp.scans[1].sources[0])]);
     let (hb, ym) = (&tables[0].scans, &tables[1].scans);
     assert_eq!((tables.len(), hb.len(), &hb[0].phase), (2, 3, &ym[0].phase));
-    assert!(hb[1].phase.iter().chain(&hb[2].phase).all(|p| *p == 0.0));
+    assert_ne!(hb[1].len(), ym[1].len());
+    assert!(hb[1].phase.iter().chain(&ym[1].phase).chain(&hb[2].phase).all(|p| *p == 0.0));
     let phase = &hb[0].phase;
     assert_eq!((phase[2], hb[0].epoch(2)), (0.0, exp.scans[0].start));
     // the rate over two rows against the instantaneous frequency at the three of them (Simpson's
@@ -436,6 +440,12 @@ fn doppler_phase_of_del_tables() {
     let (phase, at) = (&tables[1].scans[1].phase, tables[1].scans[1].epoch(10));
     let f = ctx.doppler(&gc, &orbiter, &Link::OneWay { frequency: 8.42e9 }, at, None).unwrap().vacuum;
     assert!(((phase[11] - phase[9]) / 2.0 / TAU - (8.42e9 - f)).abs() < 2e-3 && (8.42e9 - f).abs() > 1e3);
+    let (a, b) = (&tables[0].scans[1].phase, &tables[1].scans[1].phase);
+    assert!(a.starts_with(b) || b.starts_with(a));
+    // Replacing a one-way link with the limited uplink must clear the previous phases too.
+    doppio::del_doppler_phase(&ctx, &exp, &plan, &link, reference, &mut tables).unwrap();
+    assert!(tables.iter().all(|t| t.scans[1].phase.iter().all(|p| *p == 0.0)));
+    assert!(doppio::del_doppler_phase(&ctx, &exp, &plan, &link, f64::NAN, &mut tables).is_err());
 }
 
 /// A table says what it was computed for (`doppio.product`), and the provenance lists only the

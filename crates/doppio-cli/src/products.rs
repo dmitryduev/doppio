@@ -110,6 +110,9 @@ impl LinkArgs {
         let link = match (&self.downlink, &self.uplink) {
             (Some(frequency), _) => DopplerLink::OneWay { frequency: *frequency },
             (None, Some(uplink)) => match (uplink.parse::<f64>(), &self.tx) {
+                (Ok(f), _) if !f.is_finite() || f <= 0.0 => {
+                    return Err(usage("--uplink needs a positive, finite frequency [Hz] or a ramp table"));
+                }
                 (Ok(f), Some(tx)) => {
                     DopplerLink::Uplink { stations: vec![(tx.clone(), Ramp::constant(f))], turnaround: self.turnaround }
                 }
@@ -243,15 +246,16 @@ Examples:
       --doppler-phase 8420769000 --uplink ramp.mex        the carrier held at 8420.769 MHz
 
 One file per station: geocentric delay and (u, v, w) every second, phase 0, amplitude 1, no
-station clock (SFXC applies the VEX $CLOCK itself). u, v, w are the vector from the station
-to the geocentre, as SFXC's own generator writes them. The delay is geometry, troposphere and
+station clock (SFXC applies the VEX $CLOCK itself). u, v, w have the station-to-geocentre
+sign of SFXC's generator. The delay is geometry, troposphere and
 antenna terms. Ionosphere and solar plasma are left out unless --ionosphere asks for them: a
 correlator applies one delay to the sample shift and to the fringe phase, a dispersive delay
 has opposite signs for the two, and calibration after correlation (TECOR) assumes a model
 without it. --doppler-phase HZ fills the phase column of the spacecraft scans: 2 pi times the
 integral, from the start of each scan, of HZ minus the frequency of the link (--downlink or
 --uplink, as for `doppio doppler`) received at the geocentre. SFXC adds the column to its
-fringe-stopping phase, which holds the carrier at HZ while its Doppler shift drifts.
+fringe-stopping phase for the first phase centre. A link must cover the whole scan at all
+selected stations, including padding, or all of them keep phase zero for that source.
 <EXPERIMENT>.provenance.json beside the tables records the configuration, every data file
 that went in and what the tables were computed for.")]
 pub struct Sfxc {

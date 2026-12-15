@@ -20,7 +20,7 @@
 //!   the time tag is the arrival of the wavefront at the geocentre (the correlator's phase centre).
 //! * `delay = t_station - t_geocentre` [s]: positive when the wavefront reaches the station after
 //!   the geocentre. SFXC adds the station clock model on top of it.
-//! * `u, v, w` [m]: the vector from the station to the geocentre projected on east (increasing
+//! * `u, v, w` [m] in the far field: the station-to-geocentre vector projected on east (increasing
 //!   right ascension), north and the source direction, so `w = c * delay` to the size of the
 //!   aberration (1e-4). That is what SFXC's own generator writes: Calc's `UVW/m` is its baseline
 //!   `site 1 - site 2` projected (`cuvm.f`, `csitu.f`), and the generator makes the geocentre site 1
@@ -28,6 +28,7 @@
 //!   columns and writes them per station into its output; it applies no sign of its own
 //!   (`uvw_model.cc`, `correlation_core.cc`). pypride wrote the same: `c * (dtau/dRA / cos Dec,
 //!   dtau/dDec, tau)`. Checked on a table SFXC's generator wrote: docs/VERIFICATION.md.
+//!   In the near field doppio uses these derivatives and `w = c * tau` with the geometric delay.
 //! * `phase` [rad] is added to the fringe-stopping phase `2 pi f delay` of the station, and
 //!   `amplitude` scales its signal (`delay_correction.cc`); 0 and 1 from SFXC's generator.
 //! * Version 1 tables carry `n_padding_seconds` extra rows before and after each scan.

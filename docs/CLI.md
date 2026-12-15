@@ -286,9 +286,11 @@ GR035: 29 SFXC delay tables (796404 delays, 301911 near field) in 5.3 s; provena
 
 One `<EXPERIMENT>_<St>.del` per station: geocentric delay and (u, v, w) every second, phase 0
 (unless `--doppler-phase` fills it, below), amplitude 1, no station clock (SFXC applies the VEX
-`$CLOCK` itself). u, v, w are the vector from the station to the geocentre projected on east, north
-and the source direction, as SFXC's own generator writes them: minus the `u`, `v`, `w` columns of
-`doppio delay`, so `w` is `c` times the geometric delay. The evidence is in
+`$CLOCK` itself). The table carries minus the `u`, `v`, `w` columns of `doppio delay`. For a
+distant source these are the projections of the vector from the station to the geocentre on
+east, north and the source direction, as in SFXC's own generator. Here `w` approximates `c` times
+the geometric delay to the size of aberration. For a nearby source, `u` and `v` are the angular
+derivatives of the geometric delay times `c` and `w` is that delay times `c`. The evidence is in
 [VERIFICATION.md](VERIFICATION.md) (doppio 0.2.0 wrote the other sign). `--format v1` (default)
 is the current SFXC layout with `--padding 1` second of rows before and after each scan; `v0` has
 no padding, `legacy` is pypride's header without scan names. A `.del` file cannot carry metadata,
@@ -337,8 +339,9 @@ where `f` is the frequency of the link as the geocentre receives it (the exact l
 derivative, no media) and HZ the frequency at which the carrier is to stand. The link is given as
 for `doppio doppler`: `--downlink HZ`, or `--uplink` with `--tx` or a table, and `--turnaround`.
 SFXC adds the column to the fringe-stopping phase `2 pi f delay` of the station, in both sidebands
-since its revision of 2014-04-14, so with it the carrier stays at HZ for the length of a scan. This
-is the Doppler phase correction of Duev et al. 2012 and 2016, with the sign of the Python 3
+since its revision of 2014-04-14. For a scan with multiple phase centres, SFXC's fringe
+rotation uses the phase of the first one. Place the spacecraft first to hold its carrier at HZ.
+This is the Doppler phase correction of Duev et al. 2012 and 2016, with the sign of the Python 3
 pyPRIDE and of pypride's `bindel` route; how the sign was settled is in
 [VERIFICATION.md](VERIFICATION.md). Blocks captured on 2026-12-15:
 
@@ -366,8 +369,9 @@ station, and the calibrator scan No0122 keeps 0. At 22:52:00 the geocentre recei
 signal from New Norcia 10 860.8 Hz below the 8 420 769 000 Hz asked for here, and 11.6 kHz below
 what Hartebeesthoek receives (the `doppio doppler` block below), which sees the spacecraft set. The
 rate of the column equals `2 pi (HZ - f)` to 5e-6 Hz against the instantaneous prediction at the
-geocentre. A spacecraft scan that the link does not reach from its first to its last row keeps
-phase 0 and is named on stderr and in the record beside the tables (in the complete GR035 run that
+geocentre. If the link misses any part of a spacecraft scan, including padding and the last
+row at the last selected station to stop, every station keeps phase 0 for that source. The run
+reports this on stderr and in the record beside the tables (in the complete GR035 run that
 is one scan, No0013; two such runs took 9.4 and 10.4 s where the same runs without the phase took
 6.0 and 6.5 s). The option changes nothing but the phase column. With `--legacy del-negate-phase`
 (so with `--legacy all`) the column is written with the opposite sign, as every phase was by
