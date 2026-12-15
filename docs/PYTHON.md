@@ -389,7 +389,7 @@ Two vocabularies meet here, and the names say which is which:
 261
 >>> stations = doppio.stations()              # the planner station catalogue joined to doppio's
 >>> len(stations)
-82
+83
 >>> next(s for s in stations if s["station"] == "EFLSBERG")
 {'code': 'Ef', 'country': 'Germany', 'decommissioned': False, 'diameter': 100.0,
  'elevation_limits': [0.15707963267948966, 1.5533430342749532], 'mount': 'AzEl', 'name': 'Effelsberg',

@@ -234,9 +234,11 @@ pub fn parse(text: &str) -> Result<Vec<StationInfo>> {
 ///
 /// An entry belongs to the station whose name or alias is its SCHED name, if that station lies
 /// within 5 km of the listed position (the same site: several listed positions are approximate),
-/// else to the station within 10 m of the listed position. Where both exist and differ, the dish
-/// diameter decides (that of the entry against [`crate::catalog::dish_diameters`], within 10 %),
-/// and an entry that stays ambiguous is not joined. In the catalogue of 2026-11-22 the diameter
+/// else to the station within 10 m of the listed position. SCHED's extra pads cannot displace a
+/// builtin match. Where both name and position exist and differ, the dish
+/// diameter decides (that of the entry against [`crate::catalog::dish_diameters`], within 10 %).
+/// In a tie, a position within 10 m outweighs a more distant alias. A conflict with a canonical
+/// name stays unresolved. In the catalogue of 2026-11-22 the diameter
 /// settles three entries: Wettzell (the 20-m dish, listed at the position of the 13-m WETTZ13N),
 /// Robledo 70 (listed at DSS65) and Tsukuba (the 32-m TSUKUB32; the station that schedules call
 /// TSUKUBA is a 5-m dish 319 m away). Catalogue keys such as `Kashima` or `Yebes` are labels, not
@@ -246,12 +248,14 @@ pub fn parse(text: &str) -> Result<Vec<StationInfo>> {
 pub fn join<'a>(infos: &'a [StationInfo], catalog: &crate::StationCatalog) -> Vec<Option<&'a StationInfo>> {
     let stations = catalog.stations();
     let pos: Vec<Option<Vec3>> = stations.iter().map(|st| st.solutions.last().map(|s| s.pos)).collect();
+    let sched = |k: usize| stations[k].provenance.starts_with(crate::sched::PROVENANCE);
     let dishes = crate::catalog::dish_diameters().unwrap_or_default();
     let mut out = vec![None; stations.len()];
     for info in infos {
         let dist = |k: usize| pos[k].map_or(f64::INFINITY, |p| (info.position - p).norm());
-        let nearest = (0..stations.len()).min_by(|&a, &b| dist(a).total_cmp(&dist(b)));
-        let by_position = nearest.filter(|&k| dist(k) <= SAME_ANTENNA);
+        let by_position = (0..stations.len())
+            .filter(|&k| dist(k) <= SAME_ANTENNA)
+            .min_by(|&a, &b| sched(a).cmp(&sched(b)).then_with(|| dist(a).total_cmp(&dist(b))));
         let named = catalog.get(&info.sched_name).ok().and_then(|st| stations.iter().position(|s| s.name == st.name));
         let by_name = named.filter(|&k| dist(k) <= SAME_SITE);
         let same_dish = |k: usize| {
@@ -259,10 +263,21 @@ pub fn join<'a>(infos: &'a [StationInfo], catalog: &crate::StationCatalog) -> Ve
             matches!((info.diameter, dish), (Some(a), Some(b)) if (a / b - 1.0).abs() < 0.1)
         };
         let target = match (by_name, by_position) {
+            // The planner lists Westerbork at pad RT0 and VLA1 at the array centre. The extra
+            // pad keys from SCHED must not take away the arrays' observing capabilities.
+            (Some(n), Some(p)) if sched(n) != sched(p) => {
+                if sched(n) {
+                    p
+                } else {
+                    n
+                }
+            }
             (Some(n), Some(p)) if n == p || dist(n) <= SAME_ANTENNA => p,
             (Some(n), Some(p)) => match (same_dish(n), same_dish(p)) {
                 (true, false) => n,
                 (false, true) => p,
+                // ASKAP is an alias for pad 32 in SCHED, but the planner describes pad 29.
+                _ if !stations[n].name.eq_ignore_ascii_case(&info.sched_name) => p,
                 _ => continue,
             },
             (Some(k), None) | (None, Some(k)) => k,
@@ -367,6 +382,15 @@ ax1rate = 18
         };
         assert_eq!((of("MEDICINA"), of("WSTRBORK"), of("ONSALA60")), (Some("Testdish"), Some("Polar pair"), None));
         assert_eq!(joined.iter().flatten().count(), 2);
+        // The planner describes the array using the position of an individual pad. Adding the
+        // pad must not take the network entry away from the named array.
+        let mut expanded = cat.clone();
+        let mut pad = *cat.get("WSTRBORK").unwrap().solutions.last().unwrap();
+        pad.pos = infos[1].position;
+        expanded.insert(crate::Station::new("PAD", pad, crate::sched::PROVENANCE)).unwrap();
+        let extra = join(&infos, &expanded);
+        assert_eq!(&extra[..joined.len()], &joined);
+        assert!(extra.last().unwrap().is_none());
         // an entry named after one antenna of a site but listed at another (the real catalogue
         // lists the 20-m Wettzell dish at the position of the 13-m WETTZ13N): the dish diameter
         // decides, here against both (32 m), so the entry is joined to neither; as a 20-m dish it

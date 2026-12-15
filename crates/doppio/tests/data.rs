@@ -302,6 +302,16 @@ fn sched_locations_of_the_store() {
     assert!(cm.provenance.starts_with("SCHED locations"));
     assert_eq!(cm.axis_offset, Some(1.503));
 
+    // A nearby array pad or a second spelling must not change which builtin antennas can
+    // participate in a network, or the sensitivities assigned to them.
+    let builtin = doppio_station::StationCatalog::builtin().unwrap();
+    let infos = doppio::library::station_infos(&doppio_data::Store::open().unwrap()).unwrap();
+    let before = doppio::library::join_stations(&infos, &builtin);
+    let after = doppio::library::join_stations(&infos, &fill);
+    for (i, st) in builtin.stations().iter().enumerate() {
+        assert_eq!(before[i].map(|s| &s.name), after[i].map(|s| &s.name), "{}", st.name);
+    }
+
     let exp = Experiment::parse(&std::fs::read_to_string(repo("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
     let at = |cat: &doppio_station::StationCatalog, name: &str| cat.get(name).unwrap().itrs_position(tt).unwrap();
     let mut moved: Vec<(f64, &str)> = exp
