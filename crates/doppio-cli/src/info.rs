@@ -477,7 +477,7 @@ fn del_summary(global: &Global, path: &Path, table: &DelTable, list_scans: bool)
             .collect();
         let value = json!({
             "file": path, "station": table.station, "format": flavour, "padding_s": padding,
-            "scans": scans.len(), "sources": sources, "rows": rows,
+            "scans": (table.format != DelFormat::Legacy).then_some(scans.len()), "sources": sources, "rows": rows,
             "start": first.map(stamp), "stop": last.map(stamp), "step_s": steps(table),
             "columns": ranges, "blocks": blocks,
         });
@@ -544,17 +544,50 @@ struct Difference {
 fn differences(first: &DelTable, second: &DelTable) -> Vec<Difference> {
     // seconds from 0 h of one day for both tables: whole seconds stay exact
     let day = first.scans.iter().chain(&second.scans).map(|s| s.mjd).min().unwrap_or(0);
-    let tags = |s: &DelScan| -> Vec<f64> { s.time.iter().map(|t| f64::from(s.mjd - day) * 86_400.0 + t).collect() };
+    let tags = |s: &DelScan| -> Vec<f64> {
+        let offset = (f64::from(s.mjd) - f64::from(day)) * 86_400.0;
+        s.time.iter().map(|t| offset + t).collect()
+    };
     let five = |s: &DelScan, i: usize| [s.delay[i], s.u[i], s.v[i], s.w[i], s.phase[i]];
-    let theirs: Vec<Vec<f64>> = second.scans.iter().map(tags).collect();
+    const TOLERANCE: f64 = 1e-6;
+    let ours: Vec<_> = first.scans.iter().map(tags).collect();
+    let theirs: Vec<_> = second.scans.iter().map(tags).collect();
+    let mut partners = vec![None; first.scans.len()];
     let mut taken = vec![false; second.scans.len()];
+    // Adjacent scans on one source can share several padding rows. Reserve the matching
+    // starts before a missing scan can take its neighbour, even with no scan names.
+    let padding = |t: &DelTable| match t.format {
+        DelFormat::V1 { n_padding } => f64::from(n_padding),
+        _ => 0.0,
+    };
+    for exact_start in [true, false] {
+        for (i, a) in first.scans.iter().enumerate() {
+            if partners[i].is_some() || a.is_empty() {
+                continue;
+            }
+            let ta = &ours[i];
+            let partner = second
+                .scans
+                .iter()
+                .enumerate()
+                .filter_map(|(k, b)| {
+                    if taken[k] || b.source != a.source || b.is_empty() {
+                        return None;
+                    }
+                    let tb = &theirs[k];
+                    let delta = ((ta[0] + padding(first)) - (tb[0] + padding(second))).abs();
+                    let overlap = ta[ta.len() - 1].min(tb[tb.len() - 1]) - ta[0].max(tb[0]);
+                    (overlap >= -TOLERANCE && (!exact_start || delta <= TOLERANCE)).then_some((k, delta))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((k, _)) = partner {
+                taken[k] = true;
+                partners[i] = Some(k);
+            }
+        }
+    }
     let mut out = Vec::new();
-    for a in &first.scans {
-        let ta = tags(a);
-        let partner = second.scans.iter().enumerate().find(|(k, b)| {
-            let overlap = ta.first().zip(ta.last()).zip(theirs[*k].first().zip(theirs[*k].last()));
-            !taken[*k] && b.source == a.source && overlap.is_some_and(|((a0, a1), (b0, b1))| a0 <= b1 && b0 <= a1)
-        });
+    for ((a, ta), partner) in first.scans.iter().zip(ours).zip(partners) {
         let mut d = Difference {
             scan: a.scan.clone(),
             source: a.source.clone(),
@@ -563,14 +596,14 @@ fn differences(first: &DelTable, second: &DelTable) -> Vec<Difference> {
             rms: [f64::NAN; 5],
             max: [f64::NAN; 5],
         };
-        if let Some((k, b)) = partner {
-            taken[k] = true;
+        if let Some(k) = partner {
+            let b = &second.scans[k];
             // (the legacy layout has no scan name: take the other table's)
             d.scan = if a.scan.is_empty() { b.scan.clone() } else { d.scan };
             let (tb, mut i, mut j) = (&theirs[k], 0, 0);
             let (mut squares, mut largest) = ([0.0f64; 5], [0.0f64; 5]);
             while i < ta.len() && j < tb.len() {
-                if (ta[i] - tb[j]).abs() < 1e-6 {
+                if (ta[i] - tb[j]).abs() <= TOLERANCE {
                     let (x, y) = (five(a, i), five(b, j));
                     for c in 0..5 {
                         squares[c] += (x[c] - y[c]).powi(2);
@@ -718,20 +751,26 @@ fn del_differences(
     out.flush()?;
     if !global.quiet {
         let largest = |c: usize| all.iter().map(|d| d.max[c]).filter(|x| !x.is_nan()).fold(0.0, f64::max);
-        eprintln!(
-            "{} minus {name}: {} rows of {} scan blocks share a time tag, {} tags only in the first, {} only in the \
-             second; largest differences: delay {:.3} ps, u {:.3} m, v {:.3} m, w {:.3} m, phase {:.6} rad",
+        eprint!(
+            "{} minus {name}: {} rows of {} scan blocks share a time tag, {} tags only in the first, {} only in the second",
             file.display(),
             all.iter().map(|d| d.rows).sum::<usize>(),
             all.iter().filter(|d| d.rows > 0).count(),
             all.iter().map(|d| d.only[0]).sum::<usize>(),
             all.iter().map(|d| d.only[1]).sum::<usize>(),
-            largest(0) * 1e12,
-            largest(1),
-            largest(2),
-            largest(3),
-            largest(4),
         );
+        if all.iter().any(|d| d.rows > 0) {
+            eprintln!(
+                "; largest differences: delay {:.3} ps, u {:.3} m, v {:.3} m, w {:.3} m, phase {:.6} rad",
+                largest(0) * 1e12,
+                largest(1),
+                largest(2),
+                largest(3),
+                largest(4)
+            );
+        } else {
+            eprintln!("; no shared time tags to compare");
+        }
         if first.station != second.station {
             eprintln!("note: the tables are of different stations: {} and {}", first.station, second.station);
         }

@@ -337,6 +337,40 @@ fn info_del_is_the_table_and_its_differences() {
     assert!(line("No0001  J1800+3848").contains("  1000.000  1000.000  "), "{text}");
     let unpaired = ["No0004", "141300", "0"].into_iter().chain(["-"; 10]).chain(["0", "13"]);
     assert!(line("No0004  141300").split_whitespace().eq(unpaired), "{text}");
+    // No scan names means no scan count, even when the file has many blocks.
+    assert!(json(&expect(0, &["info", "del", path(&second), "--json"]).out)["scans"].is_null());
+    // Adjacent scans on one source share a boundary. Only the second is in the other table.
+    let mut pair = table.clone();
+    pair.scans.truncate(1);
+    let mut next = pair.scans[0].clone();
+    next.scan = "Next".into();
+    next.time.iter_mut().for_each(|t| *t += 120.0);
+    pair.scans.push(next.clone());
+    let first = dir.join("pair.del");
+    std::fs::write(&first, pair.to_bytes(false).unwrap()).unwrap();
+    next.scan.clear();
+    other.scans = vec![next];
+    let compare = |other: &DelTable| {
+        std::fs::write(&second, other.to_bytes(false).unwrap()).unwrap();
+        expect(0, &["info", "del", path(&first), path(&second), "--json"])
+    };
+    let scans = &json(&compare(&other).out)["scans"];
+    assert_eq!((scans[0]["rows"].as_u64(), scans[1]["rows"].as_u64()), (Some(0), Some(13)));
+    // Apply the tag tolerance even when the last and first rows almost touch.
+    other.scans[0].time.iter_mut().for_each(|t| *t += 120.000_000_5);
+    assert_eq!(json(&compare(&other).out)["scans"][1]["rows"], 1);
+    other.scans[0].mjd += 1;
+    assert!(compare(&other).err.contains("no shared time tags"));
+    // Non-finite input used to panic on the span, or give zero as the largest difference.
+    for (offset, value, reason) in
+        [(0, f64::NAN, "non-finite"), (32, f64::INFINITY, "non-finite"), (56, 1.0, "increase")]
+    {
+        let mut bytes = pair.to_bytes(false).unwrap();
+        let at = 15 + 2 * 81 + 4 + offset;
+        bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        std::fs::write(&first, bytes).unwrap();
+        assert!(expect(2, &["info", "del", path(&first)]).err.contains(reason));
+    }
     // what is not a table, and options of the computed comparison without its VEX file
     assert!(expect(2, &["info", "del", &sample("ramp.mex")]).err.starts_with("error: delay table"));
     assert!(expect(2, &["info", "del", "no-such.del"]).err.contains("cannot read the delay table"));

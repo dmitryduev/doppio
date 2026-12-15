@@ -813,14 +813,16 @@ crates/doppio-io/tests/data/EC094A_Ef.del  station Ef, version 0 (scan names, no
 
 A block is one phase centre of one scan. `--scans` lists every block with its start, length and
 rows; `--json` gives all of it as one document (`blocks`, `columns`, `step_s` as smallest, median
-and largest step). A file that is truncated or is no delay table is refused with exit code 2.
+and largest step). For pypride's layout, `scans` is null because there are no scan names.
+Truncated rows, non-finite values and time tags that fail to increase within a block give exit code 2.
 
 With a second table, or with `--vex`, the command compares. The rows of every scan and source are
 paired by time tag (to 1 us), and FILE minus the other table is summarised per block: rms and
 largest difference of delay, u, v, w and phase, the number of rows that share a tag, and the
 number of tags only the first or only the second table has. Blocks are paired by source and
 overlapping time span, so a table without scan names (pypride's layout) or with padding rows
-compares with one that has them; a block only one table has is a row without statistics.
+compares with one that has them. Matching scan starts (after padding) take precedence when
+neighbouring blocks overlap. A block only one table has is a row without statistics.
 
 ```
 $ doppio sfxc $VEX/GR035.vix -d $OUT/del --stations Hh --spacecraft mex --near-field 'M36*,MEXFLYBY' -q

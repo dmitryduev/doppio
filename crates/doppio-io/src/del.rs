@@ -75,6 +75,24 @@ impl DelScan {
     pub fn epoch(&self, i: usize) -> Epoch<Utc> {
         Epoch::new(self.mjd, self.time[i])
     }
+    /// Every time tag has six finite values. The correlator interpolates each column on a
+    /// strictly increasing grid, the same order used to compare two tables.
+    pub fn validate_rows(&self) -> Result<()> {
+        let bad = |reason: &str| {
+            Error::parse("SFXC delay table", format!("scan {:?}/{:?}: {reason}", self.scan, self.source))
+        };
+        let columns = self.columns();
+        if columns.iter().any(|c| c.len() != self.len()) {
+            return Err(bad("columns of unequal length"));
+        }
+        if columns.into_iter().flatten().any(|v| !v.is_finite()) {
+            return Err(bad("non-finite value"));
+        }
+        if self.time.windows(2).any(|pair| pair[1] <= pair[0]) {
+            return Err(bad("time does not increase"));
+        }
+        Ok(())
+    }
     fn columns(&self) -> [&Vec<f64>; 7] {
         [&self.time, &self.u, &self.v, &self.w, &self.delay, &self.phase, &self.amplitude]
     }
@@ -115,6 +133,8 @@ fn name_at(b: &[u8], at: usize) -> Result<(String, Option<u8>)> {
 
 impl DelTable {
     /// Read a `.del` file. Truncated or inconsistent input is an error (legacy readers stop silently).
+    /// Values must be finite and each block's time tags strictly increasing, as required for
+    /// interpolation in the correlator.
     pub fn parse(bytes: &[u8]) -> Result<DelTable> {
         let header_size = i32_at(bytes, 0)?;
         let (format, station_at) = match header_size {
@@ -170,13 +190,14 @@ impl DelTable {
                 scan.phase.push(row[5]);
                 scan.amplitude.push(row[6]);
             }
+            scan.validate_rows()?;
             table.scans.push(scan);
         }
         Ok(table)
     }
 
     /// Serialise the table. Fails if it cannot be represented: station code not two ASCII
-    /// characters, a name longer than 80 bytes, columns of unequal length, a scan name in a legacy
+    /// characters, a name longer than 80 bytes, invalid rows (see [`DelScan::validate_rows`]), a scan name in a legacy
     /// table, negative padding, or a data row with `t == 0` and `delay == 0` (the reader would take
     /// it for the end of the scan: shift the scan's `mjd` back by one day or drop the row).
     ///
@@ -214,10 +235,8 @@ impl DelTable {
             Ok(())
         };
         for scan in &self.scans {
+            scan.validate_rows()?;
             let columns = scan.columns();
-            if columns.iter().any(|c| c.len() != scan.len()) {
-                return Err(bad(format!("scan {:?}/{:?}: columns of unequal length", scan.scan, scan.source)));
-            }
             match self.format {
                 DelFormat::Legacy if !scan.scan.is_empty() => {
                     return Err(bad(format!("legacy tables have no scan-name field (scan {:?})", scan.scan)));

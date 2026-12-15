@@ -878,6 +878,9 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
 /// `station`; `source`), then `u`, `v`, `w` [m], `delay` [s], `phase` [rad] and `amplitude`.
 /// [`PRODUCT_KEY`] names the station and the header flavour.
 pub fn del_rows(table: &DelTable) -> Result<RecordBatch> {
+    for block in &table.scans {
+        block.validate_rows()?;
+    }
     let rows = || table.scans.iter().flat_map(|scan| (0..scan.len()).map(move |i| (scan, i)));
     let text =
         |f: fn(&DelScan) -> &str| -> ArrayRef { Arc::new(StringArray::from_iter_values(rows().map(|r| f(r.0)))) };

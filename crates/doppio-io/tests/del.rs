@@ -142,8 +142,10 @@ fn refuses_what_cannot_be_represented() {
     };
     assert!(broken(&|_| {}).is_ok());
     // a data row that the reader would take for the end-of-scan marker
-    assert!(broken(&|t| (t.scans[0].time[2], t.scans[0].delay[2]) = (0.0, 0.0)).is_err());
-    assert!(broken(&|t| t.scans[0].time[2] = 0.0).is_ok()); // t = 0 alone is fine
+    assert!(broken(&|t| (t.scans[0].time[0], t.scans[0].delay[0]) = (0.0, 0.0)).is_err());
+    assert!(broken(&|t| t.scans[0].time[0] = 0.0).is_ok()); // t = 0 alone is fine
+    assert!(broken(&|t| t.scans[0].time[2] = 0.0).is_err()); // out of order
+    assert!(broken(&|t| t.scans[0].phase[1] = f64::NAN).is_err());
     assert!(broken(&|t| t.station = "Eff".into()).is_err());
     assert!(broken(&|t| t.scans[0].source = "x".repeat(81)).is_err());
     assert!(broken(&|t| t.scans[0].source = "x".repeat(80)).is_ok());
