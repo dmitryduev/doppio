@@ -656,6 +656,7 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(config, m)?)?;
     m.add_function(wrap_pyfunction!(read_uplink, m)?)?;
     m.add_function(wrap_pyfunction!(table::read_parquet, m)?)?;
+    m.add_function(wrap_pyfunction!(table::read_del, m)?)?;
     m.add("BAND_CENTRE", planning::band_centres(py)?)?;
     m.add("PROPOSALS_VERSION", doppio::proposals::VERSION)?;
     m.add_function(wrap_pyfunction!(planning::spacecraft, m)?)?;
@@ -688,6 +689,7 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
         "config",
         "read_uplink",
         "read_parquet",
+        "read_del",
         "BAND_CENTRE",
         "PROPOSALS_VERSION",
         "spacecraft",

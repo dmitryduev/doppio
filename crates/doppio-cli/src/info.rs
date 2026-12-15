@@ -1,12 +1,14 @@
-//! `doppio info`: look up a station, a source, a body, or what a VEX file contains.
+//! `doppio info`: look up a station, a source, a body, what a VEX file contains, or what an SFXC
+//! delay table holds and how it differs from another one.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Subcommand;
 use doppio::doppio_core::{Body, Epoch, Error, Utc};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
+use doppio::doppio_io::{DelFormat, DelScan, DelTable};
 use doppio::doppio_station::station::{Station, YEAR};
 use doppio::doppio_station::{Source, SourceCatalog};
 use doppio::{Context, Target};
@@ -69,6 +71,37 @@ Examples:
         /// VEX file
         vex: PathBuf,
         /// List every scan
+        #[arg(long)]
+        scans: bool,
+    },
+    /// What an SFXC delay table (.del) holds, and how it differs from another or from doppio's own
+    #[command(after_help = "\
+Examples:
+  doppio info del GR035_Hh.del                  header, scans, span, step, range of every column
+  doppio info del GR035_Hh.del --scans          every scan block with its start and rows
+  doppio info del theirs/GR035_Hh.del del/GR035_Hh.del     two tables, scan by scan
+  doppio info del theirs/GR035_Hh.del --vex gr035.vix --spacecraft mex --near-field 'M36*'
+
+With OTHER or --vex the rows of every scan and source are paired by time tag, and FILE minus
+the other table is summarised: rms and largest difference of delay, u, v, w and phase, and the
+number of time tags only one of the two has. --vex computes the other table as `doppio sfxc`
+writes it, for the station, the scans, the header flavour and the step of FILE.")]
+    Del {
+        /// Delay table of one station
+        file: PathBuf,
+        /// A second delay table: FILE is compared with it
+        #[arg(conflicts_with = "vex")]
+        other: Option<PathBuf>,
+        /// VEX file of the experiment: FILE is compared with the table doppio computes
+        #[arg(long, value_name = "VEX")]
+        vex: Option<PathBuf>,
+        /// With --vex: the VEX sources that are a spacecraft, as for `doppio sfxc`
+        #[arg(long, value_delimiter = ',', value_name = "PATTERN[=TARGET]", requires = "vex")]
+        near_field: Vec<String>,
+        /// With --vex: ionosphere and solar plasma in the computed delays, as for `doppio sfxc`
+        #[arg(long, value_enum, value_name = "off|group|phase", requires = "vex")]
+        ionosphere: Option<products::Ionosphere>,
+        /// List every scan block
         #[arg(long)]
         scans: bool,
     },
@@ -375,11 +408,355 @@ fn experiment(global: &Global, vex: &std::path::Path, list_scans: bool) -> anyho
     Ok(0)
 }
 
+fn read_del(path: &Path) -> anyhow::Result<DelTable> {
+    let bytes =
+        std::fs::read(path).map_err(|e| usage(format!("cannot read the delay table {}: {e}", path.display())))?;
+    DelTable::parse(&bytes).map_err(|e| anyhow::Error::new(e).context(format!("delay table {}", path.display())))
+}
+
+/// The steps [s] between consecutive time tags of a scan: smallest, median, largest; `None` when
+/// no scan has two rows.
+fn steps(table: &DelTable) -> Option<[f64; 3]> {
+    let mut steps: Vec<f64> = table.scans.iter().flat_map(|s| s.time.windows(2).map(|w| w[1] - w[0])).collect();
+    steps.sort_by(f64::total_cmp);
+    Some([*steps.first()?, steps[steps.len() / 2], *steps.last()?])
+}
+
+/// A step to the microsecond: the tags of some writers carry rounding of that size.
+fn microseconds(step: f64) -> f64 {
+    (step * 1e6).round() / 1e6
+}
+
+/// One of the value columns of a scan block.
+type Column = fn(&DelScan) -> &Vec<f64>;
+
+/// What a delay table holds: header, scans and phase centres, span, step, range of every column.
+fn del_summary(global: &Global, path: &Path, table: &DelTable, list_scans: bool) -> anyhow::Result<u8> {
+    let (flavour, padding) = match table.format {
+        DelFormat::Legacy => ("legacy", 0),
+        DelFormat::V0 => ("v0", 0),
+        DelFormat::V1 { n_padding } => ("v1", n_padding),
+    };
+    let distinct = |name: fn(&DelScan) -> &str| {
+        let mut names: Vec<&str> = table.scans.iter().map(name).collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    };
+    let (scans, sources) = (distinct(|s| &s.scan), distinct(|s| &s.source));
+    let rows: usize = table.scans.iter().map(DelScan::len).sum();
+    // the blocks are in time order in every file seen, but nothing in the layout says so
+    let filled = || table.scans.iter().filter(|s| !s.is_empty());
+    let first = filled().map(|s| s.epoch(0)).min_by(|a, b| a.partial_cmp(b).unwrap());
+    let last = filled().map(|s| s.epoch(s.len() - 1)).max_by(|a, b| a.partial_cmp(b).unwrap());
+    let columns: [(&str, Column); 6] = [
+        ("u[m]", |s| &s.u),
+        ("v[m]", |s| &s.v),
+        ("w[m]", |s| &s.w),
+        ("delay[s]", |s| &s.delay),
+        ("phase[rad]", |s| &s.phase),
+        ("amplitude", |s| &s.amplitude),
+    ];
+    let range = |of: Column| {
+        let values = || table.scans.iter().flat_map(|s| of(s).iter().copied());
+        values().min_by(f64::total_cmp).zip(values().max_by(f64::total_cmp))
+    };
+    let mut out = output::stdout();
+    if global.json {
+        let blocks: Vec<_> = table
+            .scans
+            .iter()
+            .map(|s| {
+                let start = (!s.is_empty()).then(|| stamp(s.epoch(0)));
+                json!({ "scan": s.scan, "source": s.source, "start": start, "rows": s.len() })
+            })
+            .collect();
+        let ranges: serde_json::Map<String, serde_json::Value> = columns
+            .iter()
+            .map(|(name, of)| (name.split('[').next().unwrap().to_string(), json!(range(*of).map(|(a, b)| [a, b]))))
+            .collect();
+        let value = json!({
+            "file": path, "station": table.station, "format": flavour, "padding_s": padding,
+            "scans": scans.len(), "sources": sources, "rows": rows,
+            "start": first.map(stamp), "stop": last.map(stamp), "step_s": steps(table),
+            "columns": ranges, "blocks": blocks,
+        });
+        writeln!(out, "{}", serde_json::to_string_pretty(&value)?)?;
+        return Ok(0);
+    }
+    let layout = match table.format {
+        DelFormat::Legacy => "pypride's layout (3-byte header, no scan names)".to_string(),
+        DelFormat::V0 => "version 0 (scan names, no padding rows)".to_string(),
+        DelFormat::V1 { n_padding } => {
+            format!("version 1 (scan names, {n_padding} s of padding rows around every scan)")
+        }
+    };
+    writeln!(out, "{}  station {}, {layout}", path.display(), table.station)?;
+    let named = if table.format == DelFormat::Legacy { String::new() } else { format!("{} scans, ", scans.len()) };
+    writeln!(out, "  blocks  {} ({named}{} sources), {rows} rows", table.scans.len(), sources.len())?;
+    if let (Some(first), Some(last)) = (first, last) {
+        let step = match steps(table).map(|s| s.map(microseconds)) {
+            Some([a, median, b]) if a == b => format!(", a row every {median} s"),
+            Some([a, median, b]) => format!(", a row every {median} s (median; {a} to {b} s)"),
+            None => String::new(),
+        };
+        writeln!(out, "  span    {} .. {} UTC{step}", stamp(first), stamp(last))?;
+    }
+    let cells: Vec<Vec<String>> = columns
+        .iter()
+        .filter_map(|(name, of)| range(*of).map(|(a, b)| vec![format!("  {name}"), a.to_string(), b.to_string()]))
+        .collect();
+    writeln!(out)?;
+    output::table(&mut out, &["  column", "smallest", "largest"], &cells)?;
+    if list_scans {
+        let cells: Vec<Vec<String>> = table
+            .scans
+            .iter()
+            .map(|s| {
+                let start = if s.is_empty() { "-".into() } else { stamp(s.epoch(0)) };
+                let seconds = s.time.last().zip(s.time.first()).map_or("-".into(), |(b, a)| format!("{}", b - a));
+                vec![s.scan.clone(), s.source.clone(), start, seconds, s.len().to_string()]
+            })
+            .collect();
+        writeln!(out)?;
+        output::table(&mut out, &["scan", "source", "start", "seconds", "rows"], &cells)?;
+    }
+    Ok(0)
+}
+
+/// One scan and source of two delay tables: the rows that share a time tag, and the rest.
+struct Difference {
+    scan: String,
+    source: String,
+    /// Time tags that both tables have.
+    rows: usize,
+    /// Time tags that only the first, only the second table has.
+    only: [usize; 2],
+    /// Of first minus second over the shared tags: delay [s], u, v, w [m], phase [rad].
+    rms: [f64; 5],
+    max: [f64; 5],
+}
+
+/// Two delay tables, block by block. A block of the second belongs to a block of the first when
+/// it has the same source and their spans overlap (the pypride layout has no scan names to go
+/// by, and padding rows move the first tag); rows pair up when their time tags agree to 1 us.
+/// Blocks that only one table has come out with no shared rows.
+fn differences(first: &DelTable, second: &DelTable) -> Vec<Difference> {
+    // seconds from 0 h of one day for both tables: whole seconds stay exact
+    let day = first.scans.iter().chain(&second.scans).map(|s| s.mjd).min().unwrap_or(0);
+    let tags = |s: &DelScan| -> Vec<f64> { s.time.iter().map(|t| f64::from(s.mjd - day) * 86_400.0 + t).collect() };
+    let five = |s: &DelScan, i: usize| [s.delay[i], s.u[i], s.v[i], s.w[i], s.phase[i]];
+    let theirs: Vec<Vec<f64>> = second.scans.iter().map(tags).collect();
+    let mut taken = vec![false; second.scans.len()];
+    let mut out = Vec::new();
+    for a in &first.scans {
+        let ta = tags(a);
+        let partner = second.scans.iter().enumerate().find(|(k, b)| {
+            let overlap = ta.first().zip(ta.last()).zip(theirs[*k].first().zip(theirs[*k].last()));
+            !taken[*k] && b.source == a.source && overlap.is_some_and(|((a0, a1), (b0, b1))| a0 <= b1 && b0 <= a1)
+        });
+        let mut d = Difference {
+            scan: a.scan.clone(),
+            source: a.source.clone(),
+            rows: 0,
+            only: [a.len(), 0],
+            rms: [f64::NAN; 5],
+            max: [f64::NAN; 5],
+        };
+        if let Some((k, b)) = partner {
+            taken[k] = true;
+            // (the legacy layout has no scan name: take the other table's)
+            d.scan = if a.scan.is_empty() { b.scan.clone() } else { d.scan };
+            let (tb, mut i, mut j) = (&theirs[k], 0, 0);
+            let (mut squares, mut largest) = ([0.0f64; 5], [0.0f64; 5]);
+            while i < ta.len() && j < tb.len() {
+                if (ta[i] - tb[j]).abs() < 1e-6 {
+                    let (x, y) = (five(a, i), five(b, j));
+                    for c in 0..5 {
+                        squares[c] += (x[c] - y[c]).powi(2);
+                        largest[c] = largest[c].max((x[c] - y[c]).abs());
+                    }
+                    (d.rows, i, j) = (d.rows + 1, i + 1, j + 1);
+                } else if ta[i] < tb[j] {
+                    i += 1;
+                } else {
+                    j += 1;
+                }
+            }
+            d.only = [ta.len() - d.rows, tb.len() - d.rows];
+            if d.rows > 0 {
+                (d.rms, d.max) = (squares.map(|s| (s / d.rows as f64).sqrt()), largest);
+            }
+        }
+        out.push(d);
+    }
+    for (b, _) in second.scans.iter().zip(&taken).filter(|(_, taken)| !**taken) {
+        out.push(Difference {
+            scan: b.scan.clone(),
+            source: b.source.clone(),
+            rows: 0,
+            only: [0, b.len()],
+            rms: [f64::NAN; 5],
+            max: [f64::NAN; 5],
+        });
+    }
+    out
+}
+
+/// The table doppio computes for the station of `table` on its grid, as `doppio sfxc` writes it:
+/// the scans the table names (every scan of the station where the layout has no scan names), its
+/// header flavour and its step.
+fn computed(
+    global: &Global,
+    table: &DelTable,
+    vex: &Path,
+    near_field: &[String],
+    ionosphere: Option<products::Ionosphere>,
+) -> anyhow::Result<DelTable> {
+    let mut exp = products::read_vex(vex)?;
+    if table.format != DelFormat::Legacy {
+        exp.scans.retain(|s| table.scans.iter().any(|block| block.scan == s.name));
+    }
+    if exp.scans.is_empty() {
+        return Err(usage(format!(
+            "none of the scans of the delay table is in {}: is it the schedule of this experiment?",
+            vex.display()
+        )));
+    }
+    let config = global.config()?;
+    // version 1 is on a 1 s grid by definition; the others say their step themselves
+    let step = if matches!(table.format, DelFormat::V1 { .. }) { None } else { steps(table) };
+    let select = products::Select {
+        stations: vec![table.station.clone()],
+        scan: Vec::new(),
+        step: step.map(|[_, median, _]| microseconds(median)).filter(|s| *s > 0.0),
+        near_field: near_field.to_vec(),
+        frequency: None,
+    };
+    let mut plan = select.plan(&mut exp, &config, 1.0)?;
+    let (config, dispersive) = products::for_tables(config, &mut plan, table.format, ionosphere);
+    let ctx = products::context(global, config, &exp, plan.padding)?;
+    let delays = doppio::delays(&ctx, &exp, &plan)?;
+    let mine = doppio::del_tables(&delays, table.format, dispersive)?.into_iter().next().ok_or_else(|| {
+        usage(format!("station {} takes part in none of the scans of {}", table.station, vex.display()))
+    })?;
+    let near = output::bools(&delays, "near_field")?.iter().filter(|&&n| n).count();
+    let summary =
+        format!("{}: {} delays of {} ({near} near field) computed", exp.name, delays.num_rows(), mine.station);
+    products::notes(global, &ctx, &summary);
+    products::near_field_note(global, &ctx, &exp, &plan, near);
+    Ok(mine)
+}
+
+/// How the delay table `first` (read from `file`) differs from `second`, block by block.
+fn del_differences(
+    global: &Global,
+    file: &Path,
+    first: &DelTable,
+    name: &str,
+    second: &DelTable,
+) -> anyhow::Result<u8> {
+    let all = differences(first, second);
+    let mut out = output::stdout();
+    let quantities = ["delay", "u", "v", "w", "phase"];
+    if global.json {
+        let scans: Vec<_> = all
+            .iter()
+            .map(|d| {
+                // NaN (no shared row) is null in JSON
+                let mut value = json!({
+                    "scan": d.scan, "source": d.source, "rows": d.rows,
+                    "tags_only_first": d.only[0], "tags_only_second": d.only[1],
+                });
+                for (c, name) in quantities.iter().enumerate() {
+                    value[*name] = json!({ "rms": d.rms[c], "max": d.max[c] });
+                }
+                value
+            })
+            .collect();
+        let value =
+            json!({ "first": file, "second": name, "stations": [first.station, second.station], "scans": scans });
+        writeln!(out, "{}", serde_json::to_string_pretty(&value)?)?;
+    } else {
+        // delays in picoseconds, the rest as the file has it
+        let show = |x: f64, factor: f64, decimals: usize| match x.is_nan() {
+            true => "-".to_string(),
+            false => format!("{:.decimals$}", x * factor),
+        };
+        let cells: Vec<Vec<String>> = all
+            .iter()
+            .map(|d| {
+                let mut row = vec![d.scan.clone(), d.source.clone(), d.rows.to_string()];
+                for (c, (factor, decimals)) in
+                    [(1e12, 3), (1.0, 3), (1.0, 3), (1.0, 3), (1.0, 6)].into_iter().enumerate()
+                {
+                    row.extend([show(d.rms[c], factor, decimals), show(d.max[c], factor, decimals)]);
+                }
+                row.extend(d.only.map(|n| n.to_string()));
+                row
+            })
+            .collect();
+        let header = [
+            "scan",
+            "source",
+            "rows",
+            "delay rms[ps]",
+            "max[ps]",
+            "u rms[m]",
+            "max[m]",
+            "v rms[m]",
+            "max[m]",
+            "w rms[m]",
+            "max[m]",
+            "phase rms[rad]",
+            "max[rad]",
+            "only first",
+            "only second",
+        ];
+        output::table(&mut out, &header, &cells)?;
+    }
+    out.flush()?;
+    if !global.quiet {
+        let largest = |c: usize| all.iter().map(|d| d.max[c]).filter(|x| !x.is_nan()).fold(0.0, f64::max);
+        eprintln!(
+            "{} minus {name}: {} rows of {} scan blocks share a time tag, {} tags only in the first, {} only in the \
+             second; largest differences: delay {:.3} ps, u {:.3} m, v {:.3} m, w {:.3} m, phase {:.6} rad",
+            file.display(),
+            all.iter().map(|d| d.rows).sum::<usize>(),
+            all.iter().filter(|d| d.rows > 0).count(),
+            all.iter().map(|d| d.only[0]).sum::<usize>(),
+            all.iter().map(|d| d.only[1]).sum::<usize>(),
+            largest(0) * 1e12,
+            largest(1),
+            largest(2),
+            largest(3),
+            largest(4),
+        );
+        if first.station != second.station {
+            eprintln!("note: the tables are of different stations: {} and {}", first.station, second.station);
+        }
+    }
+    Ok(0)
+}
+
 pub fn run(global: &Global, command: &Info) -> anyhow::Result<u8> {
     match command {
         Info::Station { name, epoch } => station(global, name.as_deref(), epoch.unwrap_or_else(now)),
         Info::Source { name } => source(global, name.as_deref()),
         Info::Body { name, epoch } => body(global, name, epoch.unwrap_or_else(now)),
         Info::Experiment { vex, scans } => experiment(global, vex, *scans),
+        Info::Del { file, other, vex, near_field, ionosphere, scans } => {
+            let first = read_del(file)?;
+            match (other, vex) {
+                (Some(other), _) => {
+                    del_differences(global, file, &first, &other.display().to_string(), &read_del(other)?)
+                }
+                (None, Some(vex)) => {
+                    let mine = computed(global, &first, vex, near_field, *ionosphere)?;
+                    del_differences(global, file, &first, &format!("doppio's table for {}", vex.display()), &mine)
+                }
+                (None, None) => del_summary(global, file, &first, *scans),
+            }
+        }
     }
 }

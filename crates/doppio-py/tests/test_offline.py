@@ -2,7 +2,9 @@
 
 import ast
 import datetime
+import functools
 import inspect
+import json
 import pathlib
 import re
 import tomllib
@@ -101,6 +103,31 @@ def test_read_uplink():
             assert start < stop and 7.1e9 < f0 < 7.2e9 and abs(rate) < 1e4
     # DSS-14 was ramping during the fly-by
     assert any(rate != 0.0 for *_, rate in ramps["DSS14"])
+
+
+def test_read_del(tmp_path):
+    """A real table against the decode of tools/oracle/io_del.py (struct, no doppio in it)."""
+    pa = pytest.importorskip("pyarrow")
+    oracle = json.loads((CRATES / "doppio-io" / "tests" / "fixtures" / "del.json").read_text())["real"]
+    table = doppio.read_del(IO_DATA / "EC094A_Ef.del")
+    assert table.column_names == ["mjd", "sec", "scan", "station", "source", "u", "v", "w", "delay", "phase", "amplitude"]
+    t = pa.table(table)
+    assert t.num_rows == len(table) == oracle["n_rows"]
+    assert t.schema.metadata[b"doppio.product"] == b"SFXC delay table of Ef, V0"
+    blocks = [(b["scan"], b["source"]) for b in oracle["scans"] for _ in range(b["n"])]
+    assert list(zip(t["scan"].to_pylist(), t["source"].to_pylist())) == blocks
+    assert set(t["station"].to_pylist()) == {"Ef"}
+    # the same doubles summed in the same order; the first row of the file is 14:00:00 UTC
+    assert functools.reduce(lambda total, delay: total + delay, t["delay"].to_pylist()) == oracle["delay_sum"]
+    first = [t[name][0].as_py() for name in ("mjd", "sec", "u", "v", "w", "delay", "phase", "amplitude")]
+    assert first == [oracle["scans"][0]["mjd"], *oracle["scans"][0]["first"]] and first[:2] == [60236, 50400.0]
+    # a file carries no provenance, and what is not a delay table is refused by name
+    assert table.provenance["files"] == [] and table.provenance["config_toml"] == ""
+    (tmp_path / "not.del").write_bytes(b"\x05\x00\x00\x00 not a delay table")
+    with pytest.raises(ValueError, match="SFXC delay table: unsupported header size 5"):
+        doppio.read_del(tmp_path / "not.del")
+    with pytest.raises(FileNotFoundError):
+        doppio.read_del(tmp_path / "missing.del")
 
 
 def test_missing_data_is_an_error_that_says_what_to_get(tmp_path):

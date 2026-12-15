@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayIterator, ArrayRef, RecordBatch, StructArray};
 use arrow_schema::Field;
-use doppio::doppio_io::DelFormat;
+use doppio::doppio_io::{DelFormat, DelTable};
 use doppio::{Config, Dispersive, Provenance};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -188,4 +188,15 @@ impl Table {
 pub fn read_parquet(py: Python, path: PathBuf) -> PyResult<Table> {
     let (batch, provenance) = py.detach(|| doppio::read_parquet(&path)).map_err(err)?;
     Ok(Table { batch, provenance })
+}
+
+/// Read an SFXC delay table (`.del`: version 1, version 0 or pypride's layout), whoever wrote it.
+/// One row per time tag: `mjd`, `sec` (UTC), `scan` (empty in pypride's layout, which has no scan
+/// names), `station`, `source`, `u`, `v`, `w` [m], `delay` [s], `phase` [rad], `amplitude`. The
+/// schema metadata `doppio.product` names the station and the header flavour. A `.del` file
+/// carries no provenance, so that of the table is empty.
+#[pyfunction]
+pub fn read_del(py: Python, path: PathBuf) -> PyResult<Table> {
+    let batch = py.detach(|| doppio::del_rows(&DelTable::parse(&std::fs::read(&path)?)?)).map_err(err)?;
+    Ok(Table { batch, provenance: Provenance::default() })
 }

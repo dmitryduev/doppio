@@ -346,6 +346,12 @@ def read_uplink(table: str | os.PathLike[str]) -> dict[str, list[tuple[MjdSec, M
 def read_parquet(path: str | os.PathLike[str]) -> Table:
     """A Parquet file written by ``Table.write_parquet`` or by the Rust pipeline."""
 
+def read_del(path: str | os.PathLike[str]) -> Table:
+    """An SFXC delay table (``.del``: version 1, version 0 or pypride's layout), whoever wrote it.
+    One row per time tag: ``mjd``, ``sec`` (UTC), ``scan`` (empty in pypride's layout), ``station``,
+    ``source``, ``u``, ``v``, ``w`` [m], ``delay`` [s], ``phase`` [rad], ``amplitude``. The provenance
+    is empty: the file carries none."""
+
 def spacecraft(*, horizons: bool = False, config: ConfigLike = None) -> list[dict[str, Any]]:
     """The spacecraft library: the curated table; with ``horizons=True`` also every other spacecraft
     JPL Horizons has a trajectory for (needs the data store)."""

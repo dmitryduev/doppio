@@ -21,22 +21,22 @@ const PS: f64 = 1e12;
 pub struct Select {
     /// Stations to include: VEX codes or site names [default: all]
     #[arg(short, long, value_delimiter = ',', value_name = "STATION")]
-    stations: Vec<String>,
+    pub stations: Vec<String>,
     /// Scans to include [default: all]
     #[arg(long, value_delimiter = ',', value_name = "SCAN")]
-    scan: Vec<String>,
+    pub scan: Vec<String>,
     /// Seconds between rows [default: 1; museum: 60]
     #[arg(long, value_name = "SECONDS", value_parser = positive)]
-    step: Option<f64>,
+    pub step: Option<f64>,
     /// VEX sources that are a spacecraft or a planet, not a far-field source. A trailing `*`
     /// matches any ending; TARGET may be left out when there is one spacecraft. A source named
     /// like the spacecraft needs no mapping. Use @target only when all VEX sources marked
     /// `source_type = target` refer to the same spacecraft
     #[arg(long, value_delimiter = ',', value_name = "PATTERN[=TARGET]")]
-    near_field: Vec<String>,
+    pub near_field: Vec<String>,
     /// Frequency [Hz] of ionosphere and solar plasma [default: centre of the station's channels]
     #[arg(long, value_name = "HZ", value_parser = positive)]
-    frequency: Option<f64>,
+    pub frequency: Option<f64>,
 }
 
 /// A frequency, step or count interval: a positive, finite number (0 and NaN used to give NaN
@@ -209,7 +209,7 @@ enum Format {
 
 /// What the delay column of the tables does with ionosphere and solar plasma.
 #[derive(Clone, Copy, ValueEnum)]
-enum Ionosphere {
+pub enum Ionosphere {
     /// Left out: geometry, troposphere and antenna terms only (no ionosphere maps are read)
     Off,
     /// Group sign: right for the sample shift, wrong for the fringe phase (what pypride wrote)
@@ -323,7 +323,7 @@ pub fn context(global: &Global, config: Config, exp: &Experiment, margin: f64) -
 }
 
 /// What a user must know about a run that the numbers do not show: on stderr unless `--quiet`.
-fn notes(global: &Global, ctx: &Context, summary: &str) {
+pub fn notes(global: &Global, ctx: &Context, summary: &str) {
     if global.quiet {
         return;
     }
@@ -390,7 +390,7 @@ const NO_STATION: &str = "none of the selected stations takes part in the select
 /// A spacecraft was configured but no VEX source was mapped to it: say so, with the source names.
 /// Not where the schedule marks sources `source_type = target`: the library notes what became of
 /// those.
-fn near_field_note(global: &Global, ctx: &Context, exp: &Experiment, plan: &Plan, near: usize) {
+pub fn near_field_note(global: &Global, ctx: &Context, exp: &Experiment, plan: &Plan, near: usize) {
     let marked = exp.scans.iter().flat_map(|s| &s.sources).any(|name| exp.source(name).is_ok_and(|s| s.is_target()));
     if near == 0 && !marked && plan.near_field.is_empty() && !ctx.spacecraft().is_empty() && !global.quiet {
         let mut sources: Vec<&str> = exp.scans.iter().flat_map(|s| &s.sources).map(String::as_str).collect();
@@ -535,6 +535,25 @@ pub fn without_media(mut config: Config, troposphere: bool) -> Config {
     config
 }
 
+/// What SFXC tables of a header flavour are computed with: its padding in the plan, the choice
+/// for the dispersive terms, and a configuration without them when none goes into the tables.
+pub fn for_tables(
+    config: Config,
+    plan: &mut Plan,
+    format: DelFormat,
+    ionosphere: Option<Ionosphere>,
+) -> (Config, Dispersive) {
+    plan.padding = if let DelFormat::V1 { n_padding } = format { n_padding.into() } else { 0.0 };
+    let dispersive = match ionosphere {
+        Some(Ionosphere::Off) => Dispersive::Off,
+        Some(Ionosphere::Group) => Dispersive::Group,
+        Some(Ionosphere::Phase) => Dispersive::Phase,
+        None => Dispersive::of(&config),
+    };
+    // nothing dispersive goes into the tables: do not ask the store for ionosphere maps
+    (if dispersive == Dispersive::Off { without_media(config, false) } else { config }, dispersive)
+}
+
 pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
     let mut exp = read_vex(&args.vex)?;
     let config = global.config()?;
@@ -545,15 +564,7 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
         Format::V0 => DelFormat::V0,
         Format::Legacy => DelFormat::Legacy,
     };
-    plan.padding = if let DelFormat::V1 { n_padding } = format { n_padding.into() } else { 0.0 };
-    let dispersive = match args.ionosphere {
-        Some(Ionosphere::Off) => Dispersive::Off,
-        Some(Ionosphere::Group) => Dispersive::Group,
-        Some(Ionosphere::Phase) => Dispersive::Phase,
-        None => Dispersive::of(&config),
-    };
-    // nothing dispersive goes into the tables: do not ask the store for ionosphere maps
-    let config = if dispersive == Dispersive::Off { without_media(config, false) } else { config };
+    let (config, dispersive) = for_tables(config, &mut plan, format, args.ionosphere);
     let ctx = context(global, config, &exp, plan.padding)?;
     let started = Instant::now();
     let delays = {

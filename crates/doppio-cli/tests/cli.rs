@@ -112,6 +112,7 @@ fn help_names_every_command_and_the_exit_codes() {
         &["info", "source"],
         &["info", "body"],
         &["info", "experiment"],
+        &["info", "del"],
         &["museum"],
         &["config", "init"],
         &["config", "show"],
@@ -264,6 +265,82 @@ fn info_experiment_is_the_vex_file() {
         assert!(line.contains(&st.site_name) && line.split_whitespace().any(|w| w == scans.to_string()), "{line}");
     }
     assert_eq!(text.lines().filter(|l| l.starts_with("No0")).count(), exp.scans.len());
+}
+
+/// `info del`: a real table as the reader has it, and a second one that differs from it in known
+/// ways, in pypride's layout (no scan names: the blocks pair up by source and time).
+#[test]
+fn info_del_is_the_table_and_its_differences() {
+    let file = sample("EC094A_Ef.del");
+    let table = DelTable::parse(&std::fs::read(&file).unwrap()).unwrap();
+    let info = json(&expect(0, &["info", "del", &file, "--json"]).out);
+    let count = |key: &str| info[key].as_array().unwrap().len();
+    assert_eq!(
+        (info["station"].as_str(), info["format"].as_str(), info["rows"].as_u64()),
+        (Some("Ef"), Some("v0"), Some(541))
+    );
+    assert_eq!((info["scans"].as_u64(), count("sources"), count("blocks")), (Some(34), 18, table.scans.len()));
+    assert_eq!(
+        (info["start"].as_str(), info["blocks"][33]["rows"].as_u64()),
+        (Some("2023-10-19T14:00:00.000"), Some(19))
+    );
+    // 10 s rows; one scan of this file has a tag 83 ms off the grid
+    let step = |k: usize| info["step_s"][k].as_f64().unwrap();
+    assert!((step(1) - 10.0).abs() < 1e-6 && step(0) < 9.92 && step(2) < 10.000_001, "{}", info["step_s"]);
+    let delays = || table.scans.iter().flat_map(|s| s.delay.iter().copied());
+    let range = [delays().min_by(f64::total_cmp).unwrap(), delays().max_by(f64::total_cmp).unwrap()];
+    assert_eq!(info["columns"]["delay"], serde_json::json!(range));
+    assert_eq!(info["columns"]["u"], serde_json::json!([0.0, 0.0])); // its writer left u, v, w empty
+    let text = expect(0, &["info", "del", &file, "--scans"]).out;
+    assert!(text.contains("station Ef, version 0") && text.contains("(34 scans, 18 sources), 541 rows"), "{text}");
+    assert_eq!(text.lines().filter(|l| l.starts_with("No0")).count(), 34);
+
+    let mut other = table.clone();
+    other.format = DelFormat::Legacy;
+    other.scans.iter_mut().for_each(|s| s.scan.clear());
+    other.scans[0].delay.iter_mut().for_each(|d| *d -= 1e-9);
+    (other.scans[1].u[3], other.scans[1].phase[0]) = (-2.0, 0.5);
+    let s = &mut other.scans[2];
+    for column in [&mut s.time, &mut s.u, &mut s.v, &mut s.w, &mut s.delay, &mut s.phase, &mut s.amplitude] {
+        column.pop();
+    }
+    other.scans[3].mjd += 1; // the same source a day later: another block
+    other.scans.truncate(33);
+    let dir = scratch("info-del");
+    let second = dir.join("other.del");
+    std::fs::write(&second, other.to_bytes(false).unwrap()).unwrap();
+    let run = expect(0, &["info", "del", &file, path(&second), "--json"]);
+    let scans = json(&run.out)["scans"].as_array().unwrap().clone();
+    assert_eq!(scans.len(), 35);
+    let rows = |k: usize| ["rows", "tags_only_first", "tags_only_second"].map(|key| scans[k][key].as_u64().unwrap());
+    let value = |k: usize, column: &str, what: &str| scans[k][column][what].as_f64().unwrap();
+    // +1 ns on every row of the first block; the scan name comes from the table that has one
+    assert_eq!((scans[0]["scan"].as_str(), rows(0)), (Some("No0001"), [13, 0, 0]));
+    assert!((value(0, "delay", "rms") - 1e-9).abs() < 1e-17 && (value(0, "delay", "max") - 1e-9).abs() < 1e-17);
+    assert_eq!((value(0, "u", "max"), value(0, "phase", "rms")), (0.0, 0.0));
+    // one row of 19 is off by 2 m in u, one by -0.5 rad in phase
+    assert_eq!(
+        (rows(1), value(1, "u", "max"), value(1, "phase", "max"), value(1, "delay", "max")),
+        ([19, 0, 0], 2.0, 0.5, 0.0)
+    );
+    assert!((value(1, "u", "rms") - 2.0 / 19f64.sqrt()).abs() < 1e-12);
+    // a row less, a block a day off (unpaired on both sides, no statistics), a block that is not there
+    assert_eq!((rows(2), rows(3), rows(33)), ([18, 1, 0], [0, 13, 0], [0, 19, 0]));
+    assert_eq!(
+        (rows(34), scans[34]["source"].as_str(), &scans[3]["delay"]["rms"]),
+        ([0, 0, 13], Some("141300"), &Value::Null)
+    );
+    assert!(run.err.contains("33 tags only in the first, 13 only in the second"), "{}", run.err);
+    // for people: picoseconds, and `-` where no row is shared
+    let text = expect(0, &["info", "del", path(&second), &file]).out;
+    let line = |start: &str| text.lines().find(|l| l.starts_with(start)).unwrap_or_else(|| panic!("{start}: {text}"));
+    assert!(line("No0001  J1800+3848").contains("  1000.000  1000.000  "), "{text}");
+    let unpaired = ["No0004", "141300", "0"].into_iter().chain(["-"; 10]).chain(["0", "13"]);
+    assert!(line("No0004  141300").split_whitespace().eq(unpaired), "{text}");
+    // what is not a table, and options of the computed comparison without its VEX file
+    assert!(expect(2, &["info", "del", &sample("ramp.mex")]).err.starts_with("error: delay table"));
+    assert!(expect(2, &["info", "del", "no-such.del"]).err.contains("cannot read the delay table"));
+    assert!(expect(2, &["info", "del", &file, "--near-field", "M36*"]).err.contains("--vex"));
 }
 
 #[test]
@@ -691,6 +768,27 @@ fn sfxc_delay_tables() {
         assert_eq!(table.scans[0].time[k + 1], column("sec")[k]);
     }
     // the record beside the tables says what they are and has no ionosphere map
+    // `info del --vex` computes the same table again, on the grid of the file: nothing differs,
+    // until the comparison is asked for the ionosphere that the file does not have
+    let vex = sample("GR035.vix");
+    let against = |more: &[&str]| {
+        let file = dir.join("GR035_Hh.del");
+        let args = cat(&[&["info", "del", path(&file), "--vex", &vex, "--json"], &MEX, more]);
+        json(&expect(0, &cat(&[&args, &["--data-dir", &store, "--offline"]])).out)["scans"].as_array().unwrap().clone()
+    };
+    for (choice, expected) in [(&[][..], [0.0, 0.0]), (&["--ionosphere", "group"], [1e-11, 1e-8])] {
+        let scans = against(choice);
+        assert_eq!(scans.len(), 2, "{choice:?}");
+        for (scan, name) in scans.iter().zip(SCANS) {
+            assert_eq!(
+                (scan["scan"].as_str(), scan["rows"].as_u64(), scan["tags_only_second"].as_u64()),
+                (Some(name), Some(123), Some(0))
+            );
+            assert_eq!(scan["u"]["max"].as_f64(), Some(0.0));
+        }
+        let largest = scans[0]["delay"]["max"].as_f64().unwrap();
+        assert!(expected[0] <= largest && largest <= expected[1], "{choice:?}: {largest} outside {expected:?}");
+    }
     let record = json(&std::fs::read_to_string(dir.join("GR035.provenance.json")).unwrap());
     let note = record["notes"].as_array().unwrap().last().unwrap().as_str().unwrap().to_string();
     assert!(note.contains("dispersive terms Off") && note.contains("(\"M36*\", \"mex\")"), "{note}");

@@ -873,6 +873,48 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
     Ok(tables.into_iter().map(|(t, _)| t).collect())
 }
 
+/// The rows of an SFXC delay table as an Arrow table, whoever wrote the file: the key columns of
+/// every product (`mjd`, `sec`: the UTC of the time tag; `scan`, empty in the legacy layout;
+/// `station`; `source`), then `u`, `v`, `w` [m], `delay` [s], `phase` [rad] and `amplitude`.
+/// [`PRODUCT_KEY`] names the station and the header flavour.
+pub fn del_rows(table: &DelTable) -> Result<RecordBatch> {
+    let rows = || table.scans.iter().flat_map(|scan| (0..scan.len()).map(move |i| (scan, i)));
+    let text =
+        |f: fn(&DelScan) -> &str| -> ArrayRef { Arc::new(StringArray::from_iter_values(rows().map(|r| f(r.0)))) };
+    let mut columns: Vec<(Field, ArrayRef)> = vec![
+        (
+            Field::new("mjd", DataType::Int32, false),
+            Arc::new(Int32Array::from_iter_values(rows().map(|(scan, i)| scan.epoch(i).day()))),
+        ),
+        (
+            Field::new("sec", DataType::Float64, false),
+            Arc::new(Float64Array::from_iter_values(rows().map(|(scan, i)| scan.epoch(i).sec()))),
+        ),
+        (Field::new("scan", DataType::Utf8, false), text(|scan| &scan.scan)),
+        (
+            Field::new("station", DataType::Utf8, false),
+            Arc::new(StringArray::from_iter_values(rows().map(|_| table.station.as_str()))),
+        ),
+        (Field::new("source", DataType::Utf8, false), text(|scan| &scan.source)),
+    ];
+    let value = |name: &str, of: fn(&DelScan) -> &Vec<f64>| -> (Field, ArrayRef) {
+        let column = Float64Array::from_iter_values(rows().map(|(scan, i)| of(scan)[i]));
+        (Field::new(name, DataType::Float64, false), Arc::new(column))
+    };
+    columns.extend([
+        value("u", |s| &s.u),
+        value("v", |s| &s.v),
+        value("w", |s| &s.w),
+        value("delay", |s| &s.delay),
+        value("phase", |s| &s.phase),
+        value("amplitude", |s| &s.amplitude),
+    ]);
+    let (fields, arrays): (Vec<Field>, Vec<ArrayRef>) = columns.into_iter().unzip();
+    let product = format!("SFXC delay table of {}, {:?}", table.station, table.format);
+    RecordBatch::try_new(Arc::new(Schema::new_with_metadata(fields, [(PRODUCT_KEY, product)])), arrays)
+        .map_err(|e| Error::Other(format!("arrow: {e}")))
+}
+
 /// `dir/name` for a file named after input text (the experiment name and the station codes of a
 /// VEX file): `name` must be one plain path component, or the file would land outside `dir`.
 pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf> {

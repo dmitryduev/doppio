@@ -69,7 +69,7 @@ Commands:
   sfxc      The delay tables (.del) the SFXC correlator needs, one per station
   fringe    Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
   plan      Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
-  info      Look things up: a station, a source, a solar-system body, a VEX experiment
+  info      Look things up: a station, a source, a solar-system body, a VEX experiment, a delay table
   museum    The legacy-defect registry: what pypride got wrong, and what each defect is worth
   config    The configuration: write a commented reference, show what is in force
   help      Print this message or the help of the given subcommand(s)
@@ -791,6 +791,62 @@ spacecraft. It needs the ephemeris, leap seconds and EOP for the epoch in the st
 epoch, now, needs `eop/finals2000A.all`, which is in the `core` pack). For comparison, the GR035
 schedule points its fly-by scan of 07:16 at 12h40m59.6s, -02d04'55.0".
 
+### info del
+
+What an SFXC delay table holds, whoever wrote it (version 1, version 0 and pypride's layout are
+read). This one was written by the Python 3 pyPRIDE (blocks captured on 2026-12-15):
+
+```
+$ doppio info del $VEX/EC094A_Ef.del
+crates/doppio-io/tests/data/EC094A_Ef.del  station Ef, version 0 (scan names, no padding rows)
+  blocks  34 (34 scans, 18 sources), 541 rows
+  span    2023-10-19T14:00:00.000 .. 2023-10-19T16:01:00.000 UTC, a row every 10 s (median; 9.916667 to 10 s)
+
+  column                   smallest               largest
+  u[m]                            0                     0
+  v[m]                            0                     0
+  w[m]                            0                     0
+  delay[s]    -0.020023526175394588  -0.00559962252025346
+  phase[rad]                      0                     0
+  amplitude                       1                     1
+```
+
+A block is one phase centre of one scan. `--scans` lists every block with its start, length and
+rows; `--json` gives all of it as one document (`blocks`, `columns`, `step_s` as smallest, median
+and largest step). A file that is truncated or is no delay table is refused with exit code 2.
+
+With a second table, or with `--vex`, the command compares. The rows of every scan and source are
+paired by time tag (to 1 us), and FILE minus the other table is summarised per block: rms and
+largest difference of delay, u, v, w and phase, the number of rows that share a tag, and the
+number of tags only the first or only the second table has. Blocks are paired by source and
+overlapping time span, so a table without scan names (pypride's layout) or with padding rows
+compares with one that has them; a block only one table has is a row without statistics.
+
+```
+$ doppio sfxc $VEX/GR035.vix -d $OUT/del --stations Hh --spacecraft mex --near-field 'M36*,MEXFLYBY' -q
+station  file                                scans   rows
+Hh       target/doppio-out/del/GR035_Hh.del    249  31377
+$ doppio info del $OUT/del/GR035_Hh.del --vex $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' --ionosphere group
+scan    source      rows  delay rms[ps]   max[ps]  u rms[m]  max[m]  v rms[m]  max[m]  w rms[m]  max[m]  phase rms[rad]  max[rad]  only first  only second
+No0122  J1232-0224   123        969.844   974.248     0.000   0.000     0.000   0.000     0.000   0.000        0.000000  0.000000           0            0
+No0123  M362-2250    123        969.784   974.089     0.000   0.000     0.000   0.000     0.000   0.000        0.000000  0.000000           0            0
+...
+No0369  J1232-0224   123       2266.918  2275.241     0.000   0.000     0.000   0.000     0.000   0.000        0.000000  0.000000           0            0
+No0370  M363-0940    123       2235.013  2244.290     0.000   0.000     0.000   0.000     0.000   0.000        0.000000  0.000000           0            0
+GR035: 31377 delays of Hh (11736 near field) computed; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
+target/doppio-out/del/GR035_Hh.del minus doppio's table for crates/doppio-io/tests/data/GR035.vix: 31377 rows of 249 scan blocks share a time tag, 0 tags only in the first, 0 only in the second; largest differences: delay 2275.241 ps, u 0.000 m, v 0.000 m, w 0.000 m, phase 0.000000 rad
+```
+
+`--vex` computes the other table as `doppio sfxc` writes it, for the station of FILE, the scans it
+names (every scan of the station where the layout has no scan names), its header flavour and its
+step (the median one, to the microsecond; 1 s with the padding of the header for version 1), with
+`--near-field` and `--ionosphere` as for `sfxc` and the configuration of the global options. The
+file above has no ionosphere in its delays, so against a table computed with `--ionosphere group`
+the difference is the ionospheric group delay at Hartebeesthoek, 0.97 to 2.28 ns; without the
+option every difference is 0. Two files compare the same way: `doppio info del theirs.del
+mine.del`. This is the tool for setting doppio's tables beside those of another program; the exit
+code is 0 whatever the differences are.
+
 ## museum
 
 The registry of what pypride got wrong or used that has since been superseded: 33 defects, each
@@ -1164,13 +1220,15 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
 
 ## What is checked
 
-`cargo test -p doppio-cli` drives the built binary (26 tests):
+`cargo test -p doppio-cli` drives the built binary (27 tests):
 
 * always: the help of every command, exit codes of mistakes (also `--count 0`, `--frequency=inf`,
   `--turnaround 0`), `config init` / `show` against `Config::default()` and `Config::legacy()`,
   a legacy dump edited against one of its ids (refused), the configuration hash with and without
   `--data-dir` / `--offline`, the museum against the registry, `info experiment`
-  against the parsed VEX file, `fringe` on the GR035 calibrator against frifit's text file, `info station` / `source` against published coordinates
+  against the parsed VEX file, `info del` on a real table against the reader and on a second
+  table that differs from it in known ways (1 ns in one block, 2 m in one row, a row less, a
+  block a day off, a block missing, no scan names), `fringe` on the GR035 calibrator against frifit's text file, `info station` / `source` against published coordinates
   (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed and a missing
   file, `data update` on an empty store, offline (refused), on a store with a fresh file and one
   placed by hand (both listed, nothing fetched) and with a stale file whose download fails
@@ -1184,7 +1242,8 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
   `uvw --legacy all` reads no media file and records a configuration that loads again, the
   `.del` tables read back equal the 1-s delay table under each `--ionosphere` choice (off: `delay`
   minus `ionosphere`; group, also through the legacy id: `delay`; phase: `phase_delay`) and their
-  provenance names the choice, three-way Doppler from the uplink table equals
+  provenance names the choice, `info del --vex` on such a table finds no difference and with
+  `--ionosphere group` the ionosphere, three-way Doppler from the uplink table equals
   the library's and a constant uplink at the table's frequency agrees to 1 mHz, the museum measures
   `double-shapiro` (near field only), `earth-shapiro` and `shapiro-rate-bracket`, and `info body
   mex` lands within 20 arcsec of the schedule's fly-by pointing, and `plan mex` for the night of

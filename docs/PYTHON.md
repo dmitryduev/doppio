@@ -305,6 +305,22 @@ group largest |.del - delay column| 0.0 ps
 phase largest |.del - delay column| 4550.2 ps
 ```
 
+`doppio.read_del(path)` reads a `.del` file back, whoever wrote it (version 1, version 0 or
+pypride's layout): a `Table` with one row per time tag, `mjd`, `sec` (UTC), `scan` (empty in
+pypride's layout), `station`, `source`, `u`, `v`, `w` [m], `delay` [s], `phase` [rad] and
+`amplitude`. Its provenance is empty, since the file carries none. A table of the Python 3 pyPRIDE:
+
+```python
+>>> theirs = pl.DataFrame(doppio.read_del("crates/doppio-io/tests/data/EC094A_Ef.del"))
+>>> theirs.shape, theirs["scan"].n_unique(), theirs["source"].n_unique()
+((541, 11), 34, 18)
+>>> theirs.row(0)
+(60236, 50400.0, 'No0001', 'Ef', 'J1800+3848', 0.0, 0.0, 0.0, -0.019767380813595314, 0.0, 1.0)
+```
+
+`doppio info del` compares two such files, or a file with what doppio computes, scan by scan
+([CLI.md](CLI.md#info-del)).
+
 Three-way Doppler over the experiment from the real uplink history:
 
 ```python
@@ -686,15 +702,16 @@ DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1 ../../.venv/bin/python -m pyte
 ```
 
 ```
-ssssssss...............ssss                                              [100%]
-15 passed, 12 skipped in 0.25s        (no DOPPIO_DATA)
-...........................                                              [100%]
-27 passed in 18.56s                   (with the data store; 13 s of it is test_agent_example)
+ssssssss................ssss                                             [100%]
+16 passed, 12 skipped in 0.57s        (no DOPPIO_DATA)
+............................                                             [100%]
+28 passed in 20.06s                   (with the data store; 14 s of it is test_agent_example)
 ```
 
 * `tests/test_offline.py` (always): the module surface, the legacy registry and `config(legacy=True)`,
   every form of configuration against the Rust crate's `config.example.toml`, VEX and uplink-table
-  parsing, the missing-data error, every epoch form (through the message of a refused time span,
+  parsing, `read_del` on a real table against a decode that does not go through doppio
+  (`tools/oracle/io_del.py`), the missing-data error, every epoch form (through the message of a refused time span,
   which quotes the epochs as doppio understood them), and the stub: every class, attribute and
   function of `doppio.pyi` must exist in the module and vice versa, with the same parameter names.
 * `tests/test_data.py` (with `DOPPIO_DATA`):

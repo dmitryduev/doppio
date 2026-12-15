@@ -154,7 +154,7 @@ enum Command {
     Fringe(fringe::Fringe),
     /// Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
     Plan(plan::Plan),
-    /// Look things up: a station, a source, a solar-system body, a VEX experiment
+    /// Look things up: a station, a source, a solar-system body, a VEX experiment, a delay table
     #[command(subcommand)]
     Info(info::Info),
     /// The legacy-defect registry: what pypride got wrong, and what each defect is worth
@@ -335,7 +335,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 21);
+        assert_eq!(leaves, 22);
     }
 
     #[test]
