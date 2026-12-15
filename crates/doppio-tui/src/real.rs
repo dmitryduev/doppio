@@ -598,12 +598,13 @@ impl Pipeline {
             exp.sources.iter().filter(|s| no_pattern && s.is_target()).map(|s| s.name.clone()).collect();
         let is_target = |source: &str| {
             let matches = |pattern: &str| match pattern.strip_suffix('*') {
-                Some(prefix) => source.len() >= prefix.len() && source[..prefix.len()].eq_ignore_ascii_case(prefix),
+                Some(prefix) => source.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix)),
                 None => source.eq_ignore_ascii_case(pattern),
             };
-            source.eq_ignore_ascii_case(&target)
-                || near.iter().any(|(p, t)| *t == target && matches(p))
-                || marked.iter().any(|name| name == source)
+            if let Some((_, mapped)) = near.iter().find(|(p, _)| matches(p)) {
+                return mapped.eq_ignore_ascii_case(&target);
+            }
+            source.eq_ignore_ascii_case(&target) || marked.iter().any(|name| name == source)
         };
 
         // --- uplink table and observing band ------------------------------------------------------------------

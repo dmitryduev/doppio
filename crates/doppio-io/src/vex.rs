@@ -1,4 +1,4 @@
-//! VEX 1.5 parser: a lossless generic tree (blocks -> defs/scans -> statements with fields).
+//! VEX 1.5 parser: a generic tree (blocks -> defs/scans -> statements with fields).
 //!
 //! Grammar actually handled (enough for SCHED, log2vex and hand-edited `.vix` files):
 //! * `*` starts a comment that runs to the end of the line, except inside a quoted string;
@@ -14,10 +14,6 @@
 //!
 //! Nothing is interpreted here and nothing but the text of literal blocks is dropped: blocks the
 //! typed view does not know (`$TAPELOG_OBS`, `$BITSTREAMS`, ...) stay available through [`Vex::block`].
-//!
-// ponytail: the `<string>` of a literal block is read as a statement like any other, so one with a
-// `;`, a `*`, a quote or a run of blanks in it is not recognised (the definition allows all but `)`).
-// sked writes none or a word; scan the raw text for the closing `)` if such a file turns up.
 
 use doppio_core::{Error, Result};
 
@@ -182,7 +178,7 @@ fn split_statements(text: &str) -> Result<Vec<(usize, String)>> {
     let mut cur = String::new();
     let (mut line, mut start_line) = (1, 1);
     let (mut in_quote, mut in_comment, mut escaped) = (false, false, false);
-    // byte offset where statements resume after a literal block
+    // byte offset where normal lexing resumes after a literal block or its delimiter
     let mut resume = 0;
     for (i, c) in text.char_indices() {
         if c == '\n' {
@@ -199,6 +195,15 @@ fn split_statements(text: &str) -> Result<Vec<(usize, String)>> {
             continue;
         }
         match c {
+            // VEX 1.5 permits all characters except ')', NUL and newline in a delimiter.
+            '(' if cur == "start_literal" || cur == "end_literal" => {
+                let n = text[i..]
+                    .find([')', '\n', '\r', '\0'])
+                    .filter(|&n| text.as_bytes()[i + n] == b')')
+                    .ok_or_else(|| Error::parse("VEX", format!("line {start_line}: invalid literal delimiter")))?;
+                resume = i + n + 1;
+                cur.push_str(&text[i..resume]);
+            }
             '*' => in_comment = true,
             ';' => {
                 let statement = std::mem::take(&mut cur).trim_end().to_string();
@@ -246,7 +251,7 @@ fn literal_end(text: &str, from: usize, string: &str) -> Option<usize> {
     let end = format!("end_literal({string})");
     let mut at = from + text[from..].find('\n')? + 1;
     for line in text[at..].split_inclusive('\n') {
-        if line.trim_start().starts_with(&end) {
+        if line.trim_start().strip_prefix(&end).is_some_and(|rest| rest.trim_start().starts_with(';')) {
             return Some(at);
         }
         at += line.len();
@@ -282,6 +287,9 @@ fn unquote(field: &str) -> String {
 }
 
 fn parse_statement(raw: &str, line: usize) -> Statement {
+    if raw.starts_with("start_literal(") || raw.starts_with("end_literal(") {
+        return Statement { key: raw.to_string(), fields: Vec::new(), line };
+    }
     let Some(eq) = find_unquoted(raw, '=') else {
         return Statement { key: raw.to_string(), fields: Vec::new(), line };
     };
@@ -389,6 +397,13 @@ endscan;
         assert_eq!(keys, [("start_literal(x)", 4), ("end_literal(x)", 7), ("after", 8)]);
         let open = Vex::parse(&text.replace("  end_literal(x);\n", "")).unwrap_err().to_string();
         assert!(open.contains("line 4") && open.contains("end_literal(x)"), "{open}");
+        // Inside the delimiter, blanks and VEX metacharacters are ordinary text.
+        let tricky = text.replace("(x)", "(a  b=*;\" )").replace("end_literal();", "end_literal(a  b=*;\" )");
+        let v = Vex::parse(&tricky).unwrap();
+        let stmts = &v.def("SCHEDULING_PARAMS", "SKED").unwrap().statements;
+        assert_eq!(stmts[0].key, "start_literal(a  b=*;\" )");
+        assert_eq!((stmts[1].key.as_str(), stmts[1].line), ("end_literal(a  b=*;\" )", 7));
+        assert_eq!(stmts[2].key, "after");
     }
 
     #[test]
