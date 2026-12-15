@@ -58,8 +58,8 @@ fn gr035_scene_equals_direct_facade_calls() {
     assert_eq!((s.meta.experiment.as_str(), n, s.n_rx(), s.baselines.len()), ("GR035", 150, 29, 406));
     assert!(!s.meta.synthetic && s.meta.source.contains("de440s") && s.scans.len() == 579);
     assert_eq!(s.scans.iter().filter(|x| x.near_field).count(), 220);
-    // without patterns the `source_type = target` of the schedule says the same, as in doppio's products
-    let (_, marked) = Pipeline::load(&Options { near_field: Vec::new(), ..opts.clone() }, &|_| {}).unwrap();
+    // @target selects all spacecraft pointings in this particular schedule.
+    let (_, marked) = Pipeline::load(&Options { near_field: vec!["@target".into()], ..opts.clone() }, &|_| {}).unwrap();
     assert_eq!(marked.scans.iter().filter(|x| x.near_field).count(), 220);
 
     let exp = Experiment::parse(&std::fs::read_to_string(&opts.vex).unwrap()).unwrap();

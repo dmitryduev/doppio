@@ -202,9 +202,9 @@ Table(783648 rows: mjd, sec, scan, station, source, near_field, delay, geometric
 ```
 
 `exp.start` and `exp.stop` are what `Context(start=, stop=)` needs for the experiment.
-Without `near_field` and with exactly one spacecraft in the context, the sources that the VEX file
-marks `source_type = target` are the spacecraft (GR035 marks its 128 pointings so: the table is the
-same), and `provenance["notes"]` names them; with a mapping, the mapping decides alone.
+In GR035, `near_field={"@target": "mex"}` selects the same 128 pointings as the explicit patterns.
+Use this shortcut only when every VEX source marked `source_type = target` refers to that spacecraft.
+The experiment role alone says nothing about distance. Check `provenance["notes"]` for the selected names.
 `delay_table`, `uvw_table`, `pointing_table` and `doppler_table` run over scans x stations in Rust
 (rayon) and return a `doppio.Table`: an Arrow record batch plus the provenance of its numbers. The
 table speaks the Arrow PyCapsule interface, so pyarrow and polars take it as it is, sharing the

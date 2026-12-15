@@ -49,9 +49,8 @@ pub struct Plan {
     /// [`Context::target`]). A trailing `*` in the source name matches any ending (`("M36*", "mex")`).
     /// A VEX source that is itself named like a spacecraft of the context needs no entry. Every
     /// other source is a far-field source at its VEX coordinates (J2000 only). A pattern that
-    /// matches no source of the experiment is an error. Left empty with exactly one spacecraft in
-    /// the context, the sources that the VEX file marks `source_type = target` are that
-    /// spacecraft, and a note of the provenance names them; with patterns, the patterns decide alone.
+    /// matches no source of the experiment is an error. The explicit selector `@target`
+    /// matches all VEX experiment targets, which may also be celestial sources.
     pub near_field: Vec<(String, String)>,
 }
 
@@ -149,32 +148,29 @@ fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Obs
     ctx.observer_for(station)
 }
 
-/// Whether a [`Plan::near_field`] pattern means the VEX source `name`: the name itself or, with
-/// a trailing `*`, any name that starts so. Case is ignored.
-fn pattern_matches(pattern: &str, name: &str) -> bool {
-    match pattern.strip_suffix('*') {
-        Some(prefix) => name.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix)),
-        None => name.eq_ignore_ascii_case(pattern),
+impl Plan {
+    /// Match a near-field selector against a VEX source. `@target` is an explicit request to
+    /// treat the experiment targets as one body. The VEX classification alone does not imply it.
+    pub fn pattern_matches(exp: &Experiment, pattern: &str, name: &str) -> bool {
+        if pattern.eq_ignore_ascii_case("@target") {
+            return exp.source(name).is_ok_and(|s| s.is_target());
+        }
+        match pattern.strip_suffix('*') {
+            Some(prefix) => name.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix)),
+            None => name.eq_ignore_ascii_case(pattern),
+        }
     }
 }
 
-/// A scan source as a target: what [`Plan::near_field`] maps it to, else a spacecraft of the
-/// context of the same name, else the only spacecraft of the context for a source that the VEX
-/// file marks `source_type = target` when the plan has no pattern at all, else the coordinates of
-/// the VEX `$SOURCE` (what the correlator phase-centres on).
+/// An explicit mapping takes precedence over a spacecraft named like the VEX source.
 fn target_of(ctx: &Context, exp: &Experiment, plan: &Plan, name: &str) -> Result<Target> {
-    if let Some((_, target)) = plan.near_field.iter().find(|(pattern, _)| pattern_matches(pattern, name)) {
+    if let Some((_, target)) = plan.near_field.iter().find(|(pattern, _)| Plan::pattern_matches(exp, pattern, name)) {
         return ctx.target(target);
     }
     if ctx.spacecraft().iter().any(|n| n.eq_ignore_ascii_case(name)) {
         return ctx.target(name);
     }
     let s = exp.source(name)?;
-    // the experiment source type of the VEX 1.5 parameter tables. With several spacecraft it does
-    // not say which one, and nothing is guessed (`run` notes what became of such sources)
-    if let (true, [only]) = (plan.near_field.is_empty() && s.is_target(), ctx.spacecraft().as_slice()) {
-        return ctx.target(only);
-    }
     // the model takes the coordinates as ICRS: B1950 ones read so are off by tens of arcminutes
     // ponytail: refused, not converted. Precess FK4 to ICRS here if such schedules turn up.
     if !s.frame.eq_ignore_ascii_case("J2000") {
@@ -229,7 +225,7 @@ fn run<const N: usize>(
     // calibrator scans with the mapping of the whole experiment is a good request. A scan may
     // name a spacecraft that has no $SOURCE def.
     let named = exp.sources.iter().map(|s| &s.name).chain(exp.scans.iter().flat_map(|s| &s.sources));
-    let matched = |pattern: &str| named.clone().any(|name| pattern_matches(pattern, name));
+    let matched = |pattern: &str| named.clone().any(|name| Plan::pattern_matches(exp, pattern, name));
     if let Some((unmatched, _)) = plan.near_field.iter().find(|(pattern, _)| !matched(pattern)) {
         let sources: Vec<&str> = exp.sources.iter().map(|s| s.name.as_str()).collect();
         return Err(Error::Missing(format!(
@@ -249,29 +245,28 @@ fn run<const N: usize>(
             targets.insert(name.as_str(), target_of(ctx, exp, plan, name)?);
         }
     }
-    // without patterns: what became of the sources that the schedule itself calls targets
-    if plan.near_field.is_empty() {
-        let marked = |near: bool| {
-            let is = |name: &str, target: &Target| {
-                target.is_near_field() == near && exp.source(name).is_ok_and(|s| s.is_target())
-            };
-            let names: Vec<&str> = targets.iter().filter(|(name, target)| is(name, target)).map(|(n, _)| *n).collect();
-            (!names.is_empty()).then(|| names.join(", "))
-        };
-        let craft = ctx.spacecraft();
-        if let (Some(names), [only]) = (marked(true), craft.as_slice()) {
+    if plan.near_field.is_empty() || plan.near_field.iter().any(|(p, _)| p.eq_ignore_ascii_case("@target")) {
+        let mut mapped = BTreeMap::<&str, Vec<&str>>::new();
+        let mut far = Vec::new();
+        for (&name, target) in &targets {
+            if Plan::pattern_matches(exp, "@target", name) {
+                if target.is_near_field() {
+                    mapped.entry(target.name()).or_default().push(name);
+                } else {
+                    far.push(name);
+                }
+            }
+        }
+        for (body, names) in mapped {
             ctx.note(format!(
-                "VEX sources of source_type target computed in the near field of {only} (no near-field pattern \
-                 was given): {names}"
+                "VEX sources of source_type target computed in the near field of {body}: {}",
+                names.join(", ")
             ));
         }
-        if let Some(names) = marked(false) {
-            let why = match craft.len() {
-                0 => "no spacecraft is configured".to_string(),
-                n => format!("{n} spacecraft are configured, {}: say which with near-field patterns", craft.join(", ")),
-            };
+        if !far.is_empty() {
             ctx.note(format!(
-                "VEX sources of source_type target computed in the far field at their VEX coordinates ({why}): {names}"
+                "VEX sources of source_type target computed at their far-field coordinates: {}. Use near-field patterns for spacecraft, or @target=NAME if all targets are the same spacecraft",
+                far.join(", ")
             ));
         }
     }

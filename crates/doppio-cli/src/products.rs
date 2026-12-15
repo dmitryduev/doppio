@@ -30,8 +30,8 @@ pub struct Select {
     step: Option<f64>,
     /// VEX sources that are a spacecraft or a planet, not a far-field source. A trailing `*`
     /// matches any ending; TARGET may be left out when there is one spacecraft. A source named
-    /// like the spacecraft needs no mapping. Without the option and with one spacecraft, the
-    /// sources that the VEX file marks `source_type = target` are the spacecraft
+    /// like the spacecraft needs no mapping. Use @target only when all VEX sources marked
+    /// `source_type = target` refer to the same spacecraft
     #[arg(long, value_delimiter = ',', value_name = "PATTERN[=TARGET]")]
     near_field: Vec<String>,
     /// Frequency [Hz] of ionosphere and solar plasma [default: centre of the station's channels]

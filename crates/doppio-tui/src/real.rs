@@ -591,20 +591,11 @@ impl Pipeline {
                 sources.join(", ")
             );
         };
-        // as in doppio's products: without a pattern, the one spacecraft is what the schedule marks
-        // `source_type = target`
-        let no_pattern = near.is_empty() && config.spacecraft.len() == 1;
-        let marked: Vec<String> =
-            exp.sources.iter().filter(|s| no_pattern && s.is_target()).map(|s| s.name.clone()).collect();
-        let is_target = |source: &str| {
-            let matches = |pattern: &str| match pattern.strip_suffix('*') {
-                Some(prefix) => source.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix)),
-                None => source.eq_ignore_ascii_case(pattern),
-            };
-            if let Some((_, mapped)) = near.iter().find(|(p, _)| matches(p)) {
+        let is_target = |exp: &Experiment, source: &str| {
+            if let Some((_, mapped)) = near.iter().find(|(p, _)| doppio::Plan::pattern_matches(exp, p, source)) {
                 return mapped.eq_ignore_ascii_case(&target);
             }
-            source.eq_ignore_ascii_case(&target) || marked.iter().any(|name| name == source)
+            source.eq_ignore_ascii_case(&target)
         };
 
         // --- uplink table and observing band ------------------------------------------------------------------
@@ -621,7 +612,7 @@ impl Pipeline {
             None => vec![],
         };
         // The channels of the first spacecraft scan (else of the first scan) at the first station: (low, high) [Hz].
-        let scan = exp.scans.iter().find(|s| s.sources.iter().any(|x| is_target(x))).or(exp.scans.first());
+        let scan = exp.scans.iter().find(|s| s.sources.iter().any(|x| is_target(&exp, x))).or(exp.scans.first());
         let mode = scan.ok_or_else(|| anyhow!("{name} has no scans"))?.mode.clone();
         let channels: Vec<(f64, f64)> = exp
             .setup(&mode, &codes[0])?
@@ -865,7 +856,7 @@ impl Pipeline {
                     t_start: start,
                     t_stop: start + s.stations.iter().map(|x| x.data_stop).fold(0.0, f64::max),
                     source: s.sources.first().cloned().unwrap_or_default(),
-                    near_field: s.sources.iter().any(|x| is_target(x)),
+                    near_field: s.sources.iter().any(|x| is_target(&pipeline.exp, x)),
                     stations: s
                         .stations
                         .iter()

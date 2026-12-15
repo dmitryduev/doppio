@@ -913,9 +913,8 @@ fn misread_inputs_are_refused() {
     assert!(what.contains("J1232-0224") && detail.contains("B1950"), "{what}: {detail}");
 }
 
-/// Without a pattern and with one spacecraft, the sources that the schedule marks `source_type =
-/// target` (VEX 1.5 parameter tables) are that spacecraft, and the provenance names them; with
-/// two spacecraft nothing is guessed and the note asks for patterns. A catalogue station whose
+/// Only an explicit @target mapping identifies a spacecraft by the VEX experiment type.
+/// Also check that a catalogue station whose
 /// mount no antenna table knows (Pushchino) takes mount and axis offset of the VEX `$ANTENNA` def.
 #[test]
 fn what_the_schedule_says_of_targets_and_mounts() {
@@ -937,15 +936,18 @@ fn what_the_schedule_says_of_targets_and_mounts() {
     let note = |ctx: &Context, word: &str| ctx.provenance().notes.into_iter().find(|n| n.contains(word));
 
     let one = craft(&["orbiter"]);
+    let by_role = Plan { near_field: vec![("@target".into(), "orbiter".into())], ..plan() };
     let (by_pattern, by_type) =
-        (doppio::delays(&one, &exp, &plan()).unwrap(), doppio::delays(&one, &exp, &unmapped).unwrap());
+        (doppio::delays(&one, &exp, &plan()).unwrap(), doppio::delays(&one, &exp, &by_role).unwrap());
     assert!(near(&by_type).unwrap().true_count() > 10 && by_pattern.columns() == by_type.columns());
     let named = note(&one, "source_type").unwrap();
     assert!(named.contains("near field of orbiter") && named.ends_with(": M362-1820"), "{named}");
+    let single = craft(&["orbiter"]);
+    assert_eq!(near(&doppio::delays(&single, &exp, &unmapped).unwrap()).unwrap().true_count(), 0);
     let two = craft(&["orbiter", "other"]);
     assert_eq!(near(&doppio::delays(&two, &exp, &unmapped).unwrap()).unwrap().true_count(), 0);
     let asks = note(&two, "source_type").unwrap();
-    assert!(asks.contains("2 spacecraft are configured, orbiter, other") && asks.contains("patterns"), "{asks}");
+    assert!(asks.contains("@target=NAME") && asks.contains("patterns"), "{asks}");
 
     // azimuth-elevation mount of the VEX def: delay = -(AO/c) cos(el)
     assert!(one.stations().get("PUSHCHIN").unwrap().mount.is_none());

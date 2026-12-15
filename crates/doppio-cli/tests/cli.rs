@@ -600,11 +600,13 @@ fn delay_table_is_the_library_table() {
     assert!(text.out.lines().nth(1).unwrap().contains(&first), "{}", text.out);
     let quiet = on_gr035(&store, "delay", &cat(&[&SELECT, &["-n", "0", "--quiet"]]));
     assert_eq!((quiet.out.lines().count(), quiet.err.as_str()), (21, ""));
-    // without the mapping the one spacecraft is what the schedule marks source_type = target:
-    // the same rows, and the run names the sources
+    // VEX marks the experiment target, which might be a quasar. Opt in to the mapping.
     let vex = sample("GR035.vix");
     let one = ["--spacecraft", "mex", "--data-dir", &store, "--offline"];
-    let marked = expect(0, &cat(&[&["delay", &vex], &SELECT, &["--json"], &one]));
+    let plain = expect(0, &cat(&[&["delay", &vex], &SELECT, &["--json"], &one]));
+    assert!(rows(&plain.out).iter().all(|row| row["near_field"] == false));
+    assert!(plain.err.contains("@target=NAME"));
+    let marked = expect(0, &cat(&[&["delay", &vex], &SELECT, &["--json", "--near-field", "@target"], &one]));
     assert_eq!(rows(&marked.out), lines);
     assert!(
         marked.err.contains("source_type target computed in the near field of mex") && marked.err.contains("M362-2250"),

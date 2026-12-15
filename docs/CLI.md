@@ -228,24 +228,24 @@ Every other source is a far-field source at its VEX coordinates, which must be J
 of the selected scans with another `ref_coord_frame` (B1950) is refused, not converted (exit
 code 2).
 
-Without `--near-field` and with exactly one spacecraft, the schedule's own word is taken: the
-sources whose `source_type` is `target` (VEX 1.5; GR035 marks its 128 spacecraft pointings so)
-are the spacecraft, and a note names them. The rows are those of the mapping above:
+Use `--near-field @target` when **all** sources marked `source_type = target` refer to the same
+spacecraft. GR035 marks its 128 spacecraft pointings that way. The VEX role can also describe a
+quasar, so this shortcut is opt-in. With multiple bodies, use explicit name patterns. The first
+matching pattern wins. The example below gives the same rows as the named patterns above.
 
 ```
-$ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spacecraft mex
+$ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spacecraft mex --near-field @target
                     utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
 2013-12-28T22:49:30.000  No0122  Hh       J1232-0224  -0.003539591500108    42163.8     974.2  -22309.5         0.97    9.576
 ...
 2013-12-28T22:52:00.000  No0123  Hh       M362-2250   -0.002991793643916    49198.0     974.0  -22315.5         1.03    8.082
 ...
 GR035: 6 delays (3 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
-note: VEX sources of source_type target computed in the near field of mex (no near-field pattern was given): M362-2250
+note: VEX sources of source_type target computed in the near field of mex: M362-2250
 ```
 
-Patterns, when given, decide alone. With several spacecraft nothing is guessed: the marked
-sources stay far-field sources and the note asks for patterns; with no spacecraft the note says
-that they were computed in the far field. A schedule without `source_type` (EM081c) cannot say
+Without a mapping, marked sources that have no matching spacecraft name stay in the far field.
+A note lists those sources. A schedule without `source_type` (EM081c) cannot say
 which sources are the spacecraft, and forgetting the mapping does not go unnoticed there either:
 
 ```
