@@ -12,6 +12,7 @@ use std::sync::Arc;
 use doppio_core::constants::{C, OMEGA_EARTH};
 use doppio_core::{Body, Epoch, Error, GroundSite, Ramp, Result, State, Tt, Utc, Vec3, Worldline};
 use doppio_media::troposphere::{TropoModel, TropoSource, Troposphere, troposphere};
+use doppio_media::vmf_grid::GridSite;
 use doppio_media::vmf_site::Meteo;
 use doppio_media::{
     AzEl, Geodetic, Observable, dispersive_delay, iono_delay, slant_tec, solar_plasma, solar_plasma_far,
@@ -35,16 +36,18 @@ pub struct Observer {
     /// Canonical station name, or `GEOCENTR`.
     pub name: String,
     pub(crate) site: Option<Arc<Site>>,
+    /// The troposphere of a station that the site product lacks: the gridded product at its place.
+    pub(crate) tropo_grid: Option<Arc<GridSite>>,
     /// Station clock minus UTC: (offset [s], rate [s/s], reference epoch), e.g. from VEX `$CLOCK`.
     pub clock: Option<(f64, f64, Epoch<Utc>)>,
 }
 
 impl Observer {
     pub(crate) fn geocentre() -> Observer {
-        Observer { name: "GEOCENTR".into(), site: None, clock: None }
+        Observer { name: "GEOCENTR".into(), site: None, tropo_grid: None, clock: None }
     }
-    pub(crate) fn station(site: Site) -> Observer {
-        Observer { name: site.station().name.clone(), site: Some(Arc::new(site)), clock: None }
+    pub(crate) fn station(site: Site, tropo_grid: Option<Arc<GridSite>>) -> Observer {
+        Observer { name: site.station().name.clone(), site: Some(Arc::new(site)), tropo_grid, clock: None }
     }
     /// Attach a clock model: `clock - UTC = offset + rate * (t - epoch)`. The offset enters
     /// [`Delay::clock`], the rate also the Doppler of this station (fractional frequency offset).
@@ -111,7 +114,7 @@ pub struct StationTerms {
     pub el: f64,
     /// Slant tropospheric delay: hydrostatic, wet, gradient, total.
     pub troposphere: Option<Troposphere>,
-    /// What the troposphere was computed from (site product or GPT3 climatology).
+    /// What the troposphere was computed from (site product, gridded product or GPT3 climatology).
     pub troposphere_source: Option<TropoSource>,
     /// Ionospheric GROUP delay at the given frequency (the phase delay is its negative).
     pub ionosphere: Option<f64>,
@@ -341,11 +344,12 @@ impl Context {
         let up = el > 0.0;
 
         if let (Some(t), true) = (&self.tropo, up) {
-            // the site product where it has the station (under its name or an alias) and the
-            // epoch, the GPT3 climatology otherwise
-            let (model, name) = match &t.site {
-                Some(product) => (TropoModel::SiteOrGpt3(product, &t.gpt3), site_product_name(product, station)),
-                None => (TropoModel::Gpt3(&t.gpt3), None),
+            // the site product where it has the station and epoch; else the gridded product, if
+            // this station was given one; else the GPT3 climatology
+            let model = match (&t.site, &obs.tropo_grid) {
+                (Some(product), Some(gridded)) => TropoModel::SiteGridOrGpt3(product, gridded, &t.gpt3),
+                (Some(product), None) => TropoModel::SiteOrGpt3(product, &t.gpt3),
+                (None, _) => TropoModel::Gpt3(&t.gpt3),
             };
             let r = troposphere(&model, name.unwrap_or(&station.name), &geodetic, utc, &azel)?;
             terms.troposphere = Some(r.delay);

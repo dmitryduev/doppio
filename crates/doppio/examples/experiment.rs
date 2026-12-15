@@ -60,6 +60,7 @@ fn main() -> Result<()> {
     println!("{:>9} SFXC delay tables in {}", del.len(), out.join("del").display());
     println!("{} ({t0} .. {t1}) computed in {seconds:.1} s; ephemeris {}", exp.name, provenance.ephemeris);
     println!("stations without ocean loading: {:?}", provenance.stations_without_ocean_loading);
+    println!("stations on the gridded VMF3: {:?}", provenance.stations_on_grid);
     println!("stations on the GPT3 climatology: {:?}", provenance.stations_on_gpt3);
     println!("stations without axis offset: {:?}", provenance.stations_without_axis_offset);
     Ok(())

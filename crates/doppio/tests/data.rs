@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 
 use doppio::config::{FarField, IonosphereModel, StationCatalogue, TroposphereModel};
 use doppio::{Config, Context, Link, Plan, SpacecraftConfig, StationOverride, Target};
-use doppio_core::constants::DEG;
+use doppio_core::constants::{C, DEG};
 use doppio_core::{Epoch, Error, Ramp, Utc};
 use doppio_io::{DelFormat, Experiment, MarsL2};
-use doppio_media::{TropoSource, VmfKind};
+use doppio_media::vmf_grid::parse_orography;
+use doppio_media::{AzEl, Geodetic, Gpt3Grid, GridSite, TropoModel, TropoSource, VmfKind, VmfSite, troposphere};
 use doppio_model::{near_field_delay, sekido_fukushima_delay};
 use doppio_station::Mount;
 use sha2::Digest;
@@ -193,6 +194,156 @@ fn gr035_gradients_from_v3gr() {
     let files = grad.provenance().files;
     assert!(files.iter().any(|f| f.path == "vmf3/v3gr/2013/2013363.v3gr_r" && f.url.is_some()));
     assert!(!files.iter().any(|f| f.path.ends_with(".vmf3_r")));
+}
+
+/// A station that the site product lacks is read from TU Wien's grid, through the pipeline: the
+/// source of its troposphere, the provenance, and which configurations have no such stand-in.
+#[test]
+fn stations_the_site_product_lacks_take_the_grid() {
+    let Some(ctx) = context(config(Some("mex")), GR035.0, GR035.1) else { return };
+    let mex = ctx.target("mex").unwrap();
+    // (Mars is up at Yamaguchi in the evening of the experiment, at the two ESTRACK stations in its morning)
+    let source = |ctx: &Context, station: &str| {
+        let t = utc(if station == "YAMAGU32" { "2013-12-28T22:52:00" } else { "2013-12-29T08:00:00" });
+        let d = ctx.delay(&ctx.geocentre(), &ctx.observer(station).unwrap(), &mex, t, None).unwrap();
+        d.station2.troposphere_source.unwrap_or_else(|| panic!("{station}: Mars is down"))
+    };
+    for station in ["YAMAGU32", "CEBREROS", "MALARGUE"] {
+        assert_eq!(source(&ctx, station), TropoSource::Grid { gradients: false }, "{station}");
+    }
+    assert_eq!(source(&ctx, "HARTRAO"), TropoSource::Site { kind: VmfKind::Vmf3, gradients: false });
+    let p = ctx.provenance();
+    assert_eq!(p.stations_on_grid, ["CEBREROS", "MALARGUE", "YAMAGU32"]);
+    assert!(p.stations_on_gpt3.is_empty());
+    // the orography, and the nine epochs from 00 UT of the first day to 00 UT of the day after
+    let grid: Vec<_> = p.files.iter().filter(|f| f.role.starts_with("troposphere (grid")).collect();
+    assert!(grid.iter().all(|f| f.url.as_deref().is_some_and(|u| u.starts_with("https://vmf.geo.tuwien.ac.at/"))));
+    let paths: Vec<&str> = grid.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths.len(), 10, "{paths:?}");
+    assert_eq!((paths[0], paths[1]), ("vmf3/orography_ell_1x1", "vmf3/grid1x1/2013/VMF3_20131228.H00"));
+    assert_eq!(paths[9], "vmf3/grid1x1/2013/VMF3_20131230.H00");
+    // with gradients, the grid that has them; under the legacy VMF1 product, the climatology as before
+    let mut gradients = config(Some("mex"));
+    gradients.media.troposphere = TroposphereModel::V3gr;
+    let gradients = context(gradients, GR035.0, GR035.1).unwrap();
+    assert_eq!(source(&gradients, "YAMAGU32"), TropoSource::Grid { gradients: true });
+    assert!(gradients.provenance().files.iter().any(|f| f.path == "vmf3/v3gr/grid1x1/2013/V3GR_20131229.H06"));
+    let mut vmf1 = config(Some("mex"));
+    vmf1.enable_legacy("tropo-vmf1").unwrap();
+    let vmf1 = context(vmf1, GR035.0, GR035.1).unwrap();
+    assert_eq!(source(&vmf1, "YAMAGU32"), TropoSource::Gpt3 { gradients: false });
+    let p = vmf1.provenance();
+    assert!(p.stations_on_grid.is_empty() && p.stations_on_gpt3 == ["YAMAGU32"]);
+    assert!(!p.files.iter().any(|f| f.role.starts_with("troposphere (grid")));
+}
+
+/// How good the grid is, where it can be checked: every station of GR035 that the site files do
+/// have, with its records taken out of them, against the complete files, every hour of the
+/// experiment. And what the three stations that the files lack had before: the climatology.
+/// The tables this prints are in docs/VERIFICATION.md.
+#[test]
+fn gridded_vmf3_against_the_site_product() {
+    let Some(ctx) = context(config(Some("mex")), GR035.0, GR035.1) else { return };
+    let store = PathBuf::from(std::env::var_os("DOPPIO_DATA").unwrap());
+    let read = |rel: &str| std::fs::read_to_string(store.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+    let site_text: String = (362..=364).map(|doy| read(&format!("vmf3/site/2013/2013{doy}.vmf3_r"))).collect();
+    let product = VmfSite::parse_vmf3(&site_text).unwrap();
+    let gpt3 = Gpt3Grid::parse(&read("vmf3/gpt3_5.grd")).unwrap();
+    let orography = parse_orography(&read("vmf3/orography_ell_1x1")).unwrap();
+    let epochs: Vec<String> =
+        ["28.H00", "28.H06", "28.H12", "28.H18", "29.H00", "29.H06", "29.H12", "29.H18", "30.H00"]
+            .iter()
+            .map(|e| read(&format!("vmf3/grid1x1/2013/VMF3_201312{e}")))
+            .collect();
+    let exp = Experiment::parse(&std::fs::read_to_string(repo("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
+    // (mean, rms, largest) [mm]
+    let summary = |d: &[f64]| {
+        let n = d.len() as f64;
+        (d.iter().sum::<f64>() / n, (d.iter().map(|x| x * x).sum::<f64>() / n).sqrt(), stats(d).2)
+    };
+    let dir = AzEl::new(0.0, 10.0 * DEG);
+    let (mut all, mut all_gpt3, mut lacking) = (Vec::new(), Vec::new(), Vec::new());
+    println!(
+        "grid minus site [mm]                     zhd            zwd       slant at 10 deg    GPT3, slant\n\
+         station  name      height[m]  nodes[m]  mean   rms   mean   rms   mean   rms    max    rms    max"
+    );
+    let mut stations: Vec<(&str, &str)> =
+        exp.stations.iter().map(|s| (s.code.as_str(), s.site_name.as_str())).collect();
+    stations.extend([("", "CEBREROS"), ("", "MALARGUE")]); // the uplink stations of the Doppler examples
+    for (code, name) in stations {
+        let observer = ctx.observer(name).unwrap();
+        let (name, g) = (observer.name.as_str(), observer.site().unwrap().geodetic());
+        let geo = Geodetic { lat: g.lat, lon: g.lon, height: g.height };
+        let grid = GridSite::new(&geo, &orography, epochs.iter().cloned().map(Ok)).unwrap();
+        // how far above the station its four nodes lie, on average (rows from 89.5 deg north,
+        // columns from 0.5 deg east; none of these stations is in the first column)
+        let (row, column) = ((89.5 - g.lat / DEG).floor() as usize, ((g.lon / DEG).rem_euclid(360.0) - 0.5) as usize);
+        let above = [0, 1, 360, 361].map(|k| orography[row * 360 + column + k]).iter().sum::<f64>() / 4.0 - g.height;
+        // Yamaguchi is in the files under its IVS name, which the catalogue does not know
+        let listed = if name == "YAMAGU32" { "YAMAGUCH" } else { name };
+        let in_product = product.stations().iter().any(|s| s == listed);
+        let rest: String = site_text.lines().filter(|l| l[..8].trim() != listed).flat_map(|l| [l, "\n"]).collect();
+        let without = VmfSite::parse_vmf3(&rest).unwrap();
+        let (mut zhd, mut zwd, mut slant, mut climatology) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut moved = (Vec::new(), Vec::new());
+        for hour in 0..25 {
+            let t = utc(GR035.0).shift(f64::from(hour) * 3600.0);
+            let gridded =
+                troposphere(&TropoModel::SiteGridOrGpt3(&without, &grid, &gpt3), listed, &geo, t, &dir).unwrap();
+            let before = troposphere(&TropoModel::SiteOrGpt3(&without, &gpt3), listed, &geo, t, &dir).unwrap();
+            assert_eq!(gridded.source, TropoSource::Grid { gradients: false });
+            assert_eq!(before.source, TropoSource::Gpt3 { gradients: false });
+            // grid minus climatology: what the grid changes for a station that ran on GPT3
+            moved.0.push((gridded.zenith.zhd + gridded.zenith.zwd - before.zenith.zhd - before.zenith.zwd) * 1e3);
+            moved.1.push((gridded.delay.total - before.delay.total) * C * 1e3);
+            if !in_product {
+                continue;
+            }
+            let site = troposphere(&TropoModel::Site(&product), listed, &geo, t, &dir).unwrap();
+            zhd.push((gridded.zenith.zhd - site.zenith.zhd) * 1e3);
+            zwd.push((gridded.zenith.zwd - site.zenith.zwd) * 1e3);
+            slant.push((gridded.delay.total - site.delay.total) * C * 1e3);
+            climatology.push((before.delay.total - site.delay.total) * C * 1e3);
+        }
+        if ["YAMAGU32", "CEBREROS", "MALARGUE"].contains(&name) {
+            lacking.push((name.to_string(), g.height, above, summary(&moved.0), summary(&moved.1)));
+        }
+        if !in_product {
+            continue;
+        }
+        let (z, w, s, c) = (summary(&zhd), summary(&zwd), summary(&slant), summary(&climatology));
+        println!(
+            "{code:7}  {listed:8}  {:8.0}  {above:+8.0}  {:+5.1}  {:4.1}  {:+5.1}  {:4.1}  {:+5.1}  {:4.1}  {:5.1}  {:5.1}  {:5.1}",
+            g.height, z.0, z.1, w.0, w.1, s.0, s.1, s.2, c.1, c.2
+        );
+        // a slip in the height reduction (35 cm of zenith delay at Hartebeesthoek) or in the nodes
+        // is far outside
+        assert!(z.2 < 40.0 && w.2 < 40.0 && s.2 < 300.0, "{name}: {z:?} {w:?} {s:?}");
+        all.extend(slant);
+        all_gpt3.extend(climatology);
+    }
+    let (s, c) = (summary(&all), summary(&all_gpt3));
+    println!(
+        "{} stations, slant at 10 deg: grid rms {:.1} mm ({:.0} ps), max {:.1} mm; GPT3 rms {:.1} mm ({:.0} ps), max {:.1} mm",
+        all.len() / 25,
+        s.1,
+        s.1 / C * 1e9,
+        s.2,
+        c.1,
+        c.1 / C * 1e9,
+        c.2
+    );
+    assert!(s.1 < 0.5 * c.1, "the grid should beat the climatology: {s:?} {c:?}");
+    println!(
+        "found in no site product by the pipeline, grid minus GPT3 [mm]:\n\
+         name      height[m]  nodes[m]  zenith: mean   rms   slant at 10 deg: mean    rms    max"
+    );
+    for (name, height, above, z, s) in lacking {
+        println!(
+            "{name:8}  {height:8.0}  {above:+8.0}  {:+12.1}  {:5.1}  {:+21.1}  {:6.1}  {:6.1}",
+            z.0, z.1, s.0, s.1, s.2
+        );
+    }
 }
 
 /// (e) The provenance of a real run names every data file with a hash and survives Parquet.

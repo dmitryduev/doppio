@@ -146,15 +146,28 @@ pub fn vmf3_site_year(year: i32, reanalysis: bool) -> Resource {
 
 /// VMF3 global grid (`lat lon a_h a_w zhd zwd`) for one epoch: `hour` is 0, 6, 12 or 18 UT;
 /// `coarse` selects the 5x5 degree grid (135 kB) instead of 1x1 (3.4 MB). Heights refer to
-/// [`vmf3_orography`].
+/// [`vmf3_orography`]. The 1x1 grid is what a station missing from [`vmf3_site`] is read from.
 pub fn vmf3_grid(day: Epoch<Utc>, hour: u32, coarse: bool) -> Result<Resource> {
+    grid("VMF3", day, hour, if coarse { "5x5" } else { "1x1" })
+}
+
+/// The 1x1 degree grid with the gradients of the GRAD model appended (`Gn_h Ge_h Gn_w Ge_w`
+/// [mm], 5.5 MB): the gridded V3GR product, for a station missing from [`v3gr_site`].
+pub fn v3gr_grid(day: Epoch<Utc>, hour: u32) -> Result<Resource> {
+    grid("V3GR", day, hour, "1x1")
+}
+
+fn grid(product: &str, day: Epoch<Utc>, hour: u32, res: &str) -> Result<Resource> {
     if ![0, 6, 12, 18].contains(&hour) {
         return Err(Error::out_of_range("VMF3 grid epoch", format!("{hour} h is not 0, 6, 12 or 18")));
     }
     let (year, month, dom) = day.ymd();
-    let res = if coarse { "5x5" } else { "1x1" };
-    let name = format!("VMF3_{year}{month:02}{dom:02}.H{hour:02}");
-    Ok(vmf(format!("/trop_products/GRID/{res}/VMF3/VMF3_OP/{year}/{name}"), format!("vmf3/grid{res}/{year}/{name}")))
+    let name = format!("{product}_{year}{month:02}{dom:02}.H{hour:02}");
+    let dir = if product == "VMF3" { "vmf3" } else { "vmf3/v3gr" };
+    Ok(vmf(
+        format!("/trop_products/GRID/{res}/{product}/{product}_OP/{year}/{name}"),
+        format!("{dir}/grid{res}/{year}/{name}"),
+    ))
 }
 
 /// Ellipsoidal heights of the VMF3 grid points (needed to reduce zhd/zwd to the station height).
@@ -226,6 +239,9 @@ mod tests {
         assert!(legacy_vmf1_site(day).urls[0].ends_with("/VMF1_OP/daily/2013/2013363.vmf1_r"));
         assert!(vmf3_grid(day, 6, true).unwrap().urls[0].ends_with("/GRID/5x5/VMF3/VMF3_OP/2013/VMF3_20131229.H06"));
         assert!(vmf3_grid(day, 5, true).is_err());
+        let gradients = v3gr_grid(day, 18).unwrap();
+        assert!(gradients.urls[0].ends_with("/GRID/1x1/V3GR/V3GR_OP/2013/V3GR_20131229.H18"));
+        assert_eq!(gradients.path, "vmf3/v3gr/grid1x1/2013/V3GR_20131229.H18");
         assert_eq!(vmf3_site_year(2999, false).max_age.map(|d| d.as_secs()), Some(86_400));
         assert_eq!(vmf3_site_year(2013, false).max_age, None);
         assert!(vmf3_site_year(2013, true).urls[0].ends_with("/VMF3_EI/yearly/y2013.vmf3_r"));

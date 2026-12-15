@@ -11,6 +11,7 @@ use doppio_core::constants::C;
 use doppio_core::{Epoch, Error, Utc};
 use doppio_media::mapping::{gradient_mf, mf_vmf1, mf_vmf1_ht, mf_vmf3, mf_vmf3_ht};
 use doppio_media::troposphere::{TropoModel, TropoSource, troposphere};
+use doppio_media::vmf_grid::GridSite;
 use doppio_media::vmf_site::{VmfKind, VmfSite};
 use doppio_media::zenith::{askne_nordius_zwd, saastamoinen_zhd};
 use doppio_media::{AzEl, Geodetic, Gpt3Grid};
@@ -392,6 +393,80 @@ fn source_chain_is_explicit() {
     // no troposphere at or below the horizon
     assert!(troposphere(&chain, "ONSALA60", &onsala, t, &AzEl::new(0.0, 0.0)).is_err());
     assert!(troposphere(&chain, "ONSALA60", &onsala, t, &AzEl::new(0.0, -0.1)).is_err());
+}
+
+/// The gridded product at a station, on a made-up grid whose answer is known in closed form: a
+/// cell across the Greenwich meridian, four nodes at four heights that all hold the same pressure
+/// and the same wet delay once brought to the station height, `ah` linear in latitude and longitude.
+#[test]
+fn gridded_product_at_a_station() {
+    let site = Geodetic { lat: 40.3f64.to_radians(), lon: 359.8f64.to_radians(), height: 1500.0 };
+    // (latitude, longitude, longitude counted on past 360, row, column, height, weight) of the nodes
+    let nodes = [
+        (40.5, 359.5, 359.5, 49, 359, 500.0, 0.8 * 0.7),
+        (40.5, 0.5, 360.5, 49, 0, 900.0, 0.8 * 0.3),
+        (39.5, 359.5, 359.5, 50, 359, 1300.0, 0.2 * 0.7),
+        (39.5, 0.5, 360.5, 50, 0, 2100.0, 0.2 * 0.3),
+    ];
+    let mut orography = vec![0.0; 64800];
+    for n in nodes {
+        orography[n.3 * 360 + n.4] = n.5;
+    }
+    let north = [0.4, -0.2, 0.1, 0.9]; // hydrostatic north gradients of the nodes [mm]
+    let file = |hour: u32, zwd: f64, gradients: bool| {
+        let mut text = format!("! Version: 1.0\n! Epoch:              2013 12 28 {hour:02} 00  0.0\n");
+        text += " 40.5  358.5  0.5  0.5  9.0  9.0  9.0  9.0  9.0  9.0\n 41.5  359.5  0.5  0.5  9.0  9.0\n"; // not ours
+        for (k, n) in nodes.iter().enumerate() {
+            // Berg (1948) and Saastamoinen, forwards: the pressure at the node that is 850 hPa at the station
+            let pressure = 850e2 / (1.0 - 2.26e-5 * (site.height - n.5)).powf(5.225);
+            let ah = 0.0012 + 1e-6 * (n.0 - 40.0) + 2e-6 * (n.2 - 359.5);
+            let zhd = saastamoinen_zhd(pressure, site.lat, n.5);
+            text += &format!(" {} {} {ah} 0.00055 {zhd} {}", n.0, n.1, zwd * ((site.height - n.5) / 2000.0).exp());
+            text += &if gradients { format!(" {} 0.0 0.0 -1.0\n", north[k]) } else { "\n".into() };
+        }
+        Ok(text)
+    };
+    let grid = GridSite::new(&site, &orography, [file(18, 0.12, true), file(12, 0.24, true)]).unwrap();
+    let mjd = 56654.625; // 15 UT, between the two epochs
+    let s = grid.sample(mjd).unwrap();
+    close(s.zenith.zhd, saastamoinen_zhd(850e2, site.lat, site.height), 1e-13, "zhd at the station height");
+    close(s.zenith.zwd, 0.18, 1e-13, "zwd at the station height, half-way in time");
+    close(s.rate.zwd, -0.12 / 21600.0, 1e-18, "its slope");
+    close(s.zenith.ah, 0.0012 + 0.3e-6 + 2e-6 * 0.3, 1e-16, "bilinear ah across the meridian");
+    let gn_h = nodes.iter().zip(north).map(|(n, g)| n.6 * g * 1e-3).sum::<f64>();
+    close(s.zenith.gn_h, gn_h, 1e-16, "bilinear gradient, in metres");
+    assert!(grid.has_gradients() && s.zenith.ge_w == -1e-3 && s.meteo.pressure.is_nan());
+
+    // in the chain, behind a site product that lacks the station: mapped with the height
+    // correction (ah is at zero height), gradients as the site product has them, GPT3 weather
+    let (gpt3, t, dir) = (gpt3_grid(), Epoch::<Utc>::from_mjd(mjd), AzEl::new(0.3, 10f64.to_radians()));
+    let with_gradients = v3gr();
+    let r = troposphere(&TropoModel::SiteGridOrGpt3(&with_gradients, &grid, &gpt3), "NOWHERE", &site, t, &dir).unwrap();
+    let (mh, mw) = mf_vmf3_ht(s.zenith.ah, s.zenith.aw, mjd, site.lat, site.lon, site.height, dir.el);
+    assert_eq!(r.source, TropoSource::Grid { gradients: true });
+    close_rel(r.delay.hydrostatic * C, s.zenith.zhd * mh, 1e-13, "hydrostatic slant delay");
+    close_rel(r.delay.wet * C, s.zenith.zwd * mw, 1e-13, "wet slant delay");
+    let climatology = troposphere(&TropoModel::Gpt3(&gpt3), "NOWHERE", &site, t, &dir).unwrap();
+    assert!(r.delay.gradient != 0.0 && r.rate.wet != 0.0 && r.meteo == climatology.meteo);
+    let plain = VmfSite::parse_vmf3(&text("2013362.vmf3_r")).unwrap();
+    let r = troposphere(&TropoModel::SiteGridOrGpt3(&plain, &grid, &gpt3), "NOWHERE", &site, t, &dir).unwrap();
+    assert_eq!((r.source, r.delay.gradient, r.rate.gradient), (TropoSource::Grid { gradients: false }, 0.0, 0.0));
+    // a listed station keeps the site product; an epoch the grid files do not cover falls on to GPT3
+    let chain = TropoModel::SiteGridOrGpt3(&with_gradients, &grid, &gpt3);
+    let onsala = Geodetic { lat: 57.3958f64.to_radians(), lon: 11.9264f64.to_radians(), height: 59.3 };
+    let listed = troposphere(&chain, "ONSALA60", &onsala, t, &dir).unwrap();
+    assert_eq!(listed.source, TropoSource::Site { kind: VmfKind::Vmf3, gradients: true });
+    let later = troposphere(&chain, "NOWHERE", &site, t.shift(43200.0), &dir).unwrap();
+    assert_eq!(later.source, TropoSource::Gpt3 { gradients: true });
+
+    // the product without gradients; a file that lacks a node, an orography of another grid
+    let vmf3 = GridSite::new(&site, &orography, [file(18, 0.12, false), file(12, 0.24, false)]).unwrap();
+    assert!(!vmf3.has_gradients() && vmf3.sample(mjd).unwrap().zenith.zhd == s.zenith.zhd);
+    let cut = file(18, 0.12, true).map(|text| text.replace(" 39.5 0.5 ", " 38.5 0.5 "));
+    let e = GridSite::new(&site, &orography, [cut]).unwrap_err().to_string();
+    assert!(e.contains("39.5 deg north, 0.5 deg east"), "{e}");
+    assert!(GridSite::new(&site, &orography[..2592], [file(18, 0.12, true)]).is_err());
+    assert!(GridSite::new(&site, &orography, [file(18, 0.12, true), file(12, 0.24, false)]).is_err());
 }
 
 #[test]

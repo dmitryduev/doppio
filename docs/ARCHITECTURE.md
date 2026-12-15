@@ -18,7 +18,7 @@ One workspace (`Cargo.toml`, Rust 1.92, edition 2024), fourteen crates under `cr
 | `doppio-earth` | EOP series (C04, finals2000A) and their interpolation, zonal tides, sub-daily EOP and libration, IAU 2006/2000A, the ITRS to GCRS rotation and its exact rate | core | sofars |
 | `doppio-ephem` | DAF/SPK reader (types 1, 2, 3, 8, 9, 12, 13, 18, 19, 21), kernel pool, GMs, time ephemeris, tabulated and Kepler orbits | core | sofars |
 | `doppio-station` | station and source catalogues (ITRF2020, ICRF3 and fallbacks), solid tide, pole tide, ocean loading, antenna models (axis offset, thermal and gravitational deformation), geodesy, az/el | core | - |
-| `doppio-media` | troposphere (VMF3, VMF1, GPT3 and older mapping functions), ionosphere (IONEX maps), solar plasma, refraction | core | flate2, newtua-lzw-z |
+| `doppio-media` | troposphere (VMF3 site-wise and gridded, VMF1, GPT3 and older mapping functions), ionosphere (IONEX maps), solar plasma, refraction | core | flate2, newtua-lzw-z |
 | `doppio-io` | VEX, SFXC `.del` tables, uplink ramp tables, DSN ODF, ESA level-2 Doppler, PRIDE Fdets | core | - |
 | `doppio-data` | the data store: download, manifest with SHA-256, resource registry (EOP, kernels, ESA orbit kernels, IONEX, VMF, catalogues), packs | core | ureq, sha2, serde |
 | `doppio-model` | light-time solver, far-field (consensus) and near-field delay, Doppler, station clocks, pointing, uvw | core | - |
@@ -95,8 +95,9 @@ What `Context::delay` does for one row:
 * a natural source goes through the far-field model (IERS consensus formula plus three higher-order terms;
   `far_field = "consensus"` gives the bare formula), a target with a worldline through the light-time
   (near-field) model;
-* per station: troposphere (VMF3 site product, with gradients if V3GR is chosen; GPT3 where the product
-  lacks the station), ionosphere (CODE
+* per station: troposphere (VMF3 site product, with gradients if V3GR is chosen; the gridded product
+  where the site product lacks the station, read when the station is first used; GPT3 behind both),
+  ionosphere (CODE
   maps), optionally solar plasma, axis offset (at the vacuum elevation), thermal and gravitational antenna
   deformation, az/el;
 * the total is the sum; `Delay::phase_delay` flips the dispersive terms; the station clock of the VEX file

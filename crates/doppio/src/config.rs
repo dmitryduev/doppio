@@ -345,12 +345,12 @@ impl StationsConfig {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TroposphereModel {
-    /// VMF3 site-wise product; a station (or epoch) it does not cover uses the GPT3 climatology,
-    /// and is listed in the provenance.
+    /// VMF3 site-wise product; a station it does not list is read from TU Wien's gridded VMF3
+    /// (an epoch that neither covers: from the GPT3 climatology), and is listed in the provenance.
     #[default]
     Vmf3,
     /// The same product with the horizontal gradients of TU Wien's GRAD model (site-wise V3GR).
-    /// Not the default, because it moves every delay: on GR035 by 16.5 ps rms (1.4 ps above
+    /// Not the default, because it moves every delay: on GR035 by 16.6 ps rms (1.4 ps above
     /// 40 deg elevation, 74 ps below 10 deg; docs/CLI.md has the table).
     V3gr,
     /// GPT3 climatology for every station.

@@ -112,6 +112,72 @@ libration (0.8-1.9). Three small defects of Calc 11 were found on the way (EOP t
 sidereal time in the diurnal solid tide, 0.1-0.2). Not in doppio: ocean pole tide loading (0.4-1.0 ps rms).
 Not compared: delay rates, S band, mounts other than azimuth-elevation.
 
+**Gridded VMF3 against the site-wise product**, GR035, 2013-12-28/29. A station that TU Wien's site
+files lack is read from the 1 x 1 degree grid of the same product. What that is worth can be measured
+at the stations the files do have: for each of the 29 stations of GR035 (Yamaguchi under the name the
+files give it, YAMAGUCH) its records were taken out of the site files, so that the pipeline's chain
+read the grid, and the result was compared with the complete files at every hour of the experiment
+(25 epochs; `cargo test -p doppio --test data gridded_vmf3 -- --nocapture` prints the table). Grid
+minus site in mm; `nodes` is the mean height of the four nodes around the station above the station;
+the slant delay is at 10 deg elevation; the last column is the GPT3 climatology minus site, which is
+what such a station ran on before.
+
+| station | height [m] | nodes [m] | zhd mean | zhd rms | zwd mean | zwd rms | slant mean | slant rms | slant max | GPT3 slant rms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Cd CEDUNA | 165 | -95 | -0.3 | 0.4 | +3.1 | 3.6 | +15.3 | 19.6 | 38.8 | 409.7 |
+| Hb HOBART12 | 41 | +131 | -0.7 | 0.7 | +0.2 | 0.4 | -2.9 | 3.7 | 6.2 | 307.6 |
+| Yg YARRA12M | 248 | -113 | -0.4 | 0.4 | -1.4 | 2.7 | -8.9 | 15.6 | 23.5 | 14.2 |
+| Ke KATH12M | 189 | +11 | +0.3 | 0.3 | +0.8 | 1.3 | +6.5 | 8.7 | 15.7 | 297.4 |
+| Ww WARK12M | 128 | -83 | -0.5 | 0.5 | +1.5 | 2.1 | +6.0 | 9.5 | 16.3 | 57.1 |
+| Ym YAMAGUCH | 166 | +58 | -0.3 | 0.3 | -0.6 | 0.7 | -5.2 | 5.7 | 11.9 | 193.3 |
+| T6 TIANMA65 | 49 | -12 | +0.2 | 0.2 | -0.1 | 0.7 | +0.5 | 3.9 | 6.9 | 304.4 |
+| Km KUNMING | 1974 | -24 | +0.0 | 0.2 | +1.8 | 2.1 | +11.9 | 13.8 | 25.0 | 88.3 |
+| Ku KVNUS | 161 | +45 | +0.4 | 0.4 | +0.7 | 0.7 | +6.0 | 6.1 | 7.7 | 191.6 |
+| Bd BADARY | 822 | +475 | -12.6 | 12.6 | +2.0 | 2.0 | -57.1 | 57.1 | 62.6 | 152.6 |
+| Ur URUMQI | 2033 | +32 | +1.4 | 1.4 | +0.1 | 0.2 | +10.9 | 11.0 | 12.7 | 15.9 |
+| Zc ZELENCHK | 1175 | +18 | -3.0 | 3.0 | +1.5 | 1.5 | -6.2 | 6.7 | 9.6 | 79.5 |
+| Hh HARTRAO | 1416 | +46 | -0.1 | 0.1 | -0.6 | 2.4 | -2.0 | 12.5 | 27.6 | 370.6 |
+| Wz WETTZELL | 669 | -104 | +1.0 | 1.0 | -1.7 | 2.7 | -2.9 | 11.3 | 24.8 | 72.1 |
+| Sv SVETLOE | 86 | -17 | +0.4 | 0.4 | -0.4 | 0.8 | -0.2 | 3.6 | 6.6 | 177.0 |
+| Mc MEDICINA | 67 | +149 | -0.4 | 0.4 | +0.1 | 0.5 | -1.4 | 3.1 | 7.7 | 112.1 |
+| Wb WSTRBORK | 71 | -17 | +0.2 | 0.2 | +2.2 | 2.9 | +13.6 | 16.7 | 31.9 | 154.4 |
+| On ONSALA60 | 59 | +14 | -0.5 | 0.5 | +0.2 | 0.6 | -1.5 | 3.2 | 10.1 | 157.8 |
+| Ys YEBES40M | 989 | +100 | -0.6 | 0.6 | +0.0 | 0.2 | -2.1 | 2.3 | 4.7 | 80.1 |
+| Sc SC-VLBA | -15 | -33 | -0.5 | 0.5 | +1.9 | 2.1 | +7.6 | 8.8 | 16.9 | 135.9 |
+| Hn HN-VLBA | 296 | -52 | +0.6 | 0.7 | -1.1 | 4.1 | -1.6 | 21.0 | 47.0 | 136.8 |
+| Nl NL-VLBA | 222 | +22 | +0.1 | 0.2 | +1.6 | 2.9 | +9.7 | 15.6 | 29.1 | 113.0 |
+| Fd FD-VLBA | 1606 | -461 | +1.5 | 1.6 | +3.5 | 4.2 | +29.8 | 31.9 | 45.8 | 117.4 |
+| La LA-VLBA | 1962 | +343 | -2.8 | 2.8 | +0.2 | 0.3 | -12.0 | 12.1 | 15.7 | 37.2 |
+| Kp KP-VLBA | 1902 | -1226 | +1.2 | 1.4 | -1.1 | 2.1 | +1.0 | 12.2 | 23.6 | 54.3 |
+| Pt PIETOWN | 2365 | -304 | +2.3 | 2.3 | -0.6 | 0.9 | +11.7 | 12.3 | 20.5 | 23.5 |
+| Br BR-VLBA | 250 | +750 | -10.2 | 10.2 | +8.6 | 10.8 | -7.2 | 33.6 | 52.3 | 137.8 |
+| Ov OV-VLBA | 1196 | +537 | -7.7 | 7.8 | -1.4 | 1.9 | -48.6 | 48.9 | 56.9 | 119.3 |
+| Mk MK-VLBA | 3763 | -3605 | -19.8 | 19.8 | +15.0 | 17.7 | -23.1 | 57.7 | 134.5 | 154.8 |
+
+Over the 29 stations the slant delay at 10 deg differs by 22.1 mm rms (74 ps) and 134.5 mm at most;
+the climatology by 178.7 mm rms (596 ps) and 458.2 mm at most. The hydrostatic zenith delay agrees
+within 1.4 mm in the mean at 20 of the 21 stations whose nodes lie within 150 m of their height
+(Zelenchukskaya, in the Caucasus: -3.0 mm). The larger differences go with the distance over
+which the node values are reduced to the station height, a reduction that takes a standard
+atmosphere and a fixed scale height of the wet delay (Kouba 2008): Badary (nodes 475 m above the
+station: -12.6 mm), Brewster (+750 m: -10.2 mm), Owens Valley (+537 m: -7.7 mm), Mauna Kea (nodes
+3605 m below the summit: -19.8 mm hydrostatic, +15.0 mm wet). Not compared: the horizontal
+gradients of the gridded V3GR product against the site-wise ones.
+
+What it changed for the three stations of the examples that the pipeline finds in no site file
+(Yamaguchi in the GR035 schedule, Cebreros and Malargüe in the uplink table), grid minus GPT3 in mm:
+
+| station | height [m] | nodes [m] | zenith delay, mean | rms | slant at 10 deg, mean | rms | largest |
+|---|---|---|---|---|---|---|---|
+| YAMAGU32 | 166 | +58 | -35.8 | 35.9 | -197.7 | 198.3 | 214.3 |
+| CEBREROS | 794 | +61 | -16.0 | 17.0 | -87.8 | 93.1 | 131.6 |
+| MALARGUE | 1572 | -168 | -32.4 | 32.5 | -184.5 | 185.4 | 208.3 |
+
+In GR035 that is the delay table of Yamaguchi (198 mm are 661 ps); the tables of the other 28
+stations are byte for byte what they were. No number printed in these documents moved: their
+examples show stations that are in the site files, and their Doppler rows are transmitted from New
+Norcia, which is in them too.
+
 **Real two- and three-way Doppler** of Mars Express on 2013-12-28/29, 1-s data: PRIDE detections at
 Hartebeesthoek (26103) and Urumqi (10541), ESA closed-loop Doppler at New Norcia (8443), DSN closed-loop
 Doppler at DSS-63 (24091 two-way, 8125 three-way). Report: [gr035_doppler.md](verification/gr035_doppler.md).

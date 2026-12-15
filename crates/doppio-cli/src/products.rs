@@ -335,6 +335,7 @@ pub fn notes(global: &Global, ctx: &Context, summary: &str) {
     );
     for (what, stations) in [
         ("without ocean loading (no coefficients)", &p.stations_without_ocean_loading),
+        ("on the gridded VMF3 (not in the troposphere site product)", &p.stations_on_grid),
         ("on the GPT3 climatology (not in the troposphere site product)", &p.stations_on_gpt3),
         ("without axis offset and thermal deformation (mount unknown)", &p.stations_without_axis_offset),
     ] {

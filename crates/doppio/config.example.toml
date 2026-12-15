@@ -51,7 +51,7 @@ prefer_kernel = []       # stations the kernels replace although the catalogue h
 # epoch = "2010-01-01"                             # TT date, default 2000-01-01
 
 [media]
-troposphere = "vmf3"     # vmf3 (site product, GPT3 for stations it lacks) | v3gr (the same with horizontal gradients) | gpt3 | vmf1 (LEGACY tropo-vmf1) | off
+troposphere = "vmf3"     # vmf3 (site product, TU Wien's grid for stations it lacks) | v3gr (the same with horizontal gradients) | gpt3 | vmf1 (LEGACY tropo-vmf1; GPT3 for stations it lacks) | off
 ionosphere = "code"      # code | igs (LEGACY ionex-igs) | off
 iono_mapping = "single-layer"   # single-layer | modified (CODE's mapping)
 solar_plasma = "off"     # off | leblanc | inverse-square

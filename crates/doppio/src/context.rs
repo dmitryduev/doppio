@@ -10,14 +10,17 @@ use std::sync::{Arc, Mutex};
 use doppio_core::{Body, EarthOrientation, Ephemeris, Epoch, Error, Result, State, Tdb, Tt, Utc, Vec3, Worldline};
 use doppio_data::catalogs::sched_locations;
 use doppio_data::eop::{C04Series, c04, finals_all, leap_seconds, load_leap_seconds};
-use doppio_data::media::{IonexCenter, gpt3_grid, ionex, legacy_vmf1_site, v3gr_site, vmf3_site};
+use doppio_data::media::{
+    IonexCenter, gpt3_grid, ionex, legacy_vmf1_site, v3gr_grid, v3gr_site, vmf3_grid, vmf3_orography, vmf3_site,
+};
 use doppio_data::{LeapSeconds, Resource, Store, esa, kernels};
 use doppio_earth::{EarthModel, EopKind, EopSeries};
 use doppio_ephem::{
     FRAME_EARTH_FIXED, FRAME_ITRF93, Interp, KernelBody, Kernels, Segment, Spk, TableOptions, TabulatedOrbit,
     epoch_from_et,
 };
-use doppio_media::{ElectronDensity, Gpt3Grid, Ionex, VmfSite};
+use doppio_media::vmf_grid::parse_orography;
+use doppio_media::{ElectronDensity, Geodetic, Gpt3Grid, GridSite, Ionex, VmfSite};
 use doppio_model::ModelOptions;
 use doppio_station::itrf::itrf93_to_itrf2020;
 use doppio_station::station::{Solution, Station};
@@ -90,7 +93,11 @@ pub struct Provenance {
     pub eop_kinds: EopKinds,
     /// Stations that ran WITHOUT ocean loading because no BLQ coefficients were available.
     pub stations_without_ocean_loading: Vec<String>,
-    /// Stations whose troposphere is the GPT3 climatology because the site product lacks them.
+    /// Stations whose troposphere is TU Wien's gridded product because the site product lacks them.
+    #[serde(default)]
+    pub stations_on_grid: Vec<String>,
+    /// Stations whose troposphere is the GPT3 climatology because the site product lacks them
+    /// and the gridded product is not in use (VMF1, an injected site product).
     pub stations_on_gpt3: Vec<String>,
     /// Stations without a mount type / axis offset (no axis-offset and thermal terms).
     pub stations_without_axis_offset: Vec<String>,
@@ -105,6 +112,10 @@ pub struct Provenance {
 pub(crate) struct Tropo {
     pub site: Option<VmfSite>,
     pub gpt3: Gpt3Grid,
+    /// Where the gridded product is read from for a station that `site` lacks: the store, if the
+    /// VMF3 or V3GR site product came from it. Not for VMF1 (another mapping function) and not for
+    /// an injected product (the caller chose its records).
+    pub grid: Option<Store>,
 }
 
 /// The name under which the troposphere site product has a station: its catalogue name, else one
@@ -407,7 +418,8 @@ impl ContextBuilder {
 
         // 5. media, per UTC day of the span
         let days: Vec<Epoch<Utc>> = (lead.day()..=t1.day()).map(|d| Epoch::new(d, 0.0)).collect();
-        let tropo = match config.media.troposphere {
+        let mut gridded = false;
+        let mut tropo = match config.media.troposphere {
             TroposphereModel::Off => None,
             model => {
                 let gpt3 = match self.gpt3.take() {
@@ -446,6 +458,7 @@ impl ContextBuilder {
                                 Err(e) => return Err(e),
                             }
                         }
+                        gridded = !vmf1;
                         Some(if vmf1 {
                             VmfSite::parse_vmf1(&text)?
                         } else {
@@ -453,7 +466,7 @@ impl ContextBuilder {
                         })
                     }
                 };
-                Some(Tropo { site, gpt3 })
+                Some(Tropo { site, gpt3, grid: None })
             }
         };
         let ionex_maps = match config.media.ionosphere {
@@ -483,6 +496,9 @@ impl ContextBuilder {
         };
 
         prov.files = file_uses(&store, &files)?;
+        if let (Some(tropo), true) = (&mut tropo, gridded) {
+            tropo.grid = Some(store);
+        }
         Ok(Context {
             opts: config.model_options(),
             config,
@@ -1064,10 +1080,21 @@ impl Context {
 
     /// An observer from station data that need not be in the catalogue (e.g. VEX coordinates).
     /// A station without ocean-loading coefficients runs without that term and is recorded in
-    /// the provenance.
+    /// the provenance. A station that the troposphere site product lacks gets TU Wien's gridded
+    /// product at its place: read from the store here, and fetched into it if need be.
     pub fn observer_for(&self, station: Station) -> Result<Observer> {
         station.itrs_state(self.span.0.to_tt())?;
         let has_blq = station.ocean_loading.is_some();
+        let options = self.config.stations.displacement_options(has_blq);
+        let site = Site::new(station, self.earth.clone(), self.eph.clone(), options)?;
+        let station = site.station();
+        let unlisted = |vmf: &VmfSite| !vmf.stations().iter().any(|s| s.eq_ignore_ascii_case(&station.name));
+        let grid = match &self.tropo {
+            Some(Tropo { site: Some(vmf), grid: Some(store), .. }) if unlisted(vmf) => {
+                Some(Arc::new(self.grid_site(store, vmf.has_gradients(), &site)?))
+            }
+            _ => None,
+        };
         {
             let mut p = self.provenance.lock().unwrap();
             if self.config.stations.ocean_loading && !has_blq {
@@ -1077,15 +1104,56 @@ impl Context {
                 note(&mut p.stations_without_axis_offset, &station.name);
             }
             if let Some(Tropo { site: Some(vmf), .. }) = &self.tropo
-                && site_product_name(vmf, &station).is_none()
+                && unlisted(vmf)
             {
-                note(&mut p.stations_on_gpt3, &station.name);
+                note(if grid.is_some() { &mut p.stations_on_grid } else { &mut p.stations_on_gpt3 }, &station.name);
             }
             p.station_coordinates.insert(station.name.clone(), station.provenance.clone());
         }
-        let options = self.config.stations.displacement_options(has_blq);
-        let site = Site::new(station, self.earth.clone(), self.eph.clone(), options)?;
-        Ok(Observer::station(site))
+        Ok(Observer::station(site, grid))
+    }
+
+    /// The gridded troposphere product at a station: the epochs of the days the site product was
+    /// loaded for, from `store`. The files join the provenance.
+    fn grid_site(&self, store: &Store, gradients: bool, site: &Site) -> Result<GridSite> {
+        let what = format!("troposphere grid for {} (not in the site product)", site.station().name);
+        let mut files = Files::default();
+        let path = fetch(store, &vmf3_orography(false), &what)?;
+        let orography = parse_orography(&files.text("troposphere (grid heights)", &path)?)?;
+        let (first, after) = (self.span.0.shift(-LEAD).day(), self.span.1.day() + 1);
+        let mut late = None;
+        let epochs = (first..=after)
+            .flat_map(|day| [0, 6, 12, 18].map(|hour| (day, hour)))
+            .filter(|&(day, hour)| day < after || hour == 0)
+            .filter_map(|(day, hour)| {
+                let date = Epoch::new(day, 0.0);
+                let r = if gradients { v3gr_grid(date, hour) } else { vmf3_grid(date, hour, false) };
+                match r.and_then(|r| fetch(store, &r, &what)) {
+                    Ok(path) => Some(files.text("troposphere (grid)", &path)),
+                    // as for the site product: 00 UT of the day after closes the last interval
+                    Err(e) if day == after => {
+                        late = Some(format!(
+                            "no troposphere grid for the day after the span: epochs after 18 UT of its last day \
+                             use GPT3 ({e})"
+                        ));
+                        None
+                    }
+                    Err(e) => Some(Err(e)),
+                }
+            });
+        let g = site.geodetic();
+        let gridded = GridSite::new(&Geodetic { lat: g.lat, lon: g.lon, height: g.height }, &orography, epochs)?;
+        let read = file_uses(store, &files)?;
+        let mut p = self.provenance.lock().unwrap();
+        for file in read {
+            if !p.files.iter().any(|f| f.path == file.path) {
+                p.files.push(file);
+            }
+        }
+        if let Some(late) = late.filter(|note| !p.notes.contains(note)) {
+            p.notes.push(late);
+        }
+        Ok(gridded)
     }
 
     /// Resolve a target by name: configured/injected spacecraft, then solar-system bodies

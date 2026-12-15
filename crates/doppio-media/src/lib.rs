@@ -1,7 +1,8 @@
 //! Propagation media for doppio: troposphere, ionosphere and solar plasma.
 //!
-//! * [`mod@troposphere`]: slant delays and their rates from site-wise VMF3 products with an explicit
-//!   GPT3 fallback ([`vmf_site`], [`gpt3`], [`mapping`], [`zenith`]).
+//! * [`mod@troposphere`]: slant delays and their rates from site-wise VMF3 products, the gridded
+//!   product for a station they lack, and an explicit GPT3 fallback ([`vmf_site`], [`vmf_grid`],
+//!   [`gpt3`], [`mapping`], [`zenith`]).
 //! * [`ionosphere`]: slant TEC from IONEX maps ([`ionex`]) on a single-layer shell.
 //! * [`plasma`]: solar-wind / coronal electron column along a ray in the BCRS.
 //! * [`refraction`]: bending of the elevation for pointing.
@@ -25,6 +26,7 @@ pub mod mapping;
 pub mod plasma;
 pub mod refraction;
 pub mod troposphere;
+pub mod vmf_grid;
 pub mod vmf_site;
 pub mod zenith;
 
@@ -43,6 +45,7 @@ pub use ionex::Ionex;
 pub use ionosphere::{IonoMapping, IonoOptions, SlantTec, iono_delay, slant_tec};
 pub use plasma::{ElectronDensity, PlasmaPath, solar_plasma, solar_plasma_far, solar_plasma_rate};
 pub use troposphere::{TropoModel, TropoResult, TropoSource, Troposphere, troposphere};
+pub use vmf_grid::GridSite;
 pub use vmf_site::{Meteo, VmfKind, VmfSite, Zenith};
 
 /// 1 TEC unit in electrons/m^2.

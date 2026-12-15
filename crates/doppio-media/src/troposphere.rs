@@ -17,6 +17,11 @@
 //!   never a silent zero. If the site product carries no gradients (`.vmf3_r`), the GPT3 fallback
 //!   leaves its gradients out as well, so that all stations of a run are treated alike (a mixed
 //!   baseline would otherwise carry 20-35 ps at 10 deg elevation that is bookkeeping, not weather).
+//! * [`TropoModel::SiteGridOrGpt3`]: the same chain with TU Wien's gridded product, evaluated at
+//!   the station ([`GridSite`]), between the two: zenith delays of the same weather model as the
+//!   site product instead of a climatology. Its `ah` refers to zero height (mapping function with
+//!   height correction, as for GPT3), its meteorology is that of GPT3, and it obeys the same rule
+//!   on gradients.
 //!
 //! The gradient mapping function is Chen & Herring (1997), `mg = 1 / (sin el tan el + C)` with
 //! `C = 0.0031` (hydrostatic) and `0.0007` (wet).
@@ -57,6 +62,7 @@ use doppio_core::{Epoch, Error, Result, Utc};
 
 use crate::gpt3::Gpt3Grid;
 use crate::mapping::{GRADIENT_C_HYDROSTATIC, GRADIENT_C_WET, gradient_mf, marini, niell_height, vmf1_bc, vmf3_bc};
+use crate::vmf_grid::GridSite;
 use crate::vmf_site::{Meteo, VmfKind, VmfSample, VmfSite, Zenith};
 use crate::zenith::{askne_nordius_zwd, saastamoinen_zhd};
 use crate::{AzEl, Geodetic};
@@ -70,6 +76,9 @@ pub enum TropoModel<'a> {
     Gpt3(&'a Gpt3Grid),
     /// Site-wise product, falling back to GPT3 for stations or epochs it does not cover.
     SiteOrGpt3(&'a VmfSite, &'a Gpt3Grid),
+    /// Site-wise product; where it does not cover the station or epoch, the gridded product at this
+    /// station; GPT3 for an epoch that neither covers.
+    SiteGridOrGpt3(&'a VmfSite, &'a GridSite, &'a Gpt3Grid),
 }
 
 /// What a result was actually computed from.
@@ -78,6 +87,9 @@ pub enum TropoSource {
     /// Site-wise product; `gradients` tells whether it carried gradients (`.v3gr_r`). Without them
     /// the gradient term is not modelled (reported as 0).
     Site { kind: VmfKind, gradients: bool },
+    /// Gridded product at the station; `gradients` tells whether gradients were applied (the grid
+    /// carries them, V3GR, and so does the site product it stands in for).
+    Grid { gradients: bool },
     /// GPT3 climatology; `gradients` tells whether its empirical gradients were applied (not when
     /// it stands in for a site product without gradients: the term is then 0 for every station).
     Gpt3 { gradients: bool },
@@ -125,19 +137,8 @@ pub fn troposphere(
     let (sample, source) = match *model {
         TropoModel::Site(product) => (product.sample(station, mjd)?, site_source(product)),
         TropoModel::Gpt3(grid) => (gpt3_sample(grid, mjd, site), TropoSource::Gpt3 { gradients: true }),
-        TropoModel::SiteOrGpt3(product, grid) => match product.sample(station, mjd) {
-            Ok(sample) => (sample, site_source(product)),
-            Err(Error::Missing(_) | Error::OutOfRange { .. }) => {
-                let mut sample = gpt3_sample(grid, mjd, site);
-                let gradients = product.has_gradients();
-                if !gradients {
-                    let z = &mut sample.zenith;
-                    (z.gn_h, z.ge_h, z.gn_w, z.ge_w) = (0.0, 0.0, 0.0, 0.0);
-                }
-                (sample, TropoSource::Gpt3 { gradients })
-            }
-            Err(e) => return Err(e),
-        },
+        TropoModel::SiteOrGpt3(product, gpt3) => chain(product, None, gpt3, station, site, mjd)?,
+        TropoModel::SiteGridOrGpt3(product, gridded, gpt3) => chain(product, Some(gridded), gpt3, station, site, mjd)?,
     };
     let (z, dz) = (sample.zenith, sample.rate);
 
@@ -149,9 +150,9 @@ pub fn troposphere(
     };
     let mh = marini(z.ah, bh, ch, dir.el);
     let mw = marini(z.aw, bw, cw, dir.el);
-    // GPT3 `ah` refers to zero height; site-wise products refer to the station height
+    // `ah` of GPT3 and of the grid refers to zero height; site-wise products refer to the station height
     let (hc, dhc_del) =
-        if matches!(source, TropoSource::Gpt3 { .. }) { niell_height(site.height, dir.el) } else { (0.0, 0.0) };
+        if matches!(source, TropoSource::Site { .. }) { (0.0, 0.0) } else { niell_height(site.height, dir.el) };
     let hydrostatic = z.zhd * (mh.value + hc);
     let d_hydrostatic = dz.zhd * (mh.value + hc) + z.zhd * (mh.d_a * dz.ah + (mh.d_el + dhc_del) * dir.el_rate);
     let wet = z.zwd * mw.value;
@@ -185,6 +186,42 @@ pub fn troposphere(
 
 fn site_source(product: &VmfSite) -> TropoSource {
     TropoSource::Site { kind: product.kind(), gradients: product.has_gradients() }
+}
+
+/// The site product, else what stands in for it: the gridded product at the station if there is
+/// one and it covers the epoch, else GPT3.
+fn chain(
+    product: &VmfSite,
+    gridded: Option<&GridSite>,
+    gpt3: &Gpt3Grid,
+    station: &str,
+    site: &Geodetic,
+    mjd: f64,
+) -> Result<(VmfSample, TropoSource)> {
+    let uncovered = |e: &Error| matches!(e, Error::Missing(_) | Error::OutOfRange { .. });
+    match product.sample(station, mjd) {
+        Ok(sample) => return Ok((sample, site_source(product))),
+        Err(e) if !uncovered(&e) => return Err(e),
+        Err(_) => {}
+    }
+    // a stand-in carries gradients only if the site product does: all stations alike
+    let gradients = product.has_gradients();
+    let (mut sample, source) = match gridded.map(|g| (g.has_gradients(), g.sample(mjd))) {
+        Some((has, Ok(mut sample))) => {
+            // ponytail: the grid has no meteorology, so the thermal term and the refraction of such
+            // a station run on the climatology. Upgrade = the pressure that the gridded zhd implies.
+            sample.meteo = gpt3_sample(gpt3, mjd, site).meteo;
+            (sample, TropoSource::Grid { gradients: gradients && has })
+        }
+        Some((_, Err(e))) if !uncovered(&e) => return Err(e),
+        _ => (gpt3_sample(gpt3, mjd, site), TropoSource::Gpt3 { gradients }),
+    };
+    if !gradients {
+        for z in [&mut sample.zenith, &mut sample.rate] {
+            (z.gn_h, z.ge_h, z.gn_w, z.ge_w) = (0.0, 0.0, 0.0, 0.0);
+        }
+    }
+    Ok((sample, source))
 }
 
 /// GPT3 turned into zenith delays: Saastamoinen for the hydrostatic and Askne-Nordius for the wet part.

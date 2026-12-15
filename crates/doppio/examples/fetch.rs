@@ -28,7 +28,13 @@ fn main() -> Result<()> {
                 mission: Some(mission.into()),
                 ..Default::default()
             });
-            let provenance = Context::new(config, t0, t1)?.provenance();
+            let ctx = Context::new(config, t0, t1)?;
+            // stations of GR035 and of its uplink table that the troposphere site product lacks: their
+            // first use fetches the gridded product (VMF1, the legacy input, has no such stand-in)
+            for station in ["YAMAGU32", "CEBREROS", "MALARGUE"].iter().filter(|_| name == "GR035") {
+                ctx.observer(station)?;
+            }
+            let provenance = ctx.provenance();
             println!("{name} ({label}): ephemeris {}, EOP rows {:?}", provenance.ephemeris, provenance.eop_kinds);
             for f in &provenance.files {
                 println!("  {:38} {}  {}", f.role, &f.sha256[..12], f.path);

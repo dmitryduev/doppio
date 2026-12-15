@@ -155,6 +155,8 @@ def test_delay_anatomy(ctx, reference):
     s = d.station2
     assert 4e-9 < s.troposphere < 3e-8 and 0 < s.ionosphere < 3e-9 and s.troposphere_source == "vmf3"
     assert abs(s.troposphere - (s.troposphere_hydrostatic + s.troposphere_wet + s.troposphere_gradient)) < 1e-20
+    # Cebreros is not in TU Wien's site files: its troposphere is read from the grid, and says so
+    assert ctx.delay(G, "CEBREROS", "mex", utc).station2.troposphere_source == "vmf3-grid"
     assert d.phase_delay == d.total - 2 * (d.ionosphere + d.solar_plasma)
     # without a frequency the dispersive terms are not modelled; one that is not a positive number
     # is refused (0 used to give an infinite delay)

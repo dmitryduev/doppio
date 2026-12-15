@@ -123,9 +123,9 @@ record! {
         troposphere_hydrostatic: Option<f64>,
         troposphere_wet: Option<f64>,
         troposphere_gradient: Option<f64>,
-        /// What the troposphere was computed from: `vmf3`, `vmf1` or `gpt3`, with `+gradients` if
-        /// gradients were applied (a site product that carries them; GPT3, unless it stands in
-        /// for a site product without them).
+        /// What the troposphere was computed from: `vmf3`, `vmf1` (site product), `vmf3-grid` or
+        /// `gpt3` (for a station the site product lacks), with `+gradients` if gradients were
+        /// applied (a site product that carries them, and what stands in for such a product).
         troposphere_source: Option<String>,
         /// Ionospheric GROUP delay at the given frequency.
         ionosphere: Option<f64>,
@@ -163,6 +163,7 @@ impl From<&doppio::StationTerms> for StationTerms {
             TropoSource::Site { kind, gradients } => {
                 format!("{kind:?}{}", if gradients { "+gradients" } else { "" }).to_lowercase()
             }
+            TropoSource::Grid { gradients } => format!("vmf3-grid{}", if gradients { "+gradients" } else { "" }),
             TropoSource::Gpt3 { gradients } => format!("gpt3{}", if gradients { "+gradients" } else { "" }),
         };
         StationTerms {

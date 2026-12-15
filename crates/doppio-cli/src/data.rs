@@ -37,7 +37,7 @@ pub enum Data {
     /// Download into the store: packs, single resources, or whatever a VEX experiment needs
     #[command(after_help = "\
 Packs:      core (42 MB: DE440s, leap seconds, EOP; the GPT3 grid is bundled),
-            legacy-de (147 MB: DE405, DE421, DE430), mex-gr035 (228 MB), vex-em081 (26 MB),
+            legacy-de (147 MB: DE405, DE421, DE430), mex-gr035 (256 MB), vex-em081 (26 MB),
             vgosdb (16 MB), plan (4 MB: spacecraft list, station catalogue;
             the calibrator catalogue is bundled)
 Resources:  de440s de440 de440t de442s de442 de430 de421 de405, leap-seconds, finals,
@@ -250,8 +250,14 @@ fn fetch(global: &Global, store: &Store, ui: &Downloads, what: &[String]) -> any
         rows[k].push(vec![what[k].clone(), r.usable_path().to_string(), outcome]);
     }
     for (k, exp) in experiments {
-        // an experiment: building its context fetches whatever is missing
-        let provenance = products::context(global, config.clone(), &exp, 0.0)?.provenance();
+        // an experiment: building its context fetches whatever is missing, and so does the first use
+        // of a station that observes (the gridded troposphere, if the site product lacks it)
+        let ctx = products::context(global, config.clone(), &exp, 0.0)?;
+        let observes = |code: &str| exp.scans.iter().any(|scan| scan.stations.iter().any(|s| s.code == code));
+        for station in exp.stations.iter().filter(|s| observes(&s.code)) {
+            doppio::observer_of(&ctx, station)?;
+        }
+        let provenance = ctx.provenance();
         rows[k] = provenance
             .files
             .into_iter()

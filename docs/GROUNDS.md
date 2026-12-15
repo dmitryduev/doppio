@@ -54,7 +54,7 @@ algorithm comes from.
 - **Provenance.** Every Parquet product carries, in its metadata, the configuration and its SHA-256,
   every data file with its role, its SHA-256 and (for files the store downloaded) its URL, the kinds of
   EOP rows used (final, rapid, predicted) and the stations that ran without a model (no ocean-loading
-  coefficients, troposphere from the climatology, no known mount). `doppio sfxc` writes the same as
+  coefficients, troposphere from the grid or from the climatology, no known mount). `doppio sfxc` writes the same as
   `<EXPERIMENT>.provenance.json`.
 - **In the repository**: catalogues and tables under `crates/*/data` (ITRF2020, ICRF3, IVS antenna
   files, pypride's legacy catalogues), the GPT3 grid and the Radio Fundamental Catalogue under
@@ -69,7 +69,7 @@ algorithm comes from.
 | ephemerides | JPL binary files (DE403, 405, 421, 430) read by Fortran with the epoch in one double; spacecraft orbits from ESOC text files, interpolated component by component | NAIF SPK kernels read natively (DE440s by default), two-part epochs, one self-consistent ephemeris per run; orbits of ESA missions found through the ESA SPICE Service, or from SPK files, Horizons tables or CCSDS OEM files |
 | Earth orientation | one IERS C04 file in the package (05, 08 or 14 C04 over the years); IERS 2010 sub-daily model; UT1-UTC interpolated without zonal-tide regularisation | 20 C04, finals2000A beyond its end; IAU 2006/2000A; zonal tides removed and restored around the interpolation; Desai-Sibois 2016 sub-daily model; UT1 libration; exact rotation rate for Doppler |
 | station catalogue | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information; on request, stations from SPICE station kernels (DSN, ESTRACK) for what the builtin catalogue lacks, then the locations catalogue of SCHED |
-| troposphere | VMF1 site product, or ray-traced slant delays | VMF3 site product, on request with TU Wien's horizontal gradients (V3GR); GPT3 climatology for stations the product lacks; VMF1 as a legacy input. Ray-traced delays are not implemented |
+| troposphere | VMF1 site product, or ray-traced slant delays | VMF3 site product, on request with TU Wien's horizontal gradients (V3GR); the gridded product, reduced to the station height, for stations the site product lacks; GPT3 as the climatology behind both; VMF1 as a legacy input. Ray-traced delays are not implemented |
 | ionosphere | IGS maps, interpolated at fixed longitude, applied with the group sign to delays and to Doppler | CODE maps rotated with the Sun between epochs; group sign in delays, phase sign in Doppler; optional solar plasma |
 | data handling | catalogues and downloaded products inside the package directory | a data store with a manifest (URL, SHA-256), an offline mode, packs; a missing file is an error that names the file and its URL |
 | outputs | SFXC `.del` tables and text tables | Arrow tables with every contribution in its own column, Parquet with the provenance of every input, JSON Lines, SFXC `.del` (v1, v0, legacy header). pypride's text products are not written |
@@ -108,10 +108,15 @@ Model
 - Not modelled: ocean pole tide loading (0.4-1.0 ps rms against Calc 11), atmospheric tidal and non-tidal
   loading, the second-order solar term of the consensus model (needed within about 2 deg of the Sun),
   light deflection in pointings, space-borne stations and GNSS targets.
-- Troposphere: no gridded VMF3, so a station missing from the TU Wien site list runs on the GPT3
-  climatology (for GR035: Cebreros, Malargue) and is named in the provenance; horizontal
-  gradients are left out unless `[media] troposphere = "v3gr"` asks for the site product that
-  carries them ([CLI.md](CLI.md#config) has their size); ray-traced delays are not implemented.
+- Troposphere: a station missing from the TU Wien site list (for GR035: Cebreros, Malargue,
+  Yamaguchi) is read from the 1 x 1 degree grid and is named in the provenance. Against the site
+  product that is 22 mm rms of slant delay at 10 deg elevation over the 29 stations of GR035, and
+  up to 20 mm of zenith delay where the nodes of the grid lie hundreds of metres above or below
+  the station (the height reduction assumes a standard atmosphere); such a station has the surface
+  weather of the GPT3 climatology for its thermal term and refraction. Under the legacy VMF1
+  product it runs on GPT3 altogether. Horizontal gradients are left out unless `[media]
+  troposphere = "v3gr"` asks for the products that carry them ([CLI.md](CLI.md#config) has their
+  size); ray-traced delays are not implemented.
 - The near-field (light-time) model fails for a body farther than the planetary ephemeris reaches back
   in light time (about 1e7 au). Natural sources go through the far-field model.
 - One-way Doppler takes a constant on-board frequency only. The ramped uplink is covered by synthetic

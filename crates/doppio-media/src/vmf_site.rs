@@ -13,16 +13,13 @@
 //! the VMF Data Server of TU Wien (VMF3: Landskron & Boehm 2018, J. Geod. 92, 349; VMF1: Boehm, Werl &
 //! Schuh 2006, J. Geophys. Res. 111, doi:10.1029/2005JB003629). How the server asks to be cited: `REFERENCES.md`.
 //! The values refer to the station height, so the mapping functions are used without height correction.
+//! A station the list lacks is read from the gridded product of the same server ([`crate::vmf_grid`]).
 //!
 //! **Time interpolation: linear between the two bracketing 6-hourly epochs** (the scheme the product is
 //! defined for), applied to ah, aw, zhd, zwd, the gradients and the meteorological values. Epochs
 //! outside the loaded span, or inside a gap longer than 6 h, are an error: there is no extrapolation
 //! and no holding of the last value. Concatenate the files of consecutive days before parsing to
 //! cover an experiment (18 h to 24 h needs the 00 h record of the next day).
-
-// ponytail: site-wise products only. Stations missing from the TU Wien list fall back to GPT3 (when
-// the caller allows it); upgrade = gridded VMF3 (1x1 / 5x5 deg) with the orography height reduction
-// of vmf3_grid.f90
 
 use doppio_core::constants::DAY;
 use doppio_core::{Error, Result};
@@ -142,11 +139,16 @@ impl VmfSite {
         if rows.is_empty() {
             return Err(Error::parse(what, "no records"));
         }
+        Ok(Self::from_rows(kind, gradients == Some(true), rows))
+    }
+
+    /// Records as `(station, [mjd, ah, aw, zhd, zwd, p, T, e, Gn_h, Ge_h, Gn_w, Ge_w])` in SI units.
+    pub(crate) fn from_rows(kind: VmfKind, has_gradients: bool, mut rows: Vec<(String, [f64; 12])>) -> Self {
         rows.sort_by(|a, b| a.0.cmp(&b.0).then(a.1[0].total_cmp(&b.1[0])));
         rows.dedup_by(|b, a| a.0 == b.0 && a.1[0] == b.1[0]); // 00 h of a day repeated by a second file
         let mut site = VmfSite {
             kind,
-            has_gradients: gradients == Some(true),
+            has_gradients,
             names: Vec::new(),
             start: Vec::new(),
             mjd: Vec::with_capacity(rows.len()),
@@ -163,7 +165,7 @@ impl VmfSite {
             }
         }
         site.start.push(site.mjd.len());
-        Ok(site)
+        site
     }
 
     pub fn kind(&self) -> VmfKind {

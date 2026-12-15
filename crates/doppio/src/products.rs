@@ -115,7 +115,7 @@ struct Row<const N: usize> {
 /// coordinates of the VEX file itself (recorded as such in the provenance). A catalogue station
 /// whose mount the antenna tables do not know takes mount and axis offset of the `$ANTENNA` def
 /// (VEX 1.5 parameter tables: `axis_type`, `axis_offset`), and a note of the provenance says so.
-fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Observer> {
+pub fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Observer> {
     let mount = match st.axis_type {
         AxisType::AzEl => Some(Mount::AzEl),
         AxisType::HaDec => Some(Mount::Equatorial),

@@ -136,7 +136,8 @@ therefore not shipped), by the first run with a network or by `doppio data fetch
 It stands in for the stations that the builtin catalogue lacks; a run without it says so.
 
 A VEX file as argument fetches whatever *that experiment* needs with the options given: the orbit
-of the spacecraft, EOP, troposphere and ionosphere products of its days. *Online, same store* (15 s):
+of the spacecraft, EOP, troposphere and ionosphere products of its days. *Online, same store* (15 s
+when the list ended with the ionosphere maps; the ten files after them, 32 MB, are newer than that run):
 
 ```
 $ doppio data fetch $VEX/GR035.vix --spacecraft mex
@@ -153,10 +154,25 @@ GR035  vmf3/site/2013/2013363.vmf3_r                         ready (troposphere 
 GR035  vmf3/site/2013/2013364.vmf3_r                         ready (troposphere (site product))
 GR035  ionex/2013/codg3620.13i                               ready (ionosphere (IONEX))
 GR035  ionex/2013/codg3630.13i                               ready (ionosphere (IONEX))
+GR035  vmf3/orography_ell_1x1                                ready (troposphere (grid heights))
+GR035  vmf3/grid1x1/2013/VMF3_20131228.H00                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131228.H06                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131228.H12                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131228.H18                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131229.H00                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131229.H06                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131229.H12                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131229.H18                   ready (troposphere (grid))
+GR035  vmf3/grid1x1/2013/VMF3_20131230.H00                   ready (troposphere (grid))
 ```
 
+The grid is there for one station, Yamaguchi, which the troposphere site product does not list
+under the name the schedule gives it ([config](#config) says what happens to such a station).
+
 The files of an experiment are fetched by the pipeline as it loads them, one after the other, with
-the plain progress line (`loading data for ...`): only packs and resources come side by side.
+the plain progress line (`loading data for ...`): only packs and resources come side by side. The
+troposphere grid is fetched when a station that needs it is first used: by `data fetch` for the
+stations of the schedule, by a product command also for the uplink stations it is given.
 Add `--legacy all` to fetch what pypride's inputs need as well (DE405, 14 C04, VMF1, IGS maps).
 A product command fetches on demand too; `data fetch` is for doing it ahead of time, after which
 `--offline` runs are reproducible. Without the data a run stops at the first file it misses:
@@ -468,7 +484,7 @@ $ doppio doppler $VEX/GR035.vix --scan No0123 --stations Hh,Ur --step 30 --space
 2013-12-28T22:52:00.000  No0123  Hh       M362-2250  NWNORCIA    8420769770.6221  8420769770.4494     172.912     -0.584    8.082     696.261243
 6 of 10 rows; -n 0 prints all, -o FILE.parquet or --json give every column
 GR035: 10 Doppler predictions (10 s counts) in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
-note: stations on the GPT3 climatology (not in the troposphere site product): CEBREROS, MALARGUE
+note: stations on the gridded VMF3 (not in the troposphere site product): CEBREROS, MALARGUE
 ```
 
 ```
@@ -1030,7 +1046,7 @@ vmf3/site/2026/2026315.vmf3_r                                                  8
 pack       present
 core           5/5
 legacy-de      2/3
-mex-gr035    16/28
+mex-gr035    16/37
 vex-em081     8/18
 vgosdb         0/7
 plan           4/4
@@ -1224,15 +1240,29 @@ schedule at one row a minute, 19309 rows), V3GR minus VMF3 in the troposphere te
 | elevation | rows | rms | largest |
 |---|---|---|---|
 | below 10 deg | 810 | 74.3 ps | 367.1 ps (Westerbork at 1.4 deg) |
-| 10 to 20 deg | 2902 | 14.4 ps | 73.3 ps |
-| 20 to 40 deg | 7941 | 4.9 ps | 18.4 ps |
+| 10 to 20 deg | 2902 | 14.5 ps | 73.3 ps |
+| 20 to 40 deg | 7941 | 5.0 ps | 18.4 ps |
 | above 40 deg | 7656 | 1.4 ps | 5.1 ps |
-| all | 19309 | 16.5 ps | 367.1 ps |
+| all | 19309 | 16.6 ps | 367.1 ps |
 
-Per station the rms is 0.7 ps (Ceduna, Katherine) to 47.6 ps (Westerbork), the median station 6.6 ps.
-A station the product lacks takes the gradients of the GPT3 climatology, so that every station of a
-run carries the term (`cargo test -p doppio --test data gr035_gradients -- --nocapture` prints the
-table per station).
+Per station the rms is 0.7 ps (Ceduna, Katherine) to 47.6 ps (Westerbork), the median station 6.6 ps
+(`cargo test -p doppio --test data gr035_gradients -- --nocapture` prints the table per station).
+
+A station the site product lacks. TU Wien's site-wise files list the IVS stations. A station that
+is not among them (the ESTRACK stations Cebreros and Malargüe; Yamaguchi, which the files call
+YAMAGUCH and doppio's catalogue YAMAGU32; a station that runs on the coordinates of its VEX file)
+is read from the 1 x 1 degree grid of the same product: the four nodes around it, each reduced to
+the height of the station (Kouba 2008), interpolated bilinearly, and in time as the site product.
+With `"v3gr"` it is the grid with gradients, so that every station of a run carries that term. The
+epochs of the days of the run (3.4 MB each, four a day; 5.5 MB with gradients) and the heights of
+the grid (0.6 MB) are fetched when such a station is first used, and the run names it (`stations
+on the gridded VMF3`). Against the site product the grid is within 22 mm rms of slant delay at
+10 deg elevation, where the GPT3 climatology is within 179 mm
+([VERIFICATION.md](VERIFICATION.md#what-doppios-own-model-was-checked-against) has the table per
+station). The climatology stays behind the grid for an epoch its files do not cover (after 18 UT
+of the last day, when the files of the day after are not out yet: a note says so), and under the
+legacy `tropo-vmf1` it is all such a station has, as before (VMF1 has no grid here; that run says
+`stations on the GPT3 climatology`).
 
 Products without media (`uvw`, `info body`) switch troposphere and ionosphere off and drop the ids
 that only choose their files (`tropo-vmf1`, `ionex-igs`), so `--legacy all` does not make them

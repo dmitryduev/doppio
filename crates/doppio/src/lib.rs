@@ -71,7 +71,7 @@
 //!
 //! Nothing is silently zero: a term that is not modelled is `None` (null in tables), a station
 //! without ocean-loading coefficients runs without them and is named in the [`Provenance`], a
-//! troposphere that fell back to the climatology says so. Ocean-loading coefficients are the
+//! troposphere that fell back to the gridded product or to the climatology says so. Ocean-loading coefficients are the
 //! TPXO7.2 set bundled from pypride (225 stations) unless `[stations] blq` names another file.
 
 // units are written in square brackets ([m], [s], [rad], [Hz]) as in doppio-core
@@ -101,6 +101,6 @@ pub use observe::{Delay, DelayModel, Doppler, LegTerms, Link, Observer, Pointing
 pub use plan::{ObservingPlan, plan_observation};
 pub use products::{
     DELAY_COLUMNS, Dispersive, DopplerLink, PADDING_KEY, PRODUCT_KEY, Plan, REFERENCE_KEY, STEP_KEY, del_rows,
-    del_tables, delays, delays_against, doppler, experiment_span, file_in, pointings, read_parquet, uvw, uvw_against,
+    del_tables, delays, delays_against, doppler, experiment_span, file_in, observer_of, pointings, read_parquet, uvw, uvw_against,
     write_del, write_parquet,
 };

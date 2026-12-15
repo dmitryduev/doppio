@@ -7,7 +7,9 @@ use crate::eop::{C04Series, c04, finals_all, leap_seconds};
 use crate::esa::{kernel, mission};
 use crate::horizons::major_bodies;
 use crate::kernels::{de, mars_satellites};
-use crate::media::{IonexCenter, gpt3_grid, ionex, legacy_ionex, legacy_vmf1_site, vmf3_site};
+use crate::media::{
+    IonexCenter, gpt3_grid, ionex, legacy_ionex, legacy_vmf1_site, vmf3_grid, vmf3_orography, vmf3_site,
+};
 use crate::obsdata::{mars_l2_file, vgosdb};
 use crate::resource::Resource;
 
@@ -20,9 +22,10 @@ pub const PACKS: [&str; 6] = ["core", "legacy-de", "mex-gr035", "vex-em081", "vg
 ///   20 C04), and the 5-degree GPT3 grid (bundled: unpacked, not downloaded). ICRF3, ITRF2020
 ///   and the station tables are compiled in and need no file at all.
 /// * `legacy-de` (147 MB): DE405, DE421 and DE430, to reproduce old results.
-/// * `mex-gr035` (228 MB): the Mars Express Phobos fly-by of 2013-12-28/29 (Duev et al. 2016):
-///   ESOC and ROB orbits, MAR097 and mar099s, CODE and IGS ionosphere maps, VMF3 and VMF1, the
-///   MaRS level-2 X-band Doppler of New Norcia, DSS-63 and DSS-14, and the legacy 08/14 C04.
+/// * `mex-gr035` (256 MB): the Mars Express Phobos fly-by of 2013-12-28/29 (Duev et al. 2016):
+///   ESOC and ROB orbits, MAR097 and mar099s, CODE and IGS ionosphere maps, VMF3 (site-wise, and
+///   the grid for the stations the site files lack) and VMF1, the MaRS level-2 X-band Doppler of
+///   New Norcia, DSS-63 and DSS-14, and the legacy 08/14 C04.
 /// * `vex-em081` (26 MB): Venus Express on 2010-08-23, 2010-09-20 and 2011-03-28 (Duev et al.
 ///   2012): monthly ESOC orbits, ionosphere and troposphere products, the legacy 05/08/14 C04.
 /// * `vgosdb` (16 MB): IVS sessions around those dates (and two of November 2026) carrying the
@@ -58,8 +61,14 @@ pub fn pack(name: &str) -> Result<Vec<Resource>> {
                 out.push(kernel(mex, &format!("spk/{spk}"))?);
             }
             out.push(mars_satellites());
-            media(&mut out, day(2013, 12, 28))?;
-            media(&mut out, day(2013, 12, 29))?;
+            // Yamaguchi, Cebreros and Malargue are not in the site files: the grid and its heights
+            out.push(vmf3_orography(false));
+            for date in [day(2013, 12, 28), day(2013, 12, 29)] {
+                media(&mut out, date)?;
+                for hour in [0, 6, 12, 18] {
+                    out.push(vmf3_grid(date, hour, false)?);
+                }
+            }
             // two-way X-band Doppler, level 2: New Norcia (IFMS 1), then DSS-63 and DSS-14
             for (volume, dir, stem) in [
                 ("mexmrs_3619", "ifms/dp1", "m32icl1l02_d1x_133621819_00"),
@@ -157,7 +166,7 @@ mod tests {
             }
             sizes.push(resources.len());
         }
-        assert_eq!(sizes, [5, 3, 28, 18, 7, 4]);
+        assert_eq!(sizes, [5, 3, 37, 18, 7, 4]);
         assert!(pack("everything").is_err());
         // the time-varying members of the core pack, and only those, have a max age
         let aging: Vec<String> =
