@@ -22,7 +22,7 @@ pub const PACKS: [&str; 6] = ["core", "legacy-de", "mex-gr035", "vex-em081", "vg
 ///   20 C04), and the 5-degree GPT3 grid (bundled: unpacked, not downloaded). ICRF3, ITRF2020
 ///   and the station tables are compiled in and need no file at all.
 /// * `legacy-de` (147 MB): DE405, DE421 and DE430, to reproduce old results.
-/// * `mex-gr035` (256 MB): the Mars Express Phobos fly-by of 2013-12-28/29 (Duev et al. 2016):
+/// * `mex-gr035` (260 MB): the Mars Express Phobos fly-by of 2013-12-28/29 (Duev et al. 2016):
 ///   ESOC and ROB orbits, MAR097 and mar099s, CODE and IGS ionosphere maps, VMF3 (site-wise, and
 ///   the grid for the stations the site files lack) and VMF1, the MaRS level-2 X-band Doppler of
 ///   New Norcia, DSS-63 and DSS-14, and the legacy 08/14 C04.
@@ -69,6 +69,10 @@ pub fn pack(name: &str) -> Result<Vec<Resource>> {
                     out.push(vmf3_grid(date, hour, false)?);
                 }
             }
+            // GR035 ends after 18 UT on the 29th. Its final interval needs the next midnight
+            // in both the site files and the grid, or an offline run would switch to GPT3.
+            let next = day(2013, 12, 30);
+            out.extend([vmf3_site(next), legacy_vmf1_site(next), vmf3_grid(next, 0, false)?]);
             // two-way X-band Doppler, level 2: New Norcia (IFMS 1), then DSS-63 and DSS-14
             for (volume, dir, stem) in [
                 ("mexmrs_3619", "ifms/dp1", "m32icl1l02_d1x_133621819_00"),
@@ -166,7 +170,12 @@ mod tests {
             }
             sizes.push(resources.len());
         }
-        assert_eq!(sizes, [5, 3, 37, 18, 7, 4]);
+        assert_eq!(sizes, [5, 3, 40, 18, 7, 4]);
+        let end = Epoch::<Utc>::from_ymd(2013, 12, 30, 0.0);
+        let mex = pack("mex-gr035").unwrap();
+        for r in [vmf3_site(end), legacy_vmf1_site(end), vmf3_grid(end, 0, false).unwrap()] {
+            assert!(mex.iter().any(|x| x.path == r.path), "missing closing epoch in {}", r.path);
+        }
         assert!(pack("everything").is_err());
         // the time-varying members of the core pack, and only those, have a max age
         let aging: Vec<String> =

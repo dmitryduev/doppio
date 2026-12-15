@@ -67,7 +67,8 @@ The path of `doppio delay`, `doppio sfxc` and of the experiment calls of the Pyt
    station and source catalogues with ocean-loading coefficients, and troposphere and ionosphere tables per
    day. A missing file is an error that names the file, the store and the URL; with `DOPPIO_OFFLINE=1`
    nothing is fetched. `Context::builder` takes any provider from the caller instead (this is how the
-   offline tests run on an analytic solar system). The context is immutable and `Sync`.
+   offline tests run on an analytic solar system). Building an observer for a station missing from the
+   VMF3 or V3GR site product loads its grid and adds the files to the provenance. The context is `Sync`.
 4. **Plan.** `doppio::Plan`: the time step, the stations, the frequency of the dispersive terms and which
    VEX sources are near-field targets (`("M36*", "mex")` or `("@target", "mex")` for all sources
    marked `source_type = target`). Every other source is a far-field source at its VEX coordinates.

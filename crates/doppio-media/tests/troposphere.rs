@@ -11,7 +11,7 @@ use doppio_core::constants::C;
 use doppio_core::{Epoch, Error, Utc};
 use doppio_media::mapping::{gradient_mf, mf_vmf1, mf_vmf1_ht, mf_vmf3, mf_vmf3_ht};
 use doppio_media::troposphere::{TropoModel, TropoSource, troposphere};
-use doppio_media::vmf_grid::GridSite;
+use doppio_media::vmf_grid::{GridSite, parse_orography};
 use doppio_media::vmf_site::{VmfKind, VmfSite};
 use doppio_media::zenith::{askne_nordius_zwd, saastamoinen_zhd};
 use doppio_media::{AzEl, Geodetic, Gpt3Grid};
@@ -462,6 +462,24 @@ fn gridded_product_at_a_station() {
     // the product without gradients; a file that lacks a node, an orography of another grid
     let vmf3 = GridSite::new(&site, &orography, [file(18, 0.12, false), file(12, 0.24, false)]).unwrap();
     assert!(!vmf3.has_gradients() && vmf3.sample(mjd).unwrap().zenith.zhd == s.zenith.zhd);
+    // A plain grid behind a V3GR site file would silently drop gradients for only some stations.
+    let chain = TropoModel::SiteGridOrGpt3(&with_gradients, &vmf3, &gpt3);
+    let e = troposphere(&chain, "NOWHERE", &site, t, &dir).unwrap_err().to_string();
+    assert!(e.contains("V3GR grid"), "{e}");
+    for bad in [
+        file(19, 0.12, true),
+        file(18, f64::NAN, true),
+        file(18, 0.12, true).map(|text| text.replace("2013 12 28", "2013 12 32")),
+    ] {
+        assert!(GridSite::new(&site, &orography, [bad]).is_err());
+    }
+    let mut heights = "0 ".repeat(64799);
+    heights.push_str("inf");
+    assert!(parse_orography(&heights).is_err());
+    for height in [f64::NAN, 50000.0, -2e6] {
+        let bad = Geodetic { height, ..site };
+        assert!(GridSite::new(&bad, &orography, [file(18, 0.12, true)]).is_err());
+    }
     let cut = file(18, 0.12, true).map(|text| text.replace(" 39.5 0.5 ", " 38.5 0.5 "));
     let e = GridSite::new(&site, &orography, [cut]).unwrap_err().to_string();
     assert!(e.contains("39.5 deg north, 0.5 deg east"), "{e}");

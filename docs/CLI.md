@@ -1046,7 +1046,7 @@ vmf3/site/2026/2026315.vmf3_r                                                  8
 pack       present
 core           5/5
 legacy-de      2/3
-mex-gr035    16/37
+mex-gr035    18/40
 vex-em081     8/18
 vgosdb         0/7
 plan           4/4
@@ -1256,8 +1256,8 @@ the height of the station (Kouba 2008), interpolated bilinearly, and in time as 
 With `"v3gr"` it is the grid with gradients, so that every station of a run carries that term. The
 epochs of the days of the run (3.4 MB each, four a day; 5.5 MB with gradients) and the heights of
 the grid (0.6 MB) are fetched when such a station is first used, and the run names it (`stations
-on the gridded VMF3`). Against the site product the grid is within 22 mm rms of slant delay at
-10 deg elevation, where the GPT3 climatology is within 179 mm
+on the gridded VMF3`). Over the 29 stations of GR035 the grid differs from the site product by
+22.1 mm rms of slant delay at 10 deg elevation, compared with 178.7 mm for GPT3
 ([VERIFICATION.md](VERIFICATION.md#what-doppios-own-model-was-checked-against) has the table per
 station). The climatology stays behind the grid for an epoch its files do not cover (after 18 UT
 of the last day, when the files of the day after are not out yet: a note says so), and under the

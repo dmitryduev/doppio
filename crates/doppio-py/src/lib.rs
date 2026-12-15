@@ -227,13 +227,20 @@ impl Context {
         if name.eq_ignore_ascii_case(GEOCENTRE) {
             return Ok(self.0.geocentre());
         }
-        let mut built = self.1.lock().unwrap();
-        if let Some(observer) = built.get(name) {
-            return Ok(observer.clone());
-        }
-        let observer = self.0.observer(name).map_err(err)?;
-        built.insert(name.to_string(), observer.clone());
-        Ok(observer)
+        // The first lookup can fetch several grid files. Release the GIL before taking the
+        // cache lock, so another thread waiting for this station cannot block the interpreter.
+        Python::attach(|py| {
+            py.detach(|| {
+                let mut built = self.1.lock().unwrap();
+                if let Some(observer) = built.get(name) {
+                    return Ok(observer.clone());
+                }
+                let observer = self.0.observer(name)?;
+                built.insert(name.to_string(), observer.clone());
+                Ok(observer)
+            })
+        })
+        .map_err(err)
     }
 
     fn target(&self, obj: &Bound<PyAny>) -> PyResult<Target> {

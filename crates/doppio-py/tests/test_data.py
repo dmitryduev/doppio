@@ -379,7 +379,9 @@ def test_gil_is_released(gr035_ctx):
     print(f"{len(utc)} delays in {elapsed:.2f} s ({len(utc) / elapsed:.0f}/s), main thread ticked {ticks} times")
 
     def scalar(out):
-        out.append([gr035_ctx.delay(G, "HARTRAO", "mex", t).total for t in utc[:200]])
+        # Both threads need the same grid files when building the observer for Cebreros.
+        times = utc[:200] + np.timedelta64(8, "h")
+        out.append([gr035_ctx.delay(G, "CEBREROS", "mex", t).total for t in times])
 
     outs = ([], [])
     threads = [threading.Thread(target=scalar, args=(out,)) for out in outs]

@@ -116,7 +116,7 @@ pub struct TropoResult {
     pub source: TropoSource,
     /// Zenith quantities used.
     pub zenith: Zenith,
-    /// Surface meteorology at the site from the same source (for thermal deformation, refraction).
+    /// Surface weather for thermal deformation and refraction. The grid uses GPT3 weather.
     pub meteo: Meteo,
 }
 
@@ -207,11 +207,16 @@ fn chain(
     // a stand-in carries gradients only if the site product does: all stations alike
     let gradients = product.has_gradients();
     let (mut sample, source) = match gridded.map(|g| (g.has_gradients(), g.sample(mjd))) {
-        Some((has, Ok(mut sample))) => {
+        Some((false, Ok(_))) if gradients => {
+            return Err(Error::Missing(
+                "horizontal gradients in the grid for a V3GR site product; use a V3GR grid".into(),
+            ));
+        }
+        Some((_, Ok(mut sample))) => {
             // ponytail: the grid has no meteorology, so the thermal term and the refraction of such
             // a station run on the climatology. Upgrade = the pressure that the gridded zhd implies.
             sample.meteo = gpt3_sample(gpt3, mjd, site).meteo;
-            (sample, TropoSource::Grid { gradients: gradients && has })
+            (sample, TropoSource::Grid { gradients })
         }
         Some((_, Err(e))) if !uncovered(&e) => return Err(e),
         _ => (gpt3_sample(gpt3, mjd, site), TropoSource::Gpt3 { gradients }),

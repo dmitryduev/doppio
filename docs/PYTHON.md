@@ -56,8 +56,9 @@ export DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1
 Context(2013-12-28T17:40:00.000 UTC .. 2013-12-29T18:30:00.000 UTC, ephemeris de440s)
 ```
 
-A `Context` loads everything a time span needs (leap seconds, ephemerides, Earth orientation,
-catalogues, troposphere and ionosphere tables) once; afterwards it is immutable and thread safe.
+A `Context` loads leap seconds, ephemerides, Earth orientation, catalogues and daily media
+tables for the time span. If a station is missing from the VMF3 or V3GR site product, its first
+use loads the corresponding grid files and adds them to the provenance. The context is thread safe.
 A station is a catalogue name, alias or code (`doppio.GEOCENTRE` is the geocentre); a target is a
 spacecraft of the configuration, a solar-system body, an ICRF3 source, or `(ra, dec)` in radians.
 The SCHED locations catalogue fills gaps in the builtin catalogue and replaces Dwingeloo's map

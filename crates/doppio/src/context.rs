@@ -1,7 +1,7 @@
 //! The run context: everything a job needs for a UTC time span, resolved through the data store
 //! (leap seconds first, then EOP, kernels, catalogues, media tables per day) or injected by the
-//! caller. Building a [`Context`] is the only place where files are read or fetched; afterwards
-//! every computation is pure and thread-safe.
+//! caller. The gridded troposphere files are read when building an [`Observer`] for an unlisted
+//! station. With both in hand, the observation computations are pure and thread-safe.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

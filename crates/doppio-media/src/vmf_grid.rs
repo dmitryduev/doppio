@@ -35,8 +35,7 @@
 // and 2e-4 of the wet one at most (0.01 and 0.5 mm of slant delay). Upgrade = keep the four `ah`,
 // `aw` and map per node.
 
-use doppio_core::time::mjd_from_ymd;
-use doppio_core::{Error, Result};
+use doppio_core::{Epoch, Error, Result, Utc};
 
 use crate::Geodetic;
 use crate::vmf_site::{VmfKind, VmfSample, VmfSite};
@@ -62,6 +61,9 @@ pub fn parse_orography(text: &str) -> Result<Vec<f64>> {
             what,
             format!("{} heights; the 1 x 1 degree grid has {}", heights.len(), ROWS * COLUMNS),
         ));
+    }
+    if heights.iter().any(|h| !h.is_finite()) {
+        return Err(Error::parse(what, "non-finite grid height"));
     }
     Ok(heights)
 }
@@ -111,6 +113,16 @@ impl GridSite {
         if orography.len() != ROWS * COLUMNS {
             return Err(Error::parse("VMF3 grid orography", format!("{} heights", orography.len())));
         }
+        if !site.lat.is_finite()
+            || !site.lon.is_finite()
+            || !site.height.is_finite()
+            || site.lat.abs() > std::f64::consts::FRAC_PI_2
+        {
+            return Err(Error::out_of_range(
+                "VMF3 station",
+                "expected finite coordinates and latitude within ±90 degrees",
+            ));
+        }
         let nodes = nodes(site);
         let (mut rows, mut gradients) = (Vec::new(), None);
         for text in epochs {
@@ -141,28 +153,29 @@ impl GridSite {
 /// One epoch at the station, as a record of [`VmfSite::from_rows`], and whether the file has gradients.
 fn record(text: &str, nodes: &[Node; 4], orography: &[f64], site: &Geodetic) -> Result<([f64; 12], bool)> {
     let bad = |why: String| Error::parse(WHAT, why);
-    let numbers = |cols: std::str::SplitWhitespace| -> Result<Vec<f64>> {
-        cols.map(str::parse).collect::<std::result::Result<_, _>>().map_err(|_| bad("not a number".into()))
-    };
     let (mut mjd, mut found) = (None, [const { None }; 4]);
     for line in text.lines() {
         if let Some(header) = line.strip_prefix('!') {
             if let Some(epoch) = header.trim_start().strip_prefix("Epoch:") {
-                let [y, m, d, h, min, s] = numbers(epoch.split_whitespace())?[..] else {
+                let [y, m, d, h, min, s] = epoch.split_whitespace().collect::<Vec<_>>()[..] else {
                     return Err(bad(format!("header `{line}`: not year month day hour minute second")));
                 };
-                mjd =
-                    Some(f64::from(mjd_from_ymd(y as i32, m as u32, d as u32)) + (h + (min + s / 60.0) / 60.0) / 24.0);
+                let utc = Epoch::<Utc>::parse(&format!("{y}-{m}-{d}T{h}:{min}:{s}"))
+                    .map_err(|_| bad(format!("invalid epoch in `{line}`")))?;
+                if ![0.0, 21600.0, 43200.0, 64800.0].contains(&utc.sec()) || mjd.replace(utc.mjd()).is_some() {
+                    return Err(bad("expected one epoch at 00, 06, 12 or 18 UT".into()));
+                }
             }
             continue;
         }
-        // 64800 lines, eight of interest: only the latitude of the others is read
+        // 64800 lines, four of interest: only the latitude of the others is read
         let mut cols = line.split_whitespace();
         let Some(Ok(lat)) = cols.next().map(str::parse::<f64>) else { continue };
         if !nodes.iter().any(|n| (n.lat - lat).abs() < 1e-6) {
             continue;
         }
-        let values = numbers(cols)?;
+        let values: Vec<f64> =
+            cols.map(str::parse).collect::<std::result::Result<_, _>>().map_err(|_| bad("not a number".into()))?;
         for (node, slot) in nodes.iter().zip(&mut found) {
             if (node.lat - lat).abs() < 1e-6 && values.first().is_some_and(|lon| (node.lon - lon).abs() < 1e-6) {
                 *slot = Some(values[1..].to_vec());
@@ -176,6 +189,9 @@ fn record(text: &str, nodes: &[Node; 4], orography: &[f64], site: &Geodetic) -> 
     for (node, values) in nodes.iter().zip(found) {
         let at = format!("the node at {} deg north, {} deg east (MJD {mjd:.2})", node.lat, node.lon);
         let v = values.ok_or_else(|| bad(format!("{at} is not in the file")))?;
+        if !orography[node.index].is_finite() || v.iter().any(|value| !value.is_finite()) {
+            return Err(bad(format!("{at} has a non-finite height or value")));
+        }
         let has_gradients = match v.len() {
             4 => false,
             8 => true,
@@ -197,6 +213,10 @@ fn record(text: &str, nodes: &[Node; 4], orography: &[f64], site: &Geodetic) -> 
         for (k, g) in v[4..].iter().enumerate() {
             row[8 + k] += node.weight * g * 1e-3; // mm -> m
         }
+    }
+    // Slots 5..8 are deliberately NaN because these files carry no surface weather.
+    if row[1..5].iter().chain(&row[8..]).any(|x| !x.is_finite()) {
+        return Err(bad(format!("non-finite interpolation at MJD {mjd:.2}; check grid values and station height")));
     }
     Ok((row, gradients == Some(true)))
 }
