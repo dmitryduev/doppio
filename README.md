@@ -131,6 +131,11 @@ Coming from pypride: VEX goes in; Parquet, JSON, SFXC `.del` tables and VEX come
 products are not written, and `--legacy all` switches all 33 defects back on (pypride as its public
 history has it, not a replay of a particular run).
 
+**Upgrading to 0.3.0** — The u, v and w columns in SFXC `.del` files now match the sign of
+SFXC's own generator. Remove any sign reversal you applied to those files. Parquet and library
+UVW values keep their previous convention. Doppler phase correction is opt-in. See the
+[SFXC guide](https://github.com/dmitryduev/doppio/blob/v0.3.0/docs/CLI.md#4-the-delay-tables-for-sfxc).
+
 ## How good it is
 
 - **Delay, against Calc/Solve on quasars: 0.035-0.060 ps rms** (0.15 ps at most) for the geometric and

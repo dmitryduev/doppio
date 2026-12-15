@@ -40,14 +40,14 @@ package alone, and say nothing about it. From source the programs come from carg
 From a clean `main` on which CI is green:
 
 ```
-V=0.2.0
+V=0.3.0
 sed -i.bak "s/^version = \".*\"/version = \"$V\"/" Cargo.toml && rm Cargo.toml.bak && cargo update --workspace
 git commit -am "doppio $V" && git tag "v$V"
 git push origin main "v$V"
 ```
 
 The first line changes one line of `Cargo.toml` and the fourteen workspace entries of `Cargo.lock`.
-A version with a hyphen (`0.2.0-rc.1`) becomes a GitHub pre-release and the PyPI version `0.2.0rc1`.
+A version with a hyphen (`0.3.0-rc.1`) becomes a GitHub pre-release and the PyPI version `0.3.0rc1`.
 
 The first release, 0.1.0, was the version `Cargo.toml` already carried: it was tagged without the
 version bump.
@@ -166,7 +166,7 @@ the programs without Python has the archives, or cargo:
 
 ```
 cargo install --locked --git https://github.com/dmitryduev/doppio doppio-cli doppio-tui
-cargo install --locked --git https://github.com/dmitryduev/doppio --tag v0.2.0 doppio-cli doppio-tui
+cargo install --locked --git https://github.com/dmitryduev/doppio --tag v0.3.0 doppio-cli doppio-tui
 ```
 
 Both put `doppio` and `crema` into `~/.cargo/bin`. If a Rust user asks for the library, publish then,

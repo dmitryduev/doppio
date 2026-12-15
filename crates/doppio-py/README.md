@@ -20,6 +20,11 @@ crema --demo
 python -c "import doppio; print(doppio.__version__)"
 ```
 
+**Upgrading to 0.3.0** — The u, v and w columns in SFXC `.del` files now match the sign of
+SFXC's own generator. Remove any sign reversal you applied to those files. Parquet and library
+UVW values keep their previous convention. Doppler phase correction is opt-in. See the
+[SFXC guide](https://github.com/dmitryduev/doppio/blob/v0.3.0/docs/CLI.md#4-the-delay-tables-for-sfxc).
+
 First steps that need nothing but the install (the first run downloads a planetary ephemeris and
 Earth orientation, about 42 MB, into `~/.doppio`, and planning adds the spacecraft's orbit and a
 station catalogue; behind a proxy that inspects TLS set `DOPPIO_NATIVE_TLS=1`):
