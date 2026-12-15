@@ -139,7 +139,7 @@ Stations
     (140 ten-second counts of 2013-12-29, sd 11.8 and 12.9 mHz).
   - NAIF's DSN kernel (`earthstns_itrf93_260814.bsp`: DSN 810-005 module 301 Rev. P, ITRF93 at
     2003.0 with a plate-motion velocity per complex) is 0.03-0.10 m from the catalogue at 2003.0,
-    0.03-0.15 m on 2013-12-29 and 0.07-0.21 m at 2026.0, on the antennas both have (eleven at
+    0.03-0.15 m on 2013-12-29 and 0.08-0.20 m at 2026.0, on the antennas both have (eleven at
     2003.0, ten later) and on DSS-65: its velocities are 4-5 mm/yr from those of ITRF2020 (one
     antenna per complex). The module states 0.03 m per coordinate when measured and "as much as 0.1
     meter" since; its DSS-33 is an estimate "good to a few meters".

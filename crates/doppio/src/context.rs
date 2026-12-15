@@ -696,7 +696,10 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
             }
         }
     }
-    for (alias, name) in &cfg.aliases {
+    // an alias of a catalogue station is in force before the kernels are read (it can say that a
+    // kernel's name is a station the catalogue has); one of a station that only a kernel holds waits
+    let (now, later): (Vec<_>, Vec<_>) = cfg.aliases.iter().partition(|(_, name)| cat.contains(name));
+    for (alias, name) in now {
         cat.add_alias(name, alias)?;
     }
     // The catalogue first: a kernel fills in the stations it lacks. What the catalogue has (some
@@ -728,6 +731,9 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
             (old.solutions, old.provenance) = (st.solutions, st.provenance + &antenna);
             old.psd.clear();
         }
+    }
+    for (alias, name) in later {
+        cat.add_alias(name, alias)?;
     }
     for o in &cfg.overrides {
         let solution = Solution {

@@ -133,7 +133,7 @@ rows and the sign of the transformation are also tests without the data store.
 
 | what | level |
 |---|---|
-| NAIF's DSN kernel (810-005 module 301 Rev. P) minus the catalogue, the antennas in both (eleven, ten after 2010) and DSS-65 against DSS65A | 0.03-0.10 m at 2003.0, the epoch of the table; 0.03-0.15 m on 2013-12-29; 0.07-0.21 m at 2026.0 |
+| NAIF's DSN kernel (810-005 module 301 Rev. P) minus the catalogue, the antennas in both (eleven, ten after 2010) and DSS-65 against DSS65A | 0.03-0.10 m at 2003.0, the epoch of the table; 0.03-0.15 m on 2013-12-29; 0.08-0.20 m at 2026.0 |
 | sign of the transformation: DSS-26, DSS-43 and DSS-56 of that table against ITRF2020 at 2003.0 | 34-64 mm and 4-5 mm/yr; applied the other way round 114-243 mm and 6.5-17 mm/yr |
 | ESTRACK kernel (`ESTRACK_V07.BSP`) minus the catalogue on 2013-12-29 | New Norcia 3.85 m (3.24 m at 2000.0, 4.44 m at 2026.0; 3.86 m from the value adopted for the Doppler experiment), Cebreros 0.54 m, Malargue 22.67 m |
 | two-way Doppler at New Norcia, 140 ten-second counts, catalogue position against the kernel's | mean -5.6 mHz (sd 11.8) against -16.2 mHz (sd 12.9) |

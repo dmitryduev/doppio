@@ -687,6 +687,8 @@ fn station_kernels() {
     // only the kernel has, against the 35-m one 270 m away (below 0.6 Hz at 2e-8 rad/s x 270 m)
     let mut config = Config::default();
     config.stations.kernels = vec![repo(kernel).to_string_lossy().into_owned()];
+    // an alias may name a station that only the kernel has
+    config.stations.aliases.insert("NNO2".into(), "NEW_NORCIA2".into());
     let ctx = context(config, t.shift(-600.0), t.shift(600.0));
     let (ht, orbiter, uplink) = (ctx.observer("HART15M").unwrap(), ctx.target("-41").unwrap(), Ramp::constant(7.166e9));
     let from = |name: &str| {
@@ -694,7 +696,7 @@ fn station_kernels() {
         let link = Link::ThreeWay { tx: &tx, uplink: &uplink, turnaround: 880.0 / 749.0 };
         ctx.doppler(&ht, &orbiter, &link, t, None).unwrap().vacuum
     };
-    let shift = from("NEW_NORCIA2") - from("NWNORCIA");
+    let shift = from("NNO2") - from("NWNORCIA");
     assert!(shift != 0.0 && shift.abs() < 0.6, "{shift} Hz");
     let provenance = ctx.provenance();
     assert!(provenance.station_coordinates["NEW_NORCIA2"].contains(&sha256));
@@ -708,13 +710,26 @@ fn station_kernels() {
     let orbit = message(catalogue(&[repo("doppio-ephem/tests/data/mex_t19_excerpt.bsp")], &[]));
     assert!(orbit.contains("no ground station") && orbit.contains("mex_t19_excerpt.bsp"), "{orbit}");
     // Kiruna's x [km] is stored twice, at 1950 and at 2050: the second one a metre further out
-    let (mut curved, x) = (bytes(kernel), 2_251.508_595_564_984_f64);
-    let second = curved.windows(8).enumerate().filter(|(_, w)| *w == x.to_le_bytes()).nth(1).unwrap().0;
-    curved[second..second + 8].copy_from_slice(&(x + 1e-3).to_le_bytes());
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("curved.bsp");
-    std::fs::write(&path, curved).unwrap();
-    let curved = message(catalogue(&[path], &[]));
+    let x = 2_251.508_595_564_984_f64;
+    let stored: Vec<usize> =
+        bytes(kernel).windows(8).enumerate().filter(|(_, w)| *w == x.to_le_bytes()).map(|(i, _)| i).collect();
+    let further = |name: &str, which: &[usize]| {
+        let mut kernel = bytes(kernel);
+        which.iter().for_each(|&i| kernel[i..i + 8].copy_from_slice(&(x + 1e-3).to_le_bytes()));
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        std::fs::write(&path, kernel).unwrap();
+        path
+    };
+    let curved = message(catalogue(&[further("curved.bsp", &stored[1..])], &[]));
     assert!(curved.contains("KIRUNA1") && curved.contains("0.500 m"), "{curved}");
+
+    // of two kernels with one station the later one is in force, as in SPICE: Kiruna with both
+    // its x a metre further out
+    let moved = further("moved.bsp", &stored);
+    let kiruna = |kernels: &[PathBuf]| at(&catalogue(kernels, &[]).unwrap(), "KIRUNA1").x;
+    let first = kiruna(&[repo(kernel)]);
+    assert!((kiruna(&[repo(kernel), moved.clone()]) - first - 1.0).abs() < 1e-6);
+    assert_eq!(kiruna(&[moved, repo(kernel)]), first);
 }
 
 /// `[media] solar_plasma`: a per-station electron column to the spacecraft, common to all
