@@ -768,7 +768,12 @@ fn sched_tier(
     let source = if notes.is_some() {
         fetch(store, &sched_locations(), role).or_else(|e| store.cached(&sched_locations()).map_err(|_| e))
     } else {
-        store.cached(&sched_locations())
+        store.cached(&sched_locations()).map_err(|e| {
+            Error::Missing(format!(
+                "{role}: {e}. Run `doppio data fetch sched-locations` or download {} to that path",
+                sched_locations().urls[0]
+            ))
+        })
     };
     let path = match source {
         Ok(path) => path,
