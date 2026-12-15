@@ -208,12 +208,15 @@ fn stations_the_site_product_lacks_take_the_grid() {
         let d = ctx.delay(&ctx.geocentre(), &ctx.observer(station).unwrap(), &mex, t, None).unwrap();
         d.station2.troposphere_source.unwrap_or_else(|| panic!("{station}: Mars is down"))
     };
-    for station in ["YAMAGU32", "CEBREROS", "MALARGUE"] {
+    // Yamaguchi is listed as YAMAGUCH. Check the alias before fetching any grid.
+    assert_eq!(source(&ctx, "YAMAGU32"), TropoSource::Site { kind: VmfKind::Vmf3, gradients: false });
+    assert!(!ctx.provenance().files.iter().any(|f| f.role.starts_with("troposphere (grid")));
+    for station in ["CEBREROS", "MALARGUE"] {
         assert_eq!(source(&ctx, station), TropoSource::Grid { gradients: false }, "{station}");
     }
     assert_eq!(source(&ctx, "HARTRAO"), TropoSource::Site { kind: VmfKind::Vmf3, gradients: false });
     let p = ctx.provenance();
-    assert_eq!(p.stations_on_grid, ["CEBREROS", "MALARGUE", "YAMAGU32"]);
+    assert_eq!(p.stations_on_grid, ["CEBREROS", "MALARGUE"]);
     assert!(p.stations_on_gpt3.is_empty());
     // the orography, and the nine epochs from 00 UT of the first day to 00 UT of the day after
     let grid: Vec<_> = p.files.iter().filter(|f| f.role.starts_with("troposphere (grid")).collect();
@@ -226,20 +229,20 @@ fn stations_the_site_product_lacks_take_the_grid() {
     let mut gradients = config(Some("mex"));
     gradients.media.troposphere = TroposphereModel::V3gr;
     let gradients = context(gradients, GR035.0, GR035.1).unwrap();
-    assert_eq!(source(&gradients, "YAMAGU32"), TropoSource::Grid { gradients: true });
+    assert_eq!(source(&gradients, "CEBREROS"), TropoSource::Grid { gradients: true });
     assert!(gradients.provenance().files.iter().any(|f| f.path == "vmf3/v3gr/grid1x1/2013/V3GR_20131229.H06"));
     let mut vmf1 = config(Some("mex"));
     vmf1.enable_legacy("tropo-vmf1").unwrap();
     let vmf1 = context(vmf1, GR035.0, GR035.1).unwrap();
-    assert_eq!(source(&vmf1, "YAMAGU32"), TropoSource::Gpt3 { gradients: false });
+    assert_eq!(source(&vmf1, "CEBREROS"), TropoSource::Gpt3 { gradients: false });
     let p = vmf1.provenance();
-    assert!(p.stations_on_grid.is_empty() && p.stations_on_gpt3 == ["YAMAGU32"]);
+    assert!(p.stations_on_grid.is_empty() && p.stations_on_gpt3 == ["CEBREROS"]);
     assert!(!p.files.iter().any(|f| f.role.starts_with("troposphere (grid")));
 }
 
 /// How good the grid is, where it can be checked: every station of GR035 that the site files do
 /// have, with its records taken out of them, against the complete files, every hour of the
-/// experiment. And what the three stations that the files lack had before: the climatology.
+/// experiment. And what the two uplink stations that the files lack had before: the climatology.
 /// The tables this prints are in docs/VERIFICATION.md.
 #[test]
 fn gridded_vmf3_against_the_site_product() {
@@ -279,7 +282,7 @@ fn gridded_vmf3_against_the_site_product() {
         // columns from 0.5 deg east; none of these stations is in the first column)
         let (row, column) = ((89.5 - g.lat / DEG).floor() as usize, ((g.lon / DEG).rem_euclid(360.0) - 0.5) as usize);
         let above = [0, 1, 360, 361].map(|k| orography[row * 360 + column + k]).iter().sum::<f64>() / 4.0 - g.height;
-        // Yamaguchi is in the files under its IVS name, which the catalogue does not know
+        // Yamaguchi is in the files under its IVS name
         let listed = if name == "YAMAGU32" { "YAMAGUCH" } else { name };
         let in_product = product.stations().iter().any(|s| s == listed);
         let rest: String = site_text.lines().filter(|l| l[..8].trim() != listed).flat_map(|l| [l, "\n"]).collect();
@@ -305,10 +308,8 @@ fn gridded_vmf3_against_the_site_product() {
             slant.push((gridded.delay.total - site.delay.total) * C * 1e3);
             climatology.push((before.delay.total - site.delay.total) * C * 1e3);
         }
-        if ["YAMAGU32", "CEBREROS", "MALARGUE"].contains(&name) {
-            lacking.push((name.to_string(), g.height, above, summary(&moved.0), summary(&moved.1)));
-        }
         if !in_product {
+            lacking.push((name.to_string(), g.height, above, summary(&moved.0), summary(&moved.1)));
             continue;
         }
         let (z, w, s, c) = (summary(&zhd), summary(&zwd), summary(&slant), summary(&climatology));
@@ -322,6 +323,7 @@ fn gridded_vmf3_against_the_site_product() {
         all.extend(slant);
         all_gpt3.extend(climatology);
     }
+    assert_eq!((all.len(), lacking.len()), (29 * 25, 2));
     let (s, c) = (summary(&all), summary(&all_gpt3));
     println!(
         "{} stations, slant at 10 deg: grid rms {:.1} mm ({:.0} ps), max {:.1} mm; GPT3 rms {:.1} mm ({:.0} ps), max {:.1} mm",

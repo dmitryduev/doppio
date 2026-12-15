@@ -351,6 +351,7 @@ impl Context {
                 (Some(product), None) => TropoModel::SiteOrGpt3(product, &t.gpt3),
                 (None, _) => TropoModel::Gpt3(&t.gpt3),
             };
+            let name = t.site.as_ref().and_then(|product| site_product_name(product, station));
             let r = troposphere(&model, name.unwrap_or(&station.name), &geodetic, utc, &azel)?;
             terms.troposphere = Some(r.delay);
             terms.troposphere_source = Some(r.source);

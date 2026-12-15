@@ -101,6 +101,6 @@ pub use observe::{Delay, DelayModel, Doppler, LegTerms, Link, Observer, Pointing
 pub use plan::{ObservingPlan, plan_observation};
 pub use products::{
     DELAY_COLUMNS, Dispersive, DopplerLink, PADDING_KEY, PRODUCT_KEY, Plan, REFERENCE_KEY, STEP_KEY, del_rows,
-    del_tables, delays, delays_against, doppler, experiment_span, file_in, observer_of, pointings, read_parquet, uvw, uvw_against,
-    write_del, write_parquet,
+    del_tables, delays, delays_against, doppler, experiment_span, file_in, observer_of, pointings, read_parquet, uvw,
+    uvw_against, write_del, write_parquet,
 };

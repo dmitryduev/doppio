@@ -29,9 +29,9 @@ fn main() -> Result<()> {
                 ..Default::default()
             });
             let ctx = Context::new(config, t0, t1)?;
-            // stations of GR035 and of its uplink table that the troposphere site product lacks: their
+            // GR035 uplink stations that the troposphere site product lacks: their
             // first use fetches the gridded product (VMF1, the legacy input, has no such stand-in)
-            for station in ["YAMAGU32", "CEBREROS", "MALARGUE"].iter().filter(|_| name == "GR035") {
+            for station in ["CEBREROS", "MALARGUE"].iter().filter(|_| name == "GR035") {
                 ctx.observer(station)?;
             }
             let provenance = ctx.provenance();

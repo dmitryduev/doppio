@@ -1088,7 +1088,7 @@ impl Context {
         let options = self.config.stations.displacement_options(has_blq);
         let site = Site::new(station, self.earth.clone(), self.eph.clone(), options)?;
         let station = site.station();
-        let unlisted = |vmf: &VmfSite| !vmf.stations().iter().any(|s| s.eq_ignore_ascii_case(&station.name));
+        let unlisted = |vmf: &VmfSite| site_product_name(vmf, station).is_none();
         let grid = match &self.tropo {
             Some(Tropo { site: Some(vmf), grid: Some(store), .. }) if unlisted(vmf) => {
                 Some(Arc::new(self.grid_site(store, vmf.has_gradients(), &site)?))

@@ -61,7 +61,7 @@ pub fn pack(name: &str) -> Result<Vec<Resource>> {
                 out.push(kernel(mex, &format!("spk/{spk}"))?);
             }
             out.push(mars_satellites());
-            // Yamaguchi, Cebreros and Malargue are not in the site files: the grid and its heights
+            // Cebreros and Malargue are not in the site files: the grid and its heights
             out.push(vmf3_orography(false));
             for date in [day(2013, 12, 28), day(2013, 12, 29)] {
                 media(&mut out, date)?;

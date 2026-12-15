@@ -108,8 +108,8 @@ Model
 - Not modelled: ocean pole tide loading (0.4-1.0 ps rms against Calc 11), atmospheric tidal and non-tidal
   loading, the second-order solar term of the consensus model (needed within about 2 deg of the Sun),
   light deflection in pointings, space-borne stations and GNSS targets.
-- Troposphere: a station missing from the TU Wien site list (for GR035: Cebreros, Malargue,
-  Yamaguchi) is read from the 1 x 1 degree grid and is named in the provenance. Against the site
+- Troposphere: a station missing from the TU Wien site list (the GR035 uplink stations
+  Cebreros and Malargüe) is read from the 1 x 1 degree grid and is named in the provenance. Against the site
   product that is 22 mm rms of slant delay at 10 deg elevation over the 29 stations of GR035, and
   up to 20 mm of zenith delay where the nodes of the grid lie hundreds of metres above or below
   the station (the height reduction assumes a standard atmosphere); such a station has the surface

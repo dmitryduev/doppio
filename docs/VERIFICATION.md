@@ -164,19 +164,17 @@ station: -12.6 mm), Brewster (+750 m: -10.2 mm), Owens Valley (+537 m: -7.7 mm),
 3605 m below the summit: -19.8 mm hydrostatic, +15.0 mm wet). Not compared: the horizontal
 gradients of the gridded V3GR product against the site-wise ones.
 
-What it changed for the three stations of the examples that the pipeline finds in no site file
-(Yamaguchi in the GR035 schedule, Cebreros and Malargüe in the uplink table), grid minus GPT3 in mm:
+Two stations in the GR035 uplink table lack site records. The differences below are grid minus
+GPT3 in mm at the same 25 epochs.
 
 | station | height [m] | nodes [m] | zenith delay, mean | rms | slant at 10 deg, mean | rms | largest |
 |---|---|---|---|---|---|---|---|
-| YAMAGU32 | 166 | +58 | -35.8 | 35.9 | -197.7 | 198.3 | 214.3 |
 | CEBREROS | 794 | +61 | -16.0 | 17.0 | -87.8 | 93.1 | 131.6 |
 | MALARGUE | 1572 | -168 | -32.4 | 32.5 | -184.5 | 185.4 | 208.3 |
 
-In GR035 that is the delay table of Yamaguchi (198 mm are 661 ps); the tables of the other 28
-stations are byte for byte what they were. No number printed in these documents moved: their
-examples show stations that are in the site files, and their Doppler rows are transmitted from New
-Norcia, which is in them too.
+All 29 GR035 receivers have site records, including Yamaguchi under its alias YAMAGUCH. The grid
+thus leaves their delay tables unchanged. The Doppler rows printed in the examples use New Norcia
+for the uplink, which also has site records.
 
 **Real two- and three-way Doppler** of Mars Express on 2013-12-28/29, 1-s data: PRIDE detections at
 Hartebeesthoek (26103) and Urumqi (10541), ESA closed-loop Doppler at New Norcia (8443), DSN closed-loop
