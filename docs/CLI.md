@@ -703,14 +703,17 @@ catalogue choice, aliases, station kernels and coordinate overrides of a configu
 name the whole catalogue is listed (238 stations), `--epoch` defaults to now.
 
 Stations from SPICE kernels. `[stations] kernels` names SPK files that hold ground stations
-(segments about the centre of the Earth in the frame ITRF93, or in its alias EARTH_FIXED: the DSN
-and ESTRACK station kernels). `"earthstns"` is NAIF's kernel of the DSN antennas
+in the two-state linear PINPOINT format (type 8, degree 1) about the centre of the Earth in
+ITRF93. For a kernel labelled EARTH_FIXED, confirm its frame kernel binds that alias to ITRF93
+before setting `[stations] earth_fixed_is_itrf93 = true`. Other bindings are unsupported. `"earthstns"` is NAIF's kernel of the DSN antennas
 (`earthstns_itrf93_260814.bsp`, 27 kB), fetched into the store on first use (`doppio data fetch
 earthstns` before an offline run); anything else is a path, absolute or relative to the store. The
 positions are brought from ITRF93 to ITRF2020. The catalogue comes first: a kernel adds the
 stations the catalogue lacks (from the DSN kernel DSS23, DSS24, DSS25, DSS33, DSS53, DSS54 and
 DSS55) and leaves the others as they are, unless `prefer_kernel = ["DSS14"]` names them. A DSN
-antenna is `DSSnn` (alias `DSS-nn`, its NAIF name), any other station has the name of its segment
+antenna is `DSSnn` with alias `DSS-nn`. The exception is `DSS-65`, which moved in 2005. Choose
+`DSS65` for the old pad or `DSS65A` for the new one, or set a site alias explicitly.
+Other stations have the name of their segment
 (`KOUROU`, `NEW_NORCIA2`). Such a station has no mount, no axis offset and no ocean-loading
 coefficients, which the run says; how far the kernels are from the catalogue is in
 [GROUNDS.md](GROUNDS.md#status-and-known-gaps).

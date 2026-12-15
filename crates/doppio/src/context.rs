@@ -585,12 +585,14 @@ fn load_eop(config: &Config, store: &Store, t1: Epoch<Utc>, files: &mut Files) -
 fn kernel_solution(spk: &Spk, seg: &Segment) -> Result<Solution> {
     // SPK epochs are TDB: at 1e-9 m/s the 2 ms between TDB and TT do not matter
     let tt = |et: f64| Epoch::<Tt>::new(51_544, 43_200.0 + et);
-    let at = |et: f64| spk.state_in_frame(seg, epoch_from_et(et)).map(|s| itrf93_to_itrf2020(s, tt(et)));
+    let at = |et: f64| spk.station_state(seg, epoch_from_et(et)).map(|s| itrf93_to_itrf2020(s, tt(et)));
+    // Validate the coverage before clamping. A corrupt DAF summary may be reversed or NaN.
+    let start = at(seg.start)?;
     let reference = 0.0f64.clamp(seg.start, seg.stop);
     let state = at(reference)?;
-    for end in [seg.start, seg.stop] {
-        let off = (at(end)?.pos - (state.pos + state.vel * (end - reference))).norm();
-        if off > 1e-3 {
+    for (end, sample) in [(seg.start, start), (seg.stop, at(seg.stop)?)] {
+        let off = (sample.pos - (state.pos + state.vel * (end - reference))).norm();
+        if !off.is_finite() || off > 1e-3 {
             return Err(Error::Other(format!(
                 "{}: the station of segment '{}' ({}) does not move at a constant velocity ({off:.3} m off the \
                  straight line at an end of its coverage), which is all that is read from a station kernel: \
@@ -615,14 +617,19 @@ fn kernel_solution(spk: &Spk, seg: &Segment) -> Result<Solution> {
 /// precedence where it has coverage, as in SPICE.
 ///
 /// A station is a segment about the centre of the Earth (399) in the frame ITRF93, or in
-/// EARTH_FIXED, which is taken as ITRF93: that is what NAIF ties the alias to for accurate work,
+/// EARTH_FIXED with an explicit ITRF93 binding. NAIF uses that binding for accurate work,
 /// and the DSN kernel holds the same numbers under either name. (The ESTRACK kernel does not say
 /// which terrestrial frame its geodetic coordinates are in; they are good to metres.) The name is
 /// `DSSnn`, with NAIF's own `DSS-nn` as an alias, for the ids 3990nn that NAIF assigns to the DSN
 /// antennas (NAIF IDs Required Reading, "Ground Stations"). The ids of other stations are defined
 /// in frame kernels, which doppio does not read: their name is the segment identifier, where
 /// PINPOINT writes the name of the site.
-fn kernel_stations(cfg: &StationsConfig, store: &Store, files: &mut Files) -> Result<Vec<Station>> {
+fn kernel_stations(
+    cfg: &StationsConfig,
+    cat: &StationCatalog,
+    store: &Store,
+    files: &mut Files,
+) -> Result<Vec<Station>> {
     let mut out: Vec<Station> = Vec::new();
     for kernel in &cfg.kernels {
         let path = match kernel.as_str() {
@@ -635,14 +642,19 @@ fn kernel_stations(cfg: &StationsConfig, store: &Store, files: &mut Files) -> Re
         let spk = Spk::from_bytes(&path.display().to_string(), &bytes)?;
         let mut stations = 0;
         for seg in spk.segments() {
-            let frame = match seg.frame {
-                FRAME_ITRF93 => "ITRF93",
-                FRAME_EARTH_FIXED => "EARTH_FIXED taken as ITRF93",
-                _ => continue,
-            };
             if seg.center != Body::EARTH {
                 continue;
             }
+            let frame = match seg.frame {
+                FRAME_ITRF93 => "ITRF93",
+                FRAME_EARTH_FIXED if cfg.earth_fixed_is_itrf93 => "EARTH_FIXED taken as ITRF93",
+                FRAME_EARTH_FIXED => {
+                    return Err(Error::Other(format!(
+                        "{file}: EARTH_FIXED is an alias. Check the frame kernel and set [stations] earth_fixed_is_itrf93 = true only for an ITRF93 binding"
+                    )));
+                }
+                _ => continue,
+            };
             stations += 1;
             let id = seg.target.0;
             let (name, naif) = match (id, seg.name.trim()) {
@@ -653,9 +665,15 @@ fn kernel_stations(cfg: &StationsConfig, store: &Store, files: &mut Files) -> Re
             let provenance =
                 format!("SPK kernel {file} (SHA-256 {sha256}): {naif}, NAIF id {id}, {frame}, brought to ITRF2020");
             let solution = kernel_solution(&spk, seg)?;
+            // Canonicalize before grouping. Otherwise a later segment under another name
+            // may be discarded, or an earlier file can win over the last one.
+            let name = cat.get(&name).or_else(|_| cat.get(&naif)).map_or(name, |st| st.name.clone());
             match out.iter_mut().find(|st| st.name == name) {
                 Some(st) => {
                     st.solutions.push(solution);
+                    if naif.starts_with("DSS-") && !st.aliases.contains(&naif) {
+                        st.aliases.push(naif);
+                    }
                     if !st.provenance.contains(&provenance) {
                         st.provenance = format!("{}; {provenance}", st.provenance);
                     }
@@ -705,10 +723,19 @@ fn load_stations(config: &Config, store: &Store, files: &mut Files) -> Result<St
     // The catalogue first: a kernel fills in the stations it lacks. What the catalogue has (some
     // of it checked against tracking data) a kernel replaces only where `prefer_kernel` says so.
     let mut held: Vec<(String, Option<Station>)> = Vec::new();
-    for st in kernel_stations(cfg, store, files)? {
+    for st in kernel_stations(cfg, &cat, store, files)? {
         let known = std::iter::once(&st.name).chain(&st.aliases).find_map(|n| cat.get(n).ok());
         match known.map(|old| old.name.clone()) {
-            Some(name) => held.push((name, Some(st))),
+            Some(name) => {
+                // Keep the NAIF spelling even when the position stays the catalogue's.
+                // DSS65 and DSS65A are different pads. Never infer which one DSS-65 means.
+                for alias in &st.aliases {
+                    if alias != "DSS-65" {
+                        cat.add_alias(&name, alias)?;
+                    }
+                }
+                held.push((name, Some(st)));
+            }
             None => {
                 held.push((st.name.clone(), None));
                 cat.insert(st)?;

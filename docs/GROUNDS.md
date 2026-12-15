@@ -147,11 +147,11 @@ Stations
     coordinates as ITRF93 without qualification. The Doppler report found the table closer to
     ITRF2020 with the rotation alone (43 against 69 mm rms at 2003.0, on eight antennas); doppio
     does not act on that.
-  - The alias EARTH_FIXED is read as ITRF93, which is what NAIF ties it to for accurate work. The
+  - The alias EARTH_FIXED requires an explicit ITRF93 assumption (`earth_fixed_is_itrf93`). The
     ESTRACK kernel does not say which terrestrial frame its coordinates are in: the transformation
     moves its stations by 0.07-0.21 m at the end of 2013.
   - A kernel station has no mount, axis offset or ocean-loading coefficients; the provenance lists
-    it. Only kernels with constant station velocities are read (all that the DSN and ESTRACK
+    it. Only linear two-state PINPOINT segments are read (all that the DSN and ESTRACK
     kernels hold); frame kernels are not read, so a station outside NAIF's DSN numbers has the
     name of its SPK segment.
 - The catalogue's DSS65 is where that antenna stood before it was moved by 61 m in 2005 (the ITRF2020

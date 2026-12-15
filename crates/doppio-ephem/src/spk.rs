@@ -27,7 +27,7 @@ pub struct Segment {
     pub target: Body,
     pub center: Body,
     /// NAIF frame id of the stored states (1 = J2000, treated as ICRF; 17 = ECLIPJ2000; an
-    /// Earth-fixed frame for ground stations, see [`Spk::state_in_frame`]).
+    /// Earth-fixed frame for ground stations, see [`Spk::station_state`]).
     pub frame: i32,
     /// SPK data type (1, 2, 3, 8, 9, 12, 13, 18, 19, 21 can be evaluated).
     pub data_type: i32,
@@ -140,10 +140,39 @@ impl Spk {
     /// State [m, m/s] of a segment of this file at `tdb`, in the segment's OWN frame and relative
     /// to its centre: what a caller that knows the frame needs where [`Spk::state`] refuses it
     /// (a ground station in an Earth-fixed frame, [`FRAME_ITRF93`] or [`FRAME_EARTH_FIXED`]).
-    pub fn state_in_frame(&self, seg: &Segment, tdb: Epoch<Tdb>) -> Result<State> {
+    fn state_in_frame(&self, seg: &Segment, tdb: Epoch<Tdb>) -> Result<State> {
         let s = self.raw(seg, tdb)?;
         let km = |a: usize| doppio_core::Vec3::new(s[a], s[a + 1], s[a + 2]) * 1e3;
         Ok(State { pos: km(0), vel: km(3) })
+    }
+
+    /// Evaluate a PINPOINT station segment in its own terrestrial frame [m, m/s]. The DSN and
+    /// ESTRACK files use degree-one type 8 with two states. Checking the endpoints alone would
+    /// silently accept a curved path through additional intermediate states.
+    pub fn station_state(&self, seg: &Segment, tdb: Epoch<Tdb>) -> Result<State> {
+        let bad = |why: &str| Error::parse(&self.name, format!("station segment '{}': {why}", seg.name));
+        if !self.segments.iter().any(|s| std::ptr::eq(s, seg)) {
+            return Err(bad("expected a segment from this file"));
+        }
+        let record = &self.data[seg.range.clone()];
+        if seg.data_type != 8 || record.len() != 16 || record[14..] != [1.0, 2.0] {
+            return Err(bad("expected two linear PINPOINT states (SPK type 8, degree 1)"));
+        }
+        if !seg.start.is_finite()
+            || !seg.stop.is_finite()
+            || seg.start >= seg.stop
+            || !record.iter().all(|x| x.is_finite())
+            || record[13] <= 0.0
+            || seg.start < record[12]
+            || seg.stop > record[12] + record[13]
+        {
+            return Err(bad("invalid coverage or non-finite station data"));
+        }
+        let (start, stop) = seg.coverage();
+        if tdb < start || tdb > stop {
+            return Err(bad("epoch outside station coverage"));
+        }
+        self.state_in_frame(seg, tdb)
     }
 
     /// Raw record `[x, y, z, vx, vy, vz]` of a segment of this file, in file units (km, km/s for

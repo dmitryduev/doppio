@@ -626,6 +626,7 @@ fn station_kernels() {
     let catalogue = |kernels: &[PathBuf], prefer: &[&str]| {
         let mut config = Config::default();
         config.stations.kernels = kernels.iter().map(|k| k.to_string_lossy().into_owned()).collect();
+        config.stations.earth_fixed_is_itrf93 = true;
         config.stations.prefer_kernel = prefer.iter().map(|p| p.to_string()).collect();
         doppio::station_catalogue(&config)
     };
@@ -655,7 +656,7 @@ fn station_kernels() {
     let spk = doppio_ephem::Spk::from_bytes(kernel, &bytes(kernel)).unwrap();
     let tdb = doppio_ephem::epoch_from_et(t.to_tt() - Epoch::from_ymd(2000, 1, 1, 43_200.0));
     let shifts = spk.segments().iter().map(|seg| {
-        let raw = spk.state_in_frame(seg, tdb).unwrap();
+        let raw = spk.station_state(seg, tdb).unwrap();
         (doppio_station::itrf::itrf93_to_itrf2020(raw, t.to_tt()).pos - raw.pos).norm()
     });
     let (least, most) = shifts.fold((f64::INFINITY, 0.0f64), |(a, b), d| (a.min(d), b.max(d)));
@@ -687,6 +688,8 @@ fn station_kernels() {
     // only the kernel has, against the 35-m one 270 m away (below 0.6 Hz at 2e-8 rad/s x 270 m)
     let mut config = Config::default();
     config.stations.kernels = vec![repo(kernel).to_string_lossy().into_owned()];
+    assert!(doppio::station_catalogue(&config).unwrap_err().to_string().contains("earth_fixed_is_itrf93"));
+    config.stations.earth_fixed_is_itrf93 = true;
     // an alias may name a station that only the kernel has
     config.stations.aliases.insert("NNO2".into(), "NEW_NORCIA2".into());
     let ctx = context(config, t.shift(-600.0), t.shift(600.0));
@@ -723,13 +726,42 @@ fn station_kernels() {
     let curved = message(catalogue(&[further("curved.bsp", &stored[1..])], &[]));
     assert!(curved.contains("KIRUNA1") && curved.contains("0.500 m"), "{curved}");
 
+    // A malformed record must fail before any NaN coordinates reach the terrestrial model.
+    let mut corrupt = bytes(kernel);
+    corrupt[stored[0]..stored[0] + 8].copy_from_slice(&f64::NAN.to_le_bytes());
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("nonfinite-station.bsp");
+    std::fs::write(&path, corrupt).unwrap();
+    assert!(message(catalogue(&[path], &[])).contains("non-finite station data"));
+    let other = doppio_ephem::Spk::from_bytes(kernel, &bytes(kernel)).unwrap();
+    assert!(spk.station_state(&other.segments()[0], tdb).is_err());
+    assert!(spk.station_state(&spk.segments()[0], doppio_ephem::epoch_from_et(3.0e9)).is_err());
+
     // of two kernels with one station the later one is in force, as in SPICE: Kiruna with both
     // its x a metre further out
     let moved = further("moved.bsp", &stored);
     let kiruna = |kernels: &[PathBuf]| at(&catalogue(kernels, &[]).unwrap(), "KIRUNA1").x;
     let first = kiruna(&[repo(kernel)]);
     assert!((kiruna(&[repo(kernel), moved.clone()]) - first - 1.0).abs() < 1e-6);
-    assert_eq!(kiruna(&[moved, repo(kernel)]), first);
+    assert_eq!(kiruna(&[moved.clone(), repo(kernel)]), first);
+
+    // Two segment names for the same catalogue station. Grouping by raw segment name
+    // first would let KIRUNA1 win regardless of the order of the files.
+    let mut renamed = std::fs::read(&moved).unwrap();
+    let from = renamed.windows(7).rposition(|n| n == b"KIRUNA1").unwrap();
+    renamed[from..from + 7].copy_from_slice(b"TESTALT");
+    let alias = moved.with_file_name("renamed.bsp");
+    std::fs::write(&alias, renamed).unwrap();
+    let mut c = Config::default();
+    c.stations.earth_fixed_is_itrf93 = true;
+    c.stations.prefer_kernel = vec!["ONSALA60".into()];
+    for name in ["KIRUNA1", "TESTALT"] {
+        c.stations.aliases.insert(name.into(), "ONSALA60".into());
+    }
+    c.stations.kernels = vec![repo(kernel).display().to_string(), alias.display().to_string()];
+    let position = |c: &Config| at(&doppio::station_catalogue(c).unwrap(), "ONSALA60").x;
+    assert!((position(&c) - first - 1.0).abs() < 1e-6);
+    c.stations.kernels.push(repo(kernel).display().to_string());
+    assert_eq!(position(&c), first);
 }
 
 /// `[media] solar_plasma`: a per-station electron column to the spacecraft, common to all

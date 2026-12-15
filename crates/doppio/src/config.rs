@@ -281,13 +281,17 @@ pub struct StationsConfig {
     /// DSN and ESTRACK station kernels. `earthstns` is NAIF's generic DSN kernel, fetched into
     /// `kernels/`; anything else is a path (absolute, or relative to the data store). A later file
     /// takes precedence. A kernel adds the stations the catalogue lacks and leaves the others as
-    /// the catalogue has them. (This key and the next are recorded only when set: a configuration
+    /// the catalogue has them. (These options are recorded only when set: a configuration
     /// without them keeps the SHA-256 it had before they existed.)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kernels: Vec<String>,
     /// Stations whose catalogue coordinates the kernels replace (catalogue name, alias or code).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub prefer_kernel: Vec<String>,
+    /// Acknowledge that the supplied frame kernels bind EARTH_FIXED to ITRF93.
+    /// Without this, reject that ambiguous alias. No frame kernel is loaded here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub earth_fixed_is_itrf93: bool,
     /// Extra names: alias -> catalogue name (e.g. a VEX `site_name` the catalogue does not know).
     pub aliases: BTreeMap<String, String>,
     /// Coordinate overrides.
@@ -310,6 +314,7 @@ impl Default for StationsConfig {
             legacy_thermal_sign: false,
             kernels: Vec::new(),
             prefer_kernel: Vec::new(),
+            earth_fixed_is_itrf93: false,
             aliases: BTreeMap::new(),
             overrides: Vec::new(),
         }
@@ -746,6 +751,7 @@ mod tests {
         // the station kernels are in the record when set, and only then: the hash of every
         // configuration without them is what products written before the keys existed carry
         assert!(example_text.contains("\nkernels = []") && !Config::default().to_toml().contains("kernel"));
+        c.stations.earth_fixed_is_itrf93 = true;
         (c.stations.kernels, c.stations.prefer_kernel) = (vec!["earthstns".into()], vec!["DSS14".into()]);
         let back = Config::from_toml(&c.to_toml()).unwrap();
         assert_eq!(back, c);

@@ -37,6 +37,7 @@ legacy_frozen_tide_rate = false # LEGACY frozen-tide-rate
 legacy_thermal_sign = false     # LEGACY thermal-sign
 kernels = []             # SPK station kernels (DSN, ESTRACK): "earthstns" (NAIF's DSN kernel, fetched) or paths.
                          # They add the stations the catalogue lacks, e.g. DSS53, DSS54, DSS55
+earth_fixed_is_itrf93 = false  # set only after verifying the EARTH_FIXED binding of the supplied kernels
 prefer_kernel = []       # stations the kernels replace although the catalogue has them, e.g. ["DSS14"]
 
 [stations.aliases]       # alias = "catalogue name", e.g. for VEX site names

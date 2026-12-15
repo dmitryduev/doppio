@@ -305,6 +305,7 @@ fn mex_two_way_doppler_at_new_norcia() {
     // the same counts with New Norcia taken from the ESTRACK kernel
     let mut moved = config(Some("mex"));
     moved.stations.kernels = vec![repo("doppio-data/tests/data/ESTRACK_V07.BSP").to_string_lossy().into_owned()];
+    moved.stations.earth_fixed_is_itrf93 = true;
     moved.stations.prefer_kernel = vec!["NWNORCIA".into()];
     let (out, _) = residuals(&context(moved, span.0, span.1).unwrap());
     let kernel = stats(&out[1]);
@@ -328,6 +329,10 @@ fn dsn_stations_from_the_naif_kernel() {
     // every antenna in both, as the kernel has it (the catalogue's DSS65 is the pad the antenna
     // stood on until 2005, 61 m from where the kernel and the catalogue's DSS65A have it since)
     let both = ["DSS13", "DSS14", "DSS15", "DSS26", "DSS34", "DSS35", "DSS36", "DSS43", "DSS45", "DSS56", "DSS63"];
+    assert_eq!(filled.get("DSS-43").unwrap().name, "TIDBIN64");
+    assert_eq!(filled.get("DSS-63").unwrap().name, "DSS63");
+    assert_eq!(filled.get("DSS-56").unwrap().name, "DSS56");
+    assert!(!filled.contains("DSS-65"));
     with_kernel.stations.prefer_kernel = both.iter().chain(&["DSS65"]).map(|s| s.to_string()).collect();
     let kernel = doppio::station_catalogue(&with_kernel).unwrap();
     println!("DSN station kernel minus the catalogue, ITRF2020 [m]:");
