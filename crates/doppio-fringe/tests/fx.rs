@@ -147,11 +147,12 @@ fn reversing_outer_band_and_ordering_sky_frequencies() {
 #[test]
 fn gaps_cross_batch_boundary_and_only_mask_affected_baselines() {
     const N: usize = 128;
-    const W: usize = 133;
+    const W: usize = 261;
     let count = (W + 1) * N / 2 + 3;
     let mut sky = noise(1, &[[0., 0.]; 3], &[0.; 3], count);
     // One missing sample invalidates its two overlapping Hann windows.
-    sky.gaps = vec![(0, 128 * 64 + 1), (1, 3 * 64 + 7)];
+    // Cross into the short third batch while reusing the first buffer.
+    sky.gaps = vec![(0, 256 * 64 + 1), (1, 3 * 64 + 7)];
     let data = run(&mut sky, setup(N, 1), count).unwrap();
     assert_eq!(data.len(), 3);
     for (v, (pair, bad)) in data.iter().zip([([0, 1], 4), ([0, 2], 2), ([1, 2], 2)]) {
@@ -161,6 +162,10 @@ fn gaps_cross_batch_boundary_and_only_mask_affected_baselines() {
         assert_eq!(v.spectra(60000., false).weight, [(W - bad) as f32 / W as f32]);
         assert!((coherence(v) - Complex64::new(1., 0.)).norm() < 2e-6);
     }
+
+    // A failed read in the tail must not produce a shorter, plausible spectrum.
+    sky.volts[0].truncate(PAD as usize + 258 * 64);
+    assert!(matches!(run(&mut sky, setup(N, 1), count), Err(Error::Missing(_))));
 }
 
 #[test]
