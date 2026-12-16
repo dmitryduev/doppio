@@ -13,7 +13,7 @@ The join uses experiment, source, UTC start and duration (1 ns tolerance), stati
 
 ## Read the comparison
 
-The top-level `fx_sha256` is the SHA-256 of the original FX JSON file, including whitespace. It lets readers detect a stale comparison even when both runs use the same scan and stations.
+The top-level `fx_sha256` is the SHA-256 of the original FX JSON file, including whitespace. It lets the [acceptance checks](CORRELATION-CHECKS.md) detect a stale comparison even when both runs use the same scan and stations.
 
 Each element of `comparisons` describes one integration on one baseline. All complex input spectra have N+1 samples, including DC and Nyquist, in order away from the LO. The cross-product is first station times complex conjugate of second.
 
