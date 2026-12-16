@@ -1025,6 +1025,12 @@ degree south of the equator, `ramp-first-match` an ambiguous uplink table, `del-
 changes `.del` files, not these tables. These are the numbers of this selection (two stations, the
 whole experiment); they are not a statement about other geometries.
 
+## correlate
+
+The [experimental correlator guide](CORRELATOR.md) covers raw VDIF and Mark 5B inspection,
+FX correlation, spacecraft carrier tracking, and comparison with SFXC. The commands write JSON.
+See the [EVN verification data](evn/README.md) for the public Mars Express tests.
+
 ## fringe
 
 Fringe fitting of correlated spectra, the successor of frifit (the PRIDE fringe fitter of 2015, never

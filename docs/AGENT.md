@@ -485,3 +485,27 @@ Rules.
   observation may be.
 * The second round covers two cases (the calibrator, and the window for another array). Any
   other consequence of an edit is reported in figures and left to the scientist.
+
+## Count on-target exposure and inspect evidence
+
+In the plan JSON, `windows[0].baseline_hours` measures visibility over the window. Compute
+spacecraft exposure from the scheduled target scans, excluding calibrators, fringe finders and
+slews. Each scan with N stations has N × (N − 1) / 2 baselines. For a plan loaded as `p` in Python:
+
+```python
+from math import comb
+
+target = [s for s in p["scans"] if s["kind"] == "target"]
+minutes = sum(s["length"] for s in target) / 60
+baseline_hours = sum(s["length"] * comb(len(s["stations"]), 2) for s in target) / 3600
+```
+
+Also compare the number of scans with the full array. Baseline-hours give every station pair
+the same weight. Report the calibrator SNR separately and flag `setup.carrier_documented=false`.
+A proposed frequency or hand requires confirmation from the actual link and station logs.
+
+For recordings, start with [the correlator guide](CORRELATOR.md). Save the JSON reports and
+run the [checks](CORRELATION-CHECKS.md). Keep failures and missing evidence in the scientific
+summary. Distinguish station detections, archived visibilities and independent correlations
+of raw recordings. The [archive example](evn/README.md) shows why the source of a UV row
+matters even when a FITS header appears to name a calibrator.
