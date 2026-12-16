@@ -1,6 +1,6 @@
 //! File formats of doppio: parsed into plain data in SI units
 //! (m, s, rad, Hz) with typed [`doppio_core::Epoch`]s. Baseband accepts a seekable source.
-//! Other readers accept text or byte slices.
+//! SFXC visibility files stream from a reader.
 //!
 //! | module | format | direction |
 //! |---|---|---|
@@ -8,6 +8,7 @@
 //! | [`baseband`] | real two-bit VDIF and Mark 5B recordings | read |
 //! | [`vex`] / [`experiment`] | VEX 1.5 schedule files (`.vex`, JIVE `.vix`): generic tree and typed view | read |
 //! | [`vex_write`] | VEX 1.5 schedule file from the typed view (a template set-up, see the module) | write |
+//! | [`sfxc`] | SFXC v1 correlated spectra (`.cor`) | read |
 //! | [`del`] | SFXC correlator delay tables (`.del`), all three header flavours | read + write |
 //! | [`ramp`] | legacy pypride uplink ramp tables (`ramp.<sc>`, `ramp1w.<sc>`, `sc.freq`) | read |
 //! | [`odf`] | DSN Orbit Data File (TRK-2-18): Doppler observables and ramp groups | read |
@@ -29,6 +30,7 @@ pub mod npy;
 pub mod odf;
 pub mod ramp;
 pub mod recording;
+pub mod sfxc;
 pub mod text;
 pub mod vex;
 pub mod vex_write;

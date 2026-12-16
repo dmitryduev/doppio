@@ -5,6 +5,7 @@
 //! Conventions: results on stdout, notes and progress on stderr (progress only on a terminal);
 //! `--json` switches every command to machine output; exit codes are in [`EXIT_CODES`].
 
+mod cor_reference;
 mod correlate;
 mod data;
 mod fringe;
@@ -151,7 +152,7 @@ enum Command {
     Uvw(products::Uvw),
     /// The delay tables (.del) the SFXC correlator needs, one per station
     Sfxc(products::Sfxc),
-    /// Experimental raw VLBI correlation
+    /// Experimental raw VLBI correlation and SFXC checks
     Correlate(correlate::Correlate),
     /// Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
     Fringe(fringe::Fringe),
@@ -339,7 +340,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 25);
+        assert_eq!(leaves, 26);
     }
 
     #[test]
