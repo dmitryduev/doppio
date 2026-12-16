@@ -631,7 +631,7 @@ pub fn doppler(
 }
 
 /// The uplink stations of a link as observers, once per product: (name, ramp, observer).
-fn uplink_observers<'a>(ctx: &Context, link: &'a DopplerLink) -> Result<Vec<(&'a str, &'a Ramp, Observer)>> {
+pub(crate) fn uplink_observers<'a>(ctx: &Context, link: &'a DopplerLink) -> Result<Vec<(&'a str, &'a Ramp, Observer)>> {
     match link {
         DopplerLink::OneWay { .. } => Ok(Vec::new()),
         DopplerLink::Uplink { stations, .. } => {
@@ -645,7 +645,7 @@ fn uplink_observers<'a>(ctx: &Context, link: &'a DopplerLink) -> Result<Vec<(&'a
 /// time [s] near `utc`: the station whose ramp covers the transmission is the transmitter.
 /// `None`: no uplink reaches the reception, or the count interval runs past its end.
 #[allow(clippy::too_many_arguments)]
-fn predict(
+pub(crate) fn predict(
     ctx: &Context,
     link: &DopplerLink,
     uplinks: &[(&str, &Ramp, Observer)],

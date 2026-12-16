@@ -1058,3 +1058,36 @@ fn plan_writes_a_schedule_the_pipeline_runs() {
     expect(3, &cat(&[&["plan", "no-such-craft", "--stations", "Hh"], &range, &common]));
     expect(2, &cat(&[&["plan", "mex"], &range, &common]));
 }
+
+/// Compare the tone track with direct physical predictions on the MEX scan.
+/// No station recordings are involved in this test.
+#[test]
+fn correlator_station_doppler_counts() {
+    use doppio::{DopplerLink, Link, correlate, observer_of};
+    let Some(store) = store() else { return };
+    let (ctx, exp, _) = library(&store);
+    let target = ctx.target("mex").unwrap();
+    let start = exp.scans.iter().find(|s| s.name == "No0123").unwrap().start.shift(2.);
+    let frequency = 8420e6;
+    let link = DopplerLink::OneWay { frequency };
+    let mut tracks = Vec::new();
+    for code in ["Hh", "Ur"] {
+        let st = exp.station(code).unwrap();
+        let model = correlate::Model::compute(&ctx, st, &target, start, 2.).unwrap();
+        let t = start.shift(model.at(1.).unwrap());
+        let clock = st.clock(t);
+        let track = correlate::carrier(&ctx, &target, st, &link, clock, t, 2.).unwrap();
+        let mut obs = observer_of(&ctx, st).unwrap();
+        if let Some(c) = clock {
+            obs = obs.with_clock(c.offset, c.rate, c.epoch.unwrap_or(t))
+        }
+        assert_eq!(track.len(), 8);
+        for (i, &f) in track.iter().enumerate() {
+            let middle = t.shift((i as f64 + 0.5) / 4.);
+            let d = ctx.doppler(&obs, &target, &Link::OneWay { frequency }, middle, Some(0.25)).unwrap();
+            assert!((f - d.frequency).abs() < 1e-5);
+        }
+        tracks.push(track);
+    }
+    assert!((tracks[0][0] - tracks[1][0]).abs() > 1000.);
+}
