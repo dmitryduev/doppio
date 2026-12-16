@@ -285,9 +285,11 @@ pub fn integrate(
     let mut good = vec![0usize; pairs.len()];
     // Limit host staging even for long, high-resolution integrations.
     let batch = (8_388_608 / (stations * n)).clamp(1, 128);
+    let all_valid = vec![true; n];
+    let mut buffer = vec![0f32; stations * batch.min(nw) * n];
     for base in (0..nw).step_by(batch) {
         let m = batch.min(nw - base);
-        let mut samples = vec![0f32; stations * m * n];
+        let samples = &mut buffer[..stations * m * n];
         let mut offsets = vec![0i64; m];
         let mut phases = vec![[0.; 2]; stations * m];
         let mut valid = vec![false; stations * m];
@@ -334,12 +336,15 @@ pub fn integrate(
                     .ok()
                     .filter(|&v| v <= span - n)
                     .ok_or_else(|| bad("nonmonotone delay"))?;
-                if !mask[i..i + n].iter().all(|v| *v) {
+                let row = a * m + b;
+                let dst = &mut samples[row * n..][..n];
+                // A slice comparison checks the whole mask a word at a time.
+                if mask[i..i + n] != all_valid[..] {
+                    dst.fill(0.);
                     continue;
                 }
-                let row = a * m + b;
                 valid[row] = true;
-                for ((v, &raw), &w) in samples[row * n..][..n].iter_mut().zip(&x[i..i + n]).zip(&win) {
+                for ((v, &raw), &w) in dst.iter_mut().zip(&x[i..i + n]).zip(&win) {
                     *v = raw * w;
                 }
             }
@@ -347,7 +352,7 @@ pub fn integrate(
         for (g, &[a, b]) in good.iter_mut().zip(&pairs) {
             *g += (0..m).filter(|&i| valid[a * m + i] && valid[b * m + i]).count();
         }
-        backend.process_with_rates(&samples, &phases, &rates, &valid, &pairs, &mut sums)?;
+        backend.process_with_rates(samples, &phases, &rates, &valid, &pairs, &mut sums)?;
     }
     let mut out = Vec::new();
     for ((pair, windows), acc) in pairs.into_iter().zip(good).zip(sums.chunks_exact(k)) {
