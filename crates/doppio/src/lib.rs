@@ -79,6 +79,7 @@
 #![allow(rustdoc::broken_intra_doc_links)]
 
 pub mod config;
+pub mod correlate;
 pub mod fringe;
 pub mod legacy;
 pub mod library;

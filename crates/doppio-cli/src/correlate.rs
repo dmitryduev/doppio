@@ -1,0 +1,445 @@
+//! Experimental, one-channel correlation. The JSON report retains complex spectra.
+use crate::{Global, products};
+use anyhow::{Context as _, Result, ensure};
+use clap::{Args, Subcommand, ValueEnum};
+use doppio::{
+    Context, Target,
+    config::sha256_hex,
+    correlate::{Model, Run, Stream},
+    doppio_core::{Epoch, Utc},
+    doppio_io::{
+        DelTable, Experiment, Vex,
+        baseband::{Format, Reader},
+        experiment::Sideband,
+        recording,
+    },
+};
+use doppio_fringe::{
+    FitOptions, fit_scan,
+    fx::{self, Input},
+    sfxc_lag,
+};
+use serde_json::{Value, json};
+use std::{fs::File, io::Write, path::PathBuf};
+
+#[derive(Args)]
+pub struct Correlate {
+    #[command(subcommand)]
+    command: Action,
+}
+#[derive(Subcommand)]
+enum Action {
+    /// Index a real two-bit VDIF or Mark 5B file and check continuity
+    #[command(after_help = r"Examples:
+  doppio correlate inspect ef.vdif --rate 64000000
+  doppio correlate inspect scan.m5b --rate 32000000 --mark5b-channels 16 --reference-mjd 60453")]
+    Inspect {
+        file: PathBuf,
+        /// Samples per second per real channel
+        #[arg(long)]
+        rate: u32,
+        #[arg(long, requires = "reference_mjd")]
+        mark5b_channels: Option<u16>,
+        #[arg(long, requires = "mark5b_channels")]
+        reference_mjd: Option<i32>,
+    },
+    /// Correlate one sub-band over one or more equal integrations
+    #[command(after_help = r"Examples:
+  doppio correlate fx n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 \
+    --input Cm=cm.vdif --input De=de.vdif --band inner --channel CH01 --zero-clock -o rr.json")]
+    Fx(Box<Fx>),
+}
+
+#[derive(Args)]
+struct Observation {
+    /// Schedule as correlated, with frequency, clock and recording definitions
+    vex: PathBuf,
+    #[arg(long)]
+    scan: String,
+    /// Phase centre, required for a multi-source scan
+    #[arg(long)]
+    source: Option<String>,
+    /// Geocentric UTC integration start (ISO 8601)
+    #[arg(long)]
+    start: String,
+    /// Duration of each integration in seconds
+    #[arg(long, default_value_t = 2.)]
+    seconds: f64,
+    #[arg(long, default_value_t = 1)]
+    integrations: usize,
+    /// Repeat for each station, in the desired baseline order
+    #[arg(long = "input", required = true, value_name = "STATION[:CHANNEL]=FILE")]
+    inputs: Vec<String>,
+    /// Default VEX channel ID, without the ampersand
+    #[arg(long, default_value = "CH01")]
+    channel: String,
+    /// Map this VEX source to a configured body (load an ESA mission with --spacecraft NAME)
+    #[arg(long)]
+    near_field: Option<String>,
+    /// Plane-wave control, keeping the spacecraft for Doppler prediction
+    #[arg(long, conflicts_with = "del_dir")]
+    far_field: bool,
+    /// Plain station delays from EXPERIMENT_ST.del instead of the native model
+    #[arg(long, conflicts_with = "no_tropo")]
+    del_dir: Option<PathBuf>,
+    /// Disable VEX clock offsets and rates
+    #[arg(long)]
+    zero_clock: bool,
+    /// Disable troposphere in the native model
+    #[arg(long)]
+    no_tropo: bool,
+    /// Negative control, read one station at the wrong time
+    #[arg(long, value_name = "STATION=SECONDS")]
+    shift: Option<String>,
+    /// Create a new JSON file instead of writing to stdout
+    #[arg(long, short)]
+    out: Option<PathBuf>,
+}
+#[derive(ValueEnum, Clone, Copy, PartialEq)]
+enum Band {
+    Full,
+    /// Half closest to the recorded LO
+    Inner,
+    /// Half farthest from the LO, expressed in the opposite sideband
+    Outer,
+}
+#[derive(Args)]
+struct Fx {
+    #[command(flatten)]
+    obs: Observation,
+    /// Number of output spectral intervals, plus one endpoint
+    #[arg(long, default_value_t = 1024)]
+    channels: usize,
+    #[arg(long, value_enum, default_value = "full")]
+    band: Band,
+}
+
+fn stamp(t: Epoch<Utc>) -> String {
+    // Epoch display truncates. Round timestamps to the nearest nanosecond.
+    format!("{:.9}", t.shift(0.5e-9)).replace(" UTC", "Z")
+}
+struct Prepared {
+    run: Run,
+    exp: Experiment,
+    source: String,
+    native: Option<(Context, Target)>,
+    vex_hash: String,
+    delays: Vec<String>,
+    channels: Vec<String>,
+    count: usize,
+    sign: i8,
+}
+fn prepare(global: &Global, o: &Observation) -> Result<Prepared> {
+    // The report is written last. Refuse a taken name before correlating.
+    if let Some(f) = &o.out {
+        ensure!(!f.exists(), "{} already exists, name a new report file", f.display());
+    }
+    let start = Epoch::<Utc>::parse(&o.start)?;
+    let duration = o.seconds * o.integrations as f64;
+    ensure!(
+        (2..=64).contains(&o.inputs.len())
+            && (1..=100000).contains(&o.integrations)
+            && duration > 0.
+            && duration <= 86400.,
+        "need 2 to 64 recordings and positive integrations covering at most one day"
+    );
+    let text = std::fs::read_to_string(&o.vex)?;
+    let vex_hash = sha256_hex(text.as_bytes());
+    let tree = Vex::parse(&text)?;
+    let mut delays = vec![];
+    let mut channels = vec![];
+    let mut exp = Experiment::from_vex(&tree, Default::default())?;
+    exp.scans.retain(|s| s.name == o.scan);
+    ensure!(exp.scans.len() == 1, "expected one scan named {}", o.scan);
+    let scan = &exp.scans[0];
+    let source = match &o.source {
+        Some(s) if scan.sources.contains(s) => s.clone(),
+        None if scan.sources.len() == 1 => scan.sources[0].clone(),
+        _ => anyhow::bail!("select one --source from {:?}", scan.sources),
+    };
+    let shift = o
+        .shift
+        .as_deref()
+        .map(|s| -> Result<_> {
+            let (code, delta) = s.split_once('=').context("use --shift STATION=SECONDS")?;
+            let dt = delta.parse::<f64>()?;
+            ensure!(dt.abs() <= 86400. && dt != 0., "invalid control shift");
+            Ok((code, dt))
+        })
+        .transpose()?;
+    let spacecraft = o.near_field.as_ref();
+    ensure!(
+        o.near_field.is_some() || global.spacecraft.is_empty(),
+        "choose --near-field NAME for this source, or omit --spacecraft for a calibrator"
+    );
+    ensure!(!o.far_field || spacecraft.is_some(), "--far-field requires --near-field NAME");
+    let native = if o.del_dir.is_none() || spacecraft.is_some() {
+        let ctx = products::context(global, products::without_media(global.config()?, o.no_tropo), &exp, 3.)?;
+        let target = if let Some(name) = spacecraft {
+            let t = ctx.target(name)?;
+            ensure!(t.is_near_field(), "expected a configured body or spacecraft");
+            t
+        } else {
+            let s = exp.source(&source)?;
+            ensure!(s.frame.eq_ignore_ascii_case("J2000"), "need J2000 coordinates for a far-field run");
+            Target::source(&source, s.ra, s.dec)
+        };
+        Some((ctx, target))
+    } else {
+        None
+    };
+    let mut stations: Vec<Stream> = Vec::new();
+    let mut files = std::collections::HashSet::new();
+    for arg in &o.inputs {
+        let (id, file) = arg.split_once('=').context("use --input STATION[:CHANNEL]=FILE")?;
+        let (code, ch) = id.split_once(':').unwrap_or((id, &o.channel));
+        let recording = File::open(file)?;
+        // Two hard links to one recording would produce an autocorrelation.
+        ensure!(
+            !stations.iter().any(|s| s.code == code)
+                && files.insert(same_file::Handle::from_file(recording.try_clone()?)?),
+            "duplicate station or recording: {code}"
+        );
+        let part = scan
+            .stations
+            .iter()
+            .find(|x| x.code == code)
+            .with_context(|| format!("{code} absent from {}", scan.name))?;
+        let dt = start.since(scan.start);
+        ensure!(
+            dt >= part.data_good - 1e-9 && dt + duration <= part.data_stop + 1e-9,
+            "{code}: requested time outside scan's data interval"
+        );
+        let st = exp.station(code)?;
+        channels.push(ch.to_owned());
+        let layout = recording::resolve(&tree, &exp, &scan.mode, code, ch, start.day())?;
+        ensure!(
+            (layout.bandwidth * 2. - layout.rate as f64).abs() < 1e-5,
+            "{code}: only real Nyquist sampling supported"
+        );
+        if let Some(s) = stations.first() {
+            ensure!(
+                s.layout.rate == layout.rate && s.layout.edge == layout.edge && s.layout.sideband == layout.sideband,
+                "{code}: different frequency grid, select a matching channel per station"
+            );
+        }
+        let reader = Reader::new(recording, layout.format, layout.rate)?;
+        ensure!(
+            reader.stats().first.channels == layout.channels && reader.stats().threads.contains(&layout.channel.thread),
+            "{code}: VEX channel count or thread disagrees with recording"
+        );
+        let model = if let Some(dir) = &o.del_dir {
+            let path = doppio::file_in(dir, &format!("{}_{code}.del", exp.name))?;
+            let bytes = std::fs::read(&path).with_context(|| path.display().to_string())?;
+            delays.push(sha256_hex(&bytes));
+            let table = DelTable::parse(&bytes)?;
+            Model::from_table(&table, code, &scan.name, &source, start, duration)?
+        } else {
+            let (ctx, target) = native.as_ref().context("missing delay model")?;
+            if o.far_field {
+                let s = exp.source(&source)?;
+                ensure!(s.frame.eq_ignore_ascii_case("J2000"), "need J2000 coordinates for a far-field control");
+                Model::compute(ctx, st, &Target::source(&source, s.ra, s.dec), start, duration)?
+            } else {
+                Model::compute(ctx, st, target, start, duration)?
+            }
+        };
+        let clock = if o.zero_clock {
+            None
+        } else {
+            ensure!(
+                !st.clocks.iter().any(|c| c.valid_from.is_some_and(|t| t > start && t < start.shift(duration))),
+                "{code}: split at clock boundary"
+            );
+            st.clock(start).cloned()
+        };
+        let control_shift = shift.filter(|x| x.0 == code).map_or(0, |(_, dt)| (dt * layout.rate as f64).round() as i64);
+        stations.push(Stream { code: code.into(), reader, layout, model, clock, control_shift });
+    }
+    ensure!(shift.is_none() || stations.iter().any(|s| s.control_shift != 0), "no matching station or shift too small");
+    let layout = &stations[0].layout;
+    // UTC is represented by day and f64 seconds. A fractional-sample
+    // start can round in opposite directions on two station reads.
+    let tick = start.sec().fract() * layout.rate as f64;
+    let tolerance = 2. * f64::EPSILON * start.sec().max(1.) * layout.rate as f64;
+    ensure!(
+        (tick - tick.round()).abs() <= tolerance,
+        "start time falls between recorded samples at {} samples/s",
+        layout.rate
+    );
+    let samples = o.seconds * layout.rate as f64;
+    ensure!(samples >= 1. && (samples - samples.round()).abs() < 1e-5, "duration is not an integer sample count");
+    let sign = if layout.sideband == Sideband::Upper { 1 } else { -1 };
+    if let Some((ctx, _)) = &native {
+        products::notes(
+            global,
+            ctx,
+            if o.del_dir.is_some() { "native Doppler model" } else { "native station delays" },
+        );
+    }
+    Ok(Prepared {
+        vex_hash,
+        delays,
+        channels,
+        run: Run { start, stations },
+        exp,
+        source,
+        native,
+        count: samples.round() as usize,
+        sign,
+    })
+}
+impl Prepared {
+    fn header(&self, o: &Observation) -> Value {
+        let s = &self.run.stations;
+        let body = self.native.as_ref().and_then(|(_, t)| t.is_near_field().then(|| t.name()));
+        let recordings = s
+            .iter()
+            .map(|st| {
+                let h = st.reader.stats();
+                let ch = st.layout.channel;
+                json!({
+                    "station":st.code, "thread":ch.thread, "sign_bit":ch.sign, "magnitude_bit":ch.magnitude,
+                    "start":stamp(h.start), "end":stamp(h.end), "frames":h.frames,
+                    "invalid":h.invalid, "missing":h.missing, "duplicates":h.duplicates,
+                    "station_id":h.first.station, "frame_bytes":h.first.frame_bytes
+                })
+            })
+            .collect::<Vec<_>>();
+        json!({
+            "experiment":self.exp.name, "source":self.source, "scan":o.scan, "spacecraft":body,
+            "provenance":self.native.as_ref().map(|(ctx,_)|ctx.provenance()),
+            "vex_sha256":self.vex_hash, "del_sha256":self.delays, "recordings":recordings,
+            "version":env!("CARGO_PKG_VERSION"), "no_tropo":o.no_tropo,
+            "channels_by_station":self.channels,
+            "station_clock_s":s.iter().map(|st|st.clock.map(|c|c.at(self.run.start))).collect::<Vec<_>>(),
+            "clock_rate":s.iter().map(|st|st.clock.map(|c|c.rate)).collect::<Vec<_>>(),
+            "far_field":o.far_field, "model":if o.del_dir.is_none(){"native"}else{"del"},
+            "zero_clock":o.zero_clock, "control_shift":o.shift,
+            "station_codes":s.iter().map(|st|&st.code).collect::<Vec<_>>(),
+            "polarizations":s.iter().map(|st|&st.layout.polarization).collect::<Vec<_>>(),
+            "rate_hz":s[0].layout.rate, "integrations":[]
+        })
+    }
+    fn row(&self, o: &Observation, index: usize) -> Result<Value> {
+        let t = o.seconds * index as f64;
+        let delays = (0..self.run.stations.len())
+            .map(|a| self.run.delay(a, t + o.seconds / 2.))
+            .collect::<doppio::doppio_core::Result<Vec<_>>>()?;
+        Ok(json!({"start":stamp(self.run.start.shift(t)),"seconds":o.seconds,"delays_s":delays,"baselines":[]}))
+    }
+}
+fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
+    let o = &a.obs;
+    let mut p = prepare(global, o)?;
+    let ns = p.run.stations.len();
+    let layout = &p.run.stations[0].layout;
+    let bw = layout.bandwidth;
+    let reverse = a.band == Band::Outer;
+    let lower = (p.sign < 0) ^ reverse;
+    let channels = a.channels;
+    ensure!(
+        (16..=131072).contains(&channels) && channels.is_power_of_two(),
+        "channels must be a power of two in 16..131072"
+    );
+    ensure!(
+        (channels + 1) * (ns * (ns - 1) / 2) * o.integrations <= 2_000_000,
+        "report too large, split the observation"
+    );
+    let fft = channels * if a.band == Band::Full { 2 } else { 4 };
+    let width = bw * 2. * channels as f64 / fft as f64;
+    let setup = fx::Setup {
+        rate: layout.rate,
+        edge: layout.edge,
+        sign: p.sign,
+        fft,
+        first: if reverse { channels } else { 0 },
+        channels,
+        reverse,
+    };
+    let mut doc = p.header(o);
+    doc["channels"] = json!(channels);
+    doc["bandwidth_hz"] = json!(width);
+    doc["sideband"] = json!(if lower { "L" } else { "U" });
+    doc["edge_hz"] = json!(layout.edge + if reverse { bw * p.sign as f64 } else { 0. });
+    let mut backend = fx::Cpu::new(fft, ns)?;
+    doc["backend"] = json!("cpu");
+    let mut spectra: Vec<doppio_fringe::Spectra> = Vec::new();
+    let half_span = (fft - 1) as f64 / (2. * setup.rate as f64);
+    for i in 0..o.integrations {
+        let mut row = p.row(o, i)?;
+        let t = o.seconds * (i as f64 + 0.5);
+        let mid = p.run.start.shift(t).mjd();
+        let data = fx::integrate(&mut p.run, &mut backend, setup, ns, (i * p.count) as i64, p.count)?;
+        // Match the FX fringe rotator's finite difference over one FFT at
+        // mid-integration, including the station clock. Units are s/s.
+        let mut rates = Vec::with_capacity(ns);
+        for a in 0..ns {
+            rates.push((p.run.delay(a, t + half_span)? - p.run.delay(a, t - half_span)?) / (2. * half_span));
+        }
+        row["delay_rates_s_s"] = json!(rates);
+        for (k, v) in data.into_iter().enumerate() {
+            let [l, r] = v.pair;
+            let peak = sfxc_lag::peak(&v.spectrum)?;
+            let spec = v.spectra(mid, lower);
+            if i == 0 {
+                spectra.push(spec)
+            } else {
+                spectra[k].time_mjd.extend(spec.time_mjd);
+                spectra[k].weight.extend(spec.weight);
+                spectra[k].data.extend(spec.data);
+            }
+            row["baselines"].as_array_mut().unwrap().push(
+                json!({"stations":[p.run.stations[l].code,p.run.stations[r].code],
+                "lag":peak.lag,"snr":peak.snr,"windows":v.windows,"total_windows":v.total_windows,
+                "valid_samples":v.valid_samples,"spectrum":v.spectrum}),
+            );
+        }
+        doc["integrations"].as_array_mut().unwrap().push(row);
+    }
+    if o.integrations >= 2 {
+        let opt = FitOptions { bandwidth: width, n_av: 1, edge_channels: 25.min(channels / 8), ..Default::default() };
+        for (k, s) in spectra.iter().enumerate() {
+            match fit_scan(s, &opt) {
+                Ok(fit) => {
+                    for (j, (i, _)) in s.weight.iter().enumerate().filter(|(_, w)| **w >= opt.w_cut).enumerate() {
+                        doc["integrations"][i]["baselines"][k]["fit"] =
+                            json!({"delay_s":fit.delay[j],"phase_rad":fit.phase[j],"snr":fit.snr[j]});
+                    }
+                }
+                Err(e) => doc["integrations"][0]["baselines"][k]["fit_error"] = json!(e.to_string()),
+            }
+        }
+    }
+    Ok(doc)
+}
+
+pub fn run(global: &Global, args: &Correlate) -> Result<u8> {
+    let (doc, out) = match &args.command {
+        Action::Inspect { file, rate, mark5b_channels, reference_mjd } => {
+            let fmt = match (*mark5b_channels, *reference_mjd) {
+                (Some(channels), Some(reference_mjd)) => Format::Mark5b { channels, reference_mjd },
+                _ => Format::Vdif,
+            };
+            let reader = Reader::new(File::open(file)?, fmt, *rate)?;
+            let s = reader.stats();
+            let h = s.first;
+            (
+                json!({"start":stamp(s.start),"end":stamp(s.end),"threads":s.threads,"frames":s.frames,"invalid":s.invalid,
+                "duplicates":s.duplicates,"missing":s.missing,"frames_per_second":s.frames_per_second,"frame":h.frame,
+                "station_id":h.station,"channels":h.channels,"bits":h.bits,"frame_bytes":h.frame_bytes}),
+                None,
+            )
+        }
+        Action::Fx(a) => (fx_report(global, a)?, a.obs.out.as_ref()),
+    };
+    let mut w: Box<dyn Write> = if let Some(f) = out {
+        Box::new(std::io::BufWriter::new(File::create_new(f)?))
+    } else {
+        Box::new(crate::output::stdout())
+    };
+    serde_json::to_writer(&mut w, &doc)?;
+    writeln!(w)?;
+    w.flush()?;
+    Ok(0)
+}

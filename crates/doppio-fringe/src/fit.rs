@@ -21,6 +21,7 @@
 //!
 //! SNR: the peak height above, and in units of the scatter of, the lag amplitudes within `Nf/4` lags
 //! of the peak with the `Nf/12` lags nearest to it left out, after a 6th-order Chebyshev fit to them.
+//! The noise window wraps around the FFT boundary to retain both sides of an edge peak.
 
 use crate::num::{self, chebval};
 use doppio_core::{Error, Result};
@@ -158,21 +159,32 @@ fn find_peak(s: &[f64], peak: Peak, legacy_wrap: bool) -> Result<(usize, f64, f6
 
 /// `Fringe.GetSNR(data, lmax, spread, void)`.
 fn snr(s: &[f64], lmax: usize, spread: usize, void: usize) -> Result<f64> {
-    let left = lmax.saturating_sub(spread);
-    let right = (lmax + spread + 1).min(s.len());
-    let kx: Vec<f64> = (left..right).map(|k| k as f64).collect();
-    let w: Vec<f64> = (left..right).map(|k| if k.abs_diff(lmax) > void { 1.0 } else { 0.0 }).collect();
-    // numpy Chebyshev.fit: x mapped from [min, max] onto [-1, 1]
-    let (a, b) = (kx[0], kx[kx.len() - 1]);
-    let off = (-b - a) / (b - a);
-    let scl = 2.0 / (b - a);
-    let xm: Vec<f64> = kx.iter().map(|x| off + scl * x).collect();
-    let c = num::chebfit(&xm, &s[left..right], 6, Some(&w))?;
-    let dx: Vec<f64> = s[left..right].iter().zip(&xm).map(|(v, x)| v - chebval(*x, &c)).collect();
-    let wsum: f64 = w.iter().sum();
+    // With seven or fewer background lags the degree-six polynomial can
+    // interpolate the noise. Its residual scatter would measure roundoff.
+    const DEGREE: usize = 6;
+    let background = 2 * (spread - void);
+    if background <= DEGREE + 1 {
+        return Err(Error::Missing(format!(
+            "at least {} background lags for fringe SNR, got {background}",
+            DEGREE + 2
+        )));
+    }
+    // The FFT lag axis is periodic. Clipping a window at either edge can
+    // leave all the noise on one side and extrapolate a spurious peak.
+    let first = lmax + s.len() - spread;
+    let y: Vec<_> = (0..=2 * spread).map(|i| s[(first + i) % s.len()]).collect();
+    let w: Vec<_> = (0..y.len()).map(|i| if i.abs_diff(spread) > void { 1.0 } else { 0.0 }).collect();
+    let wsum = background as f64;
+    // numpy Chebyshev.fit maps the window onto [-1, 1].
+    let xm: Vec<_> = (0..y.len()).map(|i| i as f64 / spread as f64 - 1.0).collect();
+    let c = num::chebfit(&xm, &y, DEGREE, Some(&w))?;
+    let dx: Vec<_> = y.iter().zip(&xm).map(|(v, x)| v - chebval(*x, &c)).collect();
     let avg = dx.iter().zip(&w).map(|(d, w)| d * w).sum::<f64>() / wsum;
     let var = dx.iter().zip(&w).map(|(d, w)| (d - avg) * (d - avg) * w).sum::<f64>() / wsum;
     let pa = dx.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if !var.is_finite() || var <= 0. {
+        return Err(Error::Missing("positive background variance for fringe SNR".into()));
+    }
     Ok(pa / var.sqrt())
 }
 
@@ -284,6 +296,19 @@ pub fn fit_scan(spec: &Spectra, opt: &FitOptions) -> Result<ScanFit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fringe_snr_needs_background_on_both_sides() {
+        let mut amp: Vec<_> = (0..128).map(|i| (i as f64).cos().abs()).collect();
+        amp[64] = 10.;
+        // Six background lags for seven coefficients at 16 channels.
+        assert!(snr(&amp, 64, 4, 1).is_err());
+        let central = snr(&amp, 64, 16, 5).unwrap();
+        amp.rotate_left(62);
+        assert_eq!(snr(&amp, 2, 16, 5).unwrap(), central);
+        amp.rotate_left(4);
+        assert_eq!(snr(&amp, 126, 16, 5).unwrap(), central);
+    }
 
     /// A tone of known delay and phase in white noise: the fit returns both.
     #[test]
