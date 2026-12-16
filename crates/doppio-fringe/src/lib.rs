@@ -17,6 +17,8 @@
 //! the scans of a VEX schedule is the pipeline's (`doppio::fringe`).
 
 pub mod connect;
+#[cfg(feature = "cuda")]
+pub mod cuda;
 pub mod fit;
 pub mod flag;
 pub mod fx;
