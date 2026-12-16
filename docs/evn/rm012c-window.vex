@@ -1,0 +1,41 @@
+VEX_rev = 1.5;
+* Synthetic time window for the five RM012C FITS integrations only.
+* Only station labels and UTC bounds are used for fringe grouping.
+* Never use these approximate station entries for delay modelling.
+$EXPER;
+def WINDOW;
+    exper_name = WINDOW;
+enddef;
+$STATION;
+def HH; ref $SITE = HH; ref $ANTENNA = HH; enddef;
+def NT; ref $SITE = NT; ref $ANTENNA = NT; enddef;
+def UR; ref $SITE = UR; ref $ANTENNA = UR; enddef;
+def T6; ref $SITE = T6; ref $ANTENNA = T6; enddef;
+* Approximate station positions from the FITS array table.
+$SITE;
+def HH; site_ID=HH; site_name=HH; site_position=5085443 m:2668264 m:-2768697 m; enddef;
+def NT; site_ID=NT; site_name=NT; site_position=4934563 m:1321202 m:3806485 m; enddef;
+def UR; site_ID=UR; site_name=UR; site_position=228310 m:4631923 m:4367064 m; enddef;
+def T6; site_ID=T6; site_name=T6; site_position=-2826709 m:4679237 m:3274667 m; enddef;
+$ANTENNA;
+def HH; axis_type=ha:dec; axis_offset=6.6944 m; enddef;
+def NT; axis_type=az:el; axis_offset=1.8313 m; enddef;
+def UR; axis_type=az:el; axis_offset=0 m; enddef;
+def T6; axis_type=az:el; axis_offset=0 m; enddef;
+$MODE;
+def RR; ref $FREQ = BAND5 : HH : NT : UR : T6; enddef;
+$FREQ;
+def BAND5;
+    sample_rate = 0.5 Ms/sec;
+    chan_def = : 8410.5859375 MHz : U : 250 kHz : &CH05 : &BBC05;
+enddef;
+$SCHED;
+scan SAMPLE;
+    start = 2017y220d09h18m48s;
+    mode = RR;
+    source = MEX;
+    station = HH : 0 sec : 5 sec;
+    station = NT : 0 sec : 5 sec;
+    station = UR : 0 sec : 5 sec;
+    station = T6 : 0 sec : 5 sec;
+endscan;

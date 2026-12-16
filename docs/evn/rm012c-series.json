@@ -1,0 +1,113 @@
+{
+  "url": "https://archive.jive.nl/exp/RM012C_170808/fits/rm012c_3_1.IDI44",
+  "source": "MEX",
+  "polarisation": "RR",
+  "band_one_based": 5,
+  "channel_width_hz": 30.517578125,
+  "integration_s": 0.999935985,
+  "net_peak_shift_hz": 0.0,
+  "peak_span_hz": 0.0,
+  "worst_absolute_closure_deg": 0.413575,
+  "integrations": [
+    {
+      "first_uv_row_zero_based": 910,
+      "utc": "2017-08-08T09:18:48.496896Z",
+      "channel_one_based": 1596,
+      "frequency_hz": 8410634613.037109,
+      "closure_deg": {
+        "HH-NT-UR": 0.162231,
+        "HH-NT-T6": 0.040069,
+        "HH-UR-T6": 0.041536,
+        "NT-UR-T6": 0.163698
+      },
+      "cross_phase_deg": {
+        "HH-NT": -173.260986,
+        "HH-UR": 162.19829,
+        "HH-T6": -53.32575,
+        "NT-UR": -24.378493,
+        "NT-T6": 119.975305,
+        "UR-T6": 144.517497
+      }
+    },
+    {
+      "first_uv_row_zero_based": 920,
+      "utc": "2017-08-08T09:18:49.496832Z",
+      "channel_one_based": 1596,
+      "frequency_hz": 8410634613.037109,
+      "closure_deg": {
+        "HH-NT-UR": 0.218169,
+        "HH-NT-T6": -0.034873,
+        "HH-UR-T6": -0.093071,
+        "NT-UR-T6": 0.159972
+      },
+      "cross_phase_deg": {
+        "HH-NT": -165.452127,
+        "HH-UR": 171.96958,
+        "HH-T6": -23.611844,
+        "NT-UR": -22.360124,
+        "NT-T6": 141.80541,
+        "UR-T6": 164.325505
+      }
+    },
+    {
+      "first_uv_row_zero_based": 930,
+      "utc": "2017-08-08T09:18:50.496768Z",
+      "channel_one_based": 1596,
+      "frequency_hz": 8410634613.037109,
+      "closure_deg": {
+        "HH-NT-UR": -0.118012,
+        "HH-NT-T6": -0.045892,
+        "HH-UR-T6": 0.054985,
+        "NT-UR-T6": -0.017135
+      },
+      "cross_phase_deg": {
+        "HH-NT": -153.294588,
+        "HH-UR": 163.763707,
+        "HH-T6": 14.240487,
+        "NT-UR": -43.059716,
+        "NT-T6": 167.489184,
+        "UR-T6": -149.468235
+      }
+    },
+    {
+      "first_uv_row_zero_based": 940,
+      "utc": "2017-08-08T09:18:51.496704Z",
+      "channel_one_based": 1596,
+      "frequency_hz": 8410634613.037109,
+      "closure_deg": {
+        "HH-NT-UR": -0.039203,
+        "HH-NT-T6": -0.270851,
+        "HH-UR-T6": 0.112992,
+        "NT-UR-T6": 0.34464
+      },
+      "cross_phase_deg": {
+        "HH-NT": -150.647767,
+        "HH-UR": -177.637317,
+        "HH-T6": 34.695436,
+        "NT-UR": -27.028753,
+        "NT-T6": -174.927648,
+        "UR-T6": -147.554255
+      }
+    },
+    {
+      "first_uv_row_zero_based": 950,
+      "utc": "2017-08-08T09:18:52.496640Z",
+      "channel_one_based": 1596,
+      "frequency_hz": 8410634613.037109,
+      "closure_deg": {
+        "HH-NT-UR": -0.168179,
+        "HH-NT-T6": -0.413575,
+        "HH-UR-T6": 0.051473,
+        "NT-UR-T6": 0.296869
+      },
+      "cross_phase_deg": {
+        "HH-NT": -120.197911,
+        "HH-UR": -176.565392,
+        "HH-T6": 38.484232,
+        "NT-UR": -56.53566,
+        "NT-T6": 158.268569,
+        "UR-T6": -144.898903
+      }
+    }
+  ]
+}

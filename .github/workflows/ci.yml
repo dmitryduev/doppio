@@ -25,7 +25,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # tests that need the data store print SKIP and pass without DOPPIO_DATA
       - run: cargo test --workspace
-      - run: pip install numpy
+      - run: pip install numpy astropy certifi
+      - run: python docs/evn/test_archive.py
       - run: python -m unittest discover -s tools -p test_check_correlator.py
       # the Python tests that need no data, on the extension as maturin builds it (dev profile, as the tests
       # above); -rs lists the tests that wait for a data store, with the reason. test_data.py is left out:
