@@ -2,7 +2,7 @@
 
 This branch adds `doppio correlate inspect`, `fx`, `tone`, `clock` and `reference`. Build the checkout with `cargo build --locked -p doppio-cli` and put `target/debug` first on PATH. The published 0.3.0 binaries predate these commands. Use the CPU first. See [CUDA](CUDA.md) for the optional backend.
 
-**Current evidence.** Raw calibrator data give fringes on both hands. Two of four workshop SNR comparisons miss the proposed tolerance. Narrow-band and wideband phases agree on synthetic two-bit inputs. [Real Mars Express spectra](evn/README.md) test analysis of archived SFXC output. CPU and CUDA agree on all four N24L2 products. Independent raw spacecraft validation and comparison with JIVE's complex products still need matching data.
+**Current evidence.** Raw calibrator data give fringes on both hands. Two of four workshop SNR comparisons miss the proposed tolerance. Narrow-band and wideband phases agree on synthetic two-bit inputs. [Real Mars Express spectra](evn/README.md) test analysis of archived SFXC output. CPU and CUDA agree on all four N24L2 products. A [lunar spacecraft replay](DSLWP.md) uses synchronized raw IQ from Dwingeloo and Shahe and checks differential Doppler against a blind search.
 
 ## 0. Check the recordings
 

@@ -29,7 +29,7 @@ jobs:
       - run: cargo check --locked -p doppio-cli --features cuda
       - run: pip install numpy astropy certifi
       - run: python docs/evn/test_archive.py
-      - run: python -m unittest discover -s tools -p test_check_correlator.py
+      - run: python -m unittest discover -s tools -p 'test_*.py'
       # the Python tests that need no data, on the extension as maturin builds it (dev profile, as the tests
       # above); -rs lists the tests that wait for a data store, with the reason. test_data.py is left out:
       # all of it needs the store, and polars; pyarrow is for test_fringe.py
