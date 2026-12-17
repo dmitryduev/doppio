@@ -53,6 +53,10 @@ enum Action {
   doppio correlate tone test.vix --scan N --start 2024-01-01T00:00:01 --input Aa=a.vdif \
     --input Bb=b.vdif --tone-hz 10008000 --del-dir delays -o line.json")]
     Tone(Tone),
+    /// Search simultaneous calibrator FX reports for relative station clock delays
+    #[command(after_help = r"Examples:
+  doppio correlate clock --reference Cm rr-inner.json rr-outer.json ll-inner.json ll-outer.json")]
+    Clock(crate::cor_clock::Clock),
     /// Compare FX visibilities with an independent SFXC .cor
     #[command(after_help = r"Examples:
   doppio correlate reference scan.cor rr.json --source J0442-0017 --frequency 0")]
@@ -446,6 +450,7 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
 
 pub fn run(global: &Global, args: &Correlate) -> Result<u8> {
     let (doc, out) = match &args.command {
+        Action::Clock(c) => (crate::cor_clock::run(c)?, c.out.as_ref()),
         Action::Reference(r) => {
             crate::cor_reference::run(r)?;
             return Ok(0);

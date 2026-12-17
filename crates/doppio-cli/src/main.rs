@@ -5,6 +5,7 @@
 //! Conventions: results on stdout, notes and progress on stderr (progress only on a terminal);
 //! `--json` switches every command to machine output; exit codes are in [`EXIT_CODES`].
 
+mod cor_clock;
 mod cor_reference;
 mod correlate;
 mod data;
@@ -340,7 +341,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 26);
+        assert_eq!(leaves, 27);
     }
 
     #[test]

@@ -23,6 +23,7 @@ doppio.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 same-file.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 arrow-array.workspace = true
 
