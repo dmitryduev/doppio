@@ -130,8 +130,21 @@ Use `CH02` for LL and `--band outer` for the other sideband. Omit `--cuda 0` for
 
 All five CUDA builds produced byte-identical JSON per product, including lags, weights, SNRs and all 4,100 complex bins across the four products. The CPU matched the integer lags and sample weights. Its maximum absolute complex difference from CUDA was 1.111e-08 and the maximum SNR difference was 2.431e-06. Splitting inner RR into two one-second integrations yielded identical fitted delays and phases before and after. In the first second, shifting De by one second dropped the SNR from 27.43 to 5.56.
 
-The [workshop comparison](CORRELATOR.md#1-correlate-a-calibrator) still fails the 10% SNR check for inner LL (+19.6%) and outer LL (+51.2%). Both inner lags are one sample below JIVE's values.
+The [workshop comparison](CORRELATOR.md#1-correlate-a-calibrator) still fails the 10% SNR check for inner LL (+19.6%) and outer LL (+51.2%). Both inner lags are one sample below JIVE's values. [Replaying both delay models in SFXC](N24L2-REFERENCE.md) reproduces the bin shifts. The opt-in correction for a close SFXC comparison runs on the CPU.
 
 ![Measured lag peaks for all four N24L2 products](benchmarks/n24l2-lags.png)
 
 ![N24L2 visibility amplitudes and sky phases in 1 MHz averages](benchmarks/n24l2-spectra.png)
+
+### Live display
+
+In a separate session on one RTX PRO 6000 Blackwell Server Edition (driver 615.71.09, two allocated vCPUs), we compared the earlier pipelined executable (`b8f21ff`) with the new CLI running [Affogato](AFFOGATO.md) and writing an event log. Both ran in a 100×28 pseudo-terminal on the same device. Each cell is the median of three fresh processes per product after one warm-up, alternating execution order. [Download the paired timings](benchmarks/n24l2-live.csv).
+
+| Cm–De, 2 s | Pipelined | Live + events | Live speed | SNR | Lag |
+|---|---:|---:|---:|---:|---:|
+| RR inner | 1.019 s | 1.140 s | 1.75× | 37.33 | +2 |
+| RR outer | 1.019 s | 1.141 s | 1.75× | 51.74 | +2 |
+| LL inner | 1.017 s | 1.138 s | 1.76× | 35.75 | +1 |
+| LL outer | 1.021 s | 1.144 s | 1.75× | 45.96 | +1 |
+
+Run the [same command](#reproduce-the-measurement) without `-q` and add `--live --events NEW_FILE.jsonl` for the second executable. The 11.8–12.1% wall time increase covers the change of executable and both options together. The timer starts after terminal setup and stops on process exit including JSON output. The terminal shows progress up to the last integration. Every pair produced byte-identical FX reports. Each event stream ended with the same complete baseline as the report.

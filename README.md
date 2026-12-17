@@ -24,7 +24,7 @@ spacecraft 1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes
 
 One install gives three ways in: `doppio` on the command line, `doppio` in Python, and `crema`, the
 terminal UI on top. It is a rewrite, in Rust, of [pypride](https://github.com/dmitryduev/pypride), my
-PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.2, MIT, written with an AI coding
+PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.3, MIT, written with an AI coding
 assistant: the fine print is [further down](#before-you-rely-on-it), at full size.
 
 ## Try it
@@ -71,6 +71,18 @@ ahead of time), the orbit of JUICE and a table of antenna sensitivities. Positio
 and calibrators ship inside. `doppio data update` refreshes what went stale, and with `DOPPIO_OFFLINE=1`
 nothing touches the network.
 
+## Affogato, the FX correlator
+
+Two telescopes record the same quasar. How much earlier did the wavefront reach one than the other? Run [`doppio fx`](docs/CORRELATOR.md) with `--live` or call [`doppio.fx`](docs/PYTHON.md#correlating-recordings) from Python to watch the fringe appear. Both entry points are experimental and require a build from this checkout. The [agent guide](docs/AGENT.md#correlate-recordings) includes the downloads and exact commands.
+
+![Affogato in a terminal after correlating two seconds of J0442-0017 on Cambridge and Defford with CUDA](docs/benchmarks/affogato-gpu.png)
+
+*Two seconds of [JIVE N24L2](docs/CUDA.md#live-display), inner RR, one RTX PRO 6000 Blackwell. The display clock stops at the last integration. The entire command took 1.14 s including startup, the live display, the event log and the JSON report.*
+
+![Affogato showing one second of telemetry from lunar orbiter DSLWP-B received at Dwingeloo and Shahe](docs/benchmarks/affogato-lunar-ui.png)
+
+*Same correlator, different target. The spike is a lunar orbiter. This [interactive viewer](docs/AFFOGATO.md) shows the last second of a 15 s recording. Across all 15 seconds, tracking the orbit gave a coherent peak 19.1 times the stronger of two controls. [Replay it from the original IQ](docs/DSLWP.md).*
+
 ## What it computes
 
 The technique is PRIDE (Planetary Radio Interferometry and Doppler Experiment): radio telescopes across
@@ -103,7 +115,7 @@ Hartebeesthoek: 13 m of path, 371 turns of phase.*
 | Doppler, one-, two- and three-way | `doppio doppler` | predictions for the spacecraft scans |
 | pointings and uvw | `doppio pointing`, `doppio uvw` | where every station points; baseline coordinates |
 | correlator input | `doppio sfxc`, `doppio info del` | the delay tables SFXC reads, one per station; what is in one, and how two differ |
-| raw VLBI (experimental, source build) | [`doppio correlate`](docs/CORRELATOR.md) | two-bit frame inspection, FX visibilities, carrier tracking and comparison with SFXC |
+| raw VLBI (experimental, source build) | [`doppio fx` and `doppio correlate`](docs/CORRELATOR.md) | two-bit frame inspection, live FX visibilities, clock search, carrier tracking and comparison with SFXC |
 | correlator output | `doppio fringe` | residual delays and connected phases from the spectra (frifit's successor) |
 | a plan, before any schedule exists | `doppio plan` | when each station sees the target, calibrators, a schedule, a VEX file |
 | the old answers | `doppio museum`, `--legacy` | pypride's behaviour back, one defect at a time |
@@ -150,7 +162,7 @@ UVW values keep their previous convention. Doppler phase correction is opt-in. S
   residuals are limited by the spacecraft's orbit solution (arc means of -10.7 to +1.9 mHz on ESOC's
   operational orbit).
 - **The near field** is checked by that Doppler (it is the same light-time solution) and by independent
-  re-implementations that share no code with doppio. The [raw calibrator test](docs/CORRELATOR.md) exercises station delay tables. Raw spacecraft validation remains open.
+  re-implementations that share no code with doppio. On [raw DSLWP-B voltages](docs/DSLWP.md), the model-assisted and blind differential Doppler estimates agreed to 1.46 mHz. Two stations alone cannot establish a calibrated spacecraft position.
 - **Speed: 5.3 s on a 16-core laptop** for the complete delay tables of GR035: 29 telescopes, 796,404
   delays at a 1 s step, 301,911 of them near field. The signal itself needed 11 min 35 s.
 
@@ -255,18 +267,15 @@ print(f.frequency, f.frequency - f.vacuum)                                # Hz
 Whole experiments come back as Arrow tables, and every number is the Rust pipeline's:
 [docs/PYTHON.md](docs/PYTHON.md).
 
-**Agents.** Every command takes `--json`, and [docs/AGENT.md](docs/AGENT.md) is for LLM agents
-planning an observation: the agent searches, doppio computes every number, and you choose among the proposals
-in `crema`. If you are an agent, start there.
+**Agents.** Use the [LLM guide](docs/AGENT.md) to propose observations for review in `crema` or [work with recordings](docs/AGENT.md#correlate-recordings). Keep the JSON report for analysis. Follow progress in a terminal, an offline HTML snapshot or a [local MCP App](docs/AFFOGATO.md).
 
 ## Before you rely on it
 
-- Version 0.2; the first release was on 2026-11-30. Developed on macOS with CI on Linux.
+- The first release was on 2026-11-30. Developed on macOS with CI on Linux.
 - The SFXC tables were read back by two independent readers, and their u, v, w agree with a table of
-  SFXC's own generator. The experimental CPU correlator ran on [public N24L2 data](docs/CORRELATOR.md).
-  Two of four parallel-hand SNR comparisons missed the proposed 10% tolerance.
-- doppio and its [verification reports](docs/VERIFICATION.md) were written with an AI coding assistant
-  (Claude Code) under my direction. A "referee" in those reports is an independent automated pass that
+  SFXC's own generator. On [N24L2](docs/N24L2-REFERENCE.md), native delays missed the 10% SNR tolerance for both LL bands. With shared station tables and the CPU reference correction, all four lags matched a fresh SFXC run and the relative complex L2 error stayed below 2.55 ppm.
+- doppio and its [verification reports](docs/VERIFICATION.md) were written with AI coding assistants
+  (Claude Code and Codex) under my direction. A "referee" in those reports is an independent automated pass that
   re-derived the numbers with separate code or checked the provenance; it is not a human reviewer.
 - Everything else is in [docs/GROUNDS.md](docs/GROUNDS.md), the grounds at the bottom of the cup: what
   changed since pypride, the long list of known gaps, the data store, the crates, building from source.

@@ -13,6 +13,8 @@ The join uses experiment, source, UTC start and duration (1 ns tolerance), stati
 
 Use `--per-channel` to include `sfxc.spectrum` and `doppio.spectrum` in each comparison. Bin `k` is at `edge_hz ± k * bandwidth_hz / channels` with plus for U and minus for L. Both arrays use the FX baseline orientation and contain unadjusted `[real, imaginary]` pairs. Subtract them directly to inspect complex residuals, including the endpoints. The default summary omits both arrays.
 
+The [N24L2 replay](N24L2-REFERENCE.md) builds SFXC, writes the control files and compares 8,200 complex bins across two sets of station delays.
+
 ## Read the comparison
 
 The top-level `fx_sha256` is the SHA-256 of the original FX JSON file, including whitespace. It lets the [acceptance checks](CORRELATION-CHECKS.md) detect a stale comparison even when both runs use the same scan and stations.

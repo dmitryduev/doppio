@@ -2,7 +2,7 @@
 
 This branch adds `doppio correlate inspect`, `fx`, `tone`, `clock` and `reference`. Build the checkout with `cargo build --locked -p doppio-cli` and put `target/debug` first on PATH. The published 0.3.0 binaries predate these commands. Use the CPU first. See [CUDA](CUDA.md) for the optional backend.
 
-**Current evidence.** Raw calibrator data give fringes on both hands. Two of four workshop SNR comparisons miss the proposed tolerance. Narrow-band and wideband phases agree on synthetic two-bit inputs. [Real Mars Express spectra](evn/README.md) test analysis of archived SFXC output. CPU and CUDA agree on all four N24L2 products. A [lunar spacecraft replay](DSLWP.md) uses synchronized raw IQ from Dwingeloo and Shahe and checks differential Doppler against a blind search.
+**Current evidence.** The [N24L2 comparison](N24L2-REFERENCE.md) separates the station delays from the FX algorithm. Using the same delays and CPU reference correction, all four lag peaks and weights match SFXC with either set of station tables. The default CPU and CUDA algorithms agree with each other. The [lunar replay](DSLWP.md) checks differential Doppler against a blind search on raw IQ from two stations. [Mars Express](evn/README.md) tests analysis of archived SFXC output.
 
 ## Watch a correlation
 
@@ -17,6 +17,10 @@ doppio fx ../raw/n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 \
 The progress bar follows processed FFT windows. Speed divides observation time processed by elapsed wall time including preparation. The spectrum, absolute real lag profile and SNR update from the last baseline of each completed integration. `--live` writes only to terminal stderr, respects `NO_COLOR` and stays silent with `--quiet`, a redirected stderr or `TERM=dumb`. No raw keyboard mode is required. Without `-o` the report still goes to stdout.
 
 Optional `--events FILE` creates a separate JSON Lines stream even without a terminal. The first record identifies the run and grid. Progress records give the completed fraction and elapsed seconds. Each integration record gives the completed count, elapsed time and the last baseline with its full spectrum before scan fitting. Only consume newline-terminated records. A finished event stream covers processing, so also check command exit status and use the final report for analysis.
+
+![Affogato after a two-second CUDA correlation on Cm–De](benchmarks/affogato-gpu.png)
+
+See the [viewer guide](AFFOGATO.md) for the offline HTML export and local MCP tool.
 
 ## 0. Check the recordings
 
@@ -52,7 +56,7 @@ python tools/check_correlator.py --scope n24l2 \
   --n24l2 ../results/CH02-inner.json --n24l2 ../results/CH02-outer.json
 ```
 
-Measurements with DE440s, final EOP, VMF3, the SCHED coordinates and no ocean loading at either station follow. Each valid sample weight is 127,998,976. The check currently exits 1.
+Measurements with DE440s, final EOP, VMF3, the SCHED coordinates and no ocean loading at either station follow. Each valid sample weight is 127,998,976. With the native model the check exits 1. Repeat with `--del-dir path/to/calc --sfxc-delay-correction` on the CPU using the [CALC tables generated here](N24L2-REFERENCE.md#replay-the-observation) to pass the workshop check.
 
 | Product | Doppio SNR | JIVE SNR | Relative difference | Doppio lag | JIVE lag |
 |---|---:|---:|---:|---:|---:|
@@ -61,7 +65,7 @@ Measurements with DE440s, final EOP, VMF3, the SCHED coordinates and no ocean lo
 | inner LL | 35.75 | 29.90 | +19.6% | 1 | 2 |
 | outer LL | 45.96 | 30.39 | +51.2% | 1 | 1 |
 
-The real inverse FFT peak depends on absolute phase. A common rotation of about a quarter turn can move the winning lag and strongly change all four SNRs. Such a rotation is ambiguous without a reference. No phase or delay adjustment was fitted into the code. Using the VIX station positions changed the differential geometric delay by less than 0.01 ps. Stopping the fringe inside each transform changed these SNRs by less than 0.01. The workshop provides no matching control, station delay or complex output files. The cause remains open.
+The station tables explain the bin shifts. At the midpoint, CALC minus Doppio for Cm minus De gives −155 ps, mostly ocean loading and troposphere. That rotates the visibility by about 1.6 rad, enough to move the largest absolute real inverse FFT sample even though the delay change is just 0.01 lag. With CALC tables alone LL gives 29.96 and 30.76. Matching SFXC's 256-sample correction and byte-aligned shifts brings those to 29.88634 and 30.35740. See the [eight spectra and reproduction commands](N24L2-REFERENCE.md#compare-complex-bins) for a fresh SFXC run on the same recordings. JIVE's original complex output was unavailable.
 
 For a negative control, repeat inner RR with `--seconds 1`, then add `--shift De=1`. The measured SNR drops from 27.43 to 5.56. For a serialization check, generate plain tables with `doppio sfxc ../raw/n24l2.vix --scan No0004 --stations Cm,De -d ../del` and compare `--seconds 1 --integrations 2` with and without `--del-dir ../del`. On the same native model the two fitted delays agreed within 0.001 ps and phases within 0.000001 rad. Both routes use Doppio physics. Reserve the independent comparison for tables generated by SFXC.
 
@@ -92,6 +96,8 @@ doppio correlate clock --reference Cm ../results/CH0[12]-inner.json ../results/C
 Read `stations[].residual_s` as a **candidate addition** to the applied station clock relative to the reference, in seconds. For `--zero-clock` the applied value is zero. Positive means the station clock is early. The sign follows the phase slope of reference times conjugated station and is opposite to the SFXC real lag. Reversing the reference reverses the sign. Geometry, propagation and instrumental delays also enter this measurement. Verify on another calibrator and re-correlate before changing clocks. The search never edits a schedule or estimates clock rate.
 
 For the two-second N24L2 zero-clock scan, the saved CUDA reports give De relative to Cm near −33.2 ns on RR and −18.0 ns on LL. Combining all four spectra flags `disagreement` and leaves `residual_s` null. The R/L separation is about one output lag. Its origin requires independent calibration. The one-second shifted RR control returns `weak`.
+
+![N24L2 candidate delays by hand and the rejected joint estimate](benchmarks/n24l2-clock.png)
 
 The search puts lower sidebands in ascending sky frequency by reversing and conjugating. It drops both endpoints and clips amplitudes at six times the interior median. For each spectrum it takes the squared magnitude of an 8N analytic FFT divided by the sum of squared input amplitudes. Summing these powers tolerates independent phase rotations. A local parabola refines the maximum. For N channels and bandwidth B in Hz the lag is 1/(2B) seconds and the search spans ±N/(2B), periodic in N/B. With 1,024 channels at 32 MHz that is ±16 µs. Larger offsets can alias or decorrelate. Increase `fx --channels` and verify that the delay persists.
 

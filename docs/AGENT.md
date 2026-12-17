@@ -1,5 +1,7 @@
 # doppio for agents
 
+For raw data, jump to [Correlate recordings](#correlate-recordings). For scheduling, start here.
+
 How an agent (an LLM with a shell, or a script) should use doppio to plan an observation, with
 the scientist in control of what is chosen. The agent searches and computes; the scientist sees
 the candidates in the terminal, edits them, and decides. Nothing the agent says is a number of
@@ -504,8 +506,52 @@ Also compare the number of scans with the full array. Baseline-hours give every 
 the same weight. Report the calibrator SNR separately and flag `setup.carrier_documented=false`.
 A proposed frequency or hand requires confirmation from the actual link and station logs.
 
-For recordings, start with [the correlator guide](CORRELATOR.md). Save the JSON reports and
-run the [checks](CORRELATION-CHECKS.md). Keep failures and missing evidence in the scientific
-summary. Distinguish station detections, archived visibilities and independent correlations
-of raw recordings. The [archive example](evn/README.md) shows why the source of a UV row
-matters even when a FITS header appears to name a calibrator.
+## Correlate recordings
+
+Start with one public control before working on a new scan. Run Bash from this checkout with Rust, curl and Python 3.11+. Let Doppio fetch missing model data on the first run. Keep the temporary directory path, versions, checksums, UTC interval, station order, clock policy, orbit, delay tables, commands, exit codes and stderr with the reports. Use a fresh directory for each run.
+
+### A two-second quasar scan
+
+The [JIVE excerpts](CORRELATOR.md#0-check-the-recordings) take about 346 MB. This example uses the CPU and native delay model. The zero clocks reproduce the workshop setup. Use the actual clock model for other observations.
+
+```bash
+set -eu
+cargo build --locked -p doppio-cli
+export PATH="${CARGO_TARGET_DIR:-target}/debug:$PATH"
+run=$(mktemp -d)
+printf 'Run directory %s\n' "$run"
+python3 tools/n24l2.py "$run/raw"
+doppio data fetch sched-locations
+doppio correlate inspect "$run/raw/n24l2_cm_no0004.vdif" --rate 128000000
+for hand in CH01 CH02; do
+  for band in inner outer; do
+    doppio fx "$run/raw/n24l2.vix" --scan No0004 --start 2024-05-23T12:41:47 \
+      --input "Cm=$run/raw/n24l2_cm_no0004.vdif" --input "De=$run/raw/n24l2_de_no0004.vdif" \
+      --zero-clock --channel "$hand" --band "$band" --channels 1024 --seconds 2 \
+      --live --events "$run/$hand-$band.jsonl" -o "$run/$hand-$band.json"
+  done
+  doppio correlate clock --reference Cm "$run/$hand-inner.json" "$run/$hand-outer.json"
+done
+doppio correlate clock --reference Cm "$run"/CH0[12]-{inner,outer}.json
+python3 tools/affogato.py "$run/CH02-outer.jsonl" --html "$run/monitor.html"
+```
+
+Use [`doppio.fx`](PYTHON.md#correlating-recordings) for the same reports in Python. It returns a dictionary. For a pipeline, check the process exit status and read the saved FX JSON. Inspect `integrations[].baselines[]`, sample counts, sideband, lag, spectrum, fit errors and the model provenance. A final progress event can precede a failure writing the report.
+
+- **Clock search.** CH01 is RR and CH02 is LL. For De relative to Cm, expect about −33.2 ns and −18.0 ns respectively. The [combined search](CORRELATOR.md#search-for-residual-clock-delays) flags `disagreement`. A null `stations[].residual_s` means withhold the correction. Never substitute zero or average the hands. A positive candidate would add seconds to the applied station clock. Check the sign by reversing the reference, verify on another calibrator and get station confirmation before editing a schedule.
+- **Verification.** Run the [four-product check](CORRELATION-CHECKS.md#start-with-the-public-continuum-test) with NumPy. Native delays can miss the workshop LL SNRs and change a real-lag peak by one sample. Keep those failures. For a [channel-by-channel replay](N24L2-REFERENCE.md), run SFXC and CPU FX with the same station tables (`--del-dir`), `--sfxc-delay-correction` on FX and `doppio correlate reference --per-channel`. Compare weights, complex bins and integer lags before fitting any offsets.
+- **Monitoring.** Open `$run/monitor.html` locally or connect the [read-only MCP server](AFFOGATO.md#in-a-local-mcp-client) to one selected JSONL file. Call `correlation_status` again for progress in a text-only client. The display shows the latest baseline. Check the host's data policy before sharing spectra or observation labels.
+
+### A lunar downlink
+
+In the same shell with NumPy and Astropy, download about 170 MB from the [public archive](DSLWP.md) and replay the packet.
+
+```bash
+python3 tools/fetch_dslwp.py "$run/lunar"
+python3 tools/dslwp.py "$run/lunar" "$run/lunar/run"
+cat "$run/lunar/run/summary.json"
+```
+
+Report the near-field peak alongside the fixed-direction and one-second-shifted controls. For the public packet the peak ratio is 19.1× over the stronger control. The Dwingeloo minus Shahe Doppler estimates differ by 1.46 mHz between the near-field FX path and a blind search of the original IQ. This checks agreement on the same data. Absolute accuracy still depends on the orbit, station clocks and propagation. Quote the 15 s coherent result separately from the display's one-second broadband SNR.
+
+For a new target, distinguish station detections, archived visibilities and independent correlations of raw recordings. Save failed and inconclusive [checks](CORRELATION-CHECKS.md) alongside detections. Two stations give no closure triangle. The [EVN archive example](evn/README.md) shows why the source of a UV row matters even when a FITS header appears to name a calibrator.
