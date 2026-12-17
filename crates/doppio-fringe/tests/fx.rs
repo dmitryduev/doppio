@@ -223,3 +223,23 @@ fn rejects_malformed_integrations_and_batches() {
     }
     assert_eq!(out, [[1.; 4]; 33]);
 }
+
+#[test]
+fn sfxc_short_blocks_track_a_sample_crossing_and_require_contiguous_usb() {
+    use doppio_fringe::sfxc_delay;
+    let count = 65536;
+    let mut sky = noise(1, &[[7.25, 8e-6], [-11.25, -6e-6]], &[0.64, -0.51], count);
+    let mut cpu = Cpu::new(512, 2).unwrap();
+    for reverse in [false, true] {
+        let config = Setup { reverse, first: if reverse { 128 } else { 0 }, channels: 128, ..setup(512, 1) };
+        let v = sfxc_delay::integrate(&mut sky, &mut cpu, config, 2, 0, count).unwrap();
+        assert_eq!(v[0].windows, 255);
+        let c = coherence(&v[0]);
+        let expected = if reverse { -1.15 } else { 1.15 };
+        assert!(c.norm() > 0.97 && (c.arg() - expected).abs() < 0.02, "{c:?}");
+    }
+    assert!(sfxc_delay::integrate(&mut sky, &mut cpu, setup(512, -1), 2, 0, count).is_err());
+    assert!(sfxc_delay::integrate(&mut sky, &mut cpu, setup(512, 1), 2, 0, count - 1).is_err());
+    sky.gaps.push((0, 40_000));
+    assert!(sfxc_delay::integrate(&mut sky, &mut cpu, setup(512, 1), 2, 0, count).is_err());
+}

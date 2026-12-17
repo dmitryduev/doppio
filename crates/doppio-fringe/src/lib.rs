@@ -27,6 +27,7 @@ pub mod fx;
 pub mod gpu;
 pub mod legacy;
 pub mod num;
+pub mod sfxc_delay;
 pub mod sfxc_lag;
 pub mod solve;
 pub mod tone;
