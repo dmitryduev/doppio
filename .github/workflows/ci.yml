@@ -35,5 +35,5 @@ jobs:
       # all of it needs the store, and polars; pyarrow is for test_fringe.py
       - run: pip install 'maturin>=1.9,<2' pytest pyarrow
       - run: maturin build --locked --profile dev -m crates/doppio-py/Cargo.toml -o dist && pip install dist/*.whl
-      - run: DOPPIO_OFFLINE=1 python -m pytest -rs crates/doppio-py/tests/test_offline.py crates/doppio-py/tests/test_plan.py crates/doppio-py/tests/test_fringe.py
+      - run: DOPPIO_OFFLINE=1 python -m pytest -rs crates/doppio-py/tests/test_offline.py crates/doppio-py/tests/test_plan.py crates/doppio-py/tests/test_fringe.py crates/doppio-py/tests/test_fx.py
       # ponytail: no build cache; add one when the cold build hurts

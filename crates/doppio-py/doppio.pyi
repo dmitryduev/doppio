@@ -419,6 +419,36 @@ def write_decision(path: str | os.PathLike[str], decision: Mapping[str, Any]) ->
 def decision_path(proposals: str | os.PathLike[str]) -> pathlib.Path:
     """Where the decision for a proposals file goes: ``plans.json`` -> ``plans.decision.json``."""
 
+def fx(
+    vex: str | os.PathLike[str],
+    inputs: Mapping[str, str | os.PathLike[str]],
+    *,
+    scan: str,
+    start: str,
+    seconds: float = 2.0,
+    integrations: int = 1,
+    channels: int = 1024,
+    channel: str = "CH01",
+    band: Literal["full", "inner", "outer"] = "full",
+    source: str | None = None,
+    near_field: str | None = None,
+    far_field: bool = False,
+    del_dir: str | os.PathLike[str] | None = None,
+    zero_clock: bool = False,
+    no_tropo: bool = False,
+    shift: str | None = None,
+    cuda: int | None = None,
+    sfxc_delay_correction: bool = False,
+    config: str | os.PathLike[str] | None = None,
+    data_dir: str | os.PathLike[str] | None = None,
+    offline: bool = False,
+    spacecraft: str | None = None,
+    live: bool | None = None,
+    events: str | os.PathLike[str] | None = None,
+    binary: str | os.PathLike[str] | None = None,
+) -> dict[str, Any]:
+    """Correlate recordings in mapping order via the vlbi wheel's CLI. Return the FX JSON report."""
+
 class FringeTable:
     """Residual delays and phases of one baseline and source (``fringe()``): an Arrow table with
     columns ``scan``, ``mjd``, ``sec``, ``delay`` [s], ``phase`` [rad], ``phase_connected`` [rad,
