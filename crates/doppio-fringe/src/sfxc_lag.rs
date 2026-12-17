@@ -15,11 +15,7 @@ pub struct Peak {
     pub amplitude: f64,
 }
 
-/// Given N+1 complex bins [real, imaginary], including DC and Nyquist, recover 2N
-/// real lags. Keep the order of the output sideband, including for lower sidebands.
-/// The diagnostic uses the absolute **real** peak and a circular 5% guard on either
-/// side. It isn't the analytic peak or the detection statistic of the fringe fitter.
-pub fn peak(data: &[[f32; 2]]) -> Result<Peak> {
+fn real_lags(data: &[[f32; 2]]) -> Result<Vec<Complex64>> {
     let bad = |s| Error::parse("SFXC lag spectrum", s);
     if data.len() < 4 || data.len() > (i32::MAX as usize / 2) + 1 {
         return Err(bad("expected N+1 bins including DC and Nyquist, N >= 3"));
@@ -39,6 +35,26 @@ pub fn peak(data: &[[f32; 2]]) -> Result<Peak> {
         spectrum[len - k] = spectrum[k].conj();
     }
     FftPlanner::new().plan_fft_inverse(len).process(&mut spectrum);
+    Ok(spectrum)
+}
+
+/// Absolute real cross-correlation in signed lag order [-N, N).
+/// The same normalization and baseband convention as [`peak`].
+pub fn profile(data: &[[f32; 2]]) -> Result<Vec<f64>> {
+    let mut lags = real_lags(data)?;
+    let len = lags.len();
+    lags.rotate_left(len / 2);
+    Ok(lags.into_iter().map(|z| z.re.abs() / len as f64).collect())
+}
+
+/// Given N+1 complex bins [real, imaginary], including DC and Nyquist, recover 2N
+/// real lags. Keep the order of the output sideband, including for lower sidebands.
+/// The diagnostic uses the absolute **real** peak and a circular 5% guard on either
+/// side. It isn't the analytic peak or the detection statistic of the fringe fitter.
+pub fn peak(data: &[[f32; 2]]) -> Result<Peak> {
+    let spectrum = real_lags(data)?;
+    let len = spectrum.len();
+    let n = len / 2;
     let value = |i: usize| spectrum[i].re.abs() / len as f64;
     // Visit negative lags first to break ties the same way as fftshift followed by argmax.
     let mut best = n;
@@ -139,6 +155,9 @@ mod tests {
                 .collect::<Vec<_>>();
             let p = peak(&data).unwrap();
             assert_eq!(p.lag, lag);
+            let curve = profile(&data).unwrap();
+            assert_eq!(curve[(lag + 32) as usize], p.amplitude);
+            assert!(curve.iter().all(|&v| v <= p.amplitude));
             assert!((p.amplitude - amplitude).abs() < 1e-10, "{p:?}");
             assert!((p.snr - snr).abs() < 1e-8, "{p:?}");
         }

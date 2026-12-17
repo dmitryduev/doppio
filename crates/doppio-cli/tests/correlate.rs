@@ -155,6 +155,12 @@ fn fx_sfxc_delay_correction_is_an_explicit_cpu_mode() {
     let opts = ["--channels", "256", "--sfxc-delay-correction"];
     let doc = command(&dir, "fx", &opts);
     assert_eq!(doc["sfxc_delay_correction"], true);
+    let observed = command(&dir, "fx", &[&opts[..], &["--live", "--events", "fx.jsonl"]].concat());
+    assert_eq!(doc, observed);
+    let log = fs::read_to_string(dir.join("fx.jsonl")).unwrap();
+    let last: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    assert_eq!(last["completed"], 1);
+    assert_eq!(last["baseline"], doc["integrations"][0]["baselines"][2]);
     let z = &doc["integrations"][0]["baselines"][0]["spectrum"][128];
     let angle = val(&z[1]).atan2(val(&z[0]));
     assert!((angle - (SITES[0].2 - SITES[1].2)).abs() < 0.07, "{angle}");
@@ -214,10 +220,16 @@ fn fx_refuses_an_existing_report_by_name() {
     fs::create_dir(&dir).unwrap();
     fixture(&dir, 0., 1.);
     fs::write(dir.join("taken.json"), "keep").unwrap();
-    let out = command_at(&dir, "fx", "2024-01-01T00:00:01", &["--seconds", "1", "-o", "taken.json"]);
+    let args = ["--seconds", "1", "-o", "taken.json", "--events", "fx.jsonl"];
+    let out = command_at(&dir, "fx", "2024-01-01T00:00:01", &args);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("taken.json already exists"));
     assert_eq!(fs::read_to_string(dir.join("taken.json")).unwrap(), "keep");
+    // Nothing ran, so no event log claims a completed integration.
+    assert!(!dir.join("fx.jsonl").exists());
+    let out = command_at(&dir, "fx", "2024-01-01T00:00:01", &["--seconds", "1", "--events", "taken.json"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cannot create taken.json"));
     fs::remove_dir_all(dir).unwrap();
 }
 
