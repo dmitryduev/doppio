@@ -121,6 +121,9 @@ struct Fx {
     channels: usize,
     #[arg(long, value_enum, default_value = "full")]
     band: Band,
+    /// NVIDIA device index, requires a build with --features cuda
+    #[arg(long)]
+    cuda: Option<usize>,
 }
 
 fn stamp(t: Epoch<Utc>) -> String {
@@ -371,15 +374,26 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
     doc["bandwidth_hz"] = json!(width);
     doc["sideband"] = json!(if lower { "L" } else { "U" });
     doc["edge_hz"] = json!(layout.edge + if reverse { bw * p.sign as f64 } else { 0. });
-    let mut backend = fx::Cpu::new(fft, ns)?;
-    doc["backend"] = json!("cpu");
+    let mut backend: Box<dyn fx::Backend> = if let Some(_device) = a.cuda {
+        #[cfg(feature = "cuda")]
+        {
+            Box::new(doppio_fringe::cuda::Cuda::new(fft, ns, _device)?)
+        }
+        #[cfg(not(feature = "cuda"))]
+        {
+            anyhow::bail!("rebuild doppio-cli with --features cuda")
+        }
+    } else {
+        Box::new(fx::Cpu::new(fft, ns)?)
+    };
+    doc["backend"] = json!(if a.cuda.is_some() { "cuda" } else { "cpu" });
     let mut spectra: Vec<doppio_fringe::Spectra> = Vec::new();
     let half_span = (fft - 1) as f64 / (2. * setup.rate as f64);
     for i in 0..o.integrations {
         let mut row = p.row(o, i)?;
         let t = o.seconds * (i as f64 + 0.5);
         let mid = p.run.start.shift(t).mjd();
-        let data = fx::integrate(&mut p.run, &mut backend, setup, ns, (i * p.count) as i64, p.count)?;
+        let data = fx::integrate(&mut p.run, &mut *backend, setup, ns, (i * p.count) as i64, p.count)?;
         // Match the FX fringe rotator's finite difference over one FFT at
         // mid-integration, including the station clock. Units are s/s.
         let mut rates = Vec::with_capacity(ns);

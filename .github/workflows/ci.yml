@@ -25,6 +25,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # tests that need the data store print SKIP and pass without DOPPIO_DATA
       - run: cargo test --workspace
+      - run: cargo test --locked -p doppio-fringe --features cuda --test cuda
+      - run: cargo check --locked -p doppio-cli --features cuda
       - run: pip install numpy astropy certifi
       - run: python docs/evn/test_archive.py
       - run: python -m unittest discover -s tools -p test_check_correlator.py

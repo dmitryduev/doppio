@@ -220,6 +220,34 @@ impl Backend for Cpu {
     }
 }
 
+#[cfg(feature = "cuda")]
+impl Backend for crate::cuda::Cuda {
+    fn shape(&self) -> (usize, usize) {
+        self.dimensions()
+    }
+    fn process(
+        &mut self,
+        samples: &[f32],
+        phase: &[[f64; 2]],
+        valid: &[bool],
+        pairs: &[[usize; 2]],
+        output: &mut [[f64; 4]],
+    ) -> Result<()> {
+        crate::cuda::Cuda::process(self, samples, phase, valid, pairs, output)
+    }
+
+    fn process_with_rates(
+        &mut self,
+        samples: &[f32],
+        phase: &[[f64; 2]],
+        rates: &[f64],
+        valid: &[bool],
+        pairs: &[[usize; 2]],
+        output: &mut [[f64; 4]],
+    ) -> Result<()> {
+        crate::cuda::Cuda::process_with_rates(self, samples, phase, rates, valid, pairs, output)
+    }
+}
 /// Correlate all baselines over one interval, independently excluding bad
 /// windows. Hann analysis with half-overlap, no samples borrowed across integrations.
 pub fn integrate(
