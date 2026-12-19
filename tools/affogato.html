@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Affogato · VLBI correlator</title>
+<style>
+:root{color-scheme:dark;--ink:#fff1d9;--sub:#afbfcc;--mint:#68e2e1;--amber:#efb981;--line:#314354}
+*{box-sizing:border-box}
+body{margin:0;background:#0d1723;color:var(--ink);font:14px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1050px;margin:auto;padding:clamp(14px,3vw,28px);background:radial-gradient(ellipse at top left,#372b285e,transparent 57%)}
+header,.row,.brand,.job,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding-bottom:15px;border-bottom:1px solid var(--line)}
+.brand{font:600 27px Georgia,serif;letter-spacing:-1px}
+#state{color:var(--mint);font-size:12px;font-weight:600}
+#state:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;background:currentColor}
+.job{margin:16px 0;color:var(--sub);overflow-wrap:anywhere}
+#title{font-weight:600;color:var(--ink);font-size:16px}
+#mode,.values,footer{font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--sub)}
+.stats{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;margin-bottom:18px}
+.stats div+div{border-left:1px solid var(--line);padding-left:clamp(12px,3vw,30px)}
+small{display:block;font:600 10px/1.7 system-ui,sans-serif;text-transform:uppercase;letter-spacing:1.2px;color:var(--sub)}
+strong{font:500 clamp(19px,4vw,30px)/1.35 ui-monospace,Menlo,monospace;letter-spacing:-1px;overflow-wrap:anywhere}
+#snr,#pct{color:var(--mint)}
+section{background:#111f2e;border:1px solid var(--line);border-radius:14px;padding:14px}
+h2{font-size:15px;font-weight:600;margin:0}
+#band{font-size:12px;color:var(--sub)}
+.plot{position:relative;margin:10px 0}
+canvas{display:block;width:100%;height:clamp(170px,31vw,270px);cursor:crosshair;touch-action:pan-y}
+canvas:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+#empty{position:absolute;inset:42% 0 auto;text-align:center;color:var(--sub);pointer-events:none}
+.values{display:flex;gap:8px 14px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+#bin{color:var(--amber)}#freq{color:var(--ink)}
+footer{margin-top:17px}
+progress{appearance:none;border:0;width:100%;height:6px;border-radius:6px;overflow:hidden;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--mint)}
+progress::-moz-progress-bar{background:var(--mint)}
+@media(max-width:480px){.stats{gap:5px}small{letter-spacing:.6px}section{padding:10px}.values,footer{font-size:11px}.job{gap:4px}}
+</style>
+<body>
+<main>
+<header><div class="brand">
+<svg width="33" height="33" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+<circle cx="18" cy="18" r="15" fill="#462f24" stroke="#efb981" stroke-width="1.5"/>
+<path d="M4 23Q19 26 26 6M9 30Q17 12 32 13" stroke="#efb981" stroke-width="1.5"/>
+<circle cx="19" cy="19" r="4" fill="#68e2e1" stroke="#111f2e" stroke-width="1.5"/>
+</svg>Affogato</div><span id="state" role="status"></span></header>
+<div class="job"><div id="title"></div><span id="mode"></span></div>
+<div class="stats">
+<div><small>Baseline</small><strong id="pair"></strong></div>
+<div><small>Fringe SNR</small><strong id="snr"></strong></div>
+<div><small>Lag · samples</small><strong id="lag"></strong></div>
+</div>
+<section aria-label="Visibility spectrum">
+<div class="row"><h2>Visibility amplitude</h2><span id="band"></span></div>
+<div class="plot">
+<canvas id="plot" title="Hover, tap or use arrow keys to inspect. Escape returns to the peak." tabindex="0" role="slider" aria-label="Inspect spectral bins with arrow keys" aria-valuemin="0"></canvas>
+<div id="empty">Waiting for the first integration</div>
+</div>
+<div class="values"><span id="bin"></span><span id="freq"></span><span id="amp"></span><span id="re"></span><span id="im"></span></div>
+</section>
+<footer><span id="count"></span><span id="pct"></span>
+<progress id="progress" max="1" aria-label="Correlation progress"></progress>
+<span id="time"></span><span id="speed"></span></footer>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const put = (id, value) => { byId(id).textContent = value; };
+const plot = byId("plot"), ctx = plot.getContext("2d");
+const fmt = x => Number.isFinite(x) ? x.toPrecision(5) : "—";
+let data, amplitudes, selected, peak, left, width;
+function render(d) {
+    if (["experiment","source","scan","edge_hz","sideband","channels"].some(k => data?.[k] !== d[k])
+        || amplitudes?.length !== d.spectrum?.length) selected = null;
+    data = d;
+    const p = Math.max(0, Math.min(1, d.fraction || 0)), n = d.integrations;
+    const speed = p * n * d.seconds / d.elapsed_s;
+    put("state", p === 1 ? "Complete" : d.experiment ? "Correlating" : "Waiting");
+    put("title", [d.experiment, d.scan, d.source].filter(Boolean).join("  /  ") || "VLBI correlator");
+    put("mode", [d.backend?.toUpperCase(), d.channels && d.channels.toLocaleString("en-US") + " channels"].filter(Boolean).join(" · "));
+    put("pair", d.stations?.join("–") || "—");
+    put("snr", Number.isFinite(d.snr) ? d.snr.toFixed(2) : "—");
+    put("lag", Number.isFinite(d.lag) ? (d.lag > 0 ? "+" : "") + d.lag : "—");
+    put("count", (d.completed || 0) + " / " + (n ?? "—") + " integrations");
+    put("pct", (p * 100).toFixed(1) + "%");
+    byId("progress").value = p;
+    put("time", "Elapsed " + (Number.isFinite(d.elapsed_s) ? d.elapsed_s.toFixed(2) + " s" : "—"));
+    put("speed", (Number.isFinite(speed) ? speed.toFixed(2) + "×" : "—") + " real time");
+    amplitudes = (d.spectrum || []).map(([re, im]) => Math.hypot(re, im));
+    peak = amplitudes.reduce((best, v, i) => v > amplitudes[best] ? i : best, 0);
+    draw();
+}
+function draw() {
+    const m = amplitudes.length, coarse = m < data.channels + 1, lower = data.sideband?.startsWith("L");
+    const sky = t => (data.edge_hz + (lower ? -1 : 1) * t * data.bandwidth_hz) / 1e6;
+    const w = plot.clientWidth, h = plot.clientHeight, scale = window.devicePixelRatio || 1;
+    plot.width = Math.round(w * scale); plot.height = Math.round(h * scale);
+    ctx.scale(scale, scale);
+    byId("empty").hidden = !!m;
+    plot.tabIndex = m ? 0 : -1;
+    plot.setAttribute("aria-hidden", !m);
+    put("band", data.bandwidth_hz ? (lower ? "LSB" : "USB") + " · Sky frequency (MHz)" + (m && coarse ? " · Group maxima" : "") : "");
+    if (!m) {
+        put("bin", "No spectrum yet");
+        for (const id of ["freq","amp","re","im"]) put(id, "");
+        return;
+    }
+    const span = data.bandwidth_hz / 1e6;
+    const digits = Math.max(2, Math.min(7, Math.ceil(Math.log10(10 / span))));
+    const frequency = t => sky(t).toFixed(digits);
+    left = 65; width = Math.max(1, w - left - 5 - 3.5 * frequency(1).length);
+    const bottom = h - 25, top = 12, max = amplitudes[peak] || 1, ticks = Math.max(1, Math.floor(width / 88));
+    const position = i => coarse ? (i + 0.5) / m : i / Math.max(1, m - 1);
+    const X = i => left + width * position(i), Y = v => bottom - v / max * (bottom - top);
+    ctx.fillStyle = "#afbfcc"; ctx.strokeStyle = "#304454"; ctx.font = "11px ui-monospace, monospace";
+    ctx.textAlign = "right"; ctx.beginPath();
+    for (let i = 0; i <= 4; i++) {
+        const v = max * i / 4, y = Y(v);
+        ctx.moveTo(left,y); ctx.lineTo(left+width,y); ctx.fillText(v ? v.toPrecision(2) : "0", left-7, y+4, left-10);
+    }
+    ctx.textAlign = "center";
+    for (let i = 0; i <= ticks; i++) {
+        const x = left + width * i / ticks;
+        ctx.moveTo(x,top); ctx.lineTo(x,bottom); ctx.fillText(frequency(i/ticks), x, h-6);
+    }
+    ctx.stroke(); ctx.beginPath();
+    amplitudes.forEach((v,i) => ctx.lineTo(X(i),Y(v)));
+    ctx.strokeStyle = "#68e2e1"; ctx.stroke();
+    const tint = ctx.createLinearGradient(0,top,0,bottom);
+    tint.addColorStop(0,"#68e2e155"); tint.addColorStop(1,"#68e2e107");
+    ctx.lineTo(X(m-1),bottom); ctx.lineTo(X(0),bottom); ctx.fillStyle = tint; ctx.fill();
+    const i = Math.min(selected ?? peak, m-1), [re,im] = data.spectrum[i], x = X(i);
+    ctx.strokeStyle = ctx.fillStyle = "#efb981";
+    ctx.beginPath(); ctx.moveTo(x,top); ctx.lineTo(x,bottom); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x,Y(amplitudes[i]),4,0,Math.PI*2); ctx.fill();
+    put("bin", (selected == null ? "Peak " : "") + (coarse ? "group " : "bin ") + i);
+    put("freq", (coarse ? "≈ " : "") + sky(position(i)).toFixed(6) + " MHz");
+    put("amp", "|V| " + fmt(amplitudes[i])); put("re", "Re " + fmt(re)); put("im", "Im " + fmt(im));
+    plot.setAttribute("aria-valuemax",m-1); plot.setAttribute("aria-valuenow",i);
+    plot.setAttribute("aria-valuetext",byId("freq").textContent + ", amplitude " + fmt(amplitudes[i]));
+}
+plot.onpointerdown = plot.onpointermove = e => {
+    const m = amplitudes.length, t = (e.clientX - plot.getBoundingClientRect().left - left) / width;
+    const nearest = m < data.channels + 1 ? Math.floor(t * m) : Math.round(t * (m - 1));
+    if (m) { selected = Math.max(0, Math.min(m-1, nearest)); draw(); }
+};
+plot.onkeydown = e => {
+    const i = selected ?? peak, last = amplitudes.length - 1;
+    if (e.key === "Escape") { selected = null; draw(); return; }
+    const next = {ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:last}[e.key];
+    if (Number.isFinite(next)) { e.preventDefault(); selected = Math.max(0,Math.min(last,next)); draw(); }
+};
+// Standalone exports carry the snapshot inline and never call the host.
+const snapshot = null;
+render(snapshot || {});
+if (snapshot === null && window.parent !== window) {
+    const send = message => parent.postMessage({jsonrpc: "2.0", ...message}, "*");
+    let refresh, canRefresh = false, stopped = false, id = 1;
+    function update(result) {
+        if (stopped || !result?.structuredContent) return;
+        const status = result.structuredContent;
+        render({...status, spectrum: result._meta?.spectrum || []});
+        clearTimeout(refresh);
+        if (canRefresh && status.fraction < 1) {
+            refresh = setTimeout(() => send({
+                id: ++id, method: "tools/call", params: {name: "correlation_status", arguments: {}}
+            }), 1000);
+        }
+    }
+    window.addEventListener("message", event => {
+        const msg = event.data;
+        if (event.source !== window.parent || msg?.jsonrpc !== "2.0") return;
+        if (msg.method === "ui/resource-teardown") {
+            stopped = true;
+            clearTimeout(refresh);
+            send({id: msg.id, result: {}});
+        } else if (msg.method === "ui/notifications/tool-result") {
+            update(msg.params);
+        } else if (msg.id === 1 && msg.result) {
+            canRefresh = !!msg.result.hostCapabilities?.serverTools;
+            send({method: "ui/notifications/initialized", params: {}});
+            new ResizeObserver(() => send({
+                method: "ui/notifications/size-changed", params: {height: document.body.offsetHeight}
+            })).observe(document.body);
+        } else if (msg.id === id && id > 1) {
+            update(msg.result);
+        }
+    });
+    send({id: 1, method: "ui/initialize", params: {
+        appInfo: {name: "Affogato", version: "1.0.0"}, appCapabilities: {}, protocolVersion: "2026-01-26"
+    }});
+}
+new ResizeObserver(draw).observe(plot);
+</script>
+</body>
+</html>
