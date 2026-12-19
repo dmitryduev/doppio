@@ -343,22 +343,41 @@ impl Prepared {
 }
 fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
     let o = &a.obs;
-    let mut p = prepare(global, o)?;
-    let ns = p.run.stations.len();
-    let layout = &p.run.stations[0].layout;
-    let bw = layout.bandwidth;
-    let reverse = a.band == Band::Outer;
-    let lower = (p.sign < 0) ^ reverse;
     let channels = a.channels;
     ensure!(
         (16..=131072).contains(&channels) && channels.is_power_of_two(),
         "channels must be a power of two in 16..131072"
     );
-    ensure!(
-        (channels + 1) * (ns * (ns - 1) / 2) * o.integrations <= 2_000_000,
-        "report too large, split the observation"
-    );
+    let ns = o.inputs.len();
+    ensure!((2..=64).contains(&ns), "need 2 to 64 recordings");
+    let bins = (channels + 1) * (ns * (ns - 1) / 2);
+    ensure!(o.integrations <= 2_000_000 / bins, "report too large, split the observation");
     let fft = channels * if a.band == Band::Full { 2 } else { 4 };
+    let (mut p, mut backend): (Prepared, Box<dyn fx::Backend>) = if let Some(_device) = a.cuda {
+        #[cfg(feature = "cuda")]
+        {
+            // Index recordings while the calling thread initialises CUDA and compiles the kernels.
+            let (p, gpu) = std::thread::scope(|scope| -> Result<_> {
+                let input = std::thread::Builder::new().spawn_scoped(scope, || prepare(global, o))?;
+                let gpu = doppio_fringe::cuda::Cuda::new(fft, ns, _device);
+                let p = input.join().map_err(|_| anyhow::anyhow!("recording preparation panicked"))??;
+                Ok((p, gpu?))
+            })?;
+            (p, Box::new(gpu))
+        }
+        #[cfg(not(feature = "cuda"))]
+        {
+            anyhow::bail!("rebuild doppio-cli with --features cuda")
+        }
+    } else {
+        let p = prepare(global, o)?;
+        let cpu = fx::Cpu::new(fft, ns)?;
+        (p, Box::new(cpu))
+    };
+    let layout = &p.run.stations[0].layout;
+    let bw = layout.bandwidth;
+    let reverse = a.band == Band::Outer;
+    let lower = (p.sign < 0) ^ reverse;
     let width = bw * 2. * channels as f64 / fft as f64;
     let setup = fx::Setup {
         rate: layout.rate,
@@ -374,18 +393,6 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
     doc["bandwidth_hz"] = json!(width);
     doc["sideband"] = json!(if lower { "L" } else { "U" });
     doc["edge_hz"] = json!(layout.edge + if reverse { bw * p.sign as f64 } else { 0. });
-    let mut backend: Box<dyn fx::Backend> = if let Some(_device) = a.cuda {
-        #[cfg(feature = "cuda")]
-        {
-            Box::new(doppio_fringe::cuda::Cuda::new(fft, ns, _device)?)
-        }
-        #[cfg(not(feature = "cuda"))]
-        {
-            anyhow::bail!("rebuild doppio-cli with --features cuda")
-        }
-    } else {
-        Box::new(fx::Cpu::new(fft, ns)?)
-    };
     doc["backend"] = json!(if a.cuda.is_some() { "cuda" } else { "cpu" });
     let mut spectra: Vec<doppio_fringe::Spectra> = Vec::new();
     let half_span = (fft - 1) as f64 / (2. * setup.rate as f64);
