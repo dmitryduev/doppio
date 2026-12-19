@@ -113,9 +113,26 @@ impl Input for Run {
     }
 }
 
+// A coherent integration needs a continuous transmitting clock even when a
+// jump falls between two of the short Doppler counts. A reissued entry can
+// describe exactly the same clock.
+fn transmit_clock(station: &Station, start: Epoch<Utc>, end: Epoch<Utc>) -> Result<Option<ClockEntry>> {
+    let initial = station.clock(start);
+    for t in station.clocks.iter().filter_map(|c| c.valid_from).filter(|&t| start < t && t < end) {
+        let value = |c: &ClockEntry| (c.at(t), c.rate);
+        if initial.map_or((0., 0.), value) != station.clock(t).map_or((0., 0.), value) {
+            return Err(bad(format!("{}: VEX clock change during transmission at {t}", station.code)));
+        }
+    }
+    Ok(initial.copied())
+}
+
 /// Station-clock mean sky frequencies for equal contiguous Doppler counts.
 /// Each interval is centred on its own receive epoch. Refuse any uncovered
 /// interval rather than interpolating a carrier across a gap in the uplink.
+/// For a two-way link, pass the station's VEX entry at reception to look up
+/// its clock at transmission too. A custom clock applies to both legs and
+/// `None` disables the station clock on both.
 pub fn carrier(
     ctx: &Context,
     target: &Target,
@@ -137,6 +154,8 @@ pub fn carrier(
     let counts = (seconds * 4.).ceil() as usize;
     let dt = seconds / counts as f64;
     let mut prev = None;
+    let mut earlier = None;
+    let vex = clock.filter(|c| station.clocks.contains(c) && station.clocks.iter().any(|e| e.valid_from.is_some()));
     (0..counts)
         .map(|i| {
             let t = start.shift((i as f64 + 0.5) * dt);
@@ -144,6 +163,30 @@ pub fn carrier(
                 .ok_or_else(|| bad(format!("uplink gap at {t}")))?;
             if prev.replace(sender).is_some_and(|p| p != sender) {
                 return Err(bad("split at uplink station change"));
+            }
+            // The sender is fixed throughout this integration. Solve both
+            // boundaries once because light time varies across the exposure.
+            if i == 0
+                && sender != 0
+                && tx[sender - 1].2.name == rx.name
+                && let Some(clock) = vex
+                && let Target::Body { worldline, .. } = target
+            {
+                let site = ctx.terrestrial(&rx);
+                let sent = |utc: Epoch<Utc>| {
+                    doppio_model::three_way(&site, worldline.as_ref(), &site, utc.to_tt()).map(|s| s.utc_tx())
+                };
+                let from = sent(start)?;
+                let old = transmit_clock(station, from, sent(start.shift(seconds))?)?;
+                if old.map_or(0., |c| c.rate) != clock.rate {
+                    let mut emitter = rx.clone();
+                    emitter.clock = old.map(|c| (c.offset, c.rate, c.epoch.unwrap_or(from)));
+                    earlier = Some(emitter);
+                }
+            }
+            if let (Some(emitter), crate::DopplerLink::Uplink { turnaround, .. }) = (&earlier, link) {
+                let physical = crate::Link::ThreeWay { tx: emitter, uplink: tx[sender - 1].1, turnaround: *turnaround };
+                return Ok(ctx.doppler(&rx, target, &physical, t, Some(dt))?.frequency);
             }
             Ok(d.frequency)
         })

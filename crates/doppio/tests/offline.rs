@@ -376,6 +376,54 @@ fn hobart_uplink() -> (Experiment, DopplerLink) {
     (exp, link)
 }
 
+#[test]
+fn tone_checks_self_uplink_clock_at_transmission() {
+    use doppio_io::experiment::ClockEntry;
+
+    let (mut exp, link) = hobart_uplink();
+    exp.scans.truncate(1);
+    let (start, end) = span(&exp);
+    let ctx = context(Config::default(), start.shift(-5.), end.shift(5.));
+    let body = ctx.target("-41").unwrap();
+    let mut st = exp.station("Hb").unwrap().clone();
+    let site = doppio::observer_of(&ctx, &st).unwrap();
+    let two = Link::TwoWay { uplink: &Ramp::constant(7.166e9), turnaround: 880. / 749. };
+    let first = ctx.doppler(&site, &body, &two, start.shift(0.125), Some(0.25)).unwrap();
+    let sent = first.utc_tx.unwrap();
+    let run = |st: &doppio_io::experiment::Station, zero: bool| {
+        let clock = if zero { None } else { st.clock(start) };
+        doppio::correlate::carrier(&ctx, &body, st, &link, clock, start, 1.)
+    };
+
+    // The frequency standard changed before the scan but after the uplink.
+    let at = start.shift(-10.);
+    assert!(sent < at);
+    let rate = ClockEntry { valid_from: Some(at), offset: 0., rate: 1e-11, epoch: Some(at) };
+    st.clocks = vec![rate];
+    let nominal = run(&st, true).unwrap();
+    assert_eq!(nominal[0], first.frequency);
+    // A constant uplink scales by the ratio of the two frequency standards.
+    for (i, hz) in run(&st, false).unwrap().iter().enumerate() {
+        let expected = nominal[i] / (1. + rate.rate);
+        assert!((hz - expected).abs() < 1e-5, "count {i}: {hz} versus {expected}");
+    }
+
+    // An unrelated future entry must not change an explicit clock override.
+    st.clocks = vec![ClockEntry { valid_from: Some(end.shift(1.)), ..rate }];
+    let explicit = doppio::correlate::carrier(&ctx, &body, &st, &link, Some(&rate), start, 1.).unwrap();
+    assert!((explicit[0] - first.frequency).abs() < 1e-5);
+
+    // A jump inside the transmitted count matters even with equal rates.
+    st.clocks = vec![ClockEntry { valid_from: Some(sent), offset: 25e-9, rate: 0., epoch: Some(sent) }];
+    let error = run(&st, false).unwrap_err();
+    assert!(error.to_string().contains("clock change during transmission"), "{error}");
+
+    // An unchanged frequency standard cancels on a two-way link. Repeating
+    // its VEX entry during transmission must not cause a spurious failure.
+    st.clocks = vec![ClockEntry { valid_from: None, ..rate }, ClockEntry { valid_from: Some(sent), ..rate }];
+    assert!((run(&st, false).unwrap()[0] - first.frequency).abs() < 1e-5);
+}
+
 /// The Doppler phase of SFXC tables: 2 pi times the integral from the scan start of (reference -
 /// frequency received at the geocentre). Its rate, by central differences over the 1-s rows, is
 /// that against the instantaneous prediction at the geocentre; it is zero at the scan start, after
