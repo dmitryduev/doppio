@@ -17,7 +17,7 @@ use doppio::{
 use doppio_fringe::{
     FitOptions, fit_scan,
     fx::{self, Input},
-    sfxc_lag,
+    sfxc_delay, sfxc_lag,
 };
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::PathBuf};
@@ -128,6 +128,10 @@ struct Fx {
     /// NVIDIA device index, requires a build with --features cuda
     #[arg(long)]
     cuda: Option<usize>,
+    /// CPU reference with 256-sample correction before channelization.
+    /// Requires contiguous recorded USB, FFT ≥ 512 and whole half-FFT hops.
+    #[arg(long, conflicts_with = "cuda")]
+    sfxc_delay_correction: bool,
 }
 
 fn stamp(t: Epoch<Utc>) -> String {
@@ -398,13 +402,21 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
     doc["sideband"] = json!(if lower { "L" } else { "U" });
     doc["edge_hz"] = json!(layout.edge + if reverse { bw * p.sign as f64 } else { 0. });
     doc["backend"] = json!(if a.cuda.is_some() { "cuda" } else { "cpu" });
+    if a.sfxc_delay_correction {
+        doc["sfxc_delay_correction"] = json!(true);
+    }
     let mut spectra: Vec<doppio_fringe::Spectra> = Vec::new();
     let half_span = (fft - 1) as f64 / (2. * setup.rate as f64);
     for i in 0..o.integrations {
         let mut row = p.row(o, i)?;
         let t = o.seconds * (i as f64 + 0.5);
         let mid = p.run.start.shift(t).mjd();
-        let data = fx::integrate(&mut p.run, &mut *backend, setup, ns, (i * p.count) as i64, p.count)?;
+        let start = (i * p.count) as i64;
+        let data = if a.sfxc_delay_correction {
+            sfxc_delay::integrate(&mut p.run, &mut *backend, setup, ns, start, p.count)?
+        } else {
+            fx::integrate(&mut p.run, &mut *backend, setup, ns, start, p.count)?
+        };
         // Match the FX fringe rotator's finite difference over one FFT at
         // mid-integration, including the station clock. Units are s/s.
         let mut rates = Vec::with_capacity(ns);

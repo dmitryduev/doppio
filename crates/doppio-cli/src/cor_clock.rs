@@ -33,6 +33,8 @@ struct Observation {
     vex_sha256: String,
     model: String,
     no_tropo: bool,
+    #[serde(default)]
+    sfxc_delay_correction: bool,
     far_field: bool,
     spacecraft: Option<String>,
     zero_clock: bool,

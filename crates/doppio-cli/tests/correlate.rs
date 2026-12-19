@@ -148,6 +148,22 @@ fn two_bit_triangle() {
 }
 
 #[test]
+fn fx_sfxc_delay_correction_is_an_explicit_cpu_mode() {
+    let dir = std::env::temp_dir().join(format!("doppio-fx-sfxc-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fixture(&dir, 0., 1.);
+    let opts = ["--channels", "256", "--sfxc-delay-correction"];
+    let doc = command(&dir, "fx", &opts);
+    assert_eq!(doc["sfxc_delay_correction"], true);
+    let z = &doc["integrations"][0]["baselines"][0]["spectrum"][128];
+    let angle = val(&z[1]).atan2(val(&z[0]));
+    assert!((angle - (SITES[0].2 - SITES[1].2)).abs() < 0.07, "{angle}");
+    let fail = command_at(&dir, "fx", "2024-01-01T00:00:01", &["--sfxc-delay-correction", "--cuda", "0"]);
+    assert!(!fail.status.success() && String::from_utf8_lossy(&fail.stderr).contains("--cuda"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn fx_reports_station_delay_rates_at_each_midpoint() {
     let dir = std::env::temp_dir().join(format!("doppio-fx-rates-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
