@@ -109,6 +109,45 @@ fn val(v: &Value) -> f64 {
     v.as_f64().unwrap()
 }
 #[test]
+fn two_bit_triangle() {
+    let dir = std::env::temp_dir().join(format!("doppio-two-bit-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    for (sign, f) in [(1., "10008000"), (-1., "9992000")] {
+        fixture(&dir, 0., sign);
+        let tone = command(&dir, "tone", &["--tone-hz", f, "--seconds", "3"]);
+        let fx = command(&dir, "fx", &["--channels", "128", "--seconds", "3"]);
+        let row = &tone["integrations"][0];
+        for line in row["lines"].as_array().unwrap() {
+            assert!(val(&line["residual_hz"]).abs() < 0.02 && val(&line["corrected_snr"]) > 7., "{line}");
+        }
+        let mut closure = 0.;
+        for (k, (a, b)) in [(0, 1), (0, 2), (1, 2)].into_iter().enumerate() {
+            let bl = &row["baselines"][k];
+            let phase = val(&bl["phase_rad"]);
+            closure += if k == 1 { -phase } else { phase };
+            let z = &fx["integrations"][0]["baselines"][k]["spectrum"][64];
+            let fx_phase = sign * val(&z[1]).atan2(val(&z[0]));
+            assert!((phase - (SITES[a].2 - SITES[b].2)).abs() < 0.07, "{bl}");
+            assert!((phase - fx_phase).abs() < 0.03, "tone={phase} FX={fx_phase}");
+            assert!(val(&bl["rate_hz"]).abs() < 0.01 && val(&bl["corrected_snr"]) > 7., "{bl}");
+        }
+        assert!(closure.abs() < 0.01);
+    }
+    fixture(&dir, 87., 1.);
+    let tone = command(&dir, "tone", &["--tone-hz", "10008000", "--drift", "87"]);
+    let b = &tone["integrations"][0]["baselines"][0];
+    assert!(val(&b["corrected_snr"]) > 7. && (val(&b["rate_hz"]) - 87. * SITES[1].1).abs() < 0.01, "{b}");
+    let bad = command(&dir, "tone", &["--tone-hz", "10008000", "--drift", "87", "--shift", "Bb=1"]);
+    let shifted = &bad["integrations"][0];
+    assert!((val(&shifted["lines"][1]["residual_hz"]) - 87.).abs() < 0.05, "{shifted}");
+    assert!(val(&shifted["baselines"][1]["corrected_snr"]) > 7.);
+    for k in [0, 2] {
+        assert!(val(&shifted["baselines"][k]["corrected_snr"]) < 7., "{shifted}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn fx_reports_station_delay_rates_at_each_midpoint() {
     let dir = std::env::temp_dir().join(format!("doppio-fx-rates-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

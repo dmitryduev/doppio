@@ -26,5 +26,6 @@ pub mod legacy;
 pub mod num;
 pub mod sfxc_lag;
 pub mod solve;
+pub mod tone;
 
 pub use fit::{FitOptions, Peak, ScanFit, Spectra, fit_scan};

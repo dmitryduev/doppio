@@ -47,7 +47,12 @@ enum Action {
     #[command(after_help = r"Examples:
   doppio correlate fx n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 \
     --input Cm=cm.vdif --input De=de.vdif --band inner --channel CH01 --zero-clock -o rr.json")]
-    Fx(Box<Fx>),
+    Fx(Fx),
+    /// Dechirp a spacecraft carrier and measure residual line, phase and rate
+    #[command(after_help = r"Examples:
+  doppio correlate tone test.vix --scan N --start 2024-01-01T00:00:01 --input Aa=a.vdif \
+    --input Bb=b.vdif --tone-hz 10008000 --del-dir delays -o line.json")]
+    Tone(Tone),
 }
 
 #[derive(Args)]
@@ -431,6 +436,7 @@ pub fn run(global: &Global, args: &Correlate) -> Result<u8> {
                 None,
             )
         }
+        Action::Tone(a) => (tone_report(global, a)?, a.obs.out.as_ref()),
         Action::Fx(a) => (fx_report(global, a)?, a.obs.out.as_ref()),
     };
     let mut w: Box<dyn Write> = if let Some(f) = out {
@@ -442,4 +448,93 @@ pub fn run(global: &Global, args: &Correlate) -> Result<u8> {
     writeln!(w)?;
     w.flush()?;
     Ok(0)
+}
+
+#[derive(Args)]
+struct Tone {
+    #[command(flatten)]
+    obs: Observation,
+    #[command(flatten)]
+    link: products::LinkArgs,
+    /// Known received sky frequency at run start, common to every station [Hz]
+    #[arg(long,conflicts_with_all=["downlink","uplink"])]
+    tone_hz: Option<f64>,
+    /// Linear drift of --tone-hz [Hz/s]
+    #[arg(long, requires = "tone_hz", allow_hyphen_values = true)]
+    drift: Option<f64>,
+}
+fn tone_report(global: &Global, a: &Tone) -> Result<Value> {
+    use doppio_fringe::tone;
+    let o = &a.obs;
+    let link = a.link.link()?;
+    ensure!(
+        a.tone_hz.is_some() || (o.near_field.is_some() && link.is_some()),
+        "give --tone-hz, or --near-field NAME with --downlink or --uplink"
+    );
+    ensure!((1.0..=600.).contains(&o.seconds), "choose integrations of 1–600 seconds");
+    let mut p = prepare(global, o)?;
+    let mut doc = p.header(o);
+    let ns = p.run.stations.len();
+    ensure!(ns * ns * o.integrations <= 1_000_000, "report too large, split the observation");
+    let layout = &p.run.stations[0].layout;
+    let band = tone::Band { edge: layout.edge, rate: layout.rate, sign: p.sign };
+    doc["sideband"] = json!(if p.sign > 0 { "U" } else { "L" });
+    doc["edge_hz"] = json!(layout.edge);
+    doc["bandwidth_hz"] = json!(layout.bandwidth);
+    doc["link"] = match &link {
+        None => Value::Null,
+        Some(doppio::DopplerLink::OneWay { frequency }) => json!({"downlink_hz":frequency}),
+        Some(doppio::DopplerLink::Uplink { stations, turnaround }) => {
+            let transmitters=stations.iter().map(|(name,ramp)|{
+                let rows=ramp.segments().iter().map(|r|json!([
+                    r.start.day(),r.start.sec(),r.end.day(),r.end.sec(),r.f0,r.rate
+                ])).collect::<Vec<_>>();
+                json!({"station":name,"ramp_sha256":sha256_hex(&serde_json::to_vec(&rows).unwrap()),"segments":rows.len()})
+            }).collect::<Vec<_>>();
+            json!({"turnaround":turnaround,"transmitters":transmitters})
+        }
+    };
+    doc["tone_hz"] = json!(a.tone_hz);
+    doc["drift_hz_s"] = json!(a.drift);
+    doc["decimated_hz"] = json!(tone::DECIMATED);
+    doc["cross_rate_hz"] = json!(20);
+    for i in 0..o.integrations {
+        let mut row = p.row(o, i)?;
+        let mut lines = Vec::new();
+        let t = i as f64 * o.seconds;
+        row["lines"] = json!([]);
+        for j in 0..ns {
+            let st = &p.run.stations[j];
+            let delay = p.run.delay(j, t + o.seconds / 2.)?;
+            let means = if let Some(f) = a.tone_hz {
+                [0.25, 0.75].map(|part| f + a.drift.unwrap_or(0.) * (t + delay + part * o.seconds)).to_vec()
+            } else {
+                let (ctx, target) = p.native.as_ref().context("missing spacecraft")?;
+                doppio::correlate::carrier(
+                    ctx,
+                    target,
+                    p.exp.station(&st.code)?,
+                    link.as_ref().context("missing link")?,
+                    st.clock.as_ref(),
+                    // The raw ADC shift includes clock early. The prediction takes UTC.
+                    p.run.start.shift(t + st.model.at(t + o.seconds / 2.)?),
+                    o.seconds,
+                )?
+            };
+            let line = tone::extract(&mut p.run, j, band, (i * p.count) as i64, p.count, &means)?;
+            let d = &line.peak;
+            row["lines"].as_array_mut().unwrap().push(json!({"station":p.run.stations[j].code,"sky_hz":line.sky_hz,
+                "residual_hz":d.hz,"snr":d.snr,"trials":d.trials,"corrected_snr":d.corrected_snr,"valid":d.valid}));
+            lines.push(line);
+        }
+        for l in 0..ns {
+            for r in l + 1..ns {
+                let d = lines[l].cross(&lines[r])?;
+                row["baselines"].as_array_mut().unwrap().push(json!({"stations":[p.run.stations[l].code,p.run.stations[r].code],
+                    "phase_rad":d.phase,"rate_hz":d.hz,"snr":d.snr,"trials":d.trials,"corrected_snr":d.corrected_snr,"valid":d.valid}));
+            }
+        }
+        doc["integrations"].as_array_mut().unwrap().push(row);
+    }
+    Ok(doc)
 }

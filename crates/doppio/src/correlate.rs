@@ -113,6 +113,43 @@ impl Input for Run {
     }
 }
 
+/// Station-clock mean sky frequencies for equal contiguous Doppler counts.
+/// Each interval is centred on its own receive epoch. Refuse any uncovered
+/// interval rather than interpolating a carrier across a gap in the uplink.
+pub fn carrier(
+    ctx: &Context,
+    target: &Target,
+    station: &Station,
+    link: &crate::DopplerLink,
+    clock: Option<&ClockEntry>,
+    start: Epoch<Utc>,
+    seconds: f64,
+) -> Result<Vec<f64>> {
+    if !(seconds > 0. && seconds <= 600.) {
+        return Err(bad("invalid carrier interval"));
+    }
+    let mut rx = observer_of(ctx, station)?;
+    if let Some(c) = clock {
+        rx = rx.with_clock(c.offset, c.rate, c.epoch.unwrap_or(start));
+    }
+    let tx = crate::products::uplink_observers(ctx, link)?;
+    let down = ctx.pointing(&rx, target, start, false)?.light_time.ok_or_else(|| bad("Doppler needs a body"))?;
+    let counts = (seconds * 4.).ceil() as usize;
+    let dt = seconds / counts as f64;
+    let mut prev = None;
+    (0..counts)
+        .map(|i| {
+            let t = start.shift((i as f64 + 0.5) * dt);
+            let (sender, d) = crate::products::predict(ctx, link, &tx, &rx, target, down, t, Some(dt))?
+                .ok_or_else(|| bad(format!("uplink gap at {t}")))?;
+            if prev.replace(sender).is_some_and(|p| p != sender) {
+                return Err(bad("split at uplink station change"));
+            }
+            Ok(d.frequency)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

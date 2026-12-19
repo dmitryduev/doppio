@@ -339,7 +339,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 24);
+        assert_eq!(leaves, 25);
     }
 
     #[test]
