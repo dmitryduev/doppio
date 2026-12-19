@@ -25,6 +25,19 @@ pub fn integrate(
     start: i64,
     count: usize,
 ) -> Result<Vec<Visibility>> {
+    integrate_with_progress(input, backend, setup, stations, start, count, |_| Ok(()))
+}
+
+/// Like [integrate], reporting the processed fraction after each backend batch on the calling thread.
+pub fn integrate_with_progress(
+    input: &mut (impl Input + Send),
+    backend: &mut dyn Backend,
+    setup: Setup,
+    stations: usize,
+    start: i64,
+    count: usize,
+    progress: impl FnMut(f64) -> Result<()>,
+) -> Result<Vec<Visibility>> {
     if setup.sign != 1 || setup.fft < 2 * N || !count.is_multiple_of(setup.fft / 2) {
         return Err(bad("need recorded USB, FFT ≥ 512 and a whole number of half-FFT hops"));
     }
@@ -40,7 +53,7 @@ pub fn integrate(
         forward: plan.plan_fft_forward(N),
         inverse: plan.plan_fft_inverse(N),
     };
-    fx::integrate(&mut corrected, backend, setup, stations, start, count)
+    fx::integrate_with_progress(&mut corrected, backend, setup, stations, start, count, progress)
 }
 
 struct Corrected<'a, I> {

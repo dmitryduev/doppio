@@ -117,7 +117,13 @@ enum Band {
     Outer,
 }
 #[derive(Args)]
-struct Fx {
+pub struct Fx {
+    /// Show Affogato on terminal stderr. Use -o to keep the JSON report off the display.
+    #[arg(long)]
+    live: bool,
+    /// Write progress and the latest baseline of each integration to a new JSON Lines file.
+    #[arg(long, value_name = "FILE")]
+    events: Option<PathBuf>,
     #[command(flatten)]
     obs: Observation,
     /// Number of output spectral intervals, plus one endpoint
@@ -349,7 +355,8 @@ impl Prepared {
         Ok(json!({"start":stamp(self.run.start.shift(t)),"seconds":o.seconds,"delays_s":delays,"baselines":[]}))
     }
 }
-fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
+pub fn run_fx(global: &Global, a: &Fx) -> Result<u8> {
+    let started = std::time::Instant::now();
     let o = &a.obs;
     let channels = a.channels;
     ensure!(
@@ -405,6 +412,23 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
     if a.sfxc_delay_correction {
         doc["sfxc_delay_correction"] = json!(true);
     }
+    let mut live = crate::affogato::Live::new(a.live && !global.quiet, &doc, o.integrations, o.seconds, started);
+    // serde_json formats a record in thousands of pieces. Write each line at once.
+    let mut events = match &a.events {
+        Some(f) => {
+            let file = File::create_new(f).with_context(|| format!("cannot create {}", f.display()))?;
+            Some(std::io::LineWriter::with_capacity(1 << 20, file))
+        }
+        None => None,
+    };
+    if let Some(f) = &mut events {
+        let mut meta = json!({"type":"start","integrations":o.integrations,"seconds":o.seconds});
+        for key in ["experiment", "source", "scan", "backend", "channels", "edge_hz", "bandwidth_hz", "sideband"] {
+            meta[key] = doc[key].clone();
+        }
+        writeln!(f, "{meta}")?;
+    }
+    let mut last = started;
     let mut spectra: Vec<doppio_fringe::Spectra> = Vec::new();
     let half_span = (fft - 1) as f64 / (2. * setup.rate as f64);
     for i in 0..o.integrations {
@@ -412,10 +436,26 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
         let t = o.seconds * (i as f64 + 0.5);
         let mid = p.run.start.shift(t).mjd();
         let start = (i * p.count) as i64;
+        let progress = |part: f64| {
+            let fraction = (i as f64 + part) / o.integrations as f64;
+            live.progress(fraction);
+            if let Some(f) = &mut events
+                && part < 1.
+                && last.elapsed().as_millis() >= 250
+            {
+                last = std::time::Instant::now();
+                writeln!(
+                    f,
+                    "{}",
+                    json!({"type":"progress","fraction":fraction,"elapsed_s":started.elapsed().as_secs_f64()})
+                )?;
+            }
+            Ok(())
+        };
         let data = if a.sfxc_delay_correction {
-            sfxc_delay::integrate(&mut p.run, &mut *backend, setup, ns, start, p.count)?
+            sfxc_delay::integrate_with_progress(&mut p.run, &mut *backend, setup, ns, start, p.count, progress)?
         } else {
-            fx::integrate(&mut p.run, &mut *backend, setup, ns, start, p.count)?
+            fx::integrate_with_progress(&mut p.run, &mut *backend, setup, ns, start, p.count, progress)?
         };
         // Match the FX fringe rotator's finite difference over one FFT at
         // mid-integration, including the station clock. Units are s/s.
@@ -441,6 +481,15 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
                 "valid_samples":v.valid_samples,"spectrum":v.spectrum}),
             );
         }
+        live.integration(&row);
+        if let Some(f) = &mut events {
+            let baseline = row["baselines"].as_array().unwrap().last().unwrap();
+            writeln!(
+                f,
+                "{}",
+                json!({"type":"integration","completed":i+1,"elapsed_s":started.elapsed().as_secs_f64(),"baseline":baseline})
+            )?;
+        }
         doc["integrations"].as_array_mut().unwrap().push(row);
     }
     if o.integrations >= 2 {
@@ -457,7 +506,7 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
             }
         }
     }
-    Ok(doc)
+    write_report(doc, o.out.as_ref())
 }
 
 pub fn run(global: &Global, args: &Correlate) -> Result<u8> {
@@ -483,10 +532,16 @@ pub fn run(global: &Global, args: &Correlate) -> Result<u8> {
             )
         }
         Action::Tone(a) => (tone_report(global, a)?, a.obs.out.as_ref()),
-        Action::Fx(a) => (fx_report(global, a)?, a.obs.out.as_ref()),
+        Action::Fx(a) => return run_fx(global, a),
     };
+    write_report(doc, out)
+}
+
+fn write_report(doc: Value, out: Option<&PathBuf>) -> Result<u8> {
     let mut w: Box<dyn Write> = if let Some(f) = out {
-        Box::new(std::io::BufWriter::new(File::create_new(f)?))
+        Box::new(std::io::BufWriter::new(
+            File::create_new(f).with_context(|| format!("cannot create {}", f.display()))?,
+        ))
     } else {
         Box::new(crate::output::stdout())
     };

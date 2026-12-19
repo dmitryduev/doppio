@@ -5,6 +5,7 @@
 //! Conventions: results on stdout, notes and progress on stderr (progress only on a terminal);
 //! `--json` switches every command to machine output; exit codes are in [`EXIT_CODES`].
 
+mod affogato;
 mod cor_clock;
 mod cor_reference;
 mod correlate;
@@ -155,6 +156,11 @@ enum Command {
     Sfxc(products::Sfxc),
     /// Experimental raw VLBI correlation and SFXC checks
     Correlate(correlate::Correlate),
+    /// Affogato, shorthand for correlate fx. Add --live for a terminal monitor
+    #[command(
+        after_help = "Examples:\n  doppio fx scan.vix --scan N --start 2024-01-01T00:00:01 \\\n    --input Aa=a.vdif --input Bb=b.vdif --live -o fx.json"
+    )]
+    Fx(correlate::Fx),
     /// Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
     Fringe(fringe::Fringe),
     /// Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
@@ -286,6 +292,7 @@ fn run(cli: &Cli) -> anyhow::Result<u8> {
         Command::Uvw(args) => products::uvw(global, args),
         Command::Sfxc(args) => products::sfxc(global, args),
         Command::Correlate(args) => correlate::run(global, args),
+        Command::Fx(args) => correlate::run_fx(global, args),
         Command::Fringe(args) => fringe::run(global, args),
         Command::Plan(args) => plan::run(global, args),
         Command::Info(command) => info::run(global, command),
@@ -341,7 +348,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 27);
+        assert_eq!(leaves, 28);
     }
 
     #[test]

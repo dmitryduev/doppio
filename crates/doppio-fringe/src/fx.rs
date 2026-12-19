@@ -304,6 +304,19 @@ pub fn integrate(
     start: i64,
     count: usize,
 ) -> Result<Vec<Visibility>> {
+    integrate_with_progress(input, backend, setup, stations, start, count, |_| Ok(()))
+}
+
+/// Like [integrate], reporting the processed fraction after each backend batch on the calling thread.
+pub fn integrate_with_progress(
+    input: &mut (impl Input + Send),
+    backend: &mut dyn Backend,
+    setup: Setup,
+    stations: usize,
+    start: i64,
+    count: usize,
+    mut progress: impl FnMut(f64) -> Result<()>,
+) -> Result<Vec<Visibility>> {
     let Setup { rate, edge, sign, fft: n, first, channels, reverse } = setup;
     validate(n, stations)?;
     if backend.shape() != (n, stations)
@@ -396,13 +409,16 @@ pub fn integrate(
         }
         Ok(Windows { samples, phases, rates, valid })
     };
+    let mut completed = 0;
     let process = |w: &Windows| {
         let valid = &w.valid;
         let m = valid.len() / stations;
         for (g, &[a, b]) in good.iter_mut().zip(&pairs) {
             *g += (0..m).filter(|&i| valid[a * m + i] && valid[b * m + i]).count();
         }
-        backend.process_with_rates(&w.samples, &w.phases, &w.rates, valid, &pairs, &mut sums)
+        backend.process_with_rates(&w.samples, &w.phases, &w.rates, valid, &pairs, &mut sums)?;
+        completed += m;
+        progress(completed as f64 / nw as f64)
     };
     run_batches(nw, batch, stations * n, prepare, process)?;
     let mut out = Vec::new();

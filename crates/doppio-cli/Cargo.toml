@@ -22,6 +22,7 @@ doppio-fringe.workspace = true
 doppio.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+crossterm.workspace = true
 same-file.workspace = true
 serde.workspace = true
 serde_json.workspace = true

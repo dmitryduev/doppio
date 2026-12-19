@@ -4,6 +4,20 @@ This branch adds `doppio correlate inspect`, `fx`, `tone`, `clock` and `referenc
 
 **Current evidence.** Raw calibrator data give fringes on both hands. Two of four workshop SNR comparisons miss the proposed tolerance. Narrow-band and wideband phases agree on synthetic two-bit inputs. [Real Mars Express spectra](evn/README.md) test analysis of archived SFXC output. CPU and CUDA agree on all four N24L2 products. A [lunar spacecraft replay](DSLWP.md) uses synchronized raw IQ from Dwingeloo and Shahe and checks differential Doppler against a blind search.
 
+## Watch a correlation
+
+`doppio fx` is shorthand for `doppio correlate fx`. Add `--live` for Affogato, an inline terminal monitor. Use `-o fx.json` to keep the full report off the display. The command below uses the inputs from section 1.
+
+```sh
+doppio fx ../raw/n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 \
+  --input Cm=../raw/n24l2_cm_no0004.vdif --input De=../raw/n24l2_de_no0004.vdif \
+  --zero-clock --channel CH02 --band outer --live -o fx.json --events events.jsonl
+```
+
+The progress bar follows processed FFT windows. Speed divides observation time processed by elapsed wall time including preparation. The spectrum, absolute real lag profile and SNR update from the last baseline of each completed integration. `--live` writes only to terminal stderr, respects `NO_COLOR` and stays silent with `--quiet`, a redirected stderr or `TERM=dumb`. No raw keyboard mode is required. Without `-o` the report still goes to stdout.
+
+Optional `--events FILE` creates a separate JSON Lines stream even without a terminal. The first record identifies the run and grid. Progress records give the completed fraction and elapsed seconds. Each integration record gives the completed count, elapsed time and the last baseline with its full spectrum before scan fitting. Only consume newline-terminated records. A finished event stream covers processing, so also check command exit status and use the final report for analysis.
+
 ## 0. Check the recordings
 
 Keep recordings, VEX files, credentials and derived data outside the source tree. Start with the [workshop data](https://archive.jive.nl/sfxc-workshop/n24l2/) or the [EVN inventory](evn/README.md). The downloaded workshop files are excerpts. Check their digests with the same script using `--offline`.
