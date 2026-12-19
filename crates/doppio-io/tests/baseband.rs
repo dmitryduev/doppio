@@ -62,6 +62,23 @@ fn vdif_bits_follow_the_logical_streams() {
 }
 
 #[test]
+fn single_channel_vdif_at_arbitrary_sample_offsets() {
+    // All 256 packed bytes in a single VDIF thread.
+    let mut bytes = words([0, 48 << 24, 36, 1 << 26]);
+    bytes.resize(32, 0);
+    bytes.extend(0..=u8::MAX);
+    let mut r = Reader::new(Cursor::new(bytes), VDIF, 1024).unwrap();
+    let expected: Vec<_> = (0..1024).map(|i| [-HIGH, -1., 1., HIGH][((i / 4) >> (2 * (i % 4))) & 3]).collect();
+    for i in 0..4 {
+        let start = r.stats().start.shift(i as f64 / 1024.);
+        for count in [1, 2, 3, 1017, 1024 - i] {
+            let data = r.read(Channel::new(0, 0), start, count).unwrap();
+            assert_eq!(data.values, expected[i..i + count], "offset {i}, count {count}");
+        }
+    }
+}
+
+#[test]
 fn clock_leap_and_legacy_headers() {
     // July to December 2016 had 184 days followed by an extra UTC second.
     let legacy = |sec: u32, epoch: u32| {
