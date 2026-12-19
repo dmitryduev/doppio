@@ -3,7 +3,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["numpy>=1.24", "astropy>=6", "certifi>=2024.2.2"]
 # ///
-"""Discover EVN experiments and reproduce a Mars Express FITS-IDI visibility check."""
+"""Discover EVN experiments and reproduce the RM012C FITS-IDI visibility check."""
 
 import argparse
 import csv
