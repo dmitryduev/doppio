@@ -53,6 +53,10 @@ enum Action {
   doppio correlate tone test.vix --scan N --start 2024-01-01T00:00:01 --input Aa=a.vdif \
     --input Bb=b.vdif --tone-hz 10008000 --del-dir delays -o line.json")]
     Tone(Tone),
+    /// Compare FX visibilities with an independent SFXC .cor
+    #[command(after_help = r"Examples:
+  doppio correlate reference scan.cor rr.json --source J0442-0017 --frequency 0")]
+    Reference(crate::cor_reference::Reference),
 }
 
 #[derive(Args)]
@@ -421,6 +425,10 @@ fn fx_report(global: &Global, a: &Fx) -> Result<Value> {
 
 pub fn run(global: &Global, args: &Correlate) -> Result<u8> {
     let (doc, out) = match &args.command {
+        Action::Reference(r) => {
+            crate::cor_reference::run(r)?;
+            return Ok(0);
+        }
         Action::Inspect { file, rate, mark5b_channels, reference_mjd } => {
             let fmt = match (*mark5b_channels, *reference_mjd) {
                 (Some(channels), Some(reference_mjd)) => Format::Mark5b { channels, reference_mjd },
