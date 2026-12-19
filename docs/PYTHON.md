@@ -366,12 +366,13 @@ shape: (3, 2)
 
 `delay_table(..., reference="On")` and `uvw_table(..., reference="On")` give baselines from a
 station of the VEX file instead of the geocentre (not an input for `write_del`: SFXC tables are
-geocentric). In an experiment table the VEX `$CLOCK` entry of each station is attached: its offset
-is the `clock` column, its rate enters Doppler. The observation-level calls have no clock model,
-so a three-way Doppler row and `ctx.doppler` at the same epoch differ by the receiving station's
-clock rate times the frequency (measured for Hh in GR035: 3.9 mHz). Where the receiving station is
-itself the transmitter the row is two-way: one frequency standard generates the uplink and
-measures the downlink, so its rate cancels.
+geocentric). Experiment tables use the VEX `$CLOCK` entry valid at each row UTC, including
+padded rows. The delay table reports the clock offset difference separately in `clock`. The
+Doppler table applies the receiving station's rate. A distinct transmitter uses its supplied
+ramp. For a two-way link, the same station's rate is evaluated again at the solved transmission
+time and cancels only when unchanged. A counted row fails if a clock rate change or offset jump
+falls strictly inside either applicable interval. Observation-level calls such as `ctx.doppler`
+have no VEX clock model.
 
 ## Before an experiment exists: library, planner, proposals
 

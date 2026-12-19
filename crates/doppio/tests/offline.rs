@@ -1167,3 +1167,98 @@ fn products_against_a_reference_station() {
     assert!(catalogue.get("HOBART26").unwrap().ocean_loading.is_some());
     assert!(Config::REFERENCE_TOML.contains("[ephemeris]"));
 }
+
+/// A valid_from inside a scan used to wait for the next scan. Sample on both sides and
+/// exactly at the change, including the opposite sign when Hb is the reference.
+#[test]
+fn clock_changes_within_a_scan() {
+    use doppio_io::experiment::ClockEntry;
+
+    let (mut exp, _) = hobart_uplink();
+    exp.scans.retain(|s| s.stations.iter().any(|x| x.code == "Ym"));
+    exp.scans.truncate(1);
+    let (t0, t1) = span(&exp);
+    let ctx = context(Config::default(), t0, t1);
+    let plan = Plan { stations: vec!["Hb".into(), "Ym".into()], ..plan() };
+    for st in &mut exp.stations {
+        st.clocks.clear();
+    }
+    let link = DopplerLink::OneWay { frequency: 8.4e9 };
+    let original = doppio::doppler(&ctx, &exp, &plan, &link, None).unwrap();
+    let at = t0.shift(plan.step);
+    let clock = ClockEntry { valid_from: Some(at), offset: 25e-9, rate: 1e-11, epoch: Some(at) };
+    exp.stations.iter_mut().find(|st| st.code == "Hb").unwrap().clocks.push(clock);
+    let dop = doppio::doppler(&ctx, &exp, &plan, &link, None).unwrap();
+    let geo = doppio::delays(&ctx, &exp, &plan).unwrap();
+    let baseline = doppio::delays_against(&ctx, &exp, &plan, "Hb").unwrap();
+    for (table, station, sign) in [(&geo, "Hb", 1.), (&baseline, "Ym", -1.)] {
+        let mut checked = 0;
+        for i in 0..table.num_rows() {
+            if strs(table, "station").value(i) == station {
+                let t = epoch(table, i);
+                let expected = if t < at { 0. } else { sign * clock.at(t) };
+                assert_eq!(f64s(table, "clock").value(i), expected, "{station} {t}");
+                checked += 1;
+            }
+        }
+        assert!(checked >= 3, "only {checked} rows for {station}");
+    }
+    for i in 0..dop.num_rows() {
+        let t = epoch(&dop, i);
+        let hz = f64s(&original, "vacuum").value(i);
+        let rate = if t >= at && strs(&dop, "station").value(i) == "Hb" { clock.rate } else { 0. };
+        let error = f64s(&dop, "vacuum").value(i) - hz / (1. + rate);
+        assert!(error.abs() < 1e-5, "{t} row {i} differs by {error} Hz");
+    }
+    let err = doppio::doppler(&ctx, &exp, &plan, &link, Some(1.)).unwrap_err();
+    assert!(err.to_string().contains("clock change"), "{err}");
+}
+
+/// The same frequency standard cancels only while its rate remains the same in flight.
+#[test]
+fn two_way_clock_at_transmission() {
+    use doppio_io::experiment::ClockEntry;
+
+    let (mut exp, link) = hobart_uplink();
+    exp.scans.truncate(1);
+    let (t0, t1) = span(&exp);
+    let ctx = context(Config::default(), t0.shift(-25.), t1.shift(25.));
+    let plan = Plan { stations: vec!["Hb".into()], ..plan() };
+    let site = ctx.observer("HOBART12").unwrap();
+    let target = ctx.target("-41").unwrap();
+    let two = Link::TwoWay { uplink: &Ramp::constant(7.166e9), turnaround: 880. / 749. };
+    let sent = ctx.doppler(&site, &target, &two, t0, None).unwrap().utc_tx.unwrap();
+    let run = |at, rate, offset, link: &DopplerLink, count| {
+        let mut changed = exp.clone();
+        changed.stations.iter_mut().find(|st| st.code == "Hb").unwrap().clocks =
+            vec![ClockEntry { valid_from: Some(at), offset, rate, epoch: Some(at) }];
+        doppio::doppler(&ctx, &changed, &plan, link, count)
+    };
+    for count in [None, Some(1.)] {
+        let vacuum = ctx.doppler(&site, &target, &two, t0, count).unwrap().vacuum;
+        let table = run(t0.shift(-10.), 1e-11, 0., &link, count).unwrap();
+        assert_eq!(epoch(&table, 0), t0);
+        let error = f64s(&table, "vacuum").value(0) - vacuum / (1. + 1e-11);
+        assert!(error.abs() < 1e-5, "{count:?} differs by {error} Hz");
+    }
+
+    // Reject an offset jump within the transmitted count, even with both rates zero.
+    let err = run(sent, 0., 25e-9, &link, Some(1.)).unwrap_err();
+    assert!(err.to_string().contains("clock change"), "{err}");
+    // Unchanged entries and changes exactly on a count boundary are harmless.
+    for at in [t0.shift(-1.), t0.shift(1.)] {
+        run(at, 1e-11, 0., &link, Some(2.)).unwrap();
+    }
+    run(t0, 0., 0., &link, Some(1.)).unwrap();
+
+    // No ramp at transmission means no row, regardless of the receiver clock.
+    let ramp = Ramp::new(vec![RampSegment { start: t0, end: t1, f0: 7.166e9, rate: 0. }]).unwrap();
+    let late = DopplerLink::Uplink { stations: vec![("HOBART12".into(), ramp)], turnaround: 880. / 749. };
+    assert_eq!(run(t0, 1e-11, 0., &late, Some(1.)).unwrap().num_rows(), 0);
+
+    let clock = ClockEntry { valid_from: Some(t0), offset: 25e-9, rate: 0., epoch: Some(t0) };
+    exp.stations.iter_mut().find(|st| st.code == "Hb").unwrap().clocks = vec![clock];
+    let padded = doppio::delays(&ctx, &exp, &Plan { padding: plan.step, ..plan }).unwrap();
+    assert_eq!(f64s(&padded, "clock").value(0), 0.);
+    assert_eq!(f64s(&padded, "clock").value(1), clock.offset);
+}
