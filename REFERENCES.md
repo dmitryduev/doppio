@@ -431,7 +431,7 @@ ITRF2020 files (datacenter.iers.org), the ocean-pole-tide coefficients of the IE
 
 | Use | Source | Distribution |
 |---|---|---|
-| `tools/n24l2.py` checks the recording headers and extracts part of a quasar scan | [JIVE SFXC workshop, N24L2](https://archive.jive.nl/sfxc-workshop/n24l2/) | The download page lists no licence. The VEX, VIX and VDIF excerpts stay outside the repository. |
+| `tools/n24l2.py` checks the recording headers and extracts part of a quasar scan | [JIVE SFXC workshop, N24L2](https://archive.jive.nl/sfxc-workshop/n24l2/) | The download page lists no licence. The VEX, VIX and VDIF excerpts stay outside the repository. `docs/benchmarks/` contains Doppio timings and plots derived from the public Cm and De excerpts. |
 | Independent checks of the VDIF and Mark 5B readers in [BASEBAND.md](docs/BASEBAND.md) | [Baseband 4.3.0](https://github.com/mhvk/baseband), sample recordings and decoder | GPL-3.0. The comparison uses an external installation. The Rust tests generate their own frames. |
 | Reference lag estimator and tutorial values | [SFXC diagnostic program](https://code.jive.eu/JIVE/sfxc/src/commit/a6a1de15518b17e1dd3acff7120567082b191c4c/sfxc/utils/print_corfile.py) and [JIVE workshop](https://jive-vlbi.github.io/sfxc_workshop_2025/sfxc-basic-tutorial.html) | SFXC is GPL. The Rust estimator implements the measurement independently. The comparison uses the printed lag, SNR and sample counts. |
 | SFXC v1 visibility reader | [JIVE output structures and writer](docs/SFXC-OUTPUT.md) | The on-disk layout follows the GPL SFXC documentation and sources. The implementation is independent. Tests construct the records in memory. |

@@ -85,4 +85,4 @@ Run FX on the target and adjacent calibrator, then [join the calibrator against 
 
 ## 4. Test acceleration
 
-On an RTX PRO 6000 Blackwell, CUDA reduced the median time for the two-second inner RR scan from 7.647 s to 2.174 s across three timed CLI runs per backend. The [hardware results](CUDA.md#hardware-measurements) include the device, driver, test commands and per-batch timings. Repeat the same scan with identical inputs on each backend to measure end-to-end speed on your hardware.
+On one RTX PRO 6000 Blackwell, the two-second inner RR command fell from 2.160 s to 1.080 s across five timed CUDA runs per revision. This is 1.85× real time for one hand and one 32 MHz band, including device setup, VDIF indexing and JSON output. See the [timings and correlation plots](CUDA.md#a-complete-scan) for all four products and the reproduction command.

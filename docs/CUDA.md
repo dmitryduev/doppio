@@ -85,8 +85,53 @@ These times cover one batch of four stations, 64 windows and 32,768 real samples
 
 ### A complete scan
 
-The public JIVE N24L2 two-second inner RR scan took 7.647 s on CPU and 2.174 s on GPU, a 3.52× speedup. Each time is the median of three fresh CLI invocations after one warm-up per backend. Timing includes reading both VDIF excerpts, loading precomputed delays, CUDA setup when selected, correlation and writing JSON. It excludes downloading the files and generating the delay tables. Even the GPU run took longer than the two seconds recorded.
+For the two-second [JIVE N24L2 workshop](https://archive.jive.nl/sfxc-workshop/n24l2/) integration on Cm–De, the inner RR command fell from 2.160 s to 1.080 s on one GPU. The fastest and slowest of the 20 final timings were 1.023 s and 1.108 s. The last column divides the two seconds of recorded data by wall time. Each command processes one parallel hand and one 32 MHz band.
 
-To reproduce the comparison, use the [N24L2 commands in the correlator guide](CORRELATOR.md#1-correlate-a-calibrator) on the same hardware and release build as above. Generate the plain station tables first. Use `--del-dir ../del` and `--zero-clock` on both backends, adding `--cuda 0` on the GPU run. Use a new output path for every invocation.
+| 2 s product | Original | + VDIF | + FX buffers | + Startup | + Pipeline | Real time |
+|---|---:|---:|---:|---:|---:|---:|
+| Inner RR | 2.160 s | 1.605 s | 1.254 s | 1.170 s | 1.080 s | 1.85× |
+| Outer RR | 2.177 s | 1.620 s | 1.241 s | 1.234 s | 1.078 s | 1.86× |
+| Inner LL | 2.154 s | 1.612 s | 1.257 s | 1.232 s | 1.069 s | 1.87× |
+| Outer LL | 2.158 s | 1.613 s | 1.245 s | 1.178 s | 1.091 s | 1.83× |
 
-Across the four N24L2 products, CPU and GPU returned identical integer lags and sample weights. The largest absolute difference over 4,100 normalised complex bins was 1.111 × 10⁻⁸. The maximum SNR difference was 2.432 × 10⁻⁶. The LL products still differ from the workshop SNRs by 19.6% and 51.2% on both backends.
+Each time is the median of five fresh CLI processes on the same RTX PRO 6000 Blackwell Server Edition and Xeon Platinum 8562Y+ host. Each revision ran once in each position after one warm-up per revision and product. The run used two allocated vCPUs, CUDA 12.9.1 and driver 615.71.09. The [individual timings](benchmarks/n24l2.csv) are in microseconds. The baseline executable came from `54f2da8`, which differs from the parent `d1d3ccf` only in two Markdown files. Successive columns add `f948561`, `2486813`, `fa18770` and `b8f21ff` in order. On the same host, the CPU command took 7.746 s before and 6.862 s after for inner RR, medians of three runs after warm-up.
+
+#### Where the time went
+
+Separate instrumented release builds measured the following host wall times for inner RR, medians of three runs after warm-up. The timing probes surrounded each stage, including the wait for the GPU at the end of each batch. These two revisions still ran the stages in sequence.
+
+| Stage | Original | After VDIF and FX buffer changes |
+|---|---:|---:|
+| Observation setup and indexing | 148.6 ms | 163.8 ms |
+| CUDA initialisation and kernel compilation | 226.9 ms | 226.6 ms |
+| Batch allocation | 116.4 ms | 0.5 ms |
+| Delay model and sample offsets | 11.8 ms | 11.6 ms |
+| Read and unpack station samples | 731.4 ms | 187.3 ms |
+| Check masks and apply Hann windows | 434.1 ms | 192.7 ms |
+| CUDA batches including planning, transfers and readback | 372.2 ms | 370.4 ms |
+| Lag, report assembly and JSON write | 2.0 ms | 2.4 ms |
+
+The CLI prepares the observation while CUDA starts. During multi-batch integrations a scoped reader prepares at most one batch ahead of the backend. The two voltage buffers use 8 MiB together for this scan. The backend still sums the 124,999 overlapping windows in order. The process timings above include startup and shutdown. The stage medians omit teardown and do not sum to the wall times.
+
+#### Reproduce the measurement
+
+Build each revision in release mode with the same Rust compiler (1.92 here), lockfile and `cuda` feature. Follow the [calibrator example](CORRELATOR.md#1-correlate-a-calibrator) to fetch and check the excerpts and generate the two plain delay tables once. Use a fresh output filename for every run. For inner RR, time this whole command from process launch through exit.
+
+```sh
+target/release/doppio correlate fx ../raw/n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 \
+  --input Cm=../raw/n24l2_cm_no0004.vdif --input De=../raw/n24l2_de_no0004.vdif \
+  --channel CH01 --band inner --channels 1024 --seconds 2 --zero-clock --del-dir ../del \
+  --cuda 0 -q -o ../results/rr-inner-trial1.json
+```
+
+Use `CH02` for LL and `--band outer` for the other sideband. Omit `--cuda 0` for the CPU reference. Keep the recordings, delay tables and device fixed. Timing includes indexing, delay-table loading, CUDA setup, all FX batches, lag estimation and JSON output. Download and delay-table generation are separate. This benchmark uses a warm filesystem cache.
+
+#### Correlation checks
+
+All five CUDA builds produced byte-identical JSON per product, including lags, weights, SNRs and all 4,100 complex bins across the four products. The CPU matched the integer lags and sample weights. Its maximum absolute complex difference from CUDA was 1.111e-08 and the maximum SNR difference was 2.431e-06. Splitting inner RR into two one-second integrations yielded identical fitted delays and phases before and after. In the first second, shifting De by one second dropped the SNR from 27.43 to 5.56.
+
+The [workshop comparison](CORRELATOR.md#1-correlate-a-calibrator) still fails the 10% SNR check for inner LL (+19.6%) and outer LL (+51.2%). Both inner lags are one sample below JIVE's values.
+
+![Measured lag peaks for all four N24L2 products](benchmarks/n24l2-lags.png)
+
+![N24L2 visibility amplitudes and sky phases in 1 MHz averages](benchmarks/n24l2-spectra.png)
