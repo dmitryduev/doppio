@@ -374,6 +374,10 @@ epochs. The rows with 45 baselines time the image alone: an epoch's solution sea
 brute force and refuses more than 16 baselines (2 s at 16). Fringe fitting itself takes milliseconds per
 baseline.
 
+## JUICE, August 2024
+
+[JUICE Doppler and delay checks](verification/juice.md) compare a one-way signal and a common wavefront with independent CSPICE calculations on August 3. The report also checks station differences on August 14 and 20 using digitized PRIDE measurements. It gives the effects of time tags and annual aberration separately.
+
 ## Reproduce
 
 ```
