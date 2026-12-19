@@ -19,10 +19,12 @@
 pub mod connect;
 pub mod fit;
 pub mod flag;
+pub mod fx;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod legacy;
 pub mod num;
+pub mod sfxc_lag;
 pub mod solve;
 
 pub use fit::{FitOptions, Peak, ScanFit, Spectra, fit_scan};
