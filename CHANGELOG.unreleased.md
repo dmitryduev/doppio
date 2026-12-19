@@ -7,3 +7,7 @@
 ## Changed
 
 - The fringe fit reports an error for a scan with fewer than 20 spectral points, where the fitted SNR was meaningless before (about 1e16). For a lag peak near the edge of the lag window it now takes the noise from both sides, which changes the SNR of such peaks. Delays and phases are unchanged. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/26)
+
+## Fixed
+
+- Track the transmitting clock separately when a two-way spacecraft signal returns after a rate change. Reject a tone integration that crosses a clock jump during transmission. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/54)
