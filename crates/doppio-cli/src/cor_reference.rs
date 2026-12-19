@@ -26,6 +26,9 @@ pub struct Reference {
     /// SFXC frequency index from the setup station (0 to 31).
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..=31))]
     frequency: u8,
+    /// Include the aligned complex SFXC and Doppio spectra, without gain or phase adjustment.
+    #[arg(long)]
+    per_channel: bool,
     /// Save JSON to a new file. Default is stdout.
     #[arg(short, long)]
     out: Option<PathBuf>,
@@ -37,7 +40,7 @@ pub fn run(args: &Reference) -> Result<()> {
     let digest = sha256_hex(&bytes);
     drop(bytes);
     let file = File::open(&args.reference).with_context(|| args.reference.display().to_string())?;
-    let mut result = compare(BufReader::new(file), &report, &args.source, args.frequency)?;
+    let mut result = compare(BufReader::new(file), &report, &args.source, args.frequency, args.per_channel)?;
     result["fx_sha256"] = json!(digest);
     let output = serde_json::to_string_pretty(&result)?;
     if let Some(path) = &args.out {
@@ -131,7 +134,7 @@ fn metrics(v: &Visibility, baseline: &Value) -> Result<Value> {
     }))
 }
 
-fn compare(input: impl Read, report: &Value, source: &str, frequency: u8) -> Result<Value> {
+fn compare(input: impl Read, report: &Value, source: &str, frequency: u8, per_channel: bool) -> Result<Value> {
     let mut reader = Reader::new(input)?;
     let h = reader.header();
     ensure!(!h.sources.is_empty() && !h.stations.is_empty(), "need named SFXC station and source tables");
@@ -167,8 +170,13 @@ fn compare(input: impl Read, report: &Value, source: &str, frequency: u8) -> Res
                 row.start
             );
             ensure!(row.result.is_none(), "duplicate SFXC match for {names} at {}", row.start);
-            row.result =
-                Some(metrics(&v, row.baseline).with_context(|| format!("comparing {names} at {}", row.start))?);
+            let mut result =
+                metrics(&v, row.baseline).with_context(|| format!("comparing {names} at {}", row.start))?;
+            if per_channel {
+                result["sfxc"]["spectrum"] = json!(v.data);
+                result["doppio"]["spectrum"] = row.baseline["spectrum"].clone();
+            }
+            row.result = Some(result);
         }
     }
     let mut rows = Vec::new();
@@ -249,7 +257,7 @@ mod tests {
     fn exact_match_and_calibration_changes_keep_the_same_slice() {
         let data = reference(&[(0, 1), (2, 0), (2, 1)]);
         let mut fx = report();
-        let out = compare(&data[..], &fx, "SRC", 1).unwrap();
+        let out = compare(&data[..], &fx, "SRC", 1, false).unwrap();
         let row = &out["comparisons"][0];
         assert_eq!(row["slice"], 2);
         assert_eq!(row["phase_rad"], 0.);
@@ -258,15 +266,19 @@ mod tests {
         assert_eq!(row["sfxc"]["lag"], -1);
         assert_eq!(row["doppio"]["lag"], -1);
         assert_eq!(row["sfxc"]["weight"], 100);
+        assert!(row["sfxc"].get("spectrum").is_none());
         assert_eq!(row["doppio"]["valid_samples"], 105);
 
         // A different bandpass and a two-sample clock ramp. The raw residuals
         // must survive the join, with no lag search to choose a different row.
         fx["integrations"][0]["baselines"][0]["spectrum"] = json!([[1, 0], [2, -2], [0, -1], [-3, -3], [-1, 0]]);
-        let out = compare(&data[..], &fx, "SRC", 1).unwrap();
+        let out = compare(&data[..], &fx, "SRC", 1, true).unwrap();
         let row = &out["comparisons"][0];
         assert_eq!(row["slice"], 2);
         assert_eq!(row["doppio"]["lag"], 1);
+        // Reference is stored in the opposite baseline order.
+        assert_eq!(row["sfxc"]["spectrum"][1], json!([1., 1.]));
+        assert_eq!(row["doppio"]["spectrum"], fx["integrations"][0]["baselines"][0]["spectrum"]);
         assert!(row["coherence"].as_f64().unwrap() < 0.5);
         assert!(row["rms"].as_f64().unwrap() > 1.);
     }
@@ -277,24 +289,24 @@ mod tests {
         let mut fx = report();
         fx["station_codes"] = json!(["Aa", "Bb"]);
         fx["polarizations"] = json!(["L", "R"]);
-        assert!(compare(&data[..], &fx, "SRC", 1).is_ok());
+        assert!(compare(&data[..], &fx, "SRC", 1, false).is_ok());
         fx["station_codes"] = json!(["Aa", "Aa"]);
-        assert!(compare(&data[..], &fx, "SRC", 1).is_err());
+        assert!(compare(&data[..], &fx, "SRC", 1, false).is_err());
     }
 
     #[test]
     fn missing_ambiguous_and_mismatched_products_fail() {
         let data = reference(&[(2, 1)]);
-        assert!(compare(&data[..], &report(), "other", 1).is_err());
-        assert!(compare(&data[..], &report(), "SRC", 0).is_err());
-        assert!(compare(&reference(&[(2, 1), (2, 1)])[..], &report(), "SRC", 1).is_err());
+        assert!(compare(&data[..], &report(), "other", 1, false).is_err());
+        assert!(compare(&data[..], &report(), "SRC", 0, false).is_err());
+        assert!(compare(&reference(&[(2, 1), (2, 1)])[..], &report(), "SRC", 1, false).is_err());
         let mut missing = report();
         missing.as_object_mut().unwrap().remove("source");
-        assert!(compare(&data[..], &missing, "SRC", 1).is_err());
+        assert!(compare(&data[..], &missing, "SRC", 1, false).is_err());
         let mut missing_uvw = data.clone();
         // Replace the second station number with another copy of the first one.
         missing_uvw[102 + 16 + 32] = 0;
-        assert!(compare(&missing_uvw[..], &report(), "SRC", 1).is_err());
+        assert!(compare(&missing_uvw[..], &report(), "SRC", 1, false).is_err());
         for (path, value) in [
             ("/channels", json!(5)),
             ("/experiment", json!("wrong")),
@@ -308,7 +320,7 @@ mod tests {
         ] {
             let mut fx = report();
             *fx.pointer_mut(path).unwrap() = value;
-            assert!(compare(&data[..], &fx, "SRC", 1).is_err(), "{path}");
+            assert!(compare(&data[..], &fx, "SRC", 1, false).is_err(), "{path}");
         }
     }
 }

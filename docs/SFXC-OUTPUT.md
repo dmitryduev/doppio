@@ -11,6 +11,8 @@ Omit `--out` to print JSON. The command requires a modern, named, little-endian 
 
 The join uses experiment, source, UTC start and duration (1 ns tolerance), station codes, frequency index, sideband, circular polarization per station and channel count. Reversing a baseline swaps the hands and conjugates the spectrum. A scan gap or several frequency blocks for one slice need no special handling. Every FX baseline must have exactly one match with positive weight. Extra SFXC products are allowed. A missing product or a truncated record fails the command.
 
+Use `--per-channel` to include `sfxc.spectrum` and `doppio.spectrum` in each comparison. Bin `k` is at `edge_hz ± k * bandwidth_hz / channels` with plus for U and minus for L. Both arrays use the FX baseline orientation and contain unadjusted `[real, imaginary]` pairs. Subtract them directly to inspect complex residuals, including the endpoints. The default summary omits both arrays.
+
 ## Read the comparison
 
 The top-level `fx_sha256` is the SHA-256 of the original FX JSON file, including whitespace. It lets the [acceptance checks](CORRELATION-CHECKS.md) detect a stale comparison even when both runs use the same scan and stations.

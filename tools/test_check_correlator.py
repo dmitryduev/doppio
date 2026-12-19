@@ -271,7 +271,8 @@ class Checks(unittest.TestCase):
 
     def test_zero_clock_tutorial_requires_all_hands(self):
         self.files.clear()
-        for i, (side, hand, snr) in enumerate([("U", "R", 35), ("L", "R", 56), ("U", "L", 30), ("L", "L", 30)]):
+        products = [("U", "R", 35, 3), ("L", "R", 56, 2), ("U", "L", 30, 2), ("L", "L", 30, 1)]
+        for i, (side, hand, snr, lag) in enumerate(products):
             d: dict[str, Any] = {
                 "experiment": "N24L2",
                 "scan": "No0004",
@@ -289,13 +290,15 @@ class Checks(unittest.TestCase):
                         "seconds": 2,
                         "delays_s": [0.0, 0.0],
                         "baselines": [
-                            {"stations": ["Cm", "De"], "lag": 2, "snr": snr, "valid_samples": 127998976}
+                            {"stations": ["Cm", "De"], "lag": lag, "snr": snr, "valid_samples": 127998976}
                         ],
                     }
                 ],
             }
             self.files[f"n24l2.{i}"] = d
         self.assertEqual(self.run_checks(["--scope", "n24l2"])["status"], "pass")
+        self.files["n24l2.1"]["integrations"][0]["baselines"][0]["lag"] += 1
+        self.assertEqual(self.run_checks(["--scope", "n24l2"])["status"], "failed")
         self.files.pop("n24l2.1")
         self.assertEqual(self.run_checks(["--scope", "n24l2"])["status"], "untested")
         self.files["n24l2.3"]["integrations"][0]["baselines"][0]["snr"] = 45

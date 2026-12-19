@@ -470,6 +470,8 @@ class Audit:
             }
         self.limit("n24l2_relative_snr_error", errors, self.a.snr_fraction)
         self.checks[-1]["products"] = offsets
+        lag_errors = {key: abs(row["lag"] - row["published_lag"]) for key, row in offsets.items()}
+        self.limit("n24l2_lag_error", lag_errors, 0)
         if len(errors) != len(expected):
             self.record("n24l2_completeness", "untested", "need both parallel hands in both sub-bands")
 
