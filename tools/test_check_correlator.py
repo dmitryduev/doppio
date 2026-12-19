@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from check_correlator import Audit, options
+from check_correlator import Audit, detected, options
 
 CODES = ["Aa", "Bb", "Cc"]
 NU = 8_400_000_000
@@ -246,6 +246,35 @@ class Checks(unittest.TestCase):
         del row["valid"]
         report = self.run_checks()
         self.assertIn("carrier", [c["check"] for c in report["checks"] if c["status"] == "failed"])
+
+    def test_trial_count_must_match_exposure(self):
+        # At raw SNR 7.5, four trials would pass. A 4 s station search
+        # actually has 32,000 trials and falls below the threshold.
+        for name, table, change, check in [
+            ("tone", "lines", detection(7.5, 4), "carrier"),
+            ("tone", "lines", {"valid": 7999.5}, "carrier"),
+            ("tone", "baselines", detection(20, 160), "carrier"),
+            ("short-tone", "baselines", detection(10 * math.sqrt(2), 80), "sqrt_time"),
+            ("shifted", "baselines", detection(3, 160), "wrong_second"),
+            ("far-field", "baselines", detection(20, 160), "far_field"),
+        ]:
+            with self.subTest(name=name, table=table, change=change):
+                self.files[name] = scan(name)
+                self.files[name]["integrations"][0][table][0].update(change)
+                report = self.run_checks()
+                self.assertIn(check, [c["check"] for c in report["checks"] if c["status"] == "failed"])
+                self.files[name] = scan(name)
+
+    def test_fractional_exposure_keeps_full_search_grid(self):
+        # At 1.05 s the 20 Hz baseline has 21 samples, with at least 11 valid.
+        duration = 1_050_000_000
+        for station, samples in [(True, 2100), (False, 21)]:
+            row = detection(10, 4 * samples)
+            row["valid"] = (samples + 1) // 2
+            self.assertEqual(detected(row, duration, station=station), row["corrected_snr"])
+            row["valid"] -= 1
+            with self.assertRaises(ValueError):
+                detected(row, duration, station=station)
 
     def test_stale_reference_for_same_calibrator_scan_fails(self):
         self.files["calibrator"]["integrations"][0]["baselines"][0]["spectrum"][8][0] *= 0.5

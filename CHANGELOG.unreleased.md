@@ -11,3 +11,4 @@
 ## Fixed
 
 - Track the transmitting clock separately when a two-way spacecraft signal returns after a rate change. Reject a tone integration that crosses a clock jump during transmission. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/54)
+- Check the number of carrier search trials against each integration duration so that understated trial counts cannot inflate the corrected SNR. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/55)

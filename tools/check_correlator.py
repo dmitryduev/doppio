@@ -37,7 +37,7 @@ def instant(text):
     require(text.endswith("Z"), "expected a UTC start ending in Z")
     base, _, ns = text[:-1].partition(".")
     require(len(ns) <= 9 and (not ns or ns.isdigit()), "invalid fractional second")
-    dt = datetime.strptime(base, "%Y-%m-%dT%H:%M:%S")
+    dt = datetime.strptime(base + "Z", "%Y-%m-%dT%H:%M:%S%z")
     return calendar.timegm(dt.timetuple()) * 10**9 + int(ns.ljust(9, "0"))
 
 
@@ -53,13 +53,19 @@ def load(path):
     return decode(Path(path).read_bytes())
 
 
-def detected(row):
-    """Independently recompute the search penalty from the cells actually tried."""
+def detected(row, duration_ns, *, station=False):
+    """Reconstruct the fourfold-padded search grid used by tone::detect."""
+    # Every 50 ms contributes 100 station samples or one cross product.
+    # Missing samples are zero-filled, so the trial count stays unchanged.
+    boxes, remainder = divmod(duration_ns, 50_000_000)
+    require(not remainder and 20 <= boxes <= 12_000, "expected 1–600 s in multiples of 50 ms")
+    samples = boxes * (100 if station else 1)
+    cells = 4 * samples
+    require(type(row["trials"]) is int and row["trials"] == cells, f"expected {cells} search trials")
+    valid = row["valid"]
+    require(type(valid) is int and (samples + 1) // 2 <= valid <= samples, "invalid detection coverage")
     raw = number(row["snr"])
-    cells = positive(row["trials"])
-    require(raw >= 0 and type(cells) is int, "invalid SNR or search cell count")
-    # Without the searched coverage a row could claim a single trial and skip the penalty.
-    require(cells / 8 <= positive(row["valid"]) <= cells / 4, "invalid detection coverage")
+    require(raw >= 0, "negative SNR")
     corrected = math.sqrt(max(0, raw * raw - 2 * math.log(cells)))
     require(
         math.isclose(corrected, number(row["corrected_snr"]), abs_tol=1e-6),
@@ -193,10 +199,10 @@ class Audit:
             for code, line in lines.items():
                 sky = positive(line["sky_hz"])
                 require(0 < (sky - s.edge) * s.sign < s.width, "predicted line outside recorded band")
-                strength[t, code] = detected(line)
+                strength[t, code] = detected(line, s.duration, station=True)
                 offsets[t, code] = abs(number(line["residual_hz"]))
             for (a, b), v in rows.items():
-                strength[t, a, b] = detected(v)
+                strength[t, a, b] = detected(v, s.duration)
                 carrier = (lines[a]["sky_hz"] + lines[b]["sky_hz"]) / 2
                 rates[t, a, b] = abs(number(v["rate_hz"])) / carrier
         self.limit("corrected_snr", strength, self.a.snr, minimum=True)
@@ -230,6 +236,10 @@ class Audit:
         ratio, remainder = divmod(s.duration, short.duration)
         require(ratio >= 2 and not remainder, "short integrations must partition each longer one")
         require(len(short.rows) == ratio * len(s.rows), "growth runs must span the same exposure")
+        # Validate the short searches too, even though growth uses raw SNR.
+        for rows, _, _ in short.rows.values():
+            for v in rows.values():
+                detected(v, short.duration)
         errors = {}
         for t, (rows, _, _) in s.rows.items():
             times = []
@@ -257,7 +267,7 @@ class Audit:
                 )
             for pair, v in rows.items():
                 bucket = values if code in pair else unaffected
-                bucket[t, pair] = detected(v)
+                bucket[t, pair] = detected(v, wrong.duration)
         self.limit("wrong_second_corrected_snr", values, self.a.snr, strict=True)
         if unaffected:
             self.limit("unshifted_corrected_snr", unaffected, self.a.snr, minimum=True)
@@ -273,7 +283,7 @@ class Audit:
             shifts = {c: positive(lines[c]["sky_hz"]) * (far_delays[c] - delays[c]) for c in s.codes}
             for (a, b), v in rows.items():
                 trial = other[a, b]
-                strength[t, a, b] = detected(trial)
+                strength[t, a, b] = detected(trial, far.duration)
                 prediction = math.tau * (shifts[a] - shifts[b])
                 motion.append(degrees(prediction))
                 errors[t, a, b] = degrees(number(trial["phase_rad"]) - number(v["phase_rad"]) - prediction)
