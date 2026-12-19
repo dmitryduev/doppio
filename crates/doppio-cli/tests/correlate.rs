@@ -217,3 +217,80 @@ fn refuses_two_names_for_one_recording() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("duplicate station or recording"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn clock_from_two_bit_recordings() {
+    let dir = std::env::temp_dir().join(format!("doppio-clock-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fixture(&dir, 0., 1.);
+    // Perfectly synchronous two-bit streams. The predicted arrival differences
+    // (including an injected Bb clock) must be subtracted to re-align them.
+    for code in ["Bb", "Cc"] {
+        fs::copy(dir.join("Aa"), dir.join(code)).unwrap();
+    }
+    let vex = dir.join("test.vix");
+    let mut text = fs::read_to_string(&vex)
+        .unwrap()
+        .replace("def M;", "def M;ref $BBC=BB;ref $IF=I;")
+        .replace("def Bb;", "def Bb;ref $CLOCK=B;");
+    text.push_str(
+        "$BBC;def BB;BBC_assign=&BBC1:1:&IF_R;enddef;
+        $IF;def I;if_def=&IF_R:R:R:10 MHz:U;enddef;
+        $CLOCK;def B;clock_early=2024y001d00h00m00s:523.4375 usec;enddef;",
+    );
+    fs::write(vex, text).unwrap();
+    let mut bands = vec![];
+    for band in ["inner", "outer"] {
+        let report =
+            command(&dir, "fx", &["--band", band, "--channels", "128", "--seconds", "1", "--integrations", "2"]);
+        fs::write(dir.join(band), report.to_string()).unwrap();
+        bands.push(report);
+    }
+    let clock = |reference: &str, inputs: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_doppio"))
+            .current_dir(&dir)
+            .env_remove("DOPPIO_DATA")
+            .env_remove("DOPPIO_CONFIG")
+            .args(["correlate", "clock", "--reference", reference])
+            .args(inputs)
+            .output()
+            .unwrap()
+    };
+    let search = |reference, inputs: &[&str]| -> Value {
+        let out = clock(reference, inputs);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let bb = 0.000_123_4 + 0.000_523_437_5;
+    let cc = -0.000_068_75;
+    for (reference, offsets) in [("Aa", [-bb, -cc]), ("Bb", [bb, bb - cc])] {
+        let report = search(reference, &["inner", "outer"]);
+        let lag = val(&report["lag_s"]);
+        assert_eq!(lag, 1. / 16000.);
+        for (i, expected) in offsets.into_iter().enumerate() {
+            let station = &report["stations"][i];
+            assert_eq!(station["joint"]["status"], "candidate", "{station}");
+            assert!((val(&station["residual_s"]) - expected).abs() < 0.04 * lag, "{station}");
+            assert_eq!(station["spectra"].as_array().unwrap().len(), 4);
+        }
+    }
+    // A second hand can have a different arbitrary phase.
+    let mut left = bands[0].clone();
+    left["polarizations"] = serde_json::json!(["L", "L", "L"]);
+    for row in left["integrations"].as_array_mut().unwrap() {
+        for b in row["baselines"].as_array_mut().unwrap() {
+            for z in b["spectrum"].as_array_mut().unwrap() {
+                *z = serde_json::json!([-val(&z[0]), -val(&z[1])]);
+            }
+        }
+    }
+    fs::write(dir.join("ll"), left.to_string()).unwrap();
+    let both = search("Aa", &["inner", "ll"]);
+    assert!((val(&both["stations"][0]["residual_s"]) + bb).abs() < 0.04 / 16000.);
+    assert!(!clock("Aa", &["inner", "inner"]).status.success());
+    assert!(!clock("Qq", &["inner"]).status.success());
+    left["integrations"][0]["start"] = "2024-01-01T00:00:02Z".into();
+    fs::write(dir.join("bad"), left.to_string()).unwrap();
+    assert!(!clock("Aa", &["inner", "bad"]).status.success());
+    fs::remove_dir_all(dir).unwrap();
+}

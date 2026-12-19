@@ -75,6 +75,16 @@ pub struct Continuum {
     pub phase: f64,
 }
 
+/// N+1 bins, four points per output lag. Callers validate lengths and finiteness.
+pub(crate) fn analytic_fft(data: &[[f32; 2]], planner: &mut FftPlanner<f64>) -> Vec<Complex64> {
+    let mut buf = vec![Complex64::default(); 8 * (data.len() - 1)];
+    for (z, &[r, i]) in buf.iter_mut().zip(data) {
+        *z = Complex64::new(r.into(), i.into());
+    }
+    planner.plan_fft_forward(buf.len()).process(&mut buf);
+    buf
+}
+
 /// Locate the maximum of the complex, positive-frequency-only fringe.
 /// Use 4 points per lag, a quadratic refinement and direct evaluation of the
 /// complex amplitude at that delay. A lone tone cannot constrain a delay.
@@ -84,12 +94,8 @@ pub fn continuum(data: &[[f32; 2]]) -> Result<Continuum> {
         return Err(bad("expected 4 to 1048577 finite complex bins"));
     }
     let n = data.len() - 1;
-    let len = 8 * n;
-    let mut buf = vec![Complex64::default(); len];
-    for (z, &[r, i]) in buf.iter_mut().zip(data) {
-        *z = Complex64::new(r.into(), i.into());
-    }
-    FftPlanner::new().plan_fft_forward(len).process(&mut buf);
+    let buf = analytic_fft(data, &mut FftPlanner::new());
+    let len = buf.len();
     let (j, _) = buf.iter().enumerate().max_by(|(_, a), (_, b)| a.norm_sqr().total_cmp(&b.norm_sqr())).unwrap();
     let left = buf[(j + len - 1) % len].norm();
     let right = buf[(j + 1) % len].norm();

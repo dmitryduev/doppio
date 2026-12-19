@@ -16,6 +16,7 @@
 //! The crate takes spectra and numbers, never files: reading correlator output and splitting it into
 //! the scans of a VEX schedule is the pipeline's (`doppio::fringe`).
 
+pub mod clock;
 pub mod connect;
 #[cfg(feature = "cuda")]
 pub mod cuda;

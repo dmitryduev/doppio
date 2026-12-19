@@ -1,6 +1,6 @@
 # Experimental correlation of station recordings
 
-This branch adds `doppio correlate inspect`, `fx`, `tone` and `reference`. Build the checkout with `cargo build --locked -p doppio-cli` and put `target/debug` first on PATH. The published 0.3.0 binaries predate these commands. Use the CPU first. See [CUDA](CUDA.md) for the optional backend.
+This branch adds `doppio correlate inspect`, `fx`, `tone`, `clock` and `reference`. Build the checkout with `cargo build --locked -p doppio-cli` and put `target/debug` first on PATH. The published 0.3.0 binaries predate these commands. Use the CPU first. See [CUDA](CUDA.md) for the optional backend.
 
 **Current evidence.** Raw calibrator data give fringes on both hands. Two of four workshop SNR comparisons miss the proposed tolerance. Narrow-band and wideband phases agree on synthetic two-bit inputs. [Real Mars Express spectra](evn/README.md) test analysis of archived SFXC output. CPU and CUDA agree on all four N24L2 products. Independent raw spacecraft validation and comparison with JIVE's complex products still need matching data.
 
@@ -62,6 +62,24 @@ FX uses integer alignment, a half-overlapped Hann window, time-domain fringe rot
 Fit results for two or more integrations use `fit_scan` on sky-ordered spectra. Inspect the weights, fitted SNR and any `fit_error`. The fitted SNR needs at least eight background lags for the degree-six noise model. A 16-channel run has only six, so it keeps the spectra and reports a fit error. The noise window wraps around the FFT boundary to keep both sides of a peak near the edge. Treat `fit.snr` as a diagnostic. It has no calibrated false-alarm probability.
 
 Short spectra can give large fitted SNRs on noise alone. In 512 synthetic scans per width on an Apple M4 Max with Rust 1.92, each scan had two integrations of independent uniform complex noise, unit weights, no averaging and `min(25, channels / 8)` masked channels per edge. Of the fits returned, 395 of 968 at 32 channels reached 10, compared with 0 of 1,022 at 1,024 channels. These numbers apply to the fitted SNR only. Run noise and time-shift controls at your actual channel count before selecting a detection threshold.
+
+### Search for residual clock delays
+
+On a broadband calibrator, hold one reference station fixed and search each of its direct baselines. One integration suffices. Combine simultaneous reports only when they use the same stations, model, integration grid, channel count (at least 64) and bandwidth. Use disjoint subbands within each parallel hand.
+
+```sh
+doppio correlate clock --reference Cm ../results/CH01-inner.json ../results/CH01-outer.json
+doppio correlate clock --reference Cm ../results/CH02-inner.json ../results/CH02-outer.json
+doppio correlate clock --reference Cm ../results/CH0[12]-inner.json ../results/CH0[12]-outer.json
+```
+
+Read `stations[].residual_s` as a **candidate addition** to the applied station clock relative to the reference, in seconds. For `--zero-clock` the applied value is zero. Positive means the station clock is early. The sign follows the phase slope of reference times conjugated station and is opposite to the SFXC real lag. Reversing the reference reverses the sign. Geometry, propagation and instrumental delays also enter this measurement. Verify on another calibrator and re-correlate before changing clocks. The search never edits a schedule or estimates clock rate.
+
+For the two-second N24L2 zero-clock scan, the saved CUDA reports give De relative to Cm near −33.2 ns on RR and −18.0 ns on LL. Combining all four spectra flags `disagreement` and leaves `residual_s` null. The R/L separation is about one output lag. Its origin requires independent calibration. The one-second shifted RR control returns `weak`.
+
+The search puts lower sidebands in ascending sky frequency by reversing and conjugating. It drops both endpoints and clips amplitudes at six times the interior median. For each spectrum it takes the squared magnitude of an 8N analytic FFT divided by the sum of squared input amplitudes. Summing these powers tolerates independent phase rotations. A local parabola refines the maximum. For N channels and bandwidth B in Hz the lag is 1/(2B) seconds and the search spans ±N/(2B), periodic in N/B. With 1,024 channels at 32 MHz that is ±16 µs. Larger offsets can alias or decorrelate. Increase `fx --channels` and verify that the delay persists.
+
+Inspect `joint` and each entry of `spectra`. A weak peak, another peak with at least half its power outside one resolution element (1/B), a maximum within 1/B of the wrap, or a spread over half a lag among credible peaks withholds the common delay. Shifted controls always withhold it. For K spectra the weak threshold is twice the white-noise gamma tail bound K + √(2Kt) + t, with t = ln(1000 × 8N). This is a screening heuristic. Hann windows, bandpass structure and interference affect its distribution. Use time-shift controls and check the individual hands, especially with weak data.
 
 ## 2. Track a carrier
 
