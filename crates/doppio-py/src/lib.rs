@@ -8,6 +8,7 @@
 #![allow(rustdoc::broken_intra_doc_links)]
 
 mod fringe;
+mod fx;
 mod planning;
 mod results;
 mod table;
@@ -660,6 +661,7 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<results::Defect>()?;
     m.add_class::<fringe::FringeTable>()?;
     m.add_function(wrap_pyfunction!(fringe::fringe, m)?)?;
+    m.add_function(wrap_pyfunction!(fx::fx, m)?)?;
     m.add_function(wrap_pyfunction!(config, m)?)?;
     m.add_function(wrap_pyfunction!(read_uplink, m)?)?;
     m.add_function(wrap_pyfunction!(table::read_parquet, m)?)?;
@@ -710,6 +712,7 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
         "read_decision",
         "write_decision",
         "decision_path",
+        "fx",
         "fringe",
         "FringeTable",
     ];

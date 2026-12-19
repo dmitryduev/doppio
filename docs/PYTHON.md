@@ -555,6 +555,33 @@ one was given. `write_decision` writes the same file (tests, and scripts that st
 terminal); `crates/doppio-py/examples/decide.rs` is the Rust side in thirty lines: it reads a
 proposals file with `Proposals::load`, checks every request, and writes the decision for an id.
 
+## Correlating recordings
+
+`doppio.fx` runs the `doppio correlate fx` program installed with the `vlbi` wheel.
+It returns the complete [FX report](CORRELATOR.md) as a dictionary. This N24L2
+example uses a schedule, two VDIF recordings and plain delay tables.
+
+```python
+import doppio
+
+report = doppio.fx(
+    "n24l2.vix", {"Cm": "cm.vdif", "De": "de.vdif"},
+    scan="No0004", start="2024-05-23T12:41:47", seconds=2,
+    channel="CH02", band="inner", del_dir="delays", zero_clock=True,
+)
+baseline = report["integrations"][0]["baselines"][0]
+print(baseline["lag"], baseline["snr"])
+```
+
+The mapping order sets the baseline order. Use `"STATION:CHANNEL"` keys for
+station-specific channels. For a spacecraft, set `near_field` to the configured
+target and `config` to its TOML file path. The start is UTC at the geocentre.
+
+Progress and diagnostics go to stderr. The live monitor defaults to on for a
+terminal. Set `live=False` to disable it or `events="progress.jsonl"` to request
+a separate event stream. A failed command raises `subprocess.CalledProcessError`.
+For a source build or a development CLI, pass `binary="/path/to/doppio"`.
+
 ## Fringe fitting
 
 `doppio.fringe(spectra_dir, experiment, st1, st2, source)` does what `doppio fringe` does (docs/CLI.md) and
