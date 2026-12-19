@@ -18,9 +18,9 @@ use arrow_array::{Array, ArrayRef, BooleanArray, Float64Array, Int32Array, Recor
 use arrow_schema::{DataType, Field, Schema};
 use doppio_core::constants::DEG;
 use doppio_core::{Epoch, Error, Ramp, Result, Utc};
-use doppio_io::experiment::{AxisType, Channel, Scan, Sideband};
+use doppio_io::experiment::{AxisType, Channel, Scan, Sideband, Station as VexStation};
 use doppio_io::{DelFormat, DelScan, DelTable, Experiment, UplinkTable};
-use doppio_model::point_at;
+use doppio_model::{point_at, three_way};
 use doppio_station::station::{Mount, Solution, Station};
 use parquet::arrow::ArrowWriter;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
@@ -96,10 +96,33 @@ pub fn experiment_span(exp: &Experiment) -> Result<(Epoch<Utc>, Epoch<Utc>)> {
 struct Item<'a> {
     scan: &'a Scan,
     source: &'a str,
-    code: &'a str,
+    vex: &'a VexStation,
     stop: f64,
     target: &'a Target,
-    observer: Observer,
+    observer: &'a Observer,
+}
+
+// Clock validity is independent of scan boundaries. Reuse the observer for the scan
+// but replace (or clear) its clock at each row, including any padded epochs.
+fn set_clock(obs: &mut Observer, vex: &VexStation, utc: Epoch<Utc>) {
+    obs.clock = vex.clock(utc).map(|c| (c.offset, c.rate, c.epoch.unwrap_or(utc)));
+}
+
+// A count may touch a boundary but cannot integrate a jump or two clock rates.
+// Compare the entries actually in force, including the implicit zero clock before
+// the first one. A new validity date alone need not change the model.
+fn check_clock_interval(vex: &VexStation, start: Epoch<Utc>, end: Epoch<Utc>) -> Result<()> {
+    for t in vex.clocks.iter().filter_map(|c| c.valid_from).filter(|&t| start < t && t < end) {
+        let before = vex.clocks.iter().rev().find(|c| c.valid_from.is_none_or(|from| from < t));
+        let value = |c: &doppio_io::experiment::ClockEntry| (c.at(t), c.rate);
+        if before.map_or((0., 0.), value) != vex.clock(t).map_or((0., 0.), value) {
+            return Err(Error::Other(format!(
+                "{} Doppler count spans a VEX clock change at {t}, shorten the count or use instantaneous predictions",
+                vex.code
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// One output row: epoch, the item it belongs to, the Float64 columns and one small integer
@@ -281,12 +304,7 @@ fn run<const N: usize>(
                 let (vex, observer) = observers
                     .get(s.code.as_str())
                     .ok_or_else(|| Error::Missing(format!("VEX station {:?}", s.code)))?;
-                // the VEX clock entry in force at the scan start
-                let observer = match vex.clock(scan.start) {
-                    Some(c) => observer.clone().with_clock(c.offset, c.rate, c.epoch.unwrap_or(scan.start)),
-                    None => observer.clone(),
-                };
-                items.push(Item { scan, source, code: &s.code, stop: s.data_stop, target, observer });
+                items.push(Item { scan, source, vex, stop: s.data_stop, target, observer });
             }
         }
     }
@@ -312,7 +330,7 @@ fn run<const N: usize>(
             Arc::new(Float64Array::from_iter_values(rows.iter().map(|r| r.utc.sec()))),
         ),
         (Field::new("scan", DataType::Utf8, false), text(|i| i.scan.name.clone())),
-        (Field::new("station", DataType::Utf8, false), text(|i| i.code.to_string())),
+        (Field::new("station", DataType::Utf8, false), text(|i| i.vex.code.clone())),
         (Field::new("source", DataType::Utf8, false), text(|i| i.source.to_string())),
     ];
     columns.extend(extra(&items, &rows));
@@ -344,13 +362,13 @@ fn frequency(ctx: &Context, exp: &Experiment, plan: &Plan, item: &Item) -> Resul
     if ctx.config().legacy.mode_frequency {
         return exp.legacy_mode_frequency(&item.scan.mode).map(Some);
     }
-    let channels = &exp.setup(&item.scan.mode, item.code)?.channels;
+    let channels = &exp.setup(&item.scan.mode, &item.vex.code)?.channels;
     let centre = |c: &Channel| match c.sideband {
         Sideband::Upper => c.sky_freq + 0.5 * c.bandwidth,
         Sideband::Lower => c.sky_freq - 0.5 * c.bandwidth,
     };
     if channels.is_empty() {
-        return Err(Error::Missing(format!("channels of {} in mode {}", item.code, item.scan.mode)));
+        return Err(Error::Missing(format!("channels of {} in mode {}", item.vex.code, item.scan.mode)));
     }
     Ok(Some(channels.iter().map(centre).sum::<f64>() / channels.len() as f64))
 }
@@ -397,7 +415,7 @@ pub fn delays_against(ctx: &Context, exp: &Experiment, plan: &Plan, reference: &
 /// Station 1 of [`delays`] / [`uvw`]: the geocentre, or a station of the VEX file.
 struct First<'a> {
     geocentre: Observer,
-    station: Option<(&'a doppio_io::experiment::Station, Observer)>,
+    station: Option<(&'a VexStation, Observer)>,
 }
 
 impl<'a> First<'a> {
@@ -416,13 +434,10 @@ impl<'a> First<'a> {
     /// or the reference does not take part in the scan).
     fn observer(&self, item: &Item) -> Option<Observer> {
         let Some((vex, observer)) = &self.station else { return Some(self.geocentre.clone()) };
-        if item.code == vex.code || !item.scan.stations.iter().any(|s| s.code == vex.code) {
+        if item.vex.code == vex.code || !item.scan.stations.iter().any(|s| s.code == vex.code) {
             return None;
         }
-        Some(match vex.clock(item.scan.start) {
-            Some(c) => observer.clone().with_clock(c.offset, c.rate, c.epoch.unwrap_or(item.scan.start)),
-            None => observer.clone(),
-        })
+        Some(observer.clone())
     }
 }
 
@@ -437,11 +452,16 @@ fn delay_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&
         DELAY_COLUMNS,
         false,
         |item, i| {
-            let Some(first) = first.observer(item) else { return Ok(Vec::new()) };
+            let Some(mut reference) = first.observer(item) else { return Ok(Vec::new()) };
+            let mut station = item.observer.clone();
             let freq = frequency(ctx, exp, plan, item)?;
             epochs(item, plan)
                 .map(|utc| {
-                    let d = ctx.delay(&first, &item.observer, item.target, utc, freq)?;
+                    if let Some((vex, _)) = &first.station {
+                        set_clock(&mut reference, vex, utc);
+                    }
+                    set_clock(&mut station, item.vex, utc);
+                    let d = ctx.delay(&reference, &station, item.target, utc, freq)?;
                     let s = &d.station2;
                     // station 2 minus station 1 (the geocentre has no terms); null only where
                     // neither station has the term
@@ -505,7 +525,7 @@ fn uvw_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&st
             let Some(first) = first.observer(item) else { return Ok(Vec::new()) };
             epochs(item, plan)
                 .map(|utc| {
-                    let b = ctx.uvw(&first, &item.observer, item.target, utc)?;
+                    let b = ctx.uvw(&first, item.observer, item.target, utc)?;
                     Ok(Row { utc, item: i, values: [Some(b.x), Some(b.y), Some(b.z)], aux: 0 })
                 })
                 .collect()
@@ -530,7 +550,7 @@ pub fn pointings(ctx: &Context, exp: &Experiment, plan: &Plan, refraction: bool)
         |item, i| {
             epochs(item, plan)
                 .map(|utc| {
-                    let p = ctx.pointing(&item.observer, item.target, utc, refraction)?;
+                    let p = ctx.pointing(item.observer, item.target, utc, refraction)?;
                     let values = [
                         Some(p.ra),
                         Some(p.dec),
@@ -554,7 +574,9 @@ pub fn pointings(ctx: &Context, exp: &Experiment, plan: &Plan, refraction: bool)
 /// one-way), `frequency`, `vacuum` [Hz], `ratio`, `troposphere_down`, `ionosphere_down`,
 /// `solar_plasma_down`, `troposphere_up`, `ionosphere_up`, `solar_plasma_up` [Hz], `az`, `el`
 /// [rad], `light_time_down`, `light_time_up` [s], `uplink_frequency`, `axis_offset_down`,
-/// `axis_offset_up` [Hz].
+/// `axis_offset_up` [Hz]. Reception uses the VEX clock at the row epoch. A station transmitting
+/// to itself also uses its clock at the solved transmission time. A clock jump or rate change
+/// strictly inside either applicable interval invalidates the count.
 pub fn doppler(
     ctx: &Context,
     exp: &Experiment,
@@ -593,13 +615,45 @@ pub fn doppler(
             let Target::Body { worldline, .. } = item.target else { return Ok(Vec::new()) };
             // round-trip light time at the scan start, to find who was transmitting (it drifts by
             // < 0.1 s over a scan, far less than the granularity of an uplink schedule)
-            let rx = ctx.terrestrial(&item.observer);
+            let rx = ctx.terrestrial(item.observer);
             let down = point_at(worldline.as_ref(), &rx, item.scan.start.to_tt())?.leg.map_or(0.0, |l| l.total);
             let mut rows = Vec::new();
+            let mut receiver = item.observer.clone();
             for utc in epochs(item, plan) {
-                let Some((tx, d)) = predict(ctx, link, &uplinks, &item.observer, item.target, down, utc, count)? else {
+                set_clock(&mut receiver, item.vex, utc);
+                let Some((tx, mut d)) = predict(ctx, link, &uplinks, &receiver, item.target, down, utc, count)? else {
                     continue;
                 };
+                // Missing uplink coverage means there is no count to check.
+                if let Some(dt) = count {
+                    check_clock_interval(item.vex, utc.shift(-dt / 2.), utc.shift(dt / 2.))?;
+                }
+                if let (Some(sent), DopplerLink::Uplink { turnaround, .. }) = (d.utc_tx, link)
+                    && uplinks[tx - 1].2.name == receiver.name
+                {
+                    // The same station may have changed rate while the signal was in flight.
+                    // Light times are independent of the oscillator rate. Solve the transmit
+                    // boundaries too, since a count is specified on the receiving clock.
+                    if let Some(dt) = count
+                        && item.vex.clocks.iter().any(|c| c.valid_from.is_some())
+                    {
+                        let emitted =
+                            |offset| three_way(&rx, worldline.as_ref(), &rx, utc.to_tt() + offset).map(|s| s.utc_tx());
+                        check_clock_interval(item.vex, emitted(-dt / 2.)?, emitted(dt / 2.)?)?;
+                    }
+                    let sent_rate = item.vex.clock(sent).map_or(0., |c| c.rate);
+                    if sent_rate != receiver.clock.map_or(0., |c| c.1) {
+                        let mut earlier = receiver.clone();
+                        set_clock(&mut earlier, item.vex, sent);
+                        let corrected =
+                            Link::ThreeWay { tx: &earlier, uplink: uplinks[tx - 1].1, turnaround: *turnaround };
+                        d = match ctx.doppler(&receiver, item.target, &corrected, utc, count) {
+                            Ok(d) => d,
+                            Err(Error::OutOfRange { what, .. }) if what == "ramp table" => continue,
+                            Err(e) => return Err(e),
+                        };
+                    }
+                }
                 let up = d.uplink;
                 let values = [
                     Some(d.frequency),
@@ -670,8 +724,8 @@ fn predict(
             other.0
         )));
     }
-    // the station's own uplink is a two-way link: one frequency standard generates
-    // it and measures the downlink, so the VEX clock rate of the station cancels
+    // The station's own uplink starts as a two-way link. The table checks
+    // for a frequency-standard change once the transmission time is known.
     // ponytail: a transmitter that is ANOTHER station of the VEX file runs without
     // its $CLOCK rate (y * f, sub-mHz; PRIDE uplinks come from ESTRACK and the DSN,
     // not from VEX stations). Look its clock entry up here if one ever does both.
