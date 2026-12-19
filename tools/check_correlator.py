@@ -344,19 +344,22 @@ class Audit:
     def reference(self, paths):
         seen = {"del": {}, "native": {}}
         snr, delay, phase, strength = {}, {}, {}, {}
-        cal = None
-        digests = {}
-        if self.a.calibrator:
-            data = Path(self.a.calibrator).read_bytes()
-            cal = Scan(decode(data))
-            require(cal.doc["model"] in seen, "unknown calibrator delay model")
-            digest = hashlib.sha256(data).hexdigest()
-            digests[digest] = cal.doc["model"]
-            del data
-        for path in self.a.reference_fx or []:
+        reports = {}
+
+        def register(path):
             data = Path(path).read_bytes()
-            digests[hashlib.sha256(data).hexdigest()] = decode(data)["model"]
-            del data
+            digest = hashlib.sha256(data).hexdigest()
+            fx = Scan(decode(data))
+            require(fx.doc["model"] in seen and not fx.doc.get("spacecraft"), "expected calibrator FX")
+            # Keep the header and coverage without retaining each file's spectra.
+            fx.doc.pop("integrations")
+            reports[digest] = (fx.doc, set(itertools.product(fx.rows, fx.pairs)), fx.duration)
+            return digest
+
+        digest = register(self.a.calibrator) if self.a.calibrator else None
+        for path in self.a.reference_fx or []:
+            register(path)
+        inputs = {}
         loose = []
         for path in paths:
             doc = load(path)
@@ -364,9 +367,16 @@ class Audit:
                 not (doc.get("control_shift") or doc.get("far_field") or doc.get("spacecraft")),
                 "reference must be an unshifted calibrator run",
             )
-            if cal:
-                if doc["model"] == cal.doc["model"]:
-                    require(doc.get("fx_sha256") == digest, "comparison belongs to a different calibrator FX file")
+            model = doc["model"]
+            require(model in seen, "expect del or native FX model in comparison")
+            if digest and model == reports[digest][0]["model"]:
+                require(doc.get("fx_sha256") == digest, "comparison belongs to a different calibrator FX file")
+            report = reports.get(doc.get("fx_sha256"))
+            if report is None or report[0]["model"] != model:
+                loose.append(Path(path).name)
+                report = None
+            if report:
+                header, coverage, duration = report
                 for field in (
                     "experiment",
                     "scan",
@@ -379,18 +389,13 @@ class Audit:
                     "edge_hz",
                     "zero_clock",
                 ):
-                    require(doc[field] == cal.doc[field], f"reference differs from calibrator in {field}")
+                    require(doc[field] == header[field], f"reference differs from calibrator in {field}")
                 products = {(instant(r["start"]), tuple(r["stations"])) for r in doc["comparisons"]}
                 require(
-                    products == set(itertools.product(cal.rows, cal.pairs))
-                    and round(doc["seconds"] * 1e9) == cal.duration,
+                    products == coverage and round(doc["seconds"] * 1e9) == duration,
                     "incomplete or unrelated calibrator comparison",
                 )
 
-            model = doc["model"]
-            require(model in seen, "expect del or native FX model in comparison")
-            if digests.get(doc.get("fx_sha256")) != model:
-                loose.append(Path(path).name)
             require(doc["comparisons"], "empty reference comparison")
             for row in doc["comparisons"]:
                 key = (
@@ -410,6 +415,14 @@ class Audit:
                     tuple(row["stations"]),
                 )
                 require(key not in seen[model], "duplicate comparison")
+                if report:
+                    # A genuine digest can still name a run with different data or clocks.
+                    header = report[0]
+                    other = inputs.setdefault(key, header)
+                    for field in ("vex_sha256", "clock_rate", "station_clock_s"):
+                        require(header[field] == other[field], f"FX reports disagree on {field}")
+                    for field in ("channels_by_station", "recordings", "rate_hz", "sfxc_delay_correction"):
+                        require(header.get(field) == other.get(field), f"FX reports disagree on {field}")
                 ref, trial = row["sfxc"], row["doppio"]
                 seen[model][key] = ref
                 k = (path, row["start"], tuple(row["stations"]))

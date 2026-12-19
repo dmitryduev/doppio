@@ -37,6 +37,9 @@ def scan(kind):
         "spacecraft": None if cal else "test",
         "station_codes": CODES,
         "zero_clock": False,
+        "vex_sha256": "1" * 64,
+        "clock_rate": [None] * 3,
+        "station_clock_s": [None] * 3,
         "control_shift": "Aa=1" if wrong else None,
         "far_field": far,
         "tone_hz": None,
@@ -275,6 +278,16 @@ class Checks(unittest.TestCase):
             row["valid"] -= 1
             with self.assertRaises(ValueError):
                 detected(row, duration, station=station)
+
+    def test_genuine_hash_does_not_excuse_different_reference_inputs(self):
+        for field, value in [("vex_sha256", "2" * 64), ("clock_rate", [1e-11, None, None]), ("scan", "3")]:
+            with self.subTest(field=field):
+                fx = dict(scan("calibrator"), model="del", **{field: value})
+                self.files["reference-fx"] = fx
+                self.files["del"]["fx_sha256"] = hashlib.sha256(json.dumps(fx).encode()).hexdigest()
+                report = self.run_checks(["--scope", "reference"])
+                self.assertEqual(report["status"], "failed")
+                self.assertIn(field, report["checks"][-1]["reason"])
 
     def test_stale_reference_for_same_calibrator_scan_fails(self):
         self.files["calibrator"]["integrations"][0]["baselines"][0]["spectrum"][8][0] *= 0.5

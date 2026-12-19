@@ -13,3 +13,4 @@
 - Track the transmitting clock separately when a two-way spacecraft signal returns after a rate change. Reject a tone integration that crosses a clock jump during transmission. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/54)
 - Check the number of carrier search trials against each integration duration so that understated trial counts cannot inflate the corrected SNR. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/55)
 - Keep the last valid Affogato spectrum visible after a damaged event, flag the skipped record and resume reading the live stream. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/56)
+- Verify that paired SFXC comparisons use the same schedules, station clocks, recording metadata and products even when both file hashes match. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/57)
