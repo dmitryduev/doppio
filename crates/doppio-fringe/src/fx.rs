@@ -248,10 +248,56 @@ impl Backend for crate::cuda::Cuda {
         crate::cuda::Cuda::process_with_rates(self, samples, phase, rates, valid, pairs, output)
     }
 }
+
+struct Windows {
+    samples: Vec<f32>,
+    phases: Vec<[f64; 2]>,
+    rates: Vec<f64>,
+    valid: Vec<bool>,
+}
+
+fn run_batches(
+    windows: usize,
+    batch: usize,
+    width: usize,
+    mut prepare: impl FnMut(usize, Vec<f32>) -> Result<Windows> + Send,
+    mut process: impl FnMut(&Windows) -> Result<()>,
+) -> Result<()> {
+    use std::sync::mpsc::sync_channel;
+
+    if windows <= batch {
+        return process(&prepare(0, vec![0.; windows * width])?);
+    }
+    // The producer prepares one batch ahead. Only the calling thread uses
+    // the backend and sums batches, always in their original order.
+    std::thread::scope(|scope| -> Result<()> {
+        let (send, ready) = sync_channel(0);
+        let (recycle, free) = sync_channel(2);
+        let producer = std::thread::Builder::new().spawn_scoped(scope, move || -> Result<()> {
+            let buffers = (0..2).map(|_| vec![0.; batch * width]).chain(free);
+            for (base, buffer) in (0..windows).step_by(batch).zip(buffers) {
+                if send.send(prepare(base, buffer)?).is_err() {
+                    break;
+                }
+            }
+            Ok(())
+        })?;
+        for w in ready {
+            process(&w)?;
+            // The producer can already be done when we return the last two buffers.
+            let _ = recycle.send(w.samples);
+        }
+        producer.join().map_err(|_| bad("input thread panicked"))?
+    })
+}
+
 /// Correlate all baselines over one interval, independently excluding bad
-/// windows. Hann analysis with half-overlap, no samples borrowed across integrations.
+/// windows. Multi-batch integrations prepare the next batch on a scoped
+/// input thread, with at most two voltage buffers. If the backend fails,
+/// the call waits for any in-flight read to finish.
+/// Hann analysis with half-overlap, no samples borrowed across integrations.
 pub fn integrate(
-    input: &mut impl Input,
+    input: &mut (impl Input + Send),
     backend: &mut dyn Backend,
     setup: Setup,
     stations: usize,
@@ -286,10 +332,9 @@ pub fn integrate(
     // Limit host staging even for long, high-resolution integrations.
     let batch = (8_388_608 / (stations * n)).clamp(1, 128);
     let all_valid = vec![true; n];
-    let mut buffer = vec![0f32; stations * batch.min(nw) * n];
-    for base in (0..nw).step_by(batch) {
+    let prepare = |base: usize, mut samples: Vec<f32>| -> Result<Windows> {
         let m = batch.min(nw - base);
-        let samples = &mut buffer[..stations * m * n];
+        samples.truncate(stations * m * n);
         let mut offsets = vec![0i64; m];
         let mut phases = vec![[0.; 2]; stations * m];
         let mut valid = vec![false; stations * m];
@@ -349,11 +394,17 @@ pub fn integrate(
                 }
             }
         }
+        Ok(Windows { samples, phases, rates, valid })
+    };
+    let process = |w: &Windows| {
+        let valid = &w.valid;
+        let m = valid.len() / stations;
         for (g, &[a, b]) in good.iter_mut().zip(&pairs) {
             *g += (0..m).filter(|&i| valid[a * m + i] && valid[b * m + i]).count();
         }
-        backend.process_with_rates(samples, &phases, &rates, &valid, &pairs, &mut sums)?;
-    }
+        backend.process_with_rates(&w.samples, &w.phases, &w.rates, valid, &pairs, &mut sums)
+    };
+    run_batches(nw, batch, stations * n, prepare, process)?;
     let mut out = Vec::new();
     for ((pair, windows), acc) in pairs.into_iter().zip(good).zip(sums.chunks_exact(k)) {
         let pass = &acc[first..=first + channels];
