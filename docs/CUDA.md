@@ -68,5 +68,25 @@ and analytic CPU reference. A separate host-side arithmetic check compiled
 the kernel bodies with stand-ins for CUDA builtins and compared against NumPy
 double precision on four FFT lengths from 16 to 262144. Maximum normalised
 error was below 4.9 × 10⁻⁷ for stationary signals and 2.8 × 10⁻⁶ with fringe
-rotation. Hardware parity, NVRTC execution and speedup still require a run on
-an NVIDIA node.
+rotation.
+
+## Hardware measurements
+
+On 16 December 2026, the opt-in hardware test passed three times on an NVIDIA RTX PRO 6000 Blackwell Server Edition with driver 615.71.09, CUDA 12.9.1 and an Intel Xeon Platinum 8562Y+. The release binary used Rust 1.92 for x86-64 Linux. NVRTC compiled the kernels at run time. The impulse, mask, short-batch and numerical comparisons all passed.
+
+Each time is the median of three runs. Each run measured nine iterations after one warm-up. Speedup divides the single-thread CPU median by the GPU median. The last column gives the largest normalised error across all three runs.
+
+| FX path | CPU | GPU | Speedup | Maximum error |
+|---|---:|---:|---:|---:|
+| Stationary fringes (R2C) | 39.129 ms | 2.431 ms | 16.10× | 6.772 × 10⁻⁷ |
+| Moving fringes (C2C) | 62.811 ms | 2.572 ms | 24.42× | 6.768 × 10⁻⁷ |
+
+These times cover one batch of four stations, 64 windows and 32,768 real samples per transform. They include transfers and synchronisation. A complete scan also includes input, sample alignment, windowing, device setup and output.
+
+### A complete scan
+
+The public JIVE N24L2 two-second inner RR scan took 7.647 s on CPU and 2.174 s on GPU, a 3.52× speedup. Each time is the median of three fresh CLI invocations after one warm-up per backend. Timing includes reading both VDIF excerpts, loading precomputed delays, CUDA setup when selected, correlation and writing JSON. It excludes downloading the files and generating the delay tables. Even the GPU run took longer than the two seconds recorded.
+
+To reproduce the comparison, use the [N24L2 commands in the correlator guide](CORRELATOR.md#1-correlate-a-calibrator) on the same hardware and release build as above. Generate the plain station tables first. Use `--del-dir ../del` and `--zero-clock` on both backends, adding `--cuda 0` on the GPU run. Use a new output path for every invocation.
+
+Across the four N24L2 products, CPU and GPU returned identical integer lags and sample weights. The largest absolute difference over 4,100 normalised complex bins was 1.111 × 10⁻⁸. The maximum SNR difference was 2.432 × 10⁻⁶. The LL products still differ from the workshop SNRs by 19.6% and 51.2% on both backends.

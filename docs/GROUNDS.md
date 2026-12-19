@@ -181,7 +181,7 @@ Stations
 
 Products and interfaces
 
-- The SFXC tables were read back by two independent readers; no correlation was run on them. Their
+- The SFXC tables were read back by two independent readers. See the [N24L2 calibrator test](CORRELATOR.md) for raw correlation with plain station delays. Their
   u, v, w have the sign of SFXC's own generator (station to geocentre), checked against a table it
   wrote; doppio 0.2.0 wrote the opposite. Their phase column is zero unless `doppio sfxc
   --doppler-phase` asks for the Doppler phase of the spacecraft scans; its sign rests on a reading

@@ -103,6 +103,7 @@ Hartebeesthoek: 13 m of path, 371 turns of phase.*
 | Doppler, one-, two- and three-way | `doppio doppler` | predictions for the spacecraft scans |
 | pointings and uvw | `doppio pointing`, `doppio uvw` | where every station points; baseline coordinates |
 | correlator input | `doppio sfxc`, `doppio info del` | the delay tables SFXC reads, one per station; what is in one, and how two differ |
+| raw VLBI (experimental, source build) | [`doppio correlate`](docs/CORRELATOR.md) | two-bit frame inspection, FX visibilities, carrier tracking and comparison with SFXC |
 | correlator output | `doppio fringe` | residual delays and connected phases from the spectra (frifit's successor) |
 | a plan, before any schedule exists | `doppio plan` | when each station sees the target, calibrators, a schedule, a VEX file |
 | the old answers | `doppio museum`, `--legacy` | pypride's behaviour back, one defect at a time |
@@ -149,7 +150,7 @@ UVW values keep their previous convention. Doppler phase correction is opt-in. S
   residuals are limited by the spacecraft's orbit solution (arc means of -10.7 to +1.9 mHz on ESOC's
   operational orbit).
 - **The near field** is checked by that Doppler (it is the same light-time solution) and by independent
-  re-implementations that share no code with doppio. No correlator has digested the delay tables yet.
+  re-implementations that share no code with doppio. The [raw calibrator test](docs/CORRELATOR.md) exercises station delay tables. Raw spacecraft validation remains open.
 - **Speed: 5.3 s on a 16-core laptop** for the complete delay tables of GR035: 29 telescopes, 796,404
   delays at a 1 s step, 301,911 of them near field. The signal itself needed 11 min 35 s.
 
@@ -262,7 +263,8 @@ in `crema`. If you are an agent, start there.
 
 - Version 0.2; the first release was on 2026-11-30. Developed on macOS with CI on Linux.
 - The SFXC tables were read back by two independent readers, and their u, v, w agree with a table of
-  SFXC's own generator. No correlation was run on them.
+  SFXC's own generator. The experimental CPU correlator ran on [public N24L2 data](docs/CORRELATOR.md).
+  Two of four parallel-hand SNR comparisons missed the proposed 10% tolerance.
 - doppio and its [verification reports](docs/VERIFICATION.md) were written with an AI coding assistant
   (Claude Code) under my direction. A "referee" in those reports is an independent automated pass that
   re-derived the numbers with separate code or checked the provenance; it is not a human reviewer.
