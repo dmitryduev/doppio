@@ -1,6 +1,6 @@
 # Spacecraft observations in the EVN archive
 
-The most useful public check is **[RM012C, Mars Express](https://doi.org/10.48717/qvfc-sz03)**. One integration contains a strong spectral line on all four stations and six baselines. [JIVE distributes correlated visibilities](https://jive.eu/archive-introduction.html). These can check frequency, baseline orientation and closure. Testing the correlator from recorded voltages requires a separate baseband sample.
+The most useful public check is **[RM012C, scheduled on Mars Express](https://doi.org/10.48717/qvfc-sz03)**. One integration contains a strong spectral line on all four stations and six baselines. [JIVE distributes correlated visibilities](https://jive.eu/archive-introduction.html). These can check frequency, baseline orientation and closure. Testing the correlator from recorded voltages requires a separate baseband sample.
 
 ## Reproduce the measurement
 
@@ -17,7 +17,7 @@ The last command also decodes the baseline, timestamps, source ID and complex pe
 
 [RM012C pass 3](https://archive.jive.nl/scripts/showfits.php?exp=RM012C_170808) file `rm012c_3_1.IDI44` contains the sample. Byte offsets 0–131071 contain the headers and auxiliary tables. Bytes 822891480–831739279 contain ten full UV_DATA rows, indexed 930–939 from zero. The tool reconstructs only those rows in memory. The [VO DataLink entry](https://evn-vo.jive.eu/evn/q/dl/dlmeta?ID=ivo%3A//jive.eu/~%3FRM012C_170808_3_1_MEX_8408.70MHz) independently associates this pass with MEX. The FITS header's `OBJECT` is a calibrator. Use each row's `SOURCE_ID` and the source table instead.
 
-**The source label does not identify the transmitter.** The line lies 9.80 MHz below the 8420.432 MHz Mars Express carrier used elsewhere in this repository. A Doppler shift of that size would need 349 km/s along the line of sight. The filed X-band downlink of the ExoMars Trace Gas Orbiter, also in Mars orbit, is [8410.654321 MHz](https://www.acma.gov.au/node/3804), 20 kHz above the line and within ordinary Doppler. The line is therefore probably that orbiter's carrier, recorded under the schedule's MEX source name. This replay checks archive decoding, frequency labelling and closure. It does not establish which spacecraft transmitted.
+**The source label does not identify the transmitter.** The line lies 9.80 MHz below the 8420.432 MHz Mars Express carrier used elsewhere in this repository. A Doppler shift of that size would need 349 km/s along the line of sight. The filed X-band downlink of the ExoMars Trace Gas Orbiter, also in Mars orbit, is [8410.654321 MHz](https://www.acma.gov.au/node/3804), 20 kHz above the line and within ordinary Doppler. That frequency makes the Trace Gas Orbiter a candidate. Identifying the emitter would require an independent orbit and transmitter history for this pass. This replay checks archive decoding, frequency labelling and closure. It does not establish which spacecraft transmitted.
 
 | Quantity | [Measured value](rm012c.json) |
 | --- | --- |

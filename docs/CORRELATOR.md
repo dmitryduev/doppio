@@ -2,7 +2,7 @@
 
 This branch adds `doppio correlate inspect`, `fx`, `tone`, `clock` and `reference`. Build the checkout with `cargo build --locked -p doppio-cli` and put `target/debug` first on PATH. The published 0.3.0 binaries predate these commands. Use the CPU first. See [CUDA](CUDA.md) for the optional backend.
 
-**Current evidence.** The [N24L2 comparison](N24L2-REFERENCE.md) separates the station delays from the FX algorithm. Using the same delays and CPU reference correction, all four lag peaks and weights match SFXC with either set of station tables. The default CPU and CUDA algorithms agree with each other. The [lunar replay](DSLWP.md) checks differential Doppler against a blind search on raw IQ from two stations. [Mars Express](evn/README.md) tests analysis of archived SFXC output.
+**Current evidence.** The [N24L2 comparison](N24L2-REFERENCE.md) separates the station delays from the FX algorithm. Using the same delays and CPU reference correction, all four lag peaks and weights match SFXC with either set of station tables. The default CPU and CUDA algorithms agree with each other. The [lunar replay](DSLWP.md) checks differential Doppler against a blind search on raw IQ from two stations. The [RM012C replay](evn/README.md) tests analysis of archived SFXC output. Its MEX source label identifies the scheduled pointing. The transmitter remains unconfirmed.
 
 ## Watch a correlation
 
