@@ -76,7 +76,8 @@ function render(d) {
     data = d;
     const p = Math.max(0, Math.min(1, d.fraction || 0)), n = d.integrations;
     const speed = p * n * d.seconds / d.elapsed_s;
-    put("state", p === 1 ? "Complete" : d.experiment ? "Correlating" : "Waiting");
+    const state = p === 1 ? "Complete" : d.experiment ? "Correlating" : "Waiting";
+    put("state", d.error ? state + " · skipped event" : state);
     put("title", [d.experiment, d.scan, d.source].filter(Boolean).join("  /  ") || "VLBI correlator");
     put("mode", [d.backend?.toUpperCase(), d.channels && d.channels.toLocaleString("en-US") + " channels"].filter(Boolean).join(" · "));
     put("pair", d.stations?.join("–") || "—");

@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from affogato import snapshots
 
@@ -48,6 +49,30 @@ class Events(unittest.TestCase):
                     out.write(json.dumps(integration(2)) + "\n")
                 second = next(stream)
                 self.assertEqual((second["completed"], second["fraction"]), (2, 1.0))
+
+    def test_unrenderable_event_preserves_the_last_spectrum(self):
+        broken = integration(2)
+        broken["baseline"]["spectrum"][0] = None
+        huge = dict(integration(2), completed=10**355)
+        premature = {"type": "progress", "fraction": 1, "elapsed_s": 0.5}
+        for bad in (broken, huge, premature, dict(integration(2), elapsed_s=float("inf"))):
+            stream = snapshots(self.log(START, integration(1), bad))
+            status = next(stream)
+            self.assertEqual(status["completed"], 1)
+            self.assertIn("unusable event", status["error"])
+            json.dumps(status, allow_nan=False)
+
+    @patch("affogato.MAX_LINE", 512)
+    def test_oversized_line_discarded_across_polls(self):
+        path = self.log(START, integration(1), "x" * 1024)
+        stream = snapshots(path)
+        self.assertIn("line limit", next(stream)["error"])
+        with path.open("a") as out:
+            out.write(json.dumps(integration(2)) + "\n")
+        self.assertEqual(next(stream)["completed"], 1)
+        with path.open("a") as out:
+            out.write(json.dumps(integration(2)) + "\n")
+        self.assertEqual(next(stream)["completed"], 2)
 
     def test_labels_are_bounded_like_the_terminal_view(self):
         hostile = dict(START, experiment="E" * 8_000_000, source="a b\x1b[2J\u2028c", scan=["x"] * 9)

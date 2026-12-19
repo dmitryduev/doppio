@@ -32,26 +32,38 @@ def snapshots(path):
         yield {"fraction": 0, "completed": 0}
     if not path.is_file():
         raise ValueError("expected a local JSON Lines file")
-    state = {"fraction": 0, "completed": 0}
+    state: dict = {"fraction": 0, "completed": 0}
+    discarding = False
     with path.open("rb") as stream:
         while True:
             start = stream.tell()
             line = stream.readline(MAX_LINE)
+            if discarding:
+                # The tail may arrive in a later poll. Do not parse it as a new event.
+                if not line:
+                    yield state.copy()
+                elif line.endswith(b"\n"):
+                    discarding = False
+                continue
             if not line.endswith(b"\n"):
                 if len(line) == MAX_LINE:
-                    raise ValueError("FX event exceeds the line limit")
+                    state["error"] = f"unusable event at byte {start}: FX event exceeds the line limit"
+                    discarding = True
+                    continue
                 stream.seek(start)
                 yield state.copy()
                 continue
             try:
                 state = apply(state, json.loads(line))
-            except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
+            except (ValueError, KeyError, TypeError, ArithmeticError, RecursionError) as exc:
                 state["error"] = f"unusable event at byte {start}: {type(exc).__name__}: {exc}"[:200]
 
 
 def number(value):
     if type(value) not in (int, float):
         raise TypeError("expected a number")
+    if not math.isfinite(value):
+        raise ValueError("expected a finite number")
     return value
 
 
@@ -64,13 +76,24 @@ def apply(state, event):
             state[key] = number(event[key])
         return dict(state, fraction=0, completed=0)
     if kind == "progress":
-        return dict(state, fraction=number(event["fraction"]), elapsed_s=number(event["elapsed_s"]))
+        fraction = number(event["fraction"])
+        if not 0 <= fraction < 1:
+            raise ValueError("progress must precede completion")
+        return dict(state, fraction=fraction, elapsed_s=number(event["elapsed_s"]))
     if kind != "integration":
         raise ValueError("unknown FX event")
+    completed = number(event["completed"])
+    if not 1 <= completed <= state["integrations"]:
+        raise ValueError("invalid integration count")
     baseline = event["baseline"]
     spectrum = baseline["spectrum"]
     if not 17 <= len(spectrum) == state["channels"] + 1 <= 131073:
         raise ValueError("inconsistent channel count")
+    for pair in spectrum:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError("expected a complex pair")
+        number(pair[0])
+        number(pair[1])
     # Bound the display payload. Preserve the strongest bin per group.
     if len(spectrum) > 2049:
         n = len(spectrum)
@@ -79,8 +102,8 @@ def apply(state, event):
         ]
     return dict(
         state,
-        completed=number(event["completed"]),
-        fraction=event["completed"] / state["integrations"],
+        completed=completed,
+        fraction=completed / state["integrations"],
         elapsed_s=number(event["elapsed_s"]),
         stations=[label(code) for code in baseline["stations"][:2]],
         snr=number(baseline["snr"]),
