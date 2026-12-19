@@ -946,6 +946,8 @@ dependencies = [
  "arrow-array",
  "clap",
  "doppio",
+ "doppio-fringe",
+ "same-file",
  "serde_json",
 ]
 

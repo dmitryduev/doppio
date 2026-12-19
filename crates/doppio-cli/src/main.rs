@@ -5,6 +5,7 @@
 //! Conventions: results on stdout, notes and progress on stderr (progress only on a terminal);
 //! `--json` switches every command to machine output; exit codes are in [`EXIT_CODES`].
 
+mod correlate;
 mod data;
 mod fringe;
 mod info;
@@ -150,6 +151,8 @@ enum Command {
     Uvw(products::Uvw),
     /// The delay tables (.del) the SFXC correlator needs, one per station
     Sfxc(products::Sfxc),
+    /// Experimental raw VLBI correlation
+    Correlate(correlate::Correlate),
     /// Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
     Fringe(fringe::Fringe),
     /// Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
@@ -280,6 +283,7 @@ fn run(cli: &Cli) -> anyhow::Result<u8> {
         Command::Pointing(args) => products::pointing(global, args),
         Command::Uvw(args) => products::uvw(global, args),
         Command::Sfxc(args) => products::sfxc(global, args),
+        Command::Correlate(args) => correlate::run(global, args),
         Command::Fringe(args) => fringe::run(global, args),
         Command::Plan(args) => plan::run(global, args),
         Command::Info(command) => info::run(global, command),
@@ -335,7 +339,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 22);
+        assert_eq!(leaves, 24);
     }
 
     #[test]
