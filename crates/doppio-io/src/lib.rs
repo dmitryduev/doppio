@@ -1,8 +1,11 @@
-//! File formats of doppio: everything is parsed from `&str` / `&[u8]` into plain data in SI units
-//! (m, s, rad, Hz) with typed [`doppio_core::Epoch`]s; nothing here touches the disk or the network.
+//! File formats of doppio: parsed into plain data in SI units
+//! (m, s, rad, Hz) with typed [`doppio_core::Epoch`]s. Baseband accepts a seekable source.
+//! Other readers accept text or byte slices.
 //!
 //! | module | format | direction |
 //! |---|---|---|
+//! | [`recording`] | station-specific VEX channel and recorder layout | read |
+//! | [`baseband`] | real two-bit VDIF and Mark 5B recordings | read |
 //! | [`vex`] / [`experiment`] | VEX 1.5 schedule files (`.vex`, JIVE `.vix`): generic tree and typed view | read |
 //! | [`vex_write`] | VEX 1.5 schedule file from the typed view (a template set-up, see the module) | write |
 //! | [`del`] | SFXC correlator delay tables (`.del`), all three header flavours | read + write |
@@ -17,6 +20,7 @@
 //! [`text::parse_sexagesimal_legacy_sign`], [`del::DelTable::to_bytes`] (`legacy_negate_phase`),
 //! [`experiment::Experiment::legacy_mode_frequency`], [`ramp::UplinkTable::row_at`] (`legacy_first_match`).
 
+pub mod baseband;
 pub mod del;
 pub mod experiment;
 pub mod fdets;
@@ -24,6 +28,7 @@ pub mod mars_l2;
 pub mod npy;
 pub mod odf;
 pub mod ramp;
+pub mod recording;
 pub mod text;
 pub mod vex;
 pub mod vex_write;

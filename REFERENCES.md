@@ -427,6 +427,13 @@ ITRF2020 files (datacenter.iers.org), the ocean-pole-tide coefficients of the IE
 `pck00011.tpc`). No pack and no run fetches them: ICRF3, ITRF2020 and the GM values are compiled in
 (above). Only the test of the URLs, `crates/doppio-data/tests/live.rs`, which runs on request, does.
 
+### Correlator verification inputs
+
+| Use | Source | Distribution |
+|---|---|---|
+| `tools/n24l2.py` checks the recording headers and extracts part of a quasar scan | [JIVE SFXC workshop, N24L2](https://archive.jive.nl/sfxc-workshop/n24l2/) | The download page lists no licence. The VEX, VIX and VDIF excerpts stay outside the repository. |
+| Independent checks of the VDIF and Mark 5B readers in [BASEBAND.md](docs/BASEBAND.md) | [Baseband 4.3.0](https://github.com/mhvk/baseband), sample recordings and decoder | GPL-3.0. The comparison uses an external installation. The Rust tests generate their own frames. |
+
 ## Test data
 
 Under `crates/*/tests`, in the repository only: the source distribution and the wheels leave it out,
