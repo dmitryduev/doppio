@@ -1,0 +1,13 @@
+product,trial,first,pipelined_ns,live_and_events_ns
+CH01-inner,1,live_and_events,1019077857,1141059837
+CH01-inner,2,pipelined,1028413450,1140192340
+CH01-inner,3,live_and_events,1015111728,1104062270
+CH01-outer,1,pipelined,1021114137,1137219391
+CH01-outer,2,live_and_events,1019402656,1140682819
+CH01-outer,3,pipelined,1018851908,1193744450
+CH02-inner,1,live_and_events,1028964883,1141437570
+CH02-inner,2,pipelined,1017370675,1137803092
+CH02-inner,3,live_and_events,1016005228,1099031885
+CH02-outer,1,pipelined,1020722776,1139572887
+CH02-outer,2,live_and_events,1021010126,1143729865
+CH02-outer,3,pipelined,1012575965,1152659253

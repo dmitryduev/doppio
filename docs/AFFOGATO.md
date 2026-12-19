@@ -12,6 +12,10 @@ python tools/affogato.py ../results/events.jsonl --html ../results/monitor.html
 
 Open the HTML file locally. Hover, touch or focus the plot and use the arrow keys to inspect the complex bins. Home and End select the edges. Escape returns to the peak. The export freezes the latest complete record and embeds it in the file. Treat the file as observation data.
 
+![Browser export of the N24L2 outer LL product on Cm–De](benchmarks/affogato-monitor-ui.png)
+
+*Outer LL with CALC delays and [CPU reference correction](N24L2-REFERENCE.md). SFXC returned SNR 30.357402 at lag +1. The display rounds the FX value of 30.357403 to 30.36.*
+
 ## In a local MCP client
 
 Use the command `uv` and the following arguments for a local stdio server, substituting absolute paths. The first launch installs the pinned Python MCP SDK into an isolated environment. No listening socket is needed.

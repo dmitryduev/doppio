@@ -12,7 +12,7 @@ python tools/check_correlator.py --scope n24l2 \
     --n24l2 ll-inner.json --n24l2 ll-outer.json
 ```
 
-All four SNRs must agree within 10% at the published exposure. All four integer offsets must match the tutorial exactly. For this reproduction use the same CALC10 station tables with `--del-dir`. The absolute real peak depends strongly on the model phase. A different station delay can change the winning bin. Full phase and fractional-delay verification requires complex reference data.
+All four SNRs must agree within 10% at the published exposure. All four integer offsets must match the tutorial exactly. For this reproduction use the [same CALC10 station tables](N24L2-REFERENCE.md) with `--del-dir` and CPU `--sfxc-delay-correction`. The absolute real peak depends strongly on the model phase. A different station delay can change the winning bin. Full phase and fractional-delay verification requires complex reference data.
 
 ## Check a tracking scan and its calibrator
 
