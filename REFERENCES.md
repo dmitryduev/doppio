@@ -435,6 +435,8 @@ ITRF2020 files (datacenter.iers.org), the ocean-pole-tide coefficients of the IE
 | Independent checks of the VDIF and Mark 5B readers in [BASEBAND.md](docs/BASEBAND.md) | [Baseband 4.3.0](https://github.com/mhvk/baseband), sample recordings and decoder | GPL-3.0. The comparison uses an external installation. The Rust tests generate their own frames. |
 | Reference lag estimator and tutorial values | [SFXC diagnostic program](https://code.jive.eu/JIVE/sfxc/src/commit/a6a1de15518b17e1dd3acff7120567082b191c4c/sfxc/utils/print_corfile.py) and [JIVE workshop](https://jive-vlbi.github.io/sfxc_workshop_2025/sfxc-basic-tutorial.html) | SFXC is GPL. The Rust estimator implements the measurement independently. The comparison uses the printed lag, SNR and sample counts. |
 | SFXC v1 visibility reader | [JIVE output structures and writer](docs/SFXC-OUTPUT.md) | The on-disk layout follows the GPL SFXC documentation and sources. The implementation is independent. Tests construct the records in memory. |
+| `tools/evn_archive.py` and `docs/evn/candidates.json` | [EVN archive](https://archive.jive.nl/) and [JIVE TAP service](https://evn-vo.jive.eu/), experiment indices and project DOIs | Public metadata and links. The archive sets [access terms](https://www.evlbi.org/data-access) for each observation. |
+| Measurements and example station window in `docs/evn/rm012c*` | [EVN experiment RM012C](https://doi.org/10.48717/qvfc-sz03), JIVE pass 3 FITS-IDI | Derived peak and closure measurements and a synthetic VEX window. The archive bytes stay outside the repository. |
 
 ## Test data
 

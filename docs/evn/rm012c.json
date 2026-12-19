@@ -1,0 +1,86 @@
+{
+  "url": "https://archive.jive.nl/exp/RM012C_170808/fits/rm012c_3_1.IDI44",
+  "source": "MEX",
+  "correlator": "SFXC",
+  "uv_rows_zero_based_inclusive": [
+    930,
+    939
+  ],
+  "utc": "2017-08-08T09:18:50.496768Z",
+  "mjd_utc": 57973.388084453334,
+  "integration_s": 0.999935985,
+  "polarisation": "RR",
+  "band_one_based": 5,
+  "channel_one_based": 1596,
+  "channel_width_hz": 30.517578125,
+  "frequency_hz": 8410634613.037109,
+  "amplitude_unit": "UNCALIB",
+  "products": {
+    "HH-HH": {
+      "amplitude": 386.550262,
+      "peak_over_band_median": 421.5286,
+      "phase_deg": 0.0,
+      "weight": 1.0
+    },
+    "HH-NT": {
+      "amplitude": 200.55234,
+      "peak_over_band_median": 1672.0856,
+      "phase_deg": -153.294588,
+      "weight": 0.98361051
+    },
+    "HH-UR": {
+      "amplitude": 629.491784,
+      "peak_over_band_median": 5735.58,
+      "phase_deg": 163.763707,
+      "weight": 0.98361051
+    },
+    "HH-T6": {
+      "amplitude": 1028.13243,
+      "peak_over_band_median": 11300.5562,
+      "phase_deg": 14.240487,
+      "weight": 0.98360854
+    },
+    "NT-NT": {
+      "amplitude": 85.421959,
+      "peak_over_band_median": 87.3462,
+      "phase_deg": 0.0,
+      "weight": 1.0
+    },
+    "NT-UR": {
+      "amplitude": 290.590056,
+      "peak_over_band_median": 2549.6947,
+      "phase_deg": -43.059716,
+      "weight": 0.98361051
+    },
+    "NT-T6": {
+      "amplitude": 464.757155,
+      "peak_over_band_median": 4992.9031,
+      "phase_deg": 167.489184,
+      "weight": 0.98360854
+    },
+    "UR-UR": {
+      "amplitude": 821.861389,
+      "peak_over_band_median": 993.9951,
+      "phase_deg": 0.0,
+      "weight": 1.0
+    },
+    "UR-T6": {
+      "amplitude": 1455.101802,
+      "peak_over_band_median": 16369.661,
+      "phase_deg": -149.468235,
+      "weight": 0.98360854
+    },
+    "T6-T6": {
+      "amplitude": 2229.591797,
+      "peak_over_band_median": 3943.2892,
+      "phase_deg": 0.0,
+      "weight": 1.0
+    }
+  },
+  "closure_deg": {
+    "HH-NT-UR": -0.118012,
+    "HH-NT-T6": -0.045892,
+    "HH-UR-T6": 0.054985,
+    "NT-UR-T6": -0.017135
+  }
+}
