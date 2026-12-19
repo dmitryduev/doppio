@@ -6,7 +6,7 @@ dir = ""                 # data store root; "" = $DOPPIO_DATA, else ~/.doppio
 offline = false          # never touch the network (also: DOPPIO_OFFLINE=1)
 
 [ephemeris]
-planets = "de440s"       # de440s | de440 | de440t | de442s | de442 | de430 | de421 | de405, or an SPK path
+planets = "de440s"       # de440s | de440 | de440t | de442s | de442 | de432s | de430 | de421 | de405, or an SPK path
 extra = []               # further SPK files, loaded after the planets (later files win)
 allow_ssb_mixing = false # accept SSB-centred spacecraft segments / two files with barycentric planets
 legacy_single_f64_jd = false               # LEGACY single-f64-jd

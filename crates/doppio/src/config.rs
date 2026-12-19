@@ -51,7 +51,7 @@ pub struct DataConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct EphemerisConfig {
     /// Planetary ephemeris: a name known to `doppio_data::kernels::de` (`de440s`, `de440`,
-    /// `de440t`, `de442s`, `de442`, `de430`, `de421`, `de405`), fetched into `kernels/`, or a path
+    /// `de440t`, `de442s`, `de442`, `de432s`, `de430`, `de421`, `de405`), fetched into `kernels/`, or a path
     /// to an SPK file (absolute, or relative to the data store).
     pub planets: String,
     /// Further SPK files loaded after the planets, in order (later files take precedence):

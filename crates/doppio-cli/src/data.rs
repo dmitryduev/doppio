@@ -40,7 +40,7 @@ Packs:      core (42 MB: DE440s, leap seconds, EOP; the GPT3 grid is bundled),
             legacy-de (147 MB: DE405, DE421, DE430), mex-gr035 (260 MB), vex-em081 (26 MB),
             vgosdb (16 MB), plan (4 MB: spacecraft list, station catalogue;
             the calibrator catalogue is bundled)
-Resources:  de440s de440 de440t de442s de442 de430 de421 de405, leap-seconds, finals,
+Resources:  de440s de440 de440t de442s de442 de432s de430 de421 de405, leap-seconds, finals,
             c04, c04-14, c04-08, c04-05, gpt3, mar099s, earthstns, naif0012, sched-locations
 
 Examples:
