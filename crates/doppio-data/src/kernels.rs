@@ -15,13 +15,14 @@ const NAIF: &str = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels";
 const SSD: &str = "https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp";
 
 /// Names accepted by [`de`].
-pub const DE_NAMES: [&str; 8] = ["de440s", "de440", "de440t", "de442s", "de442", "de430", "de421", "de405"];
+pub const DE_NAMES: [&str; 9] = ["de440s", "de440", "de440t", "de442s", "de442", "de432s", "de430", "de421", "de405"];
 
 /// A JPL planetary ephemeris as an SPK file (TDB, ICRF axes, km and km/s inside).
 ///
 /// * `de440s` (32.7 MB, 1849-2150): the default. `de440` (120 MB, 1549-2650): same, longer.
 /// * `de440t` (153 MB): de440 plus TT-TDB at the geocentre (body 1000000001 wrt 1000000000).
 /// * `de442s`, `de442`: the 2024 update of DE440.
+/// * `de432s` (10.9 MB, 1950-2050) for reproducing observations reduced with that kernel.
 /// * `de430` (120 MB), `de421` (16.8 MB), `de405` (10.9 MB, 1950-2050, pre-N0052 `NAIF/DAF`
 ///   header): legacy, to reproduce old results. DE405 is what ESOC orbits of MEX/VEX are
 ///   consistent with and what pypride used by default until 2016. Never mix barycentric vectors
@@ -30,7 +31,7 @@ pub fn de(name: &str) -> Result<Resource> {
     let file = format!("{name}.bsp");
     let planets = format!("{NAIF}/spk/planets");
     let url = match name {
-        "de440s" | "de440" | "de442s" | "de442" | "de430" => format!("{planets}/{file}"),
+        "de440s" | "de440" | "de442s" | "de442" | "de432s" | "de430" => format!("{planets}/{file}"),
         "de421" | "de405" => format!("{planets}/a_old_versions/{file}"),
         "de440t" => format!("{SSD}/{file}"),
         _ => return Err(Error::Missing(format!("planetary ephemeris {name:?} (known: {DE_NAMES:?})"))),

@@ -439,6 +439,8 @@ fn an_empty_store_says_what_to_fetch() {
     let unpacked = |l: &str| l.contains("vmf3/gpt3_5.grd") && l.contains("bundled: unpacked");
     assert!(fetch.out.lines().any(unpacked), "{}", fetch.out);
     assert!(fetch.err.contains("offline"), "{}", fetch.err);
+    let kernel = expect(3, &["data", "fetch", "de432s", "--data-dir", store, "--offline"]);
+    assert!(kernel.out.contains("kernels/de432s.bsp"), "{}", kernel.out);
     // and a run names the first file it misses, with its URL and what to do
     let run = expect(3, &["delay", &sample("em081c.vex"), "--data-dir", store, "--offline"]);
     assert!(run.err.contains("leap-seconds.list") && run.err.contains("https://"), "{}", run.err);
