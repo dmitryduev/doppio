@@ -503,16 +503,23 @@ Below the horizon troposphere and ionosphere are null and count as zero: filter 
 
 ### doppler
 
-Rows exist for the scans on near-field targets, at the UTC of reception (mid-count). The link is
+For delay and Doppler rows, Doppio selects the VEX `$CLOCK` entry valid at the row UTC,
+including during a scan and in padded intervals. At a change the new entry applies. A count may
+start or end at a clock change. It fails if the rate changes or the offset jumps inside the
+count at reception or, for a two-way link, at transmission. Shorten the count or use
+instantaneous predictions.
+
+Doppler rows exist for the scans on near-field targets, at the UTC of reception (mid-count). The link is
 one of:
 
 * `--uplink TABLE`: two-/three-way from an uplink history, one line per ramp (start and stop in
   station UTC, f0 [Hz], rate [Hz/s], station; pypride's `ramp.<sc>` layout). The station whose
   ramp covers the transmission epoch transmits; an epoch no uplink reaches has no row.
 * `--uplink HZ --tx STATION`: a constant uplink from one station. Where that station is the
-  receiver of a row the link is two-way: one frequency standard generates the uplink and measures
-  the downlink, so the station's VEX `$CLOCK` rate cancels. In a three-way row the receiver's
-  rate shifts the prediction by -y f (3.9 mHz for Hartebeesthoek in GR035).
+  receiver, Doppio uses the same station's VEX clock at the solved transmission and reception
+  epochs. Its rate cancels only if it is unchanged between them. For a distinct transmitter the
+  ramp defines its frequency and only the receiver's VEX rate shifts the prediction by −y f
+  (3.9 mHz for Hartebeesthoek in GR035).
 * `--downlink HZ`: one-way, the proper frequency the spacecraft transmits.
 
 `--turnaround` is the transponder ratio (default `880/749`, X/X); `--count T` gives the mean
