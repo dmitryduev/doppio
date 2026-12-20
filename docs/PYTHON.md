@@ -378,7 +378,7 @@ have no VEX clock model.
 
 The functions of this section are `doppio::library`, `doppio::plan` and `doppio::proposals` as
 plain Python data: dicts and lists in, dicts and lists out, through the JSON form the Rust types
-have. They are what an agent (or a notebook) plans with; `docs/AGENT.md` shows the whole loop and
+have. They are what an agent (or a notebook) plans with; `docs/AGENT-PLANNING.md` shows the whole loop and
 `examples/agent_plan.py` is a program that runs it.
 
 Two vocabularies meet here, and the names say which is which:

@@ -14,7 +14,7 @@ Open the HTML file locally. Hover, touch or focus the plot and use the arrow key
 
 ![Browser export of the N24L2 outer LL product on Cm–De](benchmarks/affogato-monitor-ui.png)
 
-*Outer LL with CALC delays and [CPU reference correction](N24L2-REFERENCE.md). SFXC returned SNR 30.357402 at lag +1. The display rounds the FX value of 30.357403 to 30.36.*
+*Outer LL with Doppio's own delays and zero clocks on the CPU: SNR 45.96 at lag +1 in 4.24 s for two seconds of data. The export is of [the run in the terminal picture](USE-CASES.md#correlate-and-watch-the-fringe). With CALC delays and [CPU reference correction](N24L2-REFERENCE.md) the same product gives 30.357403 and matches SFXC to seven digits.*
 
 ## In a local MCP client
 

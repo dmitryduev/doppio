@@ -4,6 +4,9 @@ What is left at the bottom of the cup. The [README](../README.md) says what dopp
 it; this page holds what you want to know before you rely on it: what changed since pypride, what is
 missing, where the data comes from, how the code is laid out and how to build it yourself.
 
+- [Why it exists](#why-it-exists)
+- [Three ways in, at length](#three-ways-in-at-length)
+- [Upgrading to 0.3.0](#upgrading-to-030)
 - [Building from source](#building-from-source)
 - [What ships, what is downloaded](#what-ships-what-is-downloaded)
 - [Data and provenance](#data-and-provenance)
@@ -12,10 +15,136 @@ missing, where the data comes from, how the code is laid out and how to build it
 - [Status and known gaps](#status-and-known-gaps)
 - [Where the README's timings come from](#where-the-readmes-timings-come-from)
 
-Elsewhere: [command line](CLI.md), [Python](PYTHON.md), [crema](../crates/doppio-tui/README.md),
+Elsewhere: [what you can do with it](USE-CASES.md), [command line](CLI.md), [Python](PYTHON.md), [crema](../crates/doppio-tui/README.md),
 [verification](VERIFICATION.md), [agents](AGENT.md), [architecture](ARCHITECTURE.md),
 [what comes from where](../REFERENCES.md), [releasing](RELEASING.md),
 [contributing](../CONTRIBUTING.md).
+
+## Why it exists
+
+The two papers written with pypride (Duev et al. 2012 and 2016) each report the spacecraft about 1 mas
+off its a priori position, a one-euro coin seen from about 4800 km, and neither explains why. I rewrote
+the whole thing to find out whether that was a bug.
+
+- **Mars Express, 2016: not a bug of the delay model, as far as it can be reconstructed.** Two a
+  priori inputs of the time, the DE405 ephemeris and the calibrator's catalogue position, reproduce the
+  offset to 0.2-0.5 mas.
+- **Venus Express, 2012: 1.3 mas in declination, still not explained.** Rewriting it in Rust does not
+  explain Venus. [The suspects](VERIFICATION.md).
+- **Found on the way: 33 places** where pypride deviated from the current model or used an input that has
+  since been superseded. Each is measured and kept behind a switch that brings it back, so that old
+  results can be re-derived term by term.
+
+```
+$ doppio museum double-shapiro
+double-shapiro
+  Gravitational delay of all bodies but the Earth counted twice in the near-field (Moyer) delay
+  affects   delay
+  pypride   vintlib.py:16923 (also 16561, 16894-16910)
+  measured  +-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
+  enable    --legacy double-shapiro   or   [legacy] enable = ["double-shapiro"] in the configuration
+```
+
+Line 16923. It was a long PhD.
+
+## Three ways in, at length
+
+**`doppio`, to compute.** It takes a schedule (a VEX file). Yours will do; the samples are in the
+repository:
+
+```
+git clone https://github.com/dmitryduev/doppio && cd doppio
+VEX=crates/doppio-io/tests/data                          # GR035.vix, em081c.vex, ramp.mex, ...
+doppio data fetch $VEX/GR035.vix --spacecraft mex        # optional: ahead of time, what the run would fetch anyway
+doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh,Ur --step 30 \
+       --spacecraft mex --near-field 'M36*,MEXFLYBY'
+```
+
+```
+                    utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2013-12-28T22:49:30.000  No0122  Ur       J1232-0224  -0.013791912954560     9376.1     247.6       6.1        -6.03   40.303
+2013-12-28T22:50:00.000  No0122  Ur       J1232-0224  -0.013804029756465     9367.9     247.5       6.1        -6.03   40.346
+...
+GR035: 20 delays (10 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+...
+```
+
+`--spacecraft mex` loads the orbit of the ESA mission; `--near-field` says which sources of the schedule
+are the spacecraft. In GR035, `--near-field @target` also works because all sources marked
+`source_type = target` are Mars Express. Leave both
+out and Mars Express is promoted to a quasar, with a note only because this schedule marks its targets;
+the silence for one that does not is on the list of known gaps. A station that neither the builtin
+catalogue nor the fetched one of SCHED has runs on its VEX coordinates, an antenna without a known
+mount on the mount of the VEX file, and the run says so. Doppler, SFXC tables, Parquet with
+provenance and `--json` on everything:
+[docs/CLI.md](CLI.md), every command with its real output.
+
+**`crema`, to look.** The picture at the top is this command:
+
+```
+crema $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' --uplink $VEX/ramp.mex
+```
+
+It has nine screens, mission control and the museum among them. Without a file `crema` browses the
+spacecraft and the stations, and its Plan tab is `doppio plan` in pictures. `?` explains a screen, `q` quits.
+
+| ![crema, the orrery: the inner solar system on 2013-12-29](../crates/doppio-tui/docs/orrery.svg) | ![crema, the solar-system view about Mars: the orbit of Mars Express](../crates/doppio-tui/docs/explore-solar-orbit.svg) |
+|---|---|
+| The inner solar system on the day: Mars 11.6 light-minutes from Earth | The orbit of Mars Express about Mars, 7 hours a lap, to scale |
+| ![crema, the sky around JUICE with calibrators and its track over four days](../crates/doppio-tui/docs/explore-juice-sky.svg) | ![crema, the uv-plane: coverage of GR035 and its dirty beam](../crates/doppio-tui/docs/uv.svg) |
+| The sky around JUICE: calibrators of the RFC, 3C 279 under two degrees away | The uv coverage of GR035 on Mars Express and the beam it makes, 0.83 × 0.65 mas |
+
+The rest of the gallery, every screen with its keys: [crates/doppio-tui/README.md](../crates/doppio-tui/README.md).
+
+**`import doppio`, to script.** This runs from the plain install and fetches what it needs (for this
+fly-by about 100 MB, and 19 s the first time):
+
+```python
+import doppio
+
+config = {"spacecraft": [{"name": "mex", "mission": "mex"}]}
+ctx = doppio.Context(config, start="2013-12-28T17:40:00", stop="2013-12-29T18:30:00")
+
+d = ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
+print(d.total, d.geometric, d.troposphere, d.ionosphere, d.axis_offset)   # seconds, each term separate
+
+f = ctx.doppler("HARTRAO", "mex", "2013-12-29T02:00:00", uplink=7_166_445_042.992,
+                turnaround=880 / 749, tx="NWNORCIA", count=10.0)
+print(f.frequency, f.frequency - f.vacuum)                                # Hz
+```
+
+Whole experiments come back as Arrow tables, and every number is the Rust pipeline's:
+[docs/PYTHON.md](PYTHON.md).
+
+**Agents.** Use the [LLM guide](AGENT.md) to find the command for a job, to
+[propose observations](AGENT-PLANNING.md) for review in `crema` or to
+[work with recordings](AGENT.md#correlate-recordings). Keep the JSON report for analysis. Follow
+progress in a terminal, an offline HTML snapshot or a [local MCP App](AFFOGATO.md).
+
+The first `doppio plan` of the README fetches 65 MB: the planetary ephemeris, Earth orientation and
+leap seconds (42 MB; `doppio data fetch core` gets them ahead of time), the orbit of JUICE and a table
+of antenna sensitivities. Positions of stations, sources and calibrators ship inside.
+
+Six ESA missions load by name (`--spacecraft mex`, `vex`, `juice`, `mpo`, `tgo`, `rosetta`); any other
+orbit (SPICE kernels, a Horizons table, a CCSDS OEM file) is a `[[spacecraft]]` table in the
+configuration. `doppio plan` knows 31 spacecraft and takes anything JPL Horizons has. An uplink antenna
+the catalogue lacks (DSS-53, -54 and -55 at Madrid, say) comes from a SPICE station kernel:
+`[stations] kernels = ["earthstns"]`.
+
+Parquet files and SFXC tables record every data file that went into them, with its SHA-256 and, for what
+doppio downloaded, its URL. Ten years from now "which ephemeris was that" will have an answer. For the
+2016 paper it had to be inferred.
+
+Coming from pypride: VEX goes in; Parquet, JSON, SFXC `.del` tables and VEX come out. pypride's text
+products are not written, and `--legacy all` switches all 33 defects back on (pypride as its public
+history has it, not a replay of a particular run).
+
+## Upgrading to 0.3.0
+
+The u, v and w columns in SFXC `.del` files now match the sign of
+SFXC's own generator. Remove any sign reversal you applied to those files. Parquet and library
+UVW values keep their previous convention. Doppler phase correction is opt-in. See the
+[SFXC guide](https://github.com/dmitryduev/doppio/blob/v0.3.0/docs/CLI.md#4-the-delay-tables-for-sfxc).
 
 ## Building from source
 
