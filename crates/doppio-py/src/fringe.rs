@@ -6,9 +6,9 @@ use std::sync::Arc;
 use arrow_array::{ArrayIterator, ArrayRef, RecordBatch, StructArray};
 use arrow_schema::Field;
 use doppio::doppio_core::{Epoch, Utc};
-use doppio::doppio_fringe::Peak;
 use doppio::doppio_fringe::flag::Flagging;
 use doppio::doppio_fringe::legacy::FringeOptions;
+use doppio::doppio_fringe::{Peak, RateSearch};
 use doppio::fringe::{BaselineFringes, FringeProvenance, fringe_baseline, read_spectra, write_fringe_parquet};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -109,10 +109,11 @@ fn as_struct(batch: &RecordBatch) -> (Arc<Field>, ArrayRef) {
 /// against the scans of `experiment`. `peak` is "parabola" or "poly9"; `flagging` "robust" or "none"
 /// [default: robust; frifit's with the defect `flag-tenth`]; `detection` is the height a lag peak
 /// needs above its background, in robust standard deviations, to count as a fringe [default: 7; 0,
-/// which keeps every peak, with the defect `no-detection-limit`]; `frifit` switches frifit defects
-/// back on (ids, or ["all"]).
+/// which keeps every peak, with the defect `no-detection-limit`]; `rate_search` ("auto", "always" or
+/// "never") looks for the fringe rate of a scan and removes it before averaging [default: auto;
+/// never with that defect]; `frifit` switches frifit defects back on (ids, or ["all"]).
 #[pyfunction]
-#[pyo3(signature = (spectra, experiment, st1, st2, source, *, bandwidth=16e6, n_av=20, peak="parabola", flagging=None, detection=None, frifit=vec![]))]
+#[pyo3(signature = (spectra, experiment, st1, st2, source, *, bandwidth=16e6, n_av=20, peak="parabola", flagging=None, detection=None, rate_search=None, frifit=vec![]))]
 #[allow(clippy::too_many_arguments)]
 pub fn fringe(
     py: Python,
@@ -126,6 +127,7 @@ pub fn fringe(
     peak: &str,
     flagging: Option<&str>,
     detection: Option<f64>,
+    rate_search: Option<&str>,
     frifit: Vec<String>,
 ) -> PyResult<FringeTable> {
     let mut opt = FringeOptions::default();
@@ -146,6 +148,14 @@ pub fn fringe(
             return Err(PyValueError::new_err(format!("detection {limit}: zero or a positive number")));
         }
         opt.min_detection = limit;
+    }
+    if let Some(when) = rate_search {
+        opt.fit.rate_search = match when {
+            "auto" => RateSearch::Auto,
+            "always" => RateSearch::Always,
+            "never" => RateSearch::Never,
+            _ => return Err(PyValueError::new_err(format!("rate_search {when:?}: auto, always or never"))),
+        };
     }
     if let Some(f) = flagging {
         opt.flagging = match f {

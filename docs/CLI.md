@@ -1050,10 +1050,10 @@ calibrator of GR035 that is in the repository.
 
 ```
 $ doppio fringe crates/doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5 --vex $VEX/GR035.vix -n 3
-                    utc  scan    delay[ns]  phase[rad]  connected[rad]   snr  detection  interval[s]
-2013-12-28T22:42:12.999  No0119    -22.494      2.4696          2.4696  22.3       30.0         20.0
-2013-12-28T22:42:32.999  No0119    -24.179      2.7043          2.7043  15.2       20.7         20.0
-2013-12-28T22:42:52.999  No0119    -20.969      2.6596          2.6596  22.8       26.6         20.0
+                    utc  scan    delay[ns]  phase[rad]  connected[rad]   snr  detection  rate[Hz]  interval[s]
+2013-12-28T22:42:12.999  No0119    -22.494      2.4696          2.4696  22.3       30.0   0.00000         20.0
+2013-12-28T22:42:32.999  No0119    -24.179      2.7043          2.7043  15.2       20.7   0.00000         20.0
+2013-12-28T22:42:52.999  No0119    -20.969      2.6596          2.6596  22.8       26.6   0.00000         20.0
 T6Zc.CAL5.sub5: T6-Zc CAL5, 2 scans, 10 fringes (0 flagged, 0 of them not detected), 0 scans skipped, 0 spectra outside scans, 0.00 s
 ```
 
@@ -1075,9 +1075,17 @@ What the numbers are, and how far they hold:
   deviations of the lag amplitudes away from it; a fringe below `--detection` (7) is flagged as not
   detected, and takes no part in the flagging and the phase connection. Noise alone gives about
   3.5 and stays below 7; `snr`, frifit's measure of how sharp the peak is, passes 7 in one noise
-  interval in twelve. The usual cause of a source that is there and not detected is a fringe that
-  turns within the averaging interval: fewer spectra per fringe (`--n-av`), or a better delay model
-  in the correlator.
+  interval in twelve.
+* **Fringe rate.** Averaging loses a fringe that turns within the averaging time: at 0.04 Hz
+  nothing is left after 26 s. Where a scan has an interval that is not detected, the fit first
+  looks for the fringe rate of the scan (the lag transform of every spectrum, Fourier transformed
+  along time), turns the spectra back by it about the mean epoch of the scan and fits them again;
+  the rate is kept if its peak is significant and more intervals are detected with it. `rate` is
+  what was removed, 0 where nothing was, and `phase` is what is left after it. Scans whose fringes
+  are all detected are not touched, so nothing changes for them. `--rate-search always` searches
+  every scan, `never` none. The search covers half a turn per spectrum either way and returns a
+  faster fringe aliased; a delay outside the lag window stays out of reach. What a rate means is
+  for the reader: a clock rate shows on every source, an error of the delay model on one.
 * **Flagging** drops points more than 5 robust standard deviations off a smooth curve. The curve is
   a least-squares fit, so in a run of fewer than about 20 points an outlier at an end of the series
   or next to a scan gap can survive, whatever its size (`crates/doppio-fringe/src/flag.rs`).
@@ -1090,7 +1098,8 @@ What the numbers are, and how far they hold:
 (`doppio.fringe.provenance`; the VEX file is not recorded); `--txt DIR` writes frifit's `.delay.txt`
 and `.phase.txt`. Both name their files after the directory, so two directories of the same name
 (frifit's `noion/` and `yesion/`) are refused in one call. The defaults differ from frifit in two
-places that change numbers: the detection limit (frifit took every lag peak for a fringe), the
+places that change numbers: the detection limit and the rate search (frifit took every lag peak for
+a fringe and averaged the spectra as they came), the
 flagging (frifit dropped the lowest tenth of a one-class SVM's decision values, outliers or not),
 and the connected phase, which is the measured one plus whole turns (frifit reported the Kalman
 filter's state). `--frifit all` or `--frifit ID,...` switches
