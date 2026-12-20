@@ -67,6 +67,11 @@ pub struct Fringe {
     /// Outlier flagging [default: robust; frifit's with --frifit all or flag-tenth]
     #[arg(long, value_enum)]
     flagging: Option<FlagArg>,
+    /// Flag fringes whose peak stands fewer than this many robust standard deviations above the
+    /// lag background as not detected; 0 keeps all [default: 7; 0 with --frifit all or
+    /// no-detection-limit]
+    #[arg(long, value_name = "SIGMA", value_parser = not_negative)]
+    detection: Option<f64>,
     /// Switch frifit defects back on: ids (see --frifit-list), or `all`
     #[arg(long, value_delimiter = ',', value_name = "ID")]
     frifit: Vec<String>,
@@ -82,6 +87,14 @@ pub struct Fringe {
     /// Rows to print per directory when neither --output nor --json is given (0 = all)
     #[arg(short = 'n', long, default_value_t = 20, value_name = "N")]
     rows: usize,
+}
+
+fn not_negative(text: &str) -> Result<f64, String> {
+    match text.trim().parse::<f64>() {
+        Ok(x) if x.is_finite() && x >= 0.0 => Ok(x),
+        Ok(x) => Err(format!("{x} is not zero or a positive number")),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// Baseline and source from a frifit-style name: `T6Zc.MEX.sub5`.
@@ -131,6 +144,9 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
         PeakArg::Parabola => Peak::Parabola,
         PeakArg::Poly9 => Peak::Poly9,
     };
+    if let Some(limit) = args.detection {
+        opt.min_detection = limit;
+    }
     if let Some(f) = args.flagging {
         opt.flagging = match f {
             FlagArg::Robust => Flagging::default(),
@@ -180,11 +196,12 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
         if global.json {
             output::json_lines(&mut out, &table)?;
         } else if args.output.is_none() {
-            let show: [Show; 5] = [
+            let show: [Show; 6] = [
                 ("delay", "delay[ns]", 1e9, 3),
                 ("phase", "phase[rad]", 1.0, 4),
                 ("phase_connected", "connected[rad]", 1.0, 4),
                 ("snr", "snr", 1.0, 1),
+                ("detection", "detection", 1.0, 1),
                 ("interval", "interval[s]", 1.0, 1),
             ];
             output::human(&mut out, &table, &show, args.rows)?;
@@ -193,16 +210,25 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
         if !global.quiet {
             let flagged = b.keep.iter().filter(|k| !**k).count();
             eprintln!(
-                "{stem}: {st1}-{st2} {source}, {} scans, {} fringes ({flagged} flagged), {} scans skipped, \
-                 {} spectra outside scans, {:.2} s",
+                "{stem}: {st1}-{st2} {source}, {} scans, {} fringes ({flagged} flagged, {} of them not detected), \
+                 {} scans skipped, {} spectra outside scans, {:.2} s",
                 b.scans.len(),
                 b.keep.len(),
+                b.undetected,
                 b.skipped.len(),
                 b.outside,
                 started.elapsed().as_secs_f64()
             );
             for (scan, why) in &b.skipped {
                 eprintln!("  skipped {scan}: {why}");
+            }
+            if b.undetected == b.keep.len() {
+                eprintln!(
+                    "  no fringe detected: no lag peak stands {} deviations above its background. A fringe that \
+                     turns within an averaging interval is lost: try a smaller --n-av, or spectra made with a \
+                     better delay model",
+                    opt.min_detection
+                );
             }
         }
     }

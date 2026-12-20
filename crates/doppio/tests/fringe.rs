@@ -12,6 +12,44 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// A scan of noise among scans with fringes: its lag peaks are flagged as not detected and carry
+/// no phase into the connection. frifit kept them (`no-detection-limit`).
+#[test]
+fn noise_is_not_a_fringe() {
+    let exp =
+        Experiment::parse(&std::fs::read_to_string(root().join("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
+    let (mut spec, _) =
+        fringe::read_spectra(root().join("doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5")).unwrap();
+    let clean = fringe::fringe_baseline(&spec, &exp, "T6", "Zc", "CAL5", &FringeOptions::default()).unwrap();
+    assert_eq!((clean.keep.len(), clean.undetected), (10, 0));
+    assert!(clean.keep.iter().all(|k| *k));
+    // the first scan (5 of the 10 fringes) replaced by noise of the size of its values
+    let rows = clean.scans[0].1.time_mjd.len() * FringeOptions::default().fit.n_av;
+    let size = spec.data.iter().map(|v| f64::from(v[0]).hypot(f64::from(v[1]))).sum::<f64>() / spec.data.len() as f64;
+    let mut seed = 3u64;
+    let mut uniform = move || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((seed >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+    };
+    for v in &mut spec.data[..rows * spec.nf] {
+        let (r, a) = (size * (-2.0 * uniform().ln()).sqrt(), 2.0 * std::f64::consts::PI * uniform());
+        *v = [(r * a.cos()) as f32, (r * a.sin()) as f32];
+    }
+    let b = fringe::fringe_baseline(&spec, &exp, "T6", "Zc", "CAL5", &FringeOptions::default()).unwrap();
+    assert_eq!(b.undetected, 5);
+    assert_eq!(b.keep, [false, false, false, false, false, true, true, true, true, true]);
+    assert!(b.connected[..5].iter().all(|c| c.is_nan()) && b.connected[5..].iter().all(|c| c.is_finite()));
+    assert_eq!(b.scans[1].1.delay, clean.scans[1].1.delay);
+    let table = b.table().unwrap();
+    assert!(table.column_by_name("detection").is_some());
+    // as frifit ran, every one of them is a fringe
+    let kept = FringeOptions { min_detection: 0.0, ..Default::default() };
+    let all = fringe::fringe_baseline(&spec, &exp, "T6", "Zc", "CAL5", &kept).unwrap();
+    assert_eq!(all.undetected, 0);
+    assert!(all.keep[..5].iter().any(|k| *k));
+    assert_eq!(FringeOptions::legacy().min_detection, 0.0);
+}
+
 #[test]
 fn fringe_baseline_reproduces_frifit_and_its_2015_files() {
     let fx: Value = serde_json::from_str(

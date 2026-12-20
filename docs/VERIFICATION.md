@@ -339,6 +339,7 @@ visibilities.
 
 | id | what frifit did | where |
 |---|---|---|
+| `no-detection-limit` | took every lag peak for a fringe, however low | `frilib.py:1586-1612` |
 | `flag-tenth` | flagged the lowest tenth of the SVM's decision values, outliers or not | `frilib.py:1834-1845` |
 | `kalman-state-phase` | reported the Kalman filter's state as the phase | `frilib.py:2023-2028` |
 | `peak-wrap` | a peak in lag 0 took its neighbour from the last lag | `frilib.py:193` |
@@ -346,8 +347,10 @@ visibilities.
 | `sigma-unweighted-radians` | least-squares errors unweighted, in radians instead of cycles | `solve.py:1687-1688` |
 | `gauss-sigma-third` | image errors: the fitted Gaussian width, a standard deviation, over 2 sqrt(2 ln 2) and over 3 | `solve.py:1773-1774` |
 
-The first three act in `doppio fringe`, the last three in the solve (`doppio_fringe::solve::solve_epoch`),
-which no command runs. A seventh defect has no id: without an offset window frifit's ambiguity search
+The first four act in `doppio fringe`, the last three in the solve (`doppio_fringe::solve::solve_epoch`),
+which no command runs. On the GR035 spectra every fringe is detected (the lowest `detection` is 20 on
+the quasars and over 400 on Mars Express, against a limit of 7), so the first changes nothing there. One
+more defect has no id: without an offset window frifit's ambiguity search
 searched nothing (`solve.py:2162`). It is `AmbiguityOptions::legacy_window_required`, reproduced by the
 oracle; an epoch's solution always passes a window, as frifit's GR035 call did.
 

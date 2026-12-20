@@ -22,6 +22,12 @@
 //! SNR: the peak height above, and in units of the scatter of, the lag amplitudes within `Nf/4` lags
 //! of the peak with the `Nf/12` lags nearest to it left out, after a 6th-order Chebyshev fit to them.
 //! The noise window wraps around the FFT boundary to retain both sides of an edge peak.
+//!
+//! That SNR is frifit's and says how sharp a fringe is. It is no detection test: the peak is the
+//! highest of all lags and the scatter comes from the few around it, so noise alone has a median
+//! near 4 and exceeds 7 once in twelve fringes and 12 now and then. [`ScanFit::detection`] is the
+//! test: the height of the peak above the median lag amplitude, in robust standard deviations of
+//! all lag amplitudes away from the peak. Noise alone gives about 3.5 and stays below 7.
 
 use crate::num::{self, chebval};
 use doppio_core::{Error, Result};
@@ -109,6 +115,10 @@ pub struct ScanFit {
     pub phase: Vec<f64>,
     /// SNR of the second (final) fringe.
     pub snr: Vec<f64>,
+    /// Height of the final fringe peak above the median lag amplitude, in robust standard deviations
+    /// (1.4826 MAD) of the lag amplitudes more than two lags from the peak. See the module
+    /// documentation; [`DETECTION_LIMIT`] is the default limit.
+    pub detection: Vec<f64>,
     /// First delay [lag] and its SNR.
     pub delay1_lag: Vec<f64>,
     pub snr1: Vec<f64>,
@@ -155,6 +165,25 @@ fn find_peak(s: &[f64], peak: Peak, legacy_wrap: bool) -> Result<(usize, f64, f6
         }
     };
     Ok((j, pos, mx))
+}
+
+/// Below this [`ScanFit::detection`] a lag peak is taken for noise. With 512 lags noise alone
+/// reaches 7 in fewer than one fringe in ten thousand.
+pub const DETECTION_LIMIT: f64 = 7.0;
+
+/// Peak `s[lmax]` above the median of the lags more than `guard` from it (the lag axis is periodic),
+/// in units of 1.4826 times their median absolute deviation. A background without scatter (a
+/// noise-free line) gives 0 for a peak that does not stand out and `f64::MAX` for one that does.
+fn detection(s: &[f64], lmax: usize, guard: usize) -> f64 {
+    let n = s.len();
+    let far: Vec<f64> = (0..n).filter(|&i| i.abs_diff(lmax).min(n - i.abs_diff(lmax)) > guard).map(|i| s[i]).collect();
+    if far.len() < 8 {
+        return 0.0;
+    }
+    let med = num::median(&far);
+    let mad = num::median(&far.iter().map(|v| (v - med).abs()).collect::<Vec<_>>());
+    let height = s[lmax] - med;
+    if height <= 0.0 { 0.0 } else { (height / (1.4826 * mad)).min(f64::MAX) }
 }
 
 /// `Fringe.GetSNR(data, lmax, spread, void)`.
@@ -286,6 +315,7 @@ pub fn fit_scan(spec: &Spectra, opt: &FitOptions) -> Result<ScanFit> {
         let d2 = pos2 - centre;
         out.delay2_lag.push(d2);
         out.snr.push(snr(&amp2, j2, spread, void)?);
+        out.detection.push(detection(&amp2, j2, 2 << opt.padd));
         // frifit adds the two delays in nanoseconds, each as lag * 1e9 / (2^padd B)
         out.delay.push((d1 * 1e9 / lag_rate + d2 * 1e9 / lag_rate) * 1e-9);
     }
@@ -343,6 +373,47 @@ mod tests {
             let dp = (p - phi).rem_euclid(2.0 * std::f64::consts::PI);
             assert!(dp.min(2.0 * std::f64::consts::PI - dp) < 0.1, "phase {p}");
         }
+    }
+
+    /// Noise alone: frifit's SNR passes 7 in some intervals, the detection measure in none. A fringe
+    /// half the noise per channel and integration is detected in every interval, at its delay.
+    #[test]
+    fn detection_tells_noise_from_a_fringe() {
+        let (nf, nt, bw, tau) = (256usize, 4000usize, 16e6, 37.3e-9);
+        let spectra = |amplitude: f64| {
+            let mut seed = 7u64;
+            let mut uniform = move || {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                ((seed >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+            };
+            let mut data = Vec::with_capacity(nf * nt);
+            for _ in 0..nt {
+                for k in 0..nf {
+                    let (r, a) = ((-2.0 * uniform().ln()).sqrt(), 2.0 * std::f64::consts::PI * uniform());
+                    let arg = 2.0 * std::f64::consts::PI * (k as f64 * bw / nf as f64) * tau + 0.7;
+                    data.push([
+                        (amplitude * arg.cos() + r * a.cos()) as f32,
+                        (amplitude * arg.sin() + r * a.sin()) as f32,
+                    ]);
+                }
+            }
+            let time_mjd = (0..nt).map(|i| 56654.0 + (i as f64 + 0.5) / 86400.0).collect();
+            fit_scan(&Spectra { time_mjd, weight: vec![1.0; nt], nf, data }, &FitOptions::default()).unwrap()
+        };
+        let noise = spectra(0.0);
+        assert_eq!(noise.detection.len(), 200);
+        let highest = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        assert!(highest(&noise.detection) < DETECTION_LIMIT, "{}", highest(&noise.detection));
+        assert!(noise.snr.iter().filter(|s| **s > DETECTION_LIMIT).count() >= 5, "{}", highest(&noise.snr));
+        let fringe = spectra(0.5);
+        for (d, s) in fringe.delay.iter().zip(&fringe.detection) {
+            assert!(*s > DETECTION_LIMIT && (d - tau).abs() < 8e-9, "detection {s}, delay {d}");
+        }
+        let mean = fringe.delay.iter().sum::<f64>() / fringe.delay.len() as f64;
+        assert!((mean - tau).abs() < 0.3e-9, "{mean}");
+        // a line without noise: the lag amplitudes are level, no peak stands out, and nothing is detected
+        let level = vec![1.0; 512];
+        assert_eq!(detection(&level, 256, 4), 0.0);
     }
 
     /// Largest error [lag] of the fitted delay over noise-free spectra delayed by -1 to 1 lag.

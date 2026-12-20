@@ -122,9 +122,11 @@ pub struct BaselineFringes {
     pub skipped: Vec<(String, String)>,
     /// Spectra outside every scan of the baseline.
     pub outside: usize,
-    /// Per point of the fitted scans (in order): kept by flagging, and the phase connected across
-    /// scans [rad] (NaN where flagged).
+    /// Per point of the fitted scans (in order): detected and kept by flagging, and the phase
+    /// connected across scans [rad] (NaN where flagged).
     pub keep: Vec<bool>,
+    /// Points below the detection limit (they are among the flagged).
+    pub undetected: usize,
     pub connected: Vec<f64>,
 }
 
@@ -160,7 +162,19 @@ pub fn fringe_baseline(
             out.skipped.len()
         )));
     }
-    out.keep = flag::flag(&t, &d, opt.flagging)?;
+    // a lag peak of noise has a delay anywhere in the window: it must not shape the curve the
+    // flagging fits, nor carry a phase into the connection
+    let s: Vec<f64> = out.scans.iter().flat_map(|(_, f)| f.detection.iter().copied()).collect();
+    let seen: Vec<usize> = (0..t.len()).filter(|&i| s[i] >= opt.min_detection).collect();
+    out.undetected = t.len() - seen.len();
+    out.keep = vec![false; t.len()];
+    if !seen.is_empty() {
+        let ts: Vec<f64> = seen.iter().map(|&i| t[i]).collect();
+        let ds: Vec<f64> = seen.iter().map(|&i| d[i]).collect();
+        for (&i, k) in seen.iter().zip(flag::flag(&ts, &ds, opt.flagging)?) {
+            out.keep[i] = k;
+        }
+    }
     let idx: Vec<usize> = (0..t.len()).filter(|&i| out.keep[i]).collect();
     out.connected = vec![f64::NAN; t.len()];
     if idx.len() >= 3 {
@@ -176,11 +190,13 @@ pub fn fringe_baseline(
 impl BaselineFringes {
     /// One row per averaging interval: scan, UTC (`mjd`, `sec`), residual group delay [s], phase
     /// within the scan [rad], phase connected across scans [rad] (null where flagged), SNR,
-    /// interval [s], flagged.
+    /// detection (peak above the lag background, in its robust standard deviations), interval [s],
+    /// flagged (not detected, or an outlier).
     pub fn table(&self) -> Result<RecordBatch> {
         let mut scan = Vec::new();
         let (mut mjd, mut sec) = (Vec::new(), Vec::new());
         let (mut delay, mut phase, mut snr, mut interval) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut detection = Vec::new();
         for (name, f) in &self.scans {
             for i in 0..f.time_mjd.len() {
                 let e = Epoch::<Utc>::from_mjd(f.time_mjd[i]);
@@ -190,6 +206,7 @@ impl BaselineFringes {
                 delay.push(f.delay[i]);
                 phase.push(f.phase[i]);
                 snr.push(f.snr[i]);
+                detection.push(f.detection[i]);
                 interval.push(f.interval);
             }
         }
@@ -207,6 +224,7 @@ impl BaselineFringes {
             Field::new("phase", DataType::Float64, false),
             Field::new("phase_connected", DataType::Float64, true),
             Field::new("snr", DataType::Float64, false),
+            Field::new("detection", DataType::Float64, false),
             Field::new("interval", DataType::Float64, false),
             Field::new("flagged", DataType::Boolean, false),
         ];
@@ -218,6 +236,7 @@ impl BaselineFringes {
             Arc::new(Float64Array::from(phase)),
             Arc::new(connected),
             Arc::new(Float64Array::from(snr)),
+            Arc::new(Float64Array::from(detection)),
             Arc::new(Float64Array::from(interval)),
             Arc::new(flagged),
         ];
