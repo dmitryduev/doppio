@@ -444,7 +444,11 @@ fn an_empty_store_says_what_to_fetch() {
     // and a run names the first file it misses, with its URL and what to do
     let run = expect(3, &["delay", &sample("em081c.vex"), "--data-dir", store, "--offline"]);
     assert!(run.err.contains("leap-seconds.list") && run.err.contains("https://"), "{}", run.err);
-    assert!(run.err.contains("hint: `doppio data fetch <VEX>`"), "{}", run.err);
+    assert!(
+        run.err.contains("hint: `doppio data fetch <VEX>` with the same --config, --spacecraft and --legacy"),
+        "{}",
+        run.err
+    );
     // a negative NAIF id is a spacecraft, not an option: what is missing is its orbit (3), and
     // `data refresh` gets as far as the store
     let plan = ["plan", "-41", "--stations", "Hh", "--from", "2013-12-28T22:00", "--to", "2013-12-29T06:00"];

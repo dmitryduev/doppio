@@ -232,8 +232,9 @@ pub fn exit_code(e: &anyhow::Error) -> u8 {
 fn hint(e: &anyhow::Error) -> Option<&'static str> {
     match e.chain().find_map(|c| c.downcast_ref::<Error>())? {
         Error::Missing(m) if m.contains("data store") => Some(
-            "`doppio data fetch <VEX>` with the same options (and network) fetches what a run needs; \
-             `doppio data ls` shows what the store holds",
+            "`doppio data fetch <VEX>` with the same --config, --spacecraft and --legacy, and none of the \
+             command's own options, fetches what a run needs (over the network); `doppio data ls` shows what \
+             the store holds",
         ),
         Error::Missing(m) if m.starts_with("station") => Some(
             "`doppio info station` lists the catalogue; in the configuration, map another name with \

@@ -16,3 +16,4 @@
 - Keep the last valid Affogato spectrum visible after a damaged event, flag the skipped record and resume reading the live stream. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/56)
 - Verify that paired SFXC comparisons use the same schedules, station clocks, recording metadata and products even when both file hashes match. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/57)
 - Delay and Doppler tables now honor VEX clock changes within a scan and during a two-way signal's round trip. Counts that straddle a clock change report an error. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/48)
+- The hint after a file missing from the data store names the options `doppio data fetch` takes. It said 'the same options', and `data fetch` refuses a product command's own, such as `--near-field`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/61)
