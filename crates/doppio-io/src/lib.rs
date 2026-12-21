@@ -14,6 +14,7 @@
 //! | [`odf`] | DSN Orbit Data File (TRK-2-18): Doppler observables and ramp groups | read |
 //! | [`mars_l2`] | ESA MaRS / VeRa level-2 closed-loop Doppler tables | read |
 //! | [`fdets`] | PRIDE SDtracker frequency detections (`Fdets.*.txt`) | read |
+//! | [`idi`] | FITS-IDI correlator output: visibilities and the correlator's delay model | read + write |
 //! | [`npy`] | NumPy `.npy` arrays (spectra for the fringe fitter) | read |
 //! | [`text`] | sign-safe sexagesimal angles | parse + format |
 //!
@@ -25,6 +26,7 @@ pub mod baseband;
 pub mod del;
 pub mod experiment;
 pub mod fdets;
+pub mod idi;
 pub mod mars_l2;
 pub mod npy;
 pub mod odf;
@@ -38,6 +40,7 @@ pub mod vex_write;
 pub use del::{DelFormat, DelScan, DelTable};
 pub use experiment::{ClockRateUnit, Experiment};
 pub use fdets::Fdets;
+pub use idi::Idi;
 pub use mars_l2::MarsL2;
 pub use npy::Npy;
 pub use odf::Odf;

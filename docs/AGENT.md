@@ -58,7 +58,7 @@ in [what you can do with it](USE-CASES.md).
 | Is the spacecraft carrier there? | `doppio correlate tone VEX .. --spacecraft SC --near-field SC --uplink ..` | `integrations[].lines[]`: `residual_hz`, `corrected_snr`; `baselines[]`: `phase_rad`, `rate_hz`, `corrected_snr` | corrected SNR of 7 or more on every line and baseline; the controls |
 | Does it agree with SFXC? | `doppio correlate reference REF.cor R.json --source SRC --frequency N` | `comparisons[]`: `coherence`, `amplitude_ratio`, `phase_rad`, `doppio.lag`, `sfxc.lag` | same tables, clocks and time range in both runs |
 | Does the evidence hold together? | `python tools/check_correlator.py ..` | `status`, `checks[]`: `check`, `status`, `value`, `limit`, `reason` | exit 0 pass, 1 failed, 2 untested; report all three kinds |
-| What are the residual delays and phases? | `doppio fringe DIR --vex VEX --json` | per row: `delay`, `phase`, `phase_connected`, `snr`, `flagged` | one baseline per call; watch for phase jumps across gaps |
+| What are the residual delays and phases? | `doppio fringe DIR --vex VEX --json`, `doppio fringe FILE.FITS --json` | per row: `delay`, `phase`, `phase_connected`, `snr`, `flagged`; from FITS-IDI also `baseline`, `source`, `band` | a directory is one baseline; `--model doppio` fits a DiFX file against doppio's model (`model_shift`); watch for phase jumps across gaps |
 | What was an old result worth? | `doppio museum ID --json`, `--legacy ID` | `title`, `affects`, `effect`, `pypride` | `--legacy all` is pypride's public history, not a particular run |
 | What is in the store? | `doppio data ls`, `doppio data verify` | files, sizes, sources | `verify` exits 4 on a missing or changed file |
 

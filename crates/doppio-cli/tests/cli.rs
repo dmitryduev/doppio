@@ -248,6 +248,98 @@ fn fringe_writes_frifit_files_and_parquet() {
     assert!(twice.err.contains("same name"), "{}", twice.err);
 }
 
+/// `doppio fringe` on a FITS-IDI file made here: two antennas, one source, the second antenna
+/// 12 ns later than the correlator's model has it.
+#[test]
+fn fringe_reads_fits_idi() {
+    use doppio::doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities, write};
+    let rdate = Epoch::<Utc>::from_ymd(2020, 1, 2, 0.0);
+    let mut idi = Idi::new("DIFX", "SYNTH", rdate);
+    idi.stokes = vec![-1];
+    idi.n_chan = 64;
+    idi.bands = vec![Band { freq: 8.4e9, ch_width: 250e3, bandwidth: 16e6, sideband: 1 }];
+    let antenna = |no: i32, name: &str| Antenna {
+        no,
+        name: name.into(),
+        xyz: [0.0; 3],
+        velocity: [0.0; 3],
+        mount: 0,
+        axis_offset: 0.0,
+    };
+    idi.antennas = vec![antenna(1, "AA"), antenna(2, "BB")];
+    idi.sources = vec![Source { id: 1, name: "CAL".into(), ra: 1.0, dec: 0.5, equinox: "J2000".into() }];
+    let mut seed = 5u64;
+    let mut noise = move || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        0.2 * (((seed >> 11) as f64 + 0.5) / (1u64 << 53) as f64 - 0.5)
+    };
+    let spectrum = |noise: &mut dyn FnMut() -> f64| -> Vec<[f32; 2]> {
+        (0..64)
+            .map(|k| {
+                let (sin, cos) = (-std::f64::consts::TAU * (8.4e9 + 250e3 * f64::from(k)) * 12e-9).sin_cos();
+                [(cos + noise()) as f32, (sin + noise()) as f32]
+            })
+            .collect()
+    };
+    let vis = Visibilities {
+        stokes: -1,
+        n_band: 1,
+        n_chan: 64,
+        time: (0..60).map(|s| rdate.shift(3600.5 + f64::from(s))).collect(),
+        baseline: vec![(1, 2); 60],
+        source: vec![1; 60],
+        inttim: vec![1.0; 60],
+        weight: vec![1.0; 60],
+        data: (0..60).flat_map(|_| spectrum(&mut noise)).collect(),
+    };
+    let out = scratch("fringe-idi");
+    let file = out.join("synth.FITS");
+    std::fs::write(&file, write(&idi, &vis)).unwrap();
+    let file = path(&file);
+
+    // no schedule, no bandwidth: they are the file's
+    let run = expect(0, &["fringe", file, "--flagging", "none"]);
+    assert!(run.err.contains("synth.FITS: 60 of 60 visibilities, 1 scans, 1 bands of 64 channels"), "{}", run.err);
+    assert!(run.err.contains("synth.AABB.CAL.sub0: AA-BB CAL, 1 scans, 3 fringes (0 flagged"), "{}", run.err);
+    assert!(run.out.contains("AA-BB") && run.out.contains("No0001"), "{}", run.out);
+    let lines = expect(0, &["--json", "fringe", file, "--flagging", "none", "-q"]).out;
+    let rows: Vec<Value> = lines.lines().map(json).collect();
+    assert_eq!(rows.len(), 3);
+    for row in &rows {
+        assert_eq!(
+            (&row["baseline"], &row["source"], &row["band"]),
+            (&json("\"AA-BB\""), &json("\"CAL\""), &json("0"))
+        );
+        assert!((row["delay"].as_f64().unwrap() - 12e-9).abs() < 0.3e-9, "{row}");
+        assert!(row.get("model_shift").is_none());
+    }
+    expect(0, &["fringe", file, "-o", path(&out), "--txt", path(&out)]);
+    assert!(out.join("synth.AABB.CAL.sub0.parquet").is_file());
+    assert!(out.join("synth.AABB.CAL.sub0.delay.txt").is_file());
+    // sources that are one target are fitted under its name
+    let one = expect(0, &["fringe", file, "--near-field", "C*=probe", "--baseline", "bb-aa", "--band", "0"]);
+    assert!(one.err.contains("synth.AABB.probe.sub0: AA-BB probe"), "{}", one.err);
+    // what the file has not
+    assert!(expect(2, &["fringe", file, "--band", "1"]).err.contains("bands 0 to 0"));
+    assert!(expect(3, &["fringe", file, "--baseline", "AA-ZZ"]).err.contains("has AA, BB"));
+    assert!(expect(3, &["fringe", file, "--source", "MEX"]).err.contains("has CAL"));
+    assert!(expect(3, &["fringe", file, "--polarisation", "LL"]).err.contains("[-1]"));
+    expect(2, &["fringe", file, "--polarisation", "QQ"]);
+    // doppio's model needs the correlator's to leave: this file has none, which is said before
+    // any data is asked for
+    let bare = expect(3, &["fringe", file, "--model", "doppio"]);
+    assert!(bare.err.contains("INTERFEROMETER_MODEL"), "{}", bare.err);
+    // spectra directories have no model either, and need their schedule
+    let dir = format!("{}/../doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5", env!("CARGO_MANIFEST_DIR"));
+    let no_model = expect(2, &["fringe", &dir, "--vex", &sample("GR035.vix"), "--model", "doppio"]);
+    assert!(no_model.err.contains("FITS-IDI"), "{}", no_model.err);
+    assert!(expect(2, &["fringe", &dir]).err.contains("needs --vex"));
+    // a file that is something else
+    let other = out.join("not.FITS");
+    std::fs::write(&other, "SIMPLE").unwrap();
+    assert!(expect(2, &["fringe", path(&other)]).err.contains("not.FITS"));
+}
+
 #[test]
 fn museum_is_the_registry() {
     let listed = json(&expect(0, &["museum", "--json"]).out);
