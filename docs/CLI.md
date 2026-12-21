@@ -68,6 +68,8 @@ Commands:
   uvw       Baseline coordinates (u, v, w) of every station
   sfxc      The delay tables (.del) the SFXC correlator needs, one per station
   fringe    Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
+  image     Dirty image and beam of calibrated visibilities (UVFITS, FITS-IDI)
+  position  Position of a compact source from its visibilities, with statistical errors
   plan      Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
   info      Look things up: a station, a source, a solar-system body, a VEX experiment, a delay table
   museum    The legacy-defect registry: what pypride got wrong, and what each defect is worth
@@ -1150,6 +1152,106 @@ Not there yet: reading SFXC `.cor` output directly, and the astrometric solve on
 (it is in `doppio_fringe::solve`, checked on synthetic epochs: there is no multi-baseline data set
 to run it on).
 
+## image
+
+The dirty image and beam of calibrated visibilities: a UVFITS file of one source (what AIPS, Difmap
+and CASA write, and what surveys publish) or a FITS-IDI file. The block was captured on 2026-12-21
+with a release build on BL Lac at 15 GHz, the calibrated visibilities of the
+[MOJAVE](https://www.cv.nrao.edu/MOJAVE/) survey (VLBA, 2019-06-13; the file is not in the
+repository).
+
+```
+$ doppio image 2200+420.u.2019_06_13.uvf --npix 1024 --cell 0.1 -o bllac.fits
+source        2200+420  22h02m43.2913709s 42d16'39.979870"
+data          UVFITS, I, 9 antennas, 15.2399 to 15.4639 GHz, 2019-06-13T12:18:44.993 to 2019-06-14T11:08:34.997
+visibilities  44344 (64 flagged in the file), 9 scans, longest baseline 386.1 Mlambda
+image         1024 x 1024 pixels of 0.1000 mas, natural weighting, nufft
+beam          1.1655 x 0.6794 mas at -33.3 deg
+peak          1.4648 Jy/beam at east -0.0021, north -0.0060 mas
+rms           61.367 mJy/beam over the dirty image (sidelobes included); thermal 0.131 mJy/beam from the weights
+wrote bllac.fits
+2200+420.u.2019_06_13.uvf: imaged in 0.05 s
+```
+
+* **The image is dirty**: the Fourier transform of the weighted visibilities, normalised so that
+  a point source of S Jy peaks at S, with the sidelobes of the array in it. There is no
+  deconvolution yet. North is up and east to the left; `-o` and `--beam-output` write FITS images
+  (32-bit, `RA---SIN`/`DEC--SIN` about the phase centre, `BMAJ`/`BMIN`/`BPA`, the input's SHA-256
+  in `HISTORY`).
+* **Beam**: the elliptical Gaussian fitted to the main lobe of the dirty beam down to half its
+  maximum (FWHM; angle from north through east). Where the lobe has shoulders that is wider than
+  a fit to its top: the survey's beam for this file (Difmap) has a minor axis of 0.645 mas against
+  0.679 here, and a fit to the pixels above 0.9 gives 0.647.
+* **Weighting**: `natural` (the weights of the file), `uniform`, or `robust` with `--robust R`
+  (Briggs: -2 is close to uniform, 2 to natural). **Polarisation**: `I` is the mean of the two
+  parallel hands where both are valid, else the one that is; or one product (`RR`, `LL`, ...).
+* **How**: every visibility at every pixel for small sets (`--method direct`), else a non-uniform
+  FFT with the kernel of FINUFFT (`nufft`: tolerance 1e-9 in `f64`, 1e-5 with `--precision f32`).
+  `--cell` defaults to a sixth of the fringe spacing of the longest baseline; a cell too coarse
+  for the baselines is refused. No w-term: fields are a few arcseconds at most.
+* **Input.** UVFITS: every channel of every IF is one visibility at its own frequency. FITS-IDI:
+  the channels of a band are averaged, and the file needs `UU`/`VV`/`WW` columns; a file
+  straight from a correlator is not calibrated, and its image shows that. `--source` picks one of
+  several sources, `--band 0,1` some of the bands. Scans (for the bootstrap of `position`) end
+  where the data stop for three integrations (`--scan-gap S`).
+* **Signs.** A source `(l, m)` east and north of the phase centre has the visibility phase
+  `-2 pi (u l + v m)`, as in `doppio_fringe::solve`. AIPS-style files store `(u, v)` with the
+  other sign, so the reader negates them; with the wrong sign the jet of this source would point
+  north.
+* `--json`: one document with `input`, `image`, `beam`, `peak`, `rms_jy_per_beam`,
+  `noise_jy_per_beam` (thermal), `provenance`.
+
+The survey's own CLEAN image of this file has a beam of 1.163 x 0.645 mas at -33.8 deg, a peak of
+1.441 Jy/beam at the phase centre and a noise of 0.131 mJy/beam.
+
+Speed of the two inner steps (spreading the visibilities on the grid and reading them back), on
+an Apple M5 Pro with 18 threads, `cargo run --release -p doppio-image --example bench`:
+
+| visibilities | image | grid + degrid, f64 (1e-9) | f32 (1e-5) | preparing the points (f64, once) | one FFT, f64 |
+|---|---|---|---|---|---|
+| 1e5 | 1024 x 1024 | 0.003 s | 0.002 s | 0.001 s | 0.005 s |
+| 1e6 | 2048 x 2048 | 0.023 s | 0.008 s | 0.016 s | 0.021 s |
+| 1e7 | 4096 x 4096 | 0.196 s | 0.062 s | 0.212 s | 0.081 s |
+
+## position
+
+The position of a compact source, fitted to the visibilities themselves and not read off an image:
+a point source (offset east, offset north, flux density) or a circular Gaussian (`--model
+gaussian`), in double precision, started at the peak of the dirty image.
+
+```
+$ doppio position 2200+420.u.2019_06_13.uvf
+source        2200+420  22h02m43.2913709s 42d16'39.979870"
+data          UVFITS, I, 9 antennas, 15.2399 to 15.4639 GHz, 2019-06-13T12:18:44.993 to 2019-06-14T11:08:34.997
+visibilities  44344 (64 flagged in the file), 9 scans, longest baseline 386.1 Mlambda
+image         512 x 512 pixels of 0.0890 mas, natural weighting, nufft
+beam          1.1613 x 0.6756 mas at -33.3 deg
+model         point source
+offset east   -0.00044 mas  +- 0.00021 (Fisher), 0.00251 (bootstrap)
+offset north  -0.00525 mas  +- 0.00026 (Fisher), 0.00371 (bootstrap)
+error ellipse 0.00029 x 0.00016 mas at -33.8 deg (Fisher), 0.0039 x 0.0023 mas at 20.6 deg (bootstrap)
+position      22h02m43.29137084s 42d16'39.9798647"
+flux          1.4648 Jy  +- 0.0009 (Fisher), 0.0207 (bootstrap)
+chi2          reduced 42.605 with the weights of the file; the Fisher errors are scaled to 1
+one-sigma statistical errors; not in them: delay error times the separation from the calibrator, ionosphere, calibrator position and structure
+2200+420.u.2019_06_13.uvf: fitted in 0.11 s
+```
+
+* **Offsets** are `d RA cos Dec` and `d Dec` from the phase centre; `position` adds them to it.
+* **Two errors.** Fisher: the covariance of the fit with the weights scaled to a reduced chi^2 of
+  1, which is right for a point source in white noise. Bootstrap: the spread of the fit over
+  `--bootstrap N` resamplings of whole scans (`--seed`), which also sees what a scan has in
+  common. On white noise the two agree (tested to a factor 1.5). Here they differ twelvefold and
+  chi^2 is 43, because BL Lac has a jet and the model has none: believe the larger one.
+* **Statistical only.** For a phase-referenced target the larger part of the error is the
+  reference: delay-model error times the separation from the calibrator, the ionosphere, the
+  calibrator's position and structure. None of it is in these numbers, and nothing here
+  self-calibrates. (This file was self-calibrated by the survey, which puts the source at the
+  phase centre by construction: the offset above is a check, not a measurement.)
+* The options of [`image`](#image) apply to the starting image. `--json` has `offset`, `fisher`,
+  `bootstrap` (each with `east_mas`, `north_mas`, `correlation`, `ellipse`), `position`,
+  `flux_jy`, `fwhm_mas`, `chi2_reduced`, `systematics`.
+
 ## data
 
 ```
@@ -1404,7 +1506,7 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
 
 ## What is checked
 
-`cargo test -p doppio-cli` drives the built binary (28 tests):
+`cargo test -p doppio-cli` drives the built binary (30 tests):
 
 * always: the help of every command, exit codes of mistakes (also `--count 0`, `--frequency=inf`,
   `--turnaround 0`, `sfxc --doppler-phase` without a link and a link without it), `config init` /
@@ -1413,7 +1515,9 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
   against the registry, `info experiment` against the parsed VEX file, `info del` on a real table
   against the reader and on a second table that differs from it in known ways (1 ns in one block,
   2 m in one row, a row less, a block a day off, a block missing, no scan names), `fringe` on the
-  GR035 calibrator against frifit's text file, `info station` / `source` against published
+  GR035 calibrator against frifit's text file, `image` and `position` on a UVFITS file written
+  by the test (a source 0.2 mas east and 0.1 mas south: the peak pixel, the FITS images read back,
+  the offset within three sigma, bootstrap against Fisher), `info station` / `source` against published
   coordinates (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed
   and a missing file, `data update` on an empty store, offline (refused), on a store with a fresh
   file and one placed by hand (both listed, nothing fetched) and with a stale file whose download
@@ -1471,4 +1575,8 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   (see above); the gap before a scan waits for the slowest antenna instead of letting it arrive
   late; azimuth slews take the shorter way around (no cable wrap); the calibrator is one for the
   whole window.
-* Timings are from the dev profile on one laptop; no `--release` build was measured.
+* `image` and `position`: the image is not deconvolved; one source and one pointing per run; no
+  w-term, no primary beam, no antenna calibration (phase-reference transfer comes later); the
+  sign of `(u, v)` in FITS-IDI files is taken to be that of UVFITS and was checked on UVFITS only.
+* Timings are from the dev profile on one laptop; no `--release` build was measured, except for
+  `image` and `position`.
