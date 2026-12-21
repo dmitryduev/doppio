@@ -84,9 +84,8 @@ in [what you can do with it](USE-CASES.md).
 - **Python.** `import doppio` gives the same pipeline: `doppio.Context(config, start=, stop=)` with
   `ctx.delay`, `ctx.doppler`, tables as Arrow, `doppio.plan`, `doppio.fx`. Errors are exceptions
   (`doppio.MissingError` for exit code 3). [Python guide](PYTHON.md).
-- **Versions.** `doppio fx` and `doppio correlate` are newer than the 0.3.0 release. If `doppio fx
-  --help` fails, the installed build predates them: build from the repository
-  (`cargo build --release -p doppio-cli`). The `tools/` scripts live in the repository, not in the
+- **Versions.** `doppio fx`, `doppio correlate` and `doppio fringe` on FITS-IDI files arrived in
+  0.4.0. If `doppio fx --help` fails, the installed build predates them: `pip install -U vlbi`. The `tools/` scripts live in the repository, not in the
   wheel.
 
 ## Plan an observation

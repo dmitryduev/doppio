@@ -6,6 +6,7 @@ missing, where the data comes from, how the code is laid out and how to build it
 
 - [Why it exists](#why-it-exists)
 - [Three ways in, at length](#three-ways-in-at-length)
+- [Upgrading to 0.4.0](#upgrading-to-040)
 - [Upgrading to 0.3.0](#upgrading-to-030)
 - [Building from source](#building-from-source)
 - [What ships, what is downloaded](#what-ships-what-is-downloaded)
@@ -138,6 +139,15 @@ doppio downloaded, its URL. Ten years from now "which ephemeris was that" will h
 Coming from pypride: VEX goes in; Parquet, JSON, SFXC `.del` tables and VEX come out. pypride's text
 products are not written, and `--legacy all` switches all 33 defects back on (pypride as its public
 history has it, not a replay of a particular run).
+
+## Upgrading to 0.4.0
+
+`doppio fringe` flags a fringe whose lag peak stands less than 7 deviations above its
+background and leaves it out of the phase connection; where a scan has such an interval it looks for
+a fringe rate and removes it. Its table has two more columns, `detection` and `rate`. `--detection 0
+--rate-search never` gives the 0.3 behaviour. Delay and Doppler tables follow VEX clock changes
+within a scan, which moves the values after such a change. See the
+[fringe guide](https://github.com/dmitryduev/doppio/blob/v0.4.0/docs/CLI.md#fringe).
 
 ## Upgrading to 0.3.0
 

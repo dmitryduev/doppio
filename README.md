@@ -26,7 +26,7 @@ spacecraft 1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes
 
 One install gives three ways in: `doppio` on the command line, `doppio` in Python, and `crema`, the
 terminal UI on top. It is a rewrite, in Rust, of [pypride](https://github.com/dmitryduev/pypride), my
-PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.3, MIT, written with an AI coding
+PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.4, MIT, written with an AI coding
 assistant: the fine print is [further down](#before-you-rely-on-it), at full size.
 
 ## Try it
@@ -68,8 +68,7 @@ Each row is a worked example with real output in [docs/USE-CASES.md](docs/USE-CA
 | [a second opinion](docs/USE-CASES.md#compare-with-sfxc) | `doppio correlate reference` | your visibilities against SFXC's, bin for bin |
 | [the old answers](docs/USE-CASES.md#bring-back-an-old-answer) | `doppio museum`, `--legacy` | pypride's behaviour back, one defect at a time |
 
-`doppio fx` and `doppio correlate` are experimental and newer than the 0.3.0 release: until the next
-release is published they need a [build from source](docs/GROUNDS.md#building-from-source).
+`doppio fx` and `doppio correlate` are experimental; they arrived in 0.4.0.
 
 ![Affogato in a terminal: two seconds of J0442-0017 on Cambridge and Defford, a fringe at lag +1](docs/shots/fx-live.svg)
 
@@ -141,7 +140,9 @@ file. It was a long PhD. [The long version](docs/GROUNDS.md#why-it-exists).
 ## Before you rely on it
 
 - The first release was on 2026-11-30. Developed on macOS with CI on Linux.
-- Coming from 0.2: the sign of u, v and w in SFXC `.del` files changed in 0.3.0
+- Coming from 0.3: `doppio fringe` flags fringes it does not detect, and delay tables follow clock
+  changes within a scan ([upgrade note](docs/GROUNDS.md#upgrading-to-040)). Coming from 0.2: the
+  sign of u, v and w in SFXC `.del` files changed in 0.3.0
   ([upgrade note](docs/GROUNDS.md#upgrading-to-030)).
 - The SFXC tables were read back by two independent readers, and their u, v, w agree with a table of
   SFXC's own generator.

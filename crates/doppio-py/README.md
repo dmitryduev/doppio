@@ -20,10 +20,14 @@ crema --demo
 python -c "import doppio; print(doppio.__version__)"
 ```
 
-**Upgrading to 0.3.0** — The u, v and w columns in SFXC `.del` files now match the sign of
-SFXC's own generator. Remove any sign reversal you applied to those files. Parquet and library
-UVW values keep their previous convention. Doppler phase correction is opt-in. See the
-[SFXC guide](https://github.com/dmitryduev/doppio/blob/v0.3.0/docs/CLI.md#4-the-delay-tables-for-sfxc).
+**Upgrading to 0.4.0** — `doppio fringe` flags a fringe whose lag peak stands less than 7 deviations above its
+background and leaves it out of the phase connection; where a scan has such an interval it looks for
+a fringe rate and removes it. Its table has two more columns, `detection` and `rate`. `--detection 0
+--rate-search never` gives the 0.3 behaviour. Delay and Doppler tables follow VEX clock changes
+within a scan, which moves the values after such a change. See the
+[fringe guide](https://github.com/dmitryduev/doppio/blob/v0.4.0/docs/CLI.md#fringe).
+Coming from 0.2, read the
+[note for 0.3.0](https://github.com/dmitryduev/doppio/blob/v0.4.0/docs/GROUNDS.md#upgrading-to-030) first.
 
 First steps that need nothing but the install (the first run downloads a planetary ephemeris and
 Earth orientation, about 42 MB, into `~/.doppio`, and planning adds the spacecraft's orbit and a
