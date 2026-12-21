@@ -9,7 +9,7 @@ Short answers:
 
 - **Mars Express, 2016: not a bug of the delay model, as far as it can be reconstructed.** The published
   offset of about 1 mas agrees to 0.2-0.5 mas with two a priori inputs of the time: the planetary ephemeris
-  DE405 and the catalogue position of the phase calibrator. The sizes are confirmed. That these inputs were
+  DE405 and the catalog position of the phase calibrator. The sizes are confirmed. That these inputs were
   the ones used is inferred from the code defaults of 2015, not recorded.
 - **Venus Express, 2012: not explained.** No a priori or model error that can be computed reproduces the
   1.3 mas offset in declination: every candidate is too small or has the wrong sign. The paper's own
@@ -33,7 +33,7 @@ Published: (-0.50, -1.16) mas for 01:00-14:30 UTC, from 109 / 120 digitized poin
 | cause | size [mas] | confidence |
 |---|---|---|
 | Mars from DE405 instead of DE440 | (-0.66, -0.53) | size confirmed with SPICE by both referees; that DE405 was used is inferred |
-| calibrator J1232-0224 at the pypride catalogue position instead of ICRF3 | (+0.06, -0.35) | size and code path confirmed; with RFC 2026c as the truth (+0.23, -0.42) |
+| calibrator J1232-0224 at the pypride catalog position instead of ICRF3 | (+0.06, -0.35) | size and code path confirmed; with RFC 2026c as the truth (+0.23, -0.42) |
 | everything else pypride did differently (stations, EOP, tides, troposphere, Earth term) | (+0.05, -0.07) | computed with doppio's legacy switches; partly reproduced independently |
 | sum | (-0.56, -0.95) | |
 | published minus predicted, point by point over the digitized points | (+0.06, -0.19) | (-0.11, -0.12) with RFC 2026c as calibrator truth |
@@ -53,7 +53,7 @@ Published: (-0.50, -1.16) mas for 01:00-14:30 UTC, from 109 / 120 digitized poin
 - **Cannot be known without the original configuration or the visibilities.** Which ephemeris, near-field
   model, ionosphere option and ESOC orbit delivery made the correlator delays (the pypride history starts
   20 months after the observation). The remainder of 0.1-0.2 mas, which is of the size of the uncertainty of
-  the truth: calibrator catalogues differ by 0.17 mas, planetary ephemerides by about 0.2 mas for Mars at
+  the truth: calibrator catalogs differ by 0.17 mas, planetary ephemerides by about 0.2 mas for Mars at
   that epoch. The 14:30-18:30 window, where (-0.28, -0.03) to (-0.48, -0.42) mas remain.
 
 ## Venus Express, EM081c, 2011-03-28 (Duev et al. 2012, Fig. 10)
@@ -72,7 +72,7 @@ Report: [em081c_offsets.md](verification/em081c_offsets.md).
 | EOP series 05 C04 or 08 C04 instead of 20 C04, in both delay chains | at most 0.01 | confirmed for the final series; the 2011 vintages were not tested |
 | first ESOC orbit delivery after the pass instead of the final one | (-0.07, +0.18) | confirmed; the true error of the final orbit is not bounded by this |
 | ionosphere not applied / applied to phases with the group sign | (-0.76, -1.17) / (-1.52, -2.33) | sizes confirmed; wrong sign |
-| zenith troposphere under-modelled by 1 cm at every station | (+0.12, +0.63) per cm | sensitivity confirmed; the offset would need 2.1 cm |
+| zenith troposphere under-modeled by 1 cm at every station | (+0.12, +0.63) per cm | sensitivity confirmed; the offset would need 2.1 cm |
 
 - **Confirmed.** The sizes above (two independent estimators reproduce the rows to 0.001-0.03 mas), and that
   the paper presents the offset as measured minus a priori, north positive.
@@ -191,18 +191,18 @@ Doppler at DSS-63 (24091 two-way, 8125 three-way). Report: [gr035_doppler.md](ve
 One defect of doppio was found and fixed here (Doppler had no antenna axis-offset term, -1.6 to +1.1 mHz).
 Not tested by real data: the ramped uplink (no usable observation falls on a ramp).
 
-**Station kernels against the catalogue** (`[stations] kernels`; ITRF93 brought to ITRF2020, distances in
+**Station kernels against the catalog** (`[stations] kernels`; ITRF93 brought to ITRF2020, distances in
 3D). Printed by `cargo test -p doppio --test data -- --nocapture dsn_stations mex_two_way`; the ESTRACK
 rows and the sign of the transformation are also tests without the data store.
 
 | what | level |
 |---|---|
-| NAIF's DSN kernel (810-005 module 301 Rev. P) minus the catalogue, the antennas in both (eleven, ten after 2010) and DSS-65 against DSS65A | 0.03-0.10 m at 2003.0, the epoch of the table; 0.03-0.15 m on 2013-12-29; 0.08-0.20 m at 2026.0 |
-| sign of the transformation: DSS-26, DSS-43 and DSS-56 of that table against ITRF2020 at 2003.0 | 34-64 mm and 4-5 mm/yr; applied the other way round 114-243 mm and 6.5-17 mm/yr |
-| ESTRACK kernel (`ESTRACK_V07.BSP`) minus the catalogue on 2013-12-29 | New Norcia 3.85 m (3.24 m at 2000.0, 4.44 m at 2026.0; 3.86 m from the value adopted for the Doppler experiment), Cebreros 0.54 m, Malargue 22.67 m |
-| two-way Doppler at New Norcia, 140 ten-second counts, catalogue position against the kernel's | mean -5.6 mHz (sd 11.8) against -16.2 mHz (sd 12.9) |
+| NAIF's DSN kernel (810-005 module 301 Rev. P) minus the catalog, the antennas in both (eleven, ten after 2010) and DSS-65 against DSS65A | 0.03-0.10 m at 2003.0, the epoch of the table; 0.03-0.15 m on 2013-12-29; 0.08-0.20 m at 2026.0 |
+| sign of the transformation: DSS-26, DSS-43 and DSS-56 of that table against ITRF2020 at 2003.0 | 34-64 mm and 4-5 mm/yr; applied the other way around 114-243 mm and 6.5-17 mm/yr |
+| ESTRACK kernel (`ESTRACK_V07.BSP`) minus the catalog on 2013-12-29 | New Norcia 3.85 m (3.24 m at 2000.0, 4.44 m at 2026.0; 3.86 m from the value adopted for the Doppler experiment), Cebreros 0.54 m, Malargue 22.67 m |
+| two-way Doppler at New Norcia, 140 ten-second counts, catalog position against the kernel's | mean -5.6 mHz (sd 11.8) against -16.2 mHz (sd 12.9) |
 
-The catalogue is therefore never replaced by a kernel unless the configuration names the station.
+The catalog is therefore never replaced by a kernel unless the configuration names the station.
 
 **Independent re-implementations by the referees**, sharing no code with doppio (SPICE or jplephem, ERFA,
 numpy): the sky offsets of both astrometry experiments to 0.001-0.03 mas; all 11 Doppler arc means to
@@ -210,11 +210,11 @@ numpy): the sky offsets of both astrometry experiments to 0.001-0.03 mas; all 11
 rms, its gravitational delay, pole tide, solid tide, EOP interpolation and sub-daily EOP terms to the
 printed digits. They use the same input data, so they validate the computation, not the inputs.
 
-**The SCHED locations catalogue** of 2026-05-07 has 258 entries for 256 antennas and pads.
+**The SCHED locations catalog** of 2026-05-07 has 258 entries for 256 antennas and pads.
 It adds 140 station entries to the 238 built in. Thirteen more names resolve to existing stations
-within one metre. It supplies one missing schedule name, Cambridge (`CAMBG32M`) in N08C1. Its delays agree with those
+within one meter. It supplies one missing schedule name, Cambridge (`CAMBG32M`) in N08C1. Its delays agree with those
 from the VEX coordinates within 0.04 ps at 30 s steps, with GPT3 and no ionosphere. GR035,
-EM081c and N11X1 need no extra names. With `[stations] catalogue = "sched"`, the median position difference
+EM081c and N11X1 need no extra names. With `[stations] catalog = "sched"`, the median position difference
 across the 29 stations of GR035 is 1.1 cm on 2013-12-29, the maximum 21 cm at Urumqi. In 84,105 rows
 at 10 s steps, the maximum geometric delay change per station, expressed as a length, has a median
 of 0.9 cm and reaches 17 cm. At the same epoch the SCHED entry for Dwingeloo differs by 32.245 m from
@@ -229,21 +229,21 @@ in doppio.
 
 | column | evidence | what it shows |
 |---|---|---|
-| u, v, w | read: SFXC's generator writes Calc's `UVW/m` (`generate_delay_model_calc.c`). Calc projects its baseline, site 1 minus site 2, on east, north and the source direction (`cuvm.f`, `csitu.f`), and the generator makes the geocentre site 1 and the station site 2 | the vector from the station to the geocentre: `w = c * delay` to the size of the aberration |
+| u, v, w | read: SFXC's generator writes Calc's `UVW/m` (`generate_delay_model_calc.c`). Calc projects its baseline, site 1 minus site 2, on east, north and the source direction (`cuvm.f`, `csitu.f`), and the generator makes the geocenter site 1 and the station site 2 | the vector from the station to the geocenter: `w = c * delay` to the size of the aberration |
 | | read: the correlator interpolates the three columns and writes them per station into its output (`uvw_model.cc`, `correlation_core.cc`) | it applies no sign of its own: what the table has is what the post-processing gets |
-| | run: the table SFXC's generator wrote for Effelsberg in EC094A (2023-10-19, 34 scans at 1 s), against doppio at its time tags for the 20 blocks on the 4 sources of ICRF3, 3480 rows | SFXC's u, v, w are minus doppio's baseline from the geocentre to the station to 0.05, 0.11 and 0.12 m (their difference, not their sum, is up to 12 197 km). The delays agree to 0.38 ns with the GPT3 troposphere |
-| | read: pypride, whose tables SFXC correlated for the 2012 and 2016 papers (`vintlib.py:12542-12578`): `c (dtau/dRA / cos Dec, dtau/dDec, tau)` with `tau = t_station - t_geocentre` | the same sign as SFXC's generator |
+| | run: the table SFXC's generator wrote for Effelsberg in EC094A (2023-10-19, 34 scans at 1 s), against doppio at its time tags for the 20 blocks on the 4 sources of ICRF3, 3480 rows | SFXC's u, v, w are minus doppio's baseline from the geocenter to the station to 0.05, 0.11 and 0.12 m (their difference, not their sum, is up to 12 197 km). The delays agree to 0.38 ns with the GPT3 troposphere |
+| | read: pypride, whose tables SFXC correlated for the 2012 and 2016 papers (`vintlib.py:12542-12578`): `c (dtau/dRA / cos Dec, dtau/dDec, tau)` with `tau = t_station - t_geocenter` | the same sign as SFXC's generator |
 | | the file `EC094A_Ef.del` of doppio's test data | no evidence: the Python 3 pyPRIDE wrote it at a revision that left u, v, w at 0 |
-| phase | read: the fringe-stopping phase of a station in turns is `f * delay + ... + phase / 2 pi` (`delay_correction.cc`), for both sidebands since the revision of 2014-04-14 ("correct sign for both lower and upper sidebands"); the revision of 2012-04-03 that introduced the column subtracted it in the upper sideband. The 2025 source has the line of 2014 | the column adds to `2 pi f delay`. Delay compensation and fringe rotation turn the signal of a station into that of an observer at the geocentre (Keimpema et al. 2015, section 2.1), so the column adds to the sky phase of that signal: a carrier received at the geocentre at `f(t)` stands at `f_ref` with `phase = 2 pi * integral of (f_ref - f)`, and drifts twice as fast with the other sign |
+| phase | read: the fringe-stopping phase of a station in turns is `f * delay + ... + phase / 2 pi` (`delay_correction.cc`), for both sidebands since the revision of 2014-04-14 ("correct sign for both lower and upper sidebands"); the revision of 2012-04-03 that introduced the column subtracted it in the upper sideband. The 2025 source has the line of 2014 | the column adds to `2 pi f delay`. Delay compensation and fringe rotation turn the signal of a station into that of an observer at the geocenter (Keimpema et al. 2015, section 2.1), so the column adds to the sky phase of that signal: a carrier received at the geocenter at `f(t)` stands at `f_ref` with `phase = 2 pi * integral of (f_ref - f)`, and drifts twice as fast with the other sign |
 | | read: pypride wrote both signs. `vispy.py:919` (option `-dpc`) writes `+2 pi * integral of (f - f(scan start))`, what SFXC took in the upper sideband before 2014-04-14; `bindel.phaseCor` with `bindel.dump` (`classes.py:2405-2495`) writes the opposite. The Python 3 pyPRIDE writes `2 pi * integral of (f_ref - f)` | the later pypride route and the Python 3 pyPRIDE agree with SFXC as it is now |
-| | run: the rate of doppio's column, by central differences over its 1 s rows, against the instantaneous three-way prediction at the geocentre | equal to 6e-6 Hz on a synthetic orbit whose frequency drifts by 1171 Hz in the scan, and to 5e-6 Hz on scan No0123 of GR035 through the New Norcia uplink (the ulp of 8.4 GHz is 2e-6 Hz) |
+| | run: the rate of doppio's column, by central differences over its 1 s rows, against the instantaneous three-way prediction at the geocenter | equal to 6e-6 Hz on a synthetic orbit whose frequency drifts by 1171 Hz in the scan, and to 5e-6 Hz on scan No0123 of GR035 through the New Norcia uplink (the ulp of 8.4 GHz is 2e-6 Hz) |
 
 doppio 0.2.0 wrote u, v, w with the sign of its own baseline, the opposite of SFXC's generator; the tables now
 carry the generator's sign (the `u`, `v`, `w` columns of `doppio delay` and `doppio uvw` keep theirs). The
 Doppler phase is `doppio sfxc --doppler-phase`, off by default. What the column does to a carrier inside SFXC
-is derived from the source. In a scan with several phase centres, `delay_correction.cc` calls
-`phase(time)`, whose phase-centre argument defaults to 0 in `delay_table_akima.h`. Fringe rotation
-thus uses the first centre's phase. The offline test also gives the two stations unequal stop
+is derived from the source. In a scan with several phase centers, `delay_correction.cc` calls
+`phase(time)`, whose phase-center argument defaults to 0 in `delay_table_akima.h`. Fringe rotation
+thus uses the first center's phase. The offline test also gives the two stations unequal stop
 times and ends the uplink between them. Both stations then keep phase zero on the whole scan.
 
 **Not verified.** No SFXC correlation was run on doppio's delay tables (they were read back, not
@@ -261,11 +261,11 @@ not applicable. The three EOP series share a row.
 
 | id | what pypride did | size | GR035 position [mas] | GR035 Doppler, O-C [mHz] |
 |---|---|---|---|---|
-| `double-shapiro` | gravitational delay counted twice in the near-field delay | +-479 ps diurnal, geocentre to station | +1.45, +0.68 | - |
+| `double-shapiro` | gravitational delay counted twice in the near-field delay | +-479 ps diurnal, geocenter to station | +1.45, +0.68 | - |
 | `shapiro-rate-bracket` | 2GM/c^2 added to range rates instead of distances | 1.80 mHz on 2/3-way X-band Doppler, constant over a pass | - | -1.80 |
 | `point-mass-earth-clock` | station clocks as proper time in a point-mass potential | 4.66 mHz three-way between latitudes -31 and 60 deg | - | -0.91 .. +2.68 |
 | `no-simultaneity` | station 2 at the epoch of station 1 | at most 3.3 ps | +0.02, +0.00 | - |
-| `earth-shapiro` | Earth's own gravitational delay dropped or unregularised | -18.4 ps at 60 deg elevation (far field) | -0.02, +0.07 | - |
+| `earth-shapiro` | Earth's own gravitational delay dropped or unregularized | -18.4 ps at 60 deg elevation (far field) | -0.02, +0.07 | - |
 | `receiver-velocity` | element-wise v^2 in the receiver velocity | 0.096 mHz | - | -0.11 .. +0.10 |
 | `ut1-utc-interpolation` | UT1-UTC interpolated across leap seconds, no zonal tides | 0.2-0.5 mm away from leap seconds; 0.5 s on a leap-second day | below 0.01 | below 0.01 |
 | `frozen-eop-rate` | Earth-rotation rate with EOP frozen | 9.0e-6 m/s at the equator | - | -0.13 .. +0.32 |
@@ -274,11 +274,11 @@ not applicable. The three EOP series share a row.
 | `ocean-tides-iers2010` | sub-daily EOP of IERS 2010 (superseded model) | 2.0-2.1 mm | below 0.01 | below 0.01 |
 | `eop-c04-05`, `-08`, `-14` | older EOP series (superseded input) | UT1 within 50 us of 20 C04 at the paper epochs, except +140 us in the final 14 C04 on 2011-03-28 | below 0.01 | at most 0.02 |
 | `single-f64-jd` | ephemeris epoch in one double (40 us steps) | Earth: 0.61 m at most, 0.35 m rms | below 0.01 | 0.01 (and up to 0.9 mHz of noise at 1 s) |
-| `planet-centre-barycentre` | orbit attached to the planetary-system barycentre | Mars Express: 0.10-0.21 m, up to 39 um/s | below 0.01 | -1.59 .. +1.48 |
+| `planet-centre-barycentre` | orbit attached to the planetary-system barycenter | Mars Express: 0.10-0.21 m, up to 39 um/s | below 0.01 | -1.59 .. +1.48 |
 | `lagrange-tables` | component-wise Lagrange interpolation of tabulated orbits | at most 3.1e-4 m | - | - |
 | `ephemeris-de421` | DE421 (superseded input) | Mars: (+0.21, +0.22) mas | +0.21, +0.22 | -1.62 .. +1.66 |
 | `ephemeris-de405` | DE405 (superseded input) | Mars: (-0.66, -0.53) mas | -0.66, -0.53 | -1.00 .. +1.42 |
-| `site-epoch-2000` | every catalogue row taken at epoch 2000.0, first row of a name only | 5.6 cm median, 21.3 cm at most on the 39 ITRF2000 rows; other rows of pypride's catalogue are further off (Ht 1.6 m, Ke 246 m) | +0.03, -0.08 | -2.43 .. +2.62 |
+| `site-epoch-2000` | every catalog row taken at epoch 2000.0, first row of a name only | 5.6 cm median, 21.3 cm at most on the 39 ITRF2000 rows; other rows of pypride's catalog are further off (Ht 1.6 m, Ke 246 m) | +0.03, -0.08 | -2.43 .. +2.62 |
 | `frozen-tide-rate` | solid tide frozen in the station velocity | 0.47-0.81 mHz one-way per station | - | -0.01 .. +0.64 |
 | `pole-tide` | co-latitude, sign and mean pole of the pole tide | 1.4-6.9 mm | below 0.01 | 0.01 |
 | `otl-en-swap` | east and north ocean loading swapped | up to 16.6 mm | below 0.01 | 0.03 |
@@ -298,7 +298,7 @@ differences by -4.6 to +4.2 mHz; they do not change the 2.5 mHz Doppler noise th
 measures the detections. Of the delay-relevant ones only the double-counted gravitational delay and the
 superseded ephemerides move a phase-referenced position by more than 0.1 mas at GR035 (in the 01:00-14:30
 mean). At EM081c six more do: the Earth-term asymmetry (+0.10, +0.37), VMF1 for VMF3 (+0.03, +0.44), the
-catalogue epoch (-0.06, -0.21), IGS for CODE maps (-0.04, -0.16), the unrotated maps (+0.00, +0.13) and the
+catalog epoch (-0.06, -0.21), IGS for CODE maps (-0.04, -0.16), the unrotated maps (+0.00, +0.13) and the
 pierce-point defect (+0.48, +0.72), the last a property of the 2015 Python code and not of the 2012 processing.
 
 ## Fringe fitting: frifit, GR035 T6-Zc (2013-12-28)
@@ -342,7 +342,7 @@ visibilities.
 | `no-detection-limit` | took every lag peak for a fringe, however low, and never looked for a fringe rate | `frilib.py:1586-1612` |
 | `flag-tenth` | flagged the lowest tenth of the SVM's decision values, outliers or not | `frilib.py:1834-1845` |
 | `kalman-state-phase` | reported the Kalman filter's state as the phase | `frilib.py:2023-2028` |
-| `peak-wrap` | a peak in lag 0 took its neighbour from the last lag | `frilib.py:193` |
+| `peak-wrap` | a peak in lag 0 took its neighbor from the last lag | `frilib.py:193` |
 | `half-turn-ambiguity` | searched ambiguities in steps of pi, by unweighted residual norm | `solve.py:2159-2168` |
 | `sigma-unweighted-radians` | least-squares errors unweighted, in radians instead of cycles | `solve.py:1687-1688` |
 | `gauss-sigma-third` | image errors: the fitted Gaussian width, a standard deviation, over 2 sqrt(2 ln 2) and over 3 | `solve.py:1773-1774` |

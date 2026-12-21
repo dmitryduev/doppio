@@ -25,7 +25,7 @@ const VMF: &str = "https://vmf.geo.tuwien.ac.at";
 /// Who made the global ionosphere map.
 // ponytail: CODE and IGS only (the default and the legacy product). JPL, ESA and UPC maps are
 // on the same GSSC tree, each with its own date of switching to long names: add them here,
-// with those dates, when someone wants to compare centres.
+// with those dates, when someone wants to compare centers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IonexCenter {
     /// CODE (AIUB Bern): the default. Hourly maps in recent years, two-hourly in 2013.

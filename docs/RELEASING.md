@@ -9,17 +9,17 @@ One version number, the `version` of `[workspace.package]` in `Cargo.toml`. Ever
 it is what `doppio --version`, `crema --version`, `doppio.__version__`, the wheel and the provenance
 of every product say. A release of version X.Y.Z is the tag `vX.Y.Z` and what CI builds from it:
 
-| artefact | for | contents |
+| artifact | for | contents |
 |---|---|---|
-| wheel `vlbi-X.Y.Z-cp311-abi3-<platform>.whl`, four of them | `pip install vlbi`, `uv pip install vlbi`, `uv tool install vlbi` | the Python package `doppio` (one abi3 extension for Python 3.11 and later), the programs `doppio` and `crema`, the licence files |
-| sdist `vlbi-X.Y.Z.tar.gz` | platforms without a wheel | sources of the crates the extension needs and their bundled catalogues; no test data; builds the Python package **without** the two programs |
-| archive `doppio-X.Y.Z-<target>.tar.gz`, four of them | people without Python | `doppio`, `crema`, the licence files |
+| wheel `vlbi-X.Y.Z-cp311-abi3-<platform>.whl`, four of them | `pip install vlbi`, `uv pip install vlbi`, `uv tool install vlbi` | the Python package `doppio` (one abi3 extension for Python 3.11 and later), the programs `doppio` and `crema`, the license files |
+| sdist `vlbi-X.Y.Z.tar.gz` | platforms without a wheel | sources of the crates the extension needs and their bundled catalogs; no test data; builds the Python package **without** the two programs |
+| archive `doppio-X.Y.Z-<target>.tar.gz`, four of them | people without Python | `doppio`, `crema`, the license files |
 | `SHA256SUMS` | | checksums of all of the above |
 
 Platforms: Linux x86_64 and aarch64 (built in the `manylinux_2_28` image: glibc 2.28 or later),
 macOS arm64 and x86_64. Sizes of the rehearsal of 2026-11-25: a wheel 16.6 to 18.2 MB (the extension
-and the two programs each carry the code and the compiled-in catalogues), an archive of the two
-programs 9.0 to 10.0 MB, the sdist 1.2 MB. The calibrator catalogue, bundled on 2026-11-26, adds
+and the two programs each carry the code and the compiled-in catalogs), an archive of the two
+programs 9.0 to 10.0 MB, the sdist 1.2 MB. The calibrator catalog, bundled on 2026-11-26, adds
 1.2 MB to the extension and to each program (measured on macOS arm64: wheel 20.4 MB, sdist 2.4 MB).
 
 ### How one wheel carries the programs
@@ -129,9 +129,9 @@ TestPyPI (which needs the pending publisher there). Then
 pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ vlbi
 ```
 
-TestPyPI keeps a version for ever as PyPI does, so a second rehearsal of the same version uploads
+TestPyPI keeps a version forever as PyPI does, so a second rehearsal of the same version uploads
 nothing (the workflow skips existing files instead of failing). To rehearse an upload again, rehearse
-a pre-release version. The artefacts of any run (wheels, archives) can also be downloaded from the
+a pre-release version. The artifacts of any run (wheels, archives) can also be downloaded from the
 run's page by anybody signed in to GitHub.
 
 ## Taking a release back
@@ -184,7 +184,7 @@ under another name for the pipeline crate, and switch the flag per crate.
 - **Windows.** The workspace has never been compiled or run there: it was developed on macOS, CI runs
   on Linux. Nothing in the sources is known to be Unix-only (no `std::os::unix` outside one test),
   but that is a reading, not a build. The packaging adds two obstacles of its own: the build and check
-  scripts are POSIX shell, and the licence files in `crates/doppio-py` are symbolic links. To find
+  scripts are POSIX shell, and the license files in `crates/doppio-py` are symbolic links. To find
   out, add a `windows-latest` job that runs `cargo build --workspace` and see what breaks.
 - **Linux with musl** (Alpine) and glibc older than 2.28: no wheel; pip falls back to the sdist.
 

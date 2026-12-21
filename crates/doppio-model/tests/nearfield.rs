@@ -72,7 +72,7 @@ fn primary_matches_sekido_fukushima() {
         let eph = with_earth_orbiters(eph);
         let opts = options(&eph);
         let sites = [site(57.0, 20.0), site(40.0, 100.0), site(-31.0, 116.0)];
-        let gc = Terrestrial::new(&Geocentre, &eph, &opts);
+        let gc = Terrestrial::new(&GeocenterSite, &eph, &opts);
         let sta: Vec<_> = sites.iter().map(|s| Terrestrial::new(s, &eph, &opts)).collect();
         for body in [sc, Body(-901), Body(-900)] {
             let tgt = EphemerisBody { eph: &eph, body };
@@ -101,7 +101,7 @@ fn far_field_limit() {
     for eph in [mex_system(), vex_system()] {
         let opts = options(&eph);
         let sites = [site(57.0, 20.0), site(-31.0, 116.0)];
-        let gc = Terrestrial::new(&Geocentre, &eph, &opts);
+        let gc = Terrestrial::new(&GeocenterSite, &eph, &opts);
         let (t1, t2) = (Terrestrial::new(&sites[0], &eph, &opts), Terrestrial::new(&sites[1], &eph, &opts));
         // directions well away from the planets (a ray through a planet is treated differently
         // by the two models: body at reception epoch vs at closest approach)
@@ -109,7 +109,7 @@ fn far_field_limit() {
             let k = Vec3::from_lon_lat(ra, dec);
             for hour in [3.3, 9.0, 15.0, 21.5] {
                 let tt = epoch_tt() + hour * 3600.0;
-                // parallax-free: the source is placed along k from the geocentre
+                // parallax-free: the source is placed along k from the geocenter
                 let origin = gc.at_tt(tt).unwrap().earth.pos;
                 for dist in [1e9, 1e10, 1e11, 1e12] {
                     let src = MockFixed(origin + k * (dist * AU));

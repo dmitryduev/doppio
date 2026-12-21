@@ -17,7 +17,7 @@
 //! the header; CODE produces its maps with a *modified* single-layer mapping (alpha = 0.9782,
 //! H = 506.7 km), which gives 0.8 % (el 60 deg), 3.8 % (30 deg) and 6.9 % (10 deg) less slant TEC.
 //!
-//! Not modelled: the plasmasphere above the GNSS orbits (1..3 TECU), higher-order terms (< 1 ps at
+//! Not modeled: the plasmasphere above the GNSS orbits (1..3 TECU), higher-order terms (< 1 ps at
 //! 8.4 GHz) and ray bending.
 //!
 //! # Rate
@@ -104,7 +104,7 @@ pub struct PiercePoint {
 }
 
 /// Pierce point of the ray leaving `site` at azimuth `az`, elevation `el` [rad] on the sphere of
-/// radius `shell_radius` [m] about the geocentre.
+/// radius `shell_radius` [m] about the geocenter.
 pub fn pierce_point(site: &Geodetic, az: f64, el: f64, shell_radius: f64) -> Result<PiercePoint> {
     let r = site.ecef();
     let u = site.line_of_sight(az, el);

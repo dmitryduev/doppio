@@ -3,13 +3,13 @@
 
 Writes (under crates/doppio-ephem/tests/):
   data/synthetic.bsp      types 2, 3, 8, 9, 12, 13, 18 written by CSPICE (spkw02 ... spkw18), plus precedence,
-                          chain, ECLIPJ2000, unsupported-frame, unsupported-type and SSB-centred segments
+                          chain, ECLIPJ2000, unsupported-frame, unsupported-type and SSB-centered segments
   data/synthetic19.bsp    type 19 segments (CSPICE has no C writer exposed in spiceypy: built with ephem_dafio)
   data/synthetic_be.bsp   a selection of the above re-encoded BIG-IEEE
   data/synthetic_old.bsp  the same selection as a pre-N0052 'NAIF/DAF' big-endian file (like NAIF's de405.bsp)
   fixtures/synthetic_spk.json   states from CSPICE spkgeo (geometric, 'J2000'), converted to m and m/s
 
-The node spacing is deliberately coarse (interpolation error of metres to kilometres), so that a wrong
+The node spacing is deliberately coarse (interpolation error of meters to kilometers), so that a wrong
 window, a wrong record or a wrong boundary choice in the reader cannot hide below the test tolerance.
 Epochs are integer multiples of 1/1024 s ("ticks"), exactly representable in a single double, so CSPICE
 (one double of TDB seconds past J2000) and doppio (two-part epochs) see the same instant.
@@ -214,7 +214,7 @@ def main():
     # ---- things the reader must refuse loudly: a non-ICRF frame and an unsupported type (no oracle values)
     sp.spkw09(h, -1400, 399, "GALACTIC", nodes[0], nodes[-1], "frame 13", 5, 40, [orbit(e) for e in nodes], nodes)
     sp.spkw05(h, -1500, 399, "J2000", nodes[0], nodes[-1], "type 5", MU, 40, [orbit(e) for e in nodes], nodes)
-    # ---- for the mixing guards: a "planetary" segment (EMB wrt SSB) and a spacecraft centred directly on the SSB
+    # ---- for the mixing guards: a "planetary" segment (EMB wrt SSB) and a spacecraft centered directly on the SSB
     sp.spkw09(h, 3, 0, "J2000", nodes[0], nodes[-1], "fake EMB wrt SSB", 5, 40, [1e4 * orbit(e) for e in nodes], nodes)
     sp.spkw09(h, -1600, 0, "J2000", nodes[0], nodes[-1], "spacecraft wrt SSB", 5, 40, [orbit(e) for e in nodes], nodes)
     sp.spkcls(h)

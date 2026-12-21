@@ -152,7 +152,7 @@ impl EopSeries {
         EopSeries::from_rows(&(first..=last).map(row).collect::<Vec<_>>())
     }
 
-    /// Parse an IERS C04 file. Two layouts are recognised by their column count: the "14 C04" one
+    /// Parse an IERS C04 file. Two layouts are recognized by their column count: the "14 C04" one
     /// (`Y M D MJD x y UT1-UTC LOD dX dY` + 6 errors; also pypride's `eopc04.cat`) and the "20 C04"
     /// one (`Y M D H MJD x y UT1-UTC dX dY xrt yrt LOD` + 8 errors). Anything else is an error.
     /// Units in the file: arcsec and seconds. Records before 1972-01-01 are dropped (see
@@ -372,9 +372,9 @@ impl EopSeries {
 
     /// As [`EopSeries::at`], but reproducing pypride's `eop_iers` (vintlib.py:2612, 2628): the
     /// interpolated quantity is **UT1 - UTC**, straight across leap seconds, over the UTC MJD and
-    /// without zonal-tide regularisation. Measured: on a leap-second day the UT1 error grows from 0
+    /// without zonal-tide regularization. Measured: on a leap-second day the UT1 error grows from 0
     /// through 0.766 s at 18h UTC (11.5 arcsec, 356 m at the equator) to 1 s just before midnight,
-    /// with -/+0.0625 s at noon of the neighbouring days; ~1 us (0.5 mm) on ordinary days.
+    /// with -/+0.0625 s at noon of the neighboring days; ~1 us (0.5 mm) on ordinary days.
     pub fn at_legacy_ut1_utc(&self, utc: Epoch<Utc>) -> Result<Eop> {
         self.interpolate(utc, true)
     }
@@ -433,8 +433,8 @@ impl EopSeries {
             yp_rate,
             ut1_tai,
             ut1_rate,
-            // ponytail: LOD is interpolated as tabulated (no LODR regularisation): < 1 us/day error
-            // on a quantity that is informative only. Regularise like UT1 if LOD is ever used.
+            // ponytail: LOD is interpolated as tabulated (no LODR regularization): < 1 us/day error
+            // on a quantity that is informative only. Regularize like UT1 if LOD is ever used.
             lod: ip(&self.lod).0,
             dx,
             dy,

@@ -28,7 +28,7 @@ off its a priori position, a one-euro coin seen from about 4800 km, and neither 
 the whole thing to find out whether that was a bug.
 
 - **Mars Express, 2016: not a bug of the delay model, as far as it can be reconstructed.** Two a
-  priori inputs of the time, the DE405 ephemeris and the calibrator's catalogue position, reproduce the
+  priori inputs of the time, the DE405 ephemeris and the calibrator's catalog position, reproduce the
   offset to 0.2-0.5 mas.
 - **Venus Express, 2012: 1.3 mas in declination, still not explained.** Rewriting it in Rust does not
   explain Venus. [The suspects](VERIFICATION.md).
@@ -42,7 +42,7 @@ double-shapiro
   Gravitational delay of all bodies but the Earth counted twice in the near-field (Moyer) delay
   affects   delay
   pypride   vintlib.py:16923 (also 16561, 16894-16910)
-  measured  +-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
+  measured  +-479 ps diurnal on a geocenter-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
   enable    --legacy double-shapiro   or   [legacy] enable = ["double-shapiro"] in the configuration
 ```
 
@@ -66,7 +66,7 @@ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh,Ur --step 30 \
 2013-12-28T22:49:30.000  No0122  Ur       J1232-0224  -0.013791912954560     9376.1     247.6       6.1        -6.03   40.303
 2013-12-28T22:50:00.000  No0122  Ur       J1232-0224  -0.013804029756465     9367.9     247.5       6.1        -6.03   40.346
 ...
-GR035: 20 delays (10 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+GR035: 20 delays (10 near field) against the geocenter in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
 ...
 ```
 
@@ -75,7 +75,7 @@ are the spacecraft. In GR035, `--near-field @target` also works because all sour
 `source_type = target` are Mars Express. Leave both
 out and Mars Express is promoted to a quasar, with a note only because this schedule marks its targets;
 the silence for one that does not is on the list of known gaps. A station that neither the builtin
-catalogue nor the fetched one of SCHED has runs on its VEX coordinates, an antenna without a known
+catalog nor the fetched one of SCHED has runs on its VEX coordinates, an antenna without a known
 mount on the mount of the VEX file, and the run says so. Doppler, SFXC tables, Parquet with
 provenance and `--json` on everything:
 [docs/CLI.md](CLI.md), every command with its real output.
@@ -98,7 +98,7 @@ spacecraft and the stations, and its Plan tab is `doppio plan` in pictures. `?` 
 The rest of the gallery, every screen with its keys: [crates/doppio-tui/README.md](../crates/doppio-tui/README.md).
 
 **`import doppio`, to script.** This runs from the plain install and fetches what it needs (for this
-fly-by about 100 MB, and 19 s the first time):
+flyby about 100 MB, and 19 s the first time):
 
 ```python
 import doppio
@@ -106,7 +106,7 @@ import doppio
 config = {"spacecraft": [{"name": "mex", "mission": "mex"}]}
 ctx = doppio.Context(config, start="2013-12-28T17:40:00", stop="2013-12-29T18:30:00")
 
-d = ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
+d = ctx.delay(doppio.GEOCENTER, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
 print(d.total, d.geometric, d.troposphere, d.ionosphere, d.axis_offset)   # seconds, each term separate
 
 f = ctx.doppler("HARTRAO", "mex", "2013-12-29T02:00:00", uplink=7_166_445_042.992,
@@ -129,7 +129,7 @@ of antenna sensitivities. Positions of stations, sources and calibrators ship in
 Six ESA missions load by name (`--spacecraft mex`, `vex`, `juice`, `mpo`, `tgo`, `rosetta`); any other
 orbit (SPICE kernels, a Horizons table, a CCSDS OEM file) is a `[[spacecraft]]` table in the
 configuration. `doppio plan` knows 31 spacecraft and takes anything JPL Horizons has. An uplink antenna
-the catalogue lacks (DSS-53, -54 and -55 at Madrid, say) comes from a SPICE station kernel:
+the catalog lacks (DSS-53, -54 and -55 at Madrid, say) comes from a SPICE station kernel:
 `[stations] kernels = ["earthstns"]`.
 
 Parquet files and SFXC tables record every data file that went into them, with its SHA-256 and, for what
@@ -145,7 +145,7 @@ history has it, not a replay of a particular run).
 `doppio fringe` flags a fringe whose lag peak stands less than 7 deviations above its
 background and leaves it out of the phase connection; where a scan has such an interval it looks for
 a fringe rate and removes it. Its table has two more columns, `detection` and `rate`. `--detection 0
---rate-search never` gives the 0.3 behaviour. Delay and Doppler tables follow VEX clock changes
+--rate-search never` gives the 0.3 behavior. Delay and Doppler tables follow VEX clock changes
 within a scan, which moves the values after such a change. See the
 [fringe guide](https://github.com/dmitryduev/doppio/blob/v0.4.0/docs/CLI.md#fringe).
 
@@ -176,11 +176,11 @@ computed by the pipeline from the data store (GR035 loads in about a second); th
 
 ## What ships, what is downloaded
 
-Static catalogues ship inside doppio (station and source positions, calibrators with flux densities,
+Static catalogs ship inside doppio (station and source positions, calibrators with flux densities,
 antenna tables, ocean loading, the troposphere climatology). Downloaded on first use (the README shows how):
 what depends on time (planetary and spacecraft ephemerides, Earth orientation, leap seconds, daily
-atmosphere products) and two station catalogues that are GPL-3.0 and therefore not shipped: the
-planner's (antenna sensitivities) and the locations catalogue of SCHED (the stations outside
+atmosphere products) and two station catalogs that are GPL-3.0 and therefore not shipped: the
+planner's (antenna sensitivities) and the locations catalog of SCHED (the stations outside
 ITRF2020 and the RFC). Behind a proxy that inspects TLS, set `DOPPIO_NATIVE_TLS=1`: downloads then trust
 the certificates of the system. [REFERENCES.md](../REFERENCES.md) says where every file and every ported
 algorithm comes from.
@@ -195,8 +195,8 @@ algorithm comes from.
   EOP rows used (final, rapid, predicted) and the stations that ran without a model (no ocean-loading
   coefficients, troposphere from the grid or from the climatology, no known mount). `doppio sfxc` writes the same as
   `<EXPERIMENT>.provenance.json`.
-- **In the repository**: catalogues and tables under `crates/*/data` (ITRF2020, ICRF3, IVS antenna
-  files, pypride's legacy catalogues), the GPT3 grid and the Radio Fundamental Catalogue under
+- **In the repository**: catalogs and tables under `crates/*/data` (ITRF2020, ICRF3, IVS antenna
+  files, pypride's legacy catalogs), the GPT3 grid and the Radio Fundamental Catalogue under
   `crates/doppio-data/bundled`, samples of
   real data under `crates/*/tests/data`. Origin and terms of each are in [REFERENCES.md](../REFERENCES.md).
 
@@ -206,11 +206,11 @@ algorithm comes from.
 |---|---|---|
 | language | Python 2.7 with a Fortran extension (f2py) | Rust (edition 2024); bindings for Python 3.11 and later |
 | ephemerides | JPL binary files (DE403, 405, 421, 430) read by Fortran with the epoch in one double; spacecraft orbits from ESOC text files, interpolated component by component | NAIF SPK kernels read natively (DE440s by default), two-part epochs, one self-consistent ephemeris per run; orbits of ESA missions found through the ESA SPICE Service, or from SPK files, Horizons tables or CCSDS OEM files |
-| Earth orientation | one IERS C04 file in the package (05, 08 or 14 C04 over the years); IERS 2010 sub-daily model; UT1-UTC interpolated without zonal-tide regularisation | 20 C04, finals2000A beyond its end; IAU 2006/2000A; zonal tides removed and restored around the interpolation; Desai-Sibois 2016 sub-daily model; UT1 libration; exact rotation rate for Doppler |
-| station catalogue | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information; on request, stations from SPICE station kernels (DSN, ESTRACK) for what the builtin catalogue lacks, then the locations catalogue of SCHED |
+| Earth orientation | one IERS C04 file in the package (05, 08 or 14 C04 over the years); IERS 2010 sub-daily model; UT1-UTC interpolated without zonal-tide regularization | 20 C04, finals2000A beyond its end; IAU 2006/2000A; zonal tides removed and restored around the interpolation; Desai-Sibois 2016 sub-daily model; UT1 libration; exact rotation rate for Doppler |
+| station catalog | `glo.sit` / `glo.vel`, solutions of 2005-2008 read at epoch 2000.0 | ITRF2020-u2024 with post-seismic deformation; Radio Fundamental Catalogue 2026c aligned to it for 61 stations outside ITRF2020; pypride rows as a third tier (17 stations); IVS antenna information; on request, stations from SPICE station kernels (DSN, ESTRACK) for what the builtin catalog lacks, then the locations catalog of SCHED |
 | troposphere | VMF1 site product, or ray-traced slant delays | VMF3 site product, on request with TU Wien's horizontal gradients (V3GR); the gridded product, reduced to the station height, for stations the site product lacks; GPT3 as the climatology behind both; VMF1 as a legacy input. Ray-traced delays are not implemented |
 | ionosphere | IGS maps, interpolated at fixed longitude, applied with the group sign to delays and to Doppler | CODE maps rotated with the Sun between epochs; group sign in delays, phase sign in Doppler; optional solar plasma |
-| data handling | catalogues and downloaded products inside the package directory | a data store with a manifest (URL, SHA-256), an offline mode, packs; a missing file is an error that names the file and its URL |
+| data handling | catalogs and downloaded products inside the package directory | a data store with a manifest (URL, SHA-256), an offline mode, packs; a missing file is an error that names the file and its URL |
 | outputs | SFXC `.del` tables and text tables | Arrow tables with every contribution in its own column, Parquet with the provenance of every input, JSON Lines, SFXC `.del` (v1, v0, legacy header). pypride's text products are not written |
 | tests | no test suite in the repository | 437 Rust and 25 Python tests (run on 2026-11-30), with oracles from independent implementations (ERFA, SPICE, IERS test cases, Calc); four verification experiments on real data, each checked by two automated referees (see [VERIFICATION.md](VERIFICATION.md)) |
 
@@ -225,7 +225,7 @@ be re-derived term by term.
 | `doppio-core` | constants, vectors, the typed two-part epoch, shared traits |
 | `doppio-earth` | Earth orientation: EOP series, IAU 2006/2000A, rotation and its rate |
 | `doppio-ephem` | SPK reader, kernel pool, tabulated and Kepler orbits |
-| `doppio-station` | station and source catalogues, tides, loading, antenna models |
+| `doppio-station` | station and source catalogs, tides, loading, antenna models |
 | `doppio-media` | troposphere, ionosphere, solar plasma |
 | `doppio-io` | VEX, SFXC `.del`, uplink tables, DSN ODF, ESA level-2 Doppler, PRIDE detections |
 | `doppio-data` | the data store |
@@ -244,13 +244,13 @@ stations, EM081c with 11). What is missing or untested:
 
 Model
 
-- Not modelled: ocean pole tide loading (0.4-1.0 ps rms against Calc 11), atmospheric tidal and non-tidal
+- Not modeled: ocean pole tide loading (0.4-1.0 ps rms against Calc 11), atmospheric tidal and non-tidal
   loading, the second-order solar term of the consensus model (needed within about 2 deg of the Sun),
   light deflection in pointings, space-borne stations and GNSS targets.
 - Troposphere: a station missing from the TU Wien site list (the GR035 uplink stations
   Cebreros and Malargüe) is read from the 1 x 1 degree grid and is named in the provenance. Against the site
   product that is 22 mm rms of slant delay at 10 deg elevation over the 29 stations of GR035, and
-  up to 20 mm of zenith delay where the nodes of the grid lie hundreds of metres above or below
+  up to 20 mm of zenith delay where the nodes of the grid lie hundreds of meters above or below
   the station (the height reduction assumes a standard atmosphere); such a station has the surface
   weather of the GPT3 climatology for its thermal term and refraction. Under the legacy VMF1
   product it runs on GPT3 altogether. Horizontal gradients are left out unless `[media]
@@ -270,21 +270,21 @@ Model
 Stations
 
 - Seventeen stations, among them the uplink stations New Norcia, Cebreros, Malargue and DSS-14, have
-  catalogue coordinates taken from pypride, unverified. Agency values for New Norcia, DSS-63 and DSS-14
+  catalog coordinates taken from pypride, unverified. Agency values for New Norcia, DSS-63 and DSS-14
   were derived for the Doppler experiment and are applied there as configuration overrides, not in the
-  catalogue.
-- Stations from SPICE kernels (`[stations] kernels`) fill in what the catalogue lacks. They replace a
-  catalogue station only where `prefer_kernel` names it, because the public kernels are not better than
-  the catalogue (all distances in ITRF2020):
+  catalog.
+- Stations from SPICE kernels (`[stations] kernels`) fill in what the catalog lacks. They replace a
+  catalog station only where `prefer_kernel` names it, because the public kernels are not better than
+  the catalog (all distances in ITRF2020):
   - The ESTRACK kernel of the ESA SPICE Service (`ESTRACK_V07.BSP`: "draft position information",
-    geodetic coordinates without velocities) has New Norcia 3.85 m from the catalogue on 2013-12-29
-    (3.24 m at 2000.0, 4.44 m at 2026.0: the catalogue row moves with the plate) and 3.86 m from the
+    geodetic coordinates without velocities) has New Norcia 3.85 m from the catalog on 2013-12-29
+    (3.24 m at 2000.0, 4.44 m at 2026.0: the catalog row moves with the plate) and 3.86 m from the
     JPL value adopted for the Doppler experiment; Cebreros 0.54 m and Malargue 22.67 m, of which
-    22.2 m in height (the kernel has the site at 1550 m, to the metre). With the kernel's New Norcia
+    22.2 m in height (the kernel has the site at 1550 m, to the meter). With the kernel's New Norcia
     the mean two-way Doppler residual of Mars Express at that station goes from -5.6 to -16.2 mHz
     (140 ten-second counts of 2013-12-29, sd 11.8 and 12.9 mHz).
   - NAIF's DSN kernel (`earthstns_itrf93_260814.bsp`: DSN 810-005 module 301 Rev. P, ITRF93 at
-    2003.0 with a plate-motion velocity per complex) is 0.03-0.10 m from the catalogue at 2003.0,
+    2003.0 with a plate-motion velocity per complex) is 0.03-0.10 m from the catalog at 2003.0,
     0.03-0.15 m on 2013-12-29 and 0.08-0.20 m at 2026.0, on the antennas both have (eleven at
     2003.0, ten later) and on DSS-65: its velocities are 4-5 mm/yr from those of ITRF2020 (one
     antenna per complex). The module states 0.03 m per coordinate when measured and "as much as 0.1
@@ -300,28 +300,28 @@ Stations
     it. Only linear two-state PINPOINT segments are read (all that the DSN and ESTRACK
     kernels hold); frame kernels are not read, so a station outside NAIF's DSN numbers has the
     name of its SPK segment.
-- The catalogue's DSS65 is where that antenna stood before it was moved by 61 m in 2005 (the ITRF2020
-  solution is open-ended). The later position is DSS65A in the catalogue and DSS-65 in the DSN kernel,
+- The catalog's DSS65 is where that antenna stood before it was moved by 61 m in 2005 (the ITRF2020
+  solution is open-ended). The later position is DSS65A in the catalog and DSS-65 in the DSN kernel,
   0.06-0.16 m apart between 2003 and 2026.
 - Four builtin stations (Dwingeloo, Evpatoria, Hitachi 32 m, Pushchino) lack antenna parameters.
   SCHED supplies Dwingeloo's when available. Where a mount is still missing, experiment products
   take it and the axis offset from the VEX `$ANTENNA` block, with a note. A call for a station
-  by name, and crema, omit the offset when the catalogue has no mount.
+  by name, and crema, omit the offset when the catalog has no mount.
   None has thermal parameters.
-- The SCHED locations catalogue is a tier only where the store has it (a run with the network fetches
+- The SCHED locations catalog is a tier only where the store has it (a run with the network fetches
   it; one without says that it is missing), so the coordinates of a station outside ITRF2020 and the RFC
   can differ between two stores. The provenance names the file and its SHA-256. SCHED replaces
   just one pypride row by default, Dwingeloo's map position, 32 m from the 2018 contribution.
   Names come from `DBNAME`, with `DBCODE` as an alias where free. Six other VEX names are mapped
   by hand (Cambridge, two at Jodrell Bank, VLA1, ASKAP, Kitt Peak). The station names in SCHED's
-  separate equipment catalogue are not all aliases here.
+  separate equipment catalog are not all aliases here.
 - An epoch outside every ITRF2020 solution interval of a station is an error (for example DSS-15 after
   2010-04-04, Mauna Kea before 2000-04-26, gaps at TIGO Concepcion).
 
 Products and interfaces
 
 - The SFXC tables were read back by two independent readers. See the [N24L2 calibrator test](CORRELATOR.md) for raw correlation with plain station delays. Their
-  u, v, w have the sign of SFXC's own generator (station to geocentre), checked against a table it
+  u, v, w have the sign of SFXC's own generator (station to geocenter), checked against a table it
   wrote; doppio 0.2.0 wrote the opposite. Their phase column is zero unless `doppio sfxc
   --doppler-phase` asks for the Doppler phase of the spacecraft scans; its sign rests on a reading
   of SFXC's source, and the Python package does not offer it. The delay column leaves ionosphere and
@@ -354,8 +354,8 @@ Verification and housekeeping
   `test_offline.py`, `test_plan.py` and `test_fringe.py` on Linux without a data store, so the data-dependent tests skip
   there (pytest lists the Python ones as skipped; cargo captures the SKIP lines of the Rust ones); they
   have only been run on macOS. CI is pinned to Rust 1.92.
-- All timings are from the optimised dev profile on one laptop.
-- Several bundled catalogues and two ported algorithms come from sources that state no licence; they
+- All timings are from the optimized dev profile on one laptop.
+- Several bundled catalogs and two ported algorithms come from sources that state no license; they
   are redistributed with attribution ([REFERENCES.md](../REFERENCES.md)).
 
 ## Where the README's timings come from

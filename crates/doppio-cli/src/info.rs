@@ -22,10 +22,10 @@ const AU: f64 = 149_597_870_700.0;
 
 #[derive(Subcommand)]
 pub enum Info {
-    /// A station as a run would use it (coordinates, mount, loading), or the whole catalogue
+    /// A station as a run would use it (coordinates, mount, loading), or the whole catalog
     #[command(after_help = "\
 Examples:
-  doppio info station                       the catalogue: name, code, position, mount
+  doppio info station                       the catalog: name, code, position, mount
   doppio info station Hh                    by code, name or alias
   doppio info station ONSALA60 --epoch 2013-12-29 --json
   doppio info station WARK --config job.toml     with the aliases and overrides of a configuration")]
@@ -36,7 +36,7 @@ Examples:
         #[arg(long, value_name = "UTC", value_parser = epoch)]
         epoch: Option<Epoch<Utc>>,
     },
-    /// A radio source of ICRF3 (S/X), or the whole catalogue
+    /// A radio source of ICRF3 (S/X), or the whole catalog
     #[command(after_help = "\
 Examples:
   doppio info source 3C273B
@@ -66,7 +66,7 @@ Needs the planetary ephemeris, leap seconds and EOP in the data store (`doppio d
 Examples:
   doppio info experiment gr035.vix
   doppio info experiment gr035.vix --scans         every scan with its start, sources and stations
-  doppio info experiment gr035.vix --json | jq '.stations[] | select(.in_catalogue | not)'")]
+  doppio info experiment gr035.vix --json | jq '.stations[] | select(.in_catalog | not)'")]
     Experiment {
         /// VEX file
         vex: PathBuf,
@@ -83,9 +83,9 @@ Examples:
   doppio info del theirs/GR035_Hh.del --vex gr035.vix --spacecraft mex --near-field 'M36*'
 
 With OTHER or --vex the rows of every scan and source are paired by time tag, and FILE minus
-the other table is summarised: rms and largest difference of delay, u, v, w and phase, and the
+the other table is summarized: rms and largest difference of delay, u, v, w and phase, and the
 number of time tags only one of the two has. --vex computes the other table as `doppio sfxc`
-writes it, for the station, the scans, the header flavour and the step of FILE.")]
+writes it, for the station, the scans, the header flavor and the step of FILE.")]
     Del {
         /// Delay table of one station
         file: PathBuf,
@@ -115,14 +115,14 @@ fn now() -> Epoch<Utc> {
     Epoch::new(40_587, SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs() as f64))
 }
 
-/// "Not in the catalogue", with the names that contain the query or are contained in it.
+/// "Not in the catalog", with the names that contain the query or are contained in it.
 // ponytail: substring match on canonical names only, no edit distance, no aliases.
 fn unknown<'a>(what: &str, query: &str, names: impl Iterator<Item = &'a str>) -> anyhow::Error {
     let q = query.to_ascii_uppercase();
     let close: Vec<&str> =
         names.filter(|n| n.to_ascii_uppercase().contains(&q) || q.contains(&n.to_ascii_uppercase())).take(8).collect();
     let similar = if close.is_empty() { String::new() } else { format!("; similar names: {}", close.join(", ")) };
-    Error::Missing(format!("{what} {query:?} in the catalogue{similar}")).into()
+    Error::Missing(format!("{what} {query:?} in the catalog{similar}")).into()
 }
 
 fn station_json(st: &Station, t: Epoch<Utc>) -> serde_json::Value {
@@ -142,16 +142,16 @@ fn station_json(st: &Station, t: Epoch<Utc>) -> serde_json::Value {
 }
 
 fn station(global: &Global, name: Option<&str>, t: Epoch<Utc>) -> anyhow::Result<u8> {
-    let catalogue = doppio::station_catalogue(&global.config()?)?;
+    let catalog = doppio::station_catalog(&global.config()?)?;
     let mut out = output::stdout();
     let yes = |b: bool| if b { "yes" } else { "no" };
     let Some(name) = name else {
         if global.json {
-            let all: Vec<_> = catalogue.stations().iter().map(|st| station_json(st, t)).collect();
+            let all: Vec<_> = catalog.stations().iter().map(|st| station_json(st, t)).collect();
             writeln!(out, "{}", serde_json::to_string_pretty(&all)?)?;
             return Ok(0);
         }
-        let rows: Vec<Vec<String>> = catalogue
+        let rows: Vec<Vec<String>> = catalog
             .stations()
             .iter()
             .map(|st| {
@@ -174,9 +174,8 @@ fn station(global: &Global, name: Option<&str>, t: Epoch<Utc>) -> anyhow::Result
         writeln!(out, "\n{} stations at {}; `-` = no coordinates valid then, or not known", rows.len(), stamp(t))?;
         return Ok(0);
     };
-    let st = catalogue
-        .get(name)
-        .map_err(|_| unknown("station", name, catalogue.stations().iter().map(|s| s.name.as_str())))?;
+    let st =
+        catalog.get(name).map_err(|_| unknown("station", name, catalog.stations().iter().map(|s| s.name.as_str())))?;
     if global.json {
         writeln!(out, "{}", serde_json::to_string_pretty(&station_json(st, t))?)?;
         return Ok(0);
@@ -215,16 +214,16 @@ fn station(global: &Global, name: Option<&str>, t: Epoch<Utc>) -> anyhow::Result
 }
 
 fn source(global: &Global, name: Option<&str>) -> anyhow::Result<u8> {
-    let catalogue = SourceCatalog::icrf3()?;
+    let catalog = SourceCatalog::icrf3()?;
     let mut out = output::stdout();
     let value = |s: &Source| json!({ "name": s.name, "iers": s.iers, "ra_rad": s.ra, "dec_rad": s.dec, "defining": s.defining });
     let Some(name) = name else {
         if global.json {
-            let all: Vec<_> = catalogue.sources().iter().map(value).collect();
+            let all: Vec<_> = catalog.sources().iter().map(value).collect();
             writeln!(out, "{}", serde_json::to_string(&all)?)?;
             return Ok(0);
         }
-        let rows: Vec<Vec<String>> = catalogue
+        let rows: Vec<Vec<String>> = catalog
             .sources()
             .iter()
             .map(|s| {
@@ -236,9 +235,9 @@ fn source(global: &Global, name: Option<&str>) -> anyhow::Result<u8> {
         writeln!(out, "\n{} sources of ICRF3 (S/X)", rows.len())?;
         return Ok(0);
     };
-    let s = catalogue.get(name).map_err(|e| match e {
+    let s = catalog.get(name).map_err(|e| match e {
         Error::Missing(_) => {
-            unknown("source", name, catalogue.sources().iter().flat_map(|s| [s.name.as_str(), s.iers.as_str()]))
+            unknown("source", name, catalog.sources().iter().flat_map(|s| [s.name.as_str(), s.iers.as_str()]))
         }
         ambiguous => ambiguous.into(),
     })?;
@@ -263,7 +262,7 @@ fn body(global: &Global, name: &str, t: Epoch<Utc>) -> anyhow::Result<u8> {
     let state = worldline.state(tdb)?;
     let earth = ctx.ephemeris().state(Body::EARTH, tdb)?;
     let distance = (state.pos - earth.pos).norm();
-    let p = ctx.pointing(&ctx.geocentre(), &Target::body(&resolved, worldline), t, false)?;
+    let p = ctx.pointing(&ctx.geocenter(), &Target::body(&resolved, worldline), t, false)?;
     let ephemeris = ctx.provenance().ephemeris;
     let mut out = output::stdout();
     if global.json {
@@ -278,13 +277,13 @@ fn body(global: &Global, name: &str, t: Epoch<Utc>) -> anyhow::Result<u8> {
     }
     writeln!(out, "{resolved} at {} UTC, ephemeris {ephemeris}", stamp(t))?;
     if resolved.ends_with("barycenter") && !name.to_ascii_lowercase().contains("bary") && name.parse::<i32>().is_err() {
-        writeln!(out, "  ({ephemeris} has no centre of {name}: this is its system barycentre)")?;
+        writeln!(out, "  ({ephemeris} has no center of {name}: this is its system barycenter)")?;
     }
     writeln!(out, "  BCRS position    {:.3} {:.3} {:.3} m", state.pos.x, state.pos.y, state.pos.z)?;
     writeln!(out, "  BCRS velocity    {:.6} {:.6} {:.6} m/s", state.vel.x, state.vel.y, state.vel.z)?;
     writeln!(
         out,
-        "  from geocentre   ra {}, dec {} (astrometric, ICRS)",
+        "  from geocenter   ra {}, dec {} (astrometric, ICRS)",
         format_ra_vex(p.ra, 4),
         format_dec_vex(p.dec, 3)
     )?;
@@ -299,7 +298,7 @@ fn body(global: &Global, name: &str, t: Epoch<Utc>) -> anyhow::Result<u8> {
 
 fn experiment(global: &Global, vex: &std::path::Path, list_scans: bool) -> anyhow::Result<u8> {
     let exp = products::read_vex(vex)?;
-    let catalogue = doppio::station_catalogue(&global.config()?)?;
+    let catalog = doppio::station_catalog(&global.config()?)?;
     let (t0, t1) = doppio::experiment_span(&exp)?;
     let scans_of_station = |code: &str| exp.scans.iter().filter(|s| s.stations.iter().any(|x| x.code == code)).count();
     let scans_of_source = |name: &str| exp.scans.iter().filter(|s| s.sources.iter().any(|x| x == name)).count();
@@ -312,7 +311,7 @@ fn experiment(global: &Global, vex: &std::path::Path, list_scans: bool) -> anyho
             .map(|s| {
                 let clock = s.clock(t0);
                 json!({
-                    "code": s.code, "site": s.site_name, "in_catalogue": catalogue.contains(&s.site_name),
+                    "code": s.code, "site": s.site_name, "in_catalog": catalog.contains(&s.site_name),
                     "scans": scans_of_station(&s.code),
                     "clock_offset_s": clock.map(|c| c.offset), "clock_rate": clock.map(|c| c.rate),
                 })
@@ -354,7 +353,7 @@ fn experiment(global: &Global, vex: &std::path::Path, list_scans: bool) -> anyho
         .stations
         .iter()
         .map(|s| {
-            let known = if catalogue.contains(&s.site_name) { "catalogue" } else { "VEX file (not in the catalogue)" };
+            let known = if catalog.contains(&s.site_name) { "catalog" } else { "VEX file (not in the catalog)" };
             let clock = s.clock(t0).map_or("-".into(), |c| format!("{:.3}", c.offset * 1e6));
             vec![s.code.clone(), s.site_name.clone(), known.into(), scans_of_station(&s.code).to_string(), clock]
         })
@@ -430,9 +429,9 @@ fn microseconds(step: f64) -> f64 {
 /// One of the value columns of a scan block.
 type Column = fn(&DelScan) -> &Vec<f64>;
 
-/// What a delay table holds: header, scans and phase centres, span, step, range of every column.
+/// What a delay table holds: header, scans and phase centers, span, step, range of every column.
 fn del_summary(global: &Global, path: &Path, table: &DelTable, list_scans: bool) -> anyhow::Result<u8> {
-    let (flavour, padding) = match table.format {
+    let (flavor, padding) = match table.format {
         DelFormat::Legacy => ("legacy", 0),
         DelFormat::V0 => ("v0", 0),
         DelFormat::V1 { n_padding } => ("v1", n_padding),
@@ -476,7 +475,7 @@ fn del_summary(global: &Global, path: &Path, table: &DelTable, list_scans: bool)
             .map(|(name, of)| (name.split('[').next().unwrap().to_string(), json!(range(*of).map(|(a, b)| [a, b]))))
             .collect();
         let value = json!({
-            "file": path, "station": table.station, "format": flavour, "padding_s": padding,
+            "file": path, "station": table.station, "format": flavor, "padding_s": padding,
             "scans": (table.format != DelFormat::Legacy).then_some(scans.len()), "sources": sources, "rows": rows,
             "start": first.map(stamp), "stop": last.map(stamp), "step_s": steps(table),
             "columns": ranges, "blocks": blocks,
@@ -556,7 +555,7 @@ fn differences(first: &DelTable, second: &DelTable) -> anyhow::Result<Vec<Differ
     let mut partners = vec![None; first.scans.len()];
     let mut taken = vec![false; second.scans.len()];
     // Adjacent scans on one source can share several padding rows. Reserve the matching
-    // starts before a missing scan can take its neighbour, even with no scan names.
+    // starts before a missing scan can take its neighbor, even with no scan names.
     let padding = |t: &DelTable| match t.format {
         DelFormat::V1 { n_padding } => f64::from(n_padding),
         _ => 0.0,
@@ -646,7 +645,7 @@ fn differences(first: &DelTable, second: &DelTable) -> anyhow::Result<Vec<Differ
 
 /// The table doppio computes for the station of `table` on its grid, as `doppio sfxc` writes it:
 /// the scans the table names (every scan of the station where the layout has no scan names), its
-/// header flavour and its step.
+/// header flavor and its step.
 fn computed(
     global: &Global,
     table: &DelTable,

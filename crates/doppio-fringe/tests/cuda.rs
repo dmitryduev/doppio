@@ -105,7 +105,7 @@ fn cuda_parity_and_throughput() {
         let rates: Vec<_> = (0..ROWS).map(|_| noise() as f64 * max_turns / N as f64).collect();
         let time = |engine: &mut dyn Backend| {
             let mut output = vec![[0.; 4]; pairs.len() * K];
-            // Warm up once. Include every transfer and synchronisation.
+            // Warm up once. Include every transfer and synchronization.
             engine.process_with_rates(&input, &phase, &rates, &valid, &pairs, &mut output).unwrap();
             let mut times = [0.; 9];
             for dt in &mut times {

@@ -94,7 +94,7 @@ pub static DEFECTS: [Defect; 7] = [
     },
     Defect {
         id: "peak-wrap",
-        title: "A fringe in the first lag takes its left neighbour from the last lag (numpy index -1)",
+        title: "A fringe in the first lag takes its left neighbor from the last lag (numpy index -1)",
         location: "frilib.py:193",
         effect: "only for a delay at the edge of the lag window (+-B/2 lags); off, such a scan is refused",
         apply: |o| o.fit.legacy_peak_wrap = true,

@@ -5,7 +5,7 @@ tables the SFXC correlator reads. It is the crate `crates/doppio-cli` on top of 
 `doppio`; nothing here computes physics of its own.
 
 ```
-cargo build -p doppio-cli          # target/debug/doppio (the dev profile is optimised)
+cargo build -p doppio-cli          # target/debug/doppio (the dev profile is optimized)
 ```
 
 Every block below is a real invocation with its real output, captured on 2026-11-21 from the
@@ -128,12 +128,12 @@ nothing is drawn: stderr gets one line per file as it finishes (see [`data
 update`](#bringing-the-store-up-to-date) below), and with `-q` nothing. A stderr that takes no
 output or has gone (`2>&1 | head -1`) costs those lines, not the downloads or the table.
 
-Static catalogues ship inside doppio and need no download: station and source positions, antenna
-tables and ocean loading are compiled in; the GPT3 grid and the calibrator catalogue (the Radio
+Static catalogs ship inside doppio and need no download: station and source positions, antenna
+tables and ocean loading are compiled in; the GPT3 grid and the calibrator catalog (the Radio
 Fundamental Catalogue) are unpacked into the store when first asked for (`bundled`), with or without
-a network. One station catalogue is fetched: the locations catalogue of SCHED (78 kB; GPL-3.0 and
+a network. One station catalog is fetched: the locations catalog of SCHED (78 kB; GPL-3.0 and
 therefore not shipped), by the first run with a network or by `doppio data fetch sched-locations`.
-It stands in for the stations that the builtin catalogue lacks; a run without it says so.
+It stands in for the stations that the builtin catalog lacks; a run without it says so.
 
 A VEX file as argument fetches whatever *that experiment* needs with the options given: the orbit
 of the spacecraft, EOP, troposphere and ionosphere products of its days. *Online, same store* (15 s):
@@ -144,9 +144,9 @@ what   file                                                  outcome
 GR035  time/leap-seconds.list                                ready (leap seconds)
 GR035  kernels/de440s.bsp                                    ready (planetary ephemeris)
 GR035  esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP  ready (spacecraft orbit)
-GR035  kernels/mar099s.bsp                                   ready (planet centre (satellite ephemeris))
+GR035  kernels/mar099s.bsp                                   ready (planet center (satellite ephemeris))
 GR035  eop/eopc04.1962-now                                   ready (EOP)
-GR035  catalogs/sched_locations.dat                          ready (station positions (SCHED locations catalogue))
+GR035  catalogs/sched_locations.dat                          ready (station positions (SCHED locations catalog))
 GR035  vmf3/gpt3_5.grd                                       ready (troposphere (GPT3))
 GR035  vmf3/site/2013/2013362.vmf3_r                         ready (troposphere (site product))
 GR035  vmf3/site/2013/2013363.vmf3_r                         ready (troposphere (site product))
@@ -155,7 +155,7 @@ GR035  ionex/2013/codg3620.13i                               ready (ionosphere (
 GR035  ionex/2013/codg3630.13i                               ready (ionosphere (IONEX))
 ```
 
-All 29 GR035 receiving stations have site records. The catalogue alias for Yamaguchi connects
+All 29 GR035 receiving stations have site records. The catalog alias for Yamaguchi connects
 the schedule's `YAMAGU32` to the site product's `YAMAGUCH`.
 
 The files of an experiment are fetched by the pipeline as it loads them, one after the other, with
@@ -182,17 +182,17 @@ N08C1  Network Monitoring Expt
   scans  37 (No0001 .. No0037)
 
 station  site      coordinates from  scans  clock[us]
-Ef       EFLSBERG  catalogue            37     11.567
-Wb       WSTRBORK  catalogue            37   1055.605
-Jb       JODRELL1  catalogue            30     -1.315
-On       ONSALA85  catalogue            37    -19.081
-Mc       MEDICINA  catalogue            37    -47.141
-Nt       NOTO      catalogue            23     -2.745
-Tr       TORUN     catalogue            37      7.544
-Ur       URUMQI    catalogue            37      3.261
-Sh       SHANGHAI  catalogue            37     17.654
-Hh       HART      catalogue            37      6.997
-Cm       CAMBG32M  catalogue            30    950.193
+Ef       EFLSBERG  catalog              37     11.567
+Wb       WSTRBORK  catalog              37   1055.605
+Jb       JODRELL1  catalog              30     -1.315
+On       ONSALA85  catalog              37    -19.081
+Mc       MEDICINA  catalog              37    -47.141
+Nt       NOTO      catalog              23     -2.745
+Tr       TORUN     catalog              37      7.544
+Ur       URUMQI    catalog              37      3.261
+Sh       SHANGHAI  catalog              37     17.654
+Hh       HART      catalog              37      6.997
+Cm       CAMBG32M  catalog              30    950.193
 
 source                  ra            dec  type  scans
 3C84        03h19m48.1601s  41d30'42.104"     -      2
@@ -204,13 +204,13 @@ mode     channels  lowest[MHz]  highest[MHz]
 NME.6CM        16      4974.49       4998.49
 ```
 
-Cambridge under the schedule name `CAMBG32M` comes from the SCHED locations catalogue of
+Cambridge under the schedule name `CAMBG32M` comes from the SCHED locations catalog of
 the store, where it is `CAMB32`. Its delays agree with those of the VEX coordinates to 0.04 ps.
 The RFC's `CAMBRIDG` has a different position and axis offset. Without the SCHED file the row
-reads `VEX file (not in the catalogue)`: a station that no
-catalogue has runs on the coordinates of the VEX file, and every run says so. A catalogue station
+reads `VEX file (not in the catalog)`: a station that no
+catalog has runs on the coordinates of the VEX file, and every run says so. A catalog station
 whose mount the antenna tables do not know (Evpatoria, Hitachi, Pushchino; Dwingeloo without the
-SCHED catalogue) takes mount and axis offset of the VEX `$ANTENNA` block, with a note. `--scans` lists the scans, which is where the names for `--scan` come from:
+SCHED catalog) takes mount and axis offset of the VEX `$ANTENNA` block, with a note. `--scans` lists the scans, which is where the names for `--scan` come from:
 
 ```
 $ doppio info experiment $VEX/GR035.vix --scans | grep -E '^(scan|No012[2-5])'
@@ -251,7 +251,7 @@ $ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spa
 ...
 2013-12-28T22:52:00.000  No0123  Hh       M362-2250   -0.002991793643916    49198.0     974.0  -22315.5         1.03    8.082
 ...
-GR035: 6 delays (3 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+GR035: 6 delays (3 near field) against the geocenter in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
 note: VEX sources of source_type target computed in the near field of mex: M362-2250
 ```
 
@@ -264,7 +264,7 @@ $ doppio delay $VEX/em081c.vex --step 60 --spacecraft vex -n 1
                     utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
 2011-03-28T08:45:00.000  No0001  On       J2225-0457  -0.009815968976601    16777.4     624.5      17.8        -0.24   27.374
 ...
-EM081C: 2131 delays (0 near field) against the geocentre in 0.1 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+EM081C: 2131 delays (0 near field) against the geocenter in 0.1 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
 note: no scan source was taken as vex: every row is a far-field delay at the VEX coordinates. Map the spacecraft pointings with --near-field 'PATTERN'; the sources are J2211-1328, J2225-0457, V0853, V0857, V0901, V0905, V0909, V0913, V0917, V0921, V0925, V0929, V0933, V0937, V0941, V0945, V0949, V0953, V0957, V1001, V1005, V1009
 ```
 
@@ -287,7 +287,7 @@ GR035: 29 SFXC delay tables (796404 delays, 301911 near field) in 5.3 s; provena
 One `<EXPERIMENT>_<St>.del` per station: geocentric delay and (u, v, w) every second, phase 0
 (unless `--doppler-phase` fills it, below), amplitude 1, no station clock (SFXC applies the VEX
 `$CLOCK` itself). The table carries minus the `u`, `v`, `w` columns of `doppio delay`. For a
-distant source these are the projections of the vector from the station to the geocentre on
+distant source these are the projections of the vector from the station to the geocenter on
 east, north and the source direction, as in SFXC's own generator. Here `w` approximates `c` times
 the geometric delay to the size of aberration. For a nearby source, `u` and `v` are the angular
 derivatives of the geometric delay times `c` and `w` is that delay times `c`. The evidence is in
@@ -329,19 +329,19 @@ Hh       target/doppio-out/del-group/GR035_Hh.del      1   123
 ```
 
 **The phase column and the Doppler shift.** After delay compensation and fringe rotation the
-signal of every station is the one an observer at the geocentre would have received, and there the
+signal of every station is the one an observer at the geocenter would have received, and there the
 carrier of a spacecraft drifts with the Doppler shift: by 0.7 kHz in the 120 s of the scan below.
 `--doppler-phase HZ` writes into the phase column of the spacecraft scans
 
     phase(t) = 2 pi * integral from the scan start to t of (HZ - f(t')) dt'   [rad]
 
-where `f` is the frequency of the link as the geocentre receives it (the exact light-time
+where `f` is the frequency of the link as the geocenter receives it (the exact light-time
 derivative, no media) and HZ the frequency at which the carrier is to stand. The link is given as
 for `doppio doppler`: `--downlink HZ`, or `--uplink` with `--tx` or a table, and `--turnaround`.
 SFXC adds the column to the fringe-stopping phase `2 pi f delay` of the station, in both sidebands
-since its revision of 2014-04-14. For a scan with multiple phase centres, SFXC's fringe
+since its revision of 2014-04-14. For a scan with multiple phase centers, SFXC's fringe
 rotation uses the phase of the first one. With `--doppler-phase` the spacecraft must be first.
-The command rejects a spacecraft at any later centre before writing the files.
+The command rejects a spacecraft at any later center before writing the files.
 This is the Doppler phase correction of Duev et al. 2012 and 2016, with the sign of the Python 3
 pyPRIDE and of pypride's `bindel` route; how the sign was settled is in
 [VERIFICATION.md](VERIFICATION.md). Blocks captured on 2026-12-15:
@@ -366,11 +366,11 @@ target/doppio-out/del-phase/GR035_Hh.del  station Hh, version 1 (scan names, 1 s
 
 The phase is 0 at the start of each scan, also where padding rows come before it (-68 258 rad one
 second before 22:52:00, +7 992 378 rad at the last row), it is the same in the table of every
-station, and the calibrator scan No0122 keeps 0. At 22:52:00 the geocentre receives the three-way
+station, and the calibrator scan No0122 keeps 0. At 22:52:00 the geocenter receives the three-way
 signal from New Norcia 10 860.8 Hz below the 8 420 769 000 Hz asked for here, and 11.6 kHz below
 what Hartebeesthoek receives (the `doppio doppler` block below), which sees the spacecraft set. The
 rate of the column equals `2 pi (HZ - f)` to 5e-6 Hz against the instantaneous prediction at the
-geocentre. If the link misses any part of a spacecraft scan, including padding and the last
+geocenter. If the link misses any part of a spacecraft scan, including padding and the last
 row at the last selected station to stop, every station keeps phase 0 for that source. The run
 reports this on stderr and in the record beside the tables (in the complete GR035 run that
 is one scan, No0013; two such runs took 9.4 and 10.4 s where the same runs without the phase took
@@ -380,7 +380,7 @@ pypride's `bindel.dump`: that is the sign pypride's `vispy -dpc` wrote, which SF
 upper sideband before 2014-04-14.
 
 The `note:` lines are the honest part of a run: a station without ocean-loading coefficients, on
-the troposphere climatology, without a known mount, or missing from the catalogue is named.
+the troposphere climatology, without a known mount, or missing from the catalog is named.
 
 ## Products
 
@@ -392,7 +392,7 @@ the troposphere climatology, without a known mount, or missing from the catalogu
 | `--scan No0122,No0123` | scan names; default all. Data are loaded for the span of the selected scans only |
 | `--step 30` | seconds between rows, default 1 |
 | `--near-field PATTERN[=TARGET]` | see above |
-| `--frequency 8.4e9` | frequency [Hz] of ionosphere and solar plasma; default the centre of the station's channels in the scan's mode |
+| `--frequency 8.4e9` | frequency [Hz] of ionosphere and solar plasma; default the center of the station's channels in the scan's mode |
 | `-o FILE` | the complete table as Parquet |
 | `-n N` | rows of the text table (default 20, 0 = all) |
 
@@ -421,12 +421,12 @@ $ doppio delay $VEX/GR035.vix --scan No0122,No0123 --stations Hh,Ur --step 30 --
 2013-12-28T22:53:00.000  No0123  Hh       M362-2250   -0.003074644352413    47995.2     969.8  -22315.5         1.02    8.308
 2013-12-28T22:53:30.000  No0123  Hh       M362-2250   -0.003116050205306    47415.0     967.7  -22315.5         1.01    8.420
 2013-12-28T22:54:00.000  No0123  Hh       M362-2250   -0.003157442794362    46848.3     965.5  -22315.5         1.01    8.533
-GR035: 20 delays (10 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+GR035: 20 delays (10 near field) against the geocenter in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
 ```
 
 The row epoch is the UTC arrival of the wavefront at the reference, `delay = t_station -
 t_reference` is the total group delay without station clocks (SFXC's convention when the
-reference is the geocentre). `--json` gives every column in SI units:
+reference is the geocenter). `--json` gives every column in SI units:
 
 ```
 $ doppio delay $VEX/GR035.vix --scan No0123 --stations Hh --step 60 --spacecraft mex --near-field 'M36*,MEXFLYBY' --json --quiet
@@ -434,11 +434,11 @@ $ doppio delay $VEX/GR035.vix --scan No0123 --stations Hh --step 60 --spacecraft
 ...
 ```
 
-`null` means "not modelled" (solar plasma is off by default; Hartebeesthoek has no surveyed
+`null` means "not modeled" (solar plasma is off by default; Hartebeesthoek has no surveyed
 gravitational deformation), never zero. Epochs are `mjd` (UTC day) and `sec` (seconds of that
 day), so no precision is lost. `clock` is reported and never added to `delay`.
 
-`--reference STATION` makes a station of the VEX file station 1 instead of the geocentre: the
+`--reference STATION` makes a station of the VEX file station 1 instead of the geocenter: the
 epoch is then the arrival at that station, the per-station columns are station minus reference,
 and the rows are the other stations in the scans the reference takes part in:
 
@@ -458,7 +458,7 @@ The whole experiment as Parquet (77 MB):
 ```
 $ doppio delay $VEX/GR035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' -o $OUT/delays.parquet
 target/doppio-out/delays.parquet: 783648 rows, 23 columns
-GR035: 783648 delays (297077 near field) against the geocentre in 5.3 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
+GR035: 783648 delays (297077 near field) against the geocenter in 5.3 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
 ```
 
 The file metadata carry `doppio.provenance` (JSON: the configuration as TOML and its SHA-256, every
@@ -467,8 +467,8 @@ copy a run reads, not of the download; EOP row kinds, stations without a model),
 `doppio.config.sha256` and `doppio.product` (what the table was computed for: product,
 experiment, the plan with step, stations, frequency and near-field mapping, the reference
 station, and for Doppler the count interval and the link). `doppio.step` and `doppio.padding`
-(seconds) and, for delays and uvw, `doppio.reference` (`geocentre` or the VEX code of the
-reference station) repeat three of these for a program to read. Only stations that have rows are
+(seconds) and, for delays and uvw, `doppio.reference` (`geocentre`, in that spelling, or the VEX code
+of the reference station) repeat three of these for a program to read. Only stations that have rows are
 listed in the provenance. Any Parquet reader will do; `tools/oracle/cli_outputs_check.py` reads
 this file with pyarrow and a `.del` table with `struct`, neither through doppio, and compares
 (the `.del` delay against `delay` without the dispersive terms, as `sfxc` wrote it, and its u
@@ -523,7 +523,7 @@ one of:
 * `--downlink HZ`: one-way, the proper frequency the spacecraft transmits.
 
 `--turnaround` is the transponder ratio (default `880/749`, X/X); `--count T` gives the mean
-frequency over T seconds centred on the row epoch (what a receiver counts), default instantaneous.
+frequency over T seconds centered on the row epoch (what a receiver counts), default instantaneous.
 `--count`, `--step`, `--frequency`, `--downlink` and the ratio must be positive, finite numbers
 (exit code 2 otherwise; leave `--count` out for an instantaneous prediction).
 
@@ -601,7 +601,7 @@ target, which calibrators lie along its track, and writes a scan-by-scan schedul
 function `doppio::plan::plan_observation`; `--json` prints its result (`ObservingPlan`) whole.
 
 The blocks of this section were captured on 2026-11-22 with the store of the repository plus the
-planner station catalogue (`catalogs/planobs_stations_catalog.inp` of `doppio data fetch plan`).
+planner station catalog (`catalogs/planobs_stations_catalog.inp` of `doppio data fetch plan`).
 Without that file the command still runs: SEFDs are then estimates from the dish diameters
 (marked `~`), every gap is the fixed allowance, only `--min-elevation` limits the elevation and
 `--network` is not available; the notes say so.
@@ -653,7 +653,7 @@ No0006  2013-12-29 01:01:52  120  J1243-0218   Hh O6 Ur Hb T6              11
 
 RULE OF THUMB (Reid & Honma 2014, eqs. 8 and 13), position of the target relative to J1243-0218:
   beam 0.59 mas (longest baseline 12501 km); systematic 5 uas (separation x 2 cm / baseline); thermal 0.34 uas (calibrator alone, SNR 877; the spacecraft's own SNR is not known here)
-wrote target/doppio-out/mex.vex (108 scans, TEMPLATE frequency set-up, not validated against field systems); the spacecraft scans are --near-field 'MEX*=mex'
+wrote target/doppio-out/mex.vex (108 scans, TEMPLATE frequency setup, not validated against field systems); the spacecraft scans are --near-field 'MEX*=mex'
 note: planning context: troposphere from the GPT3 climatology, no ionosphere
 ```
 
@@ -663,7 +663,7 @@ How to read it:
   every rise and set refined to a second. A station is up above the larger of `--min-elevation`
   and its own lower limit, below its upper limit, above its horizon mask and, for an equatorial
   mount (Hartebeesthoek, Westerbork), inside its hour-angle and declination travel, where the
-  planner station catalogue has those. Elevations are vacuum elevations.
+  planner station catalog has those. Elevations are vacuum elevations.
 * **Windows** are the stretches with at least `--min-stations` stations up and the Sun at least
   `--min-sun` away; with `--duration` the best placement of that length in each stretch, and a
   stretch that is shorter as it is: the duration is an upper limit, and a note says so when the
@@ -678,7 +678,7 @@ How to read it:
   scale: separation times 2 cm (Reid & Honma 2014, eq. 8) in quadrature with the path equivalent
   of the phase noise of one calibrator solution, lambda / (2 pi SNR). The SNR is that of one scan
   on one baseline, `0.7 S sqrt(2 B t) / sqrt(SEFD1 SEFD2)` with the unresolved flux density S,
-  the 128 MHz of the set-up and the scan length (VLBA Observational Status Summary, baseline
+  the 128 MHz of the setup and the scan length (VLBA Observational Status Summary, baseline
   sensitivity, with the system efficiency of the EVN tools); the three numbers are the least
   sensitive station against the most sensitive one (the baseline that has to detect, since
   fringe fitting solves per antenna), the median baseline and the best one, of the stations that
@@ -694,10 +694,10 @@ How to read it:
   within 120 to 600 s for other bands, or `--cycle`. It is a ceiling: it sets the scan length
   (120 s here) and the gaps are what the slews take, so with slew rates on record for every
   station the schedules of this section repeat every 260 s (two gaps of 10 s), not 300 s; the
-  catalogue has no settling times, which a real schedule adds. A station is in a scan only if it reaches the
+  catalog has no settling times, which a real schedule adds. A station is in a scan only if it reaches the
   source at the start and at the end of the scan, so stations join and leave as sources rise and
   set. The gap before a scan is the longest slew of its stations, 10 s at least: from the slew
-  rates where the catalogue has them, else `--slew` (doubled around a fringe finder). No two
+  rates where the catalog has them, else `--slew` (doubled around a fringe finder). No two
   scans overlap. `--doppler-only` schedules the target alone, in scans short enough that it does
   not drift more than a tenth of lambda / D of the largest dish from the scheduled position.
 * **RULE OF THUMB**: the precision of the target position relative to the calibrator after Reid
@@ -706,7 +706,7 @@ How to read it:
   ionosphere dominates the delay error, and the SNR of the spacecraft signal is not known here.
 
 The VEX file has `$GLOBAL`, `$EXPER`, `$MODE`, `$STATION`, `$SITE` (position, velocity and epoch
-of the station catalogue), `$ANTENNA` (mount, axis offset, slew rates and dish diameter where
+of the station catalog), `$ANTENNA` (mount, axis offset, slew rates and dish diameter where
 known), `$DAS`, `$SOURCE`, `$FREQ`, `$IF`, `$BBC` and `$SCHED`. The spacecraft is one source per
 scan, named with a common prefix (`MEX363-0055`: day of year and time of the scan), at the
 geocentric astrometric position of mid-scan, as PRIDE schedules do it; the products take it
@@ -721,10 +721,10 @@ $ doppio delay $OUT/mex.vex --spacecraft mex --near-field 'MEX*' --scan No0003 -
 2013-12-29T00:55:22.000  No0003  T6       MEX363-0055  -0.013072348020329    12780.3     631.1     -18.7        -5.19   37.861
 2013-12-29T00:56:22.000  No0003  T6       MEX363-0055  -0.013018576472251    12832.7     634.0     -18.7        -5.25   37.678
 2013-12-29T00:57:22.000  No0003  T6       MEX363-0055  -0.012964548584669    12885.8     636.9     -18.8        -5.30   37.495
-MEX13363: 6 delays (6 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
+MEX13363: 6 delays (6 near field) against the geocenter in 0.0 s; ephemeris de440s, EOP rows final 5 / rapid 0 / predicted 0
 ```
 
-**What the file is not.** The frequency set-up is a TEMPLATE: the continuum mode of GR035 (eight
+**What the file is not.** The frequency setup is a TEMPLATE: the continuum mode of GR035 (eight
 16 MHz upper-sideband channels, RCP, 2-bit) moved so that the carrier sits in the middle of the
 fifth channel, with one LO, one IF and BBC numbers that no station was asked about, and one
 placeholder `$DAS`. There is no `$TRACKS` / `$BITSTREAMS`, `$PROCEDURES`, `$CLOCK` or `$EOP`. The
@@ -734,16 +734,16 @@ validated against any station field system, SCHED or a correlator**. Its header 
 **Against the real experiment.** GR035 observed Mars Express on 2013-12-28/29 with 29 stations
 and phase-referenced to J1232-0224. The planner, given the same stations and range
 (`.notes/planner/gr035_check.py`), ranks J1232-0224 second of twelve, behind J1243-0218 (0.08 Jy
-at 0.8 deg; the real schedule was made from the catalogue of 2012). Of the two fringe finders of
+at 0.8 deg; the real schedule was made from the catalog of 2012). Of the two fringe finders of
 the real schedule J1222+0413 is among the planner's five; M87 (0.34 Jy unresolved at X band) is
 under its 0.5 Jy. With the stations' own limits alone (`--min-elevation 0`) 59 of the 64 station
 blocks on Mars Express of the real schedule lie inside the planner's intervals, the first scans
 1 to 8 minutes after the planner's rise; the other five start or end up to 4 deg below the limit
-the catalogue of 2026 lists (Warkworth, Kunming twice, Wettzell twice). With the default 10 deg it is 34 of 64: SCHED had
+the catalog of 2026 lists (Warkworth, Kunming twice, Wettzell twice). With the default 10 deg it is 34 of 64: SCHED had
 stations on source down to 1 to 5 deg. Rise and set at Onsala and Hartebeesthoek agree with
 astropy (given the JPL Horizons orbit) to 1.5 s, calibrator separations to 0.04 arcsec. The
 pointing positions of the real schedule differ from the planner's geocentric ones by 10 arcsec
-(median; 13.5 at most): the real schedule pointed at the centre of Mars (its positions are the
+(median; 13.5 at most): the real schedule pointed at the center of Mars (its positions are the
 geocentric astrometric ones of Mars to 0.05 arcsec, median, with the same kernels), the planner
 points at the spacecraft, and the difference is where Mars Express was on its orbit.
 
@@ -785,39 +785,39 @@ HARTRAO  code Hh  DOMES 30302S001  CDP 7232
   models       ocean loading yes, thermal deformation yes, gravitational deformation no
 
 $ doppio info station ONSAL
-error: missing station "ONSAL" in the catalogue; similar names: ONSALA60, ONSALA85
-hint: `doppio info station` lists the catalogue; in the configuration, map another name with [stations.aliases], add coordinates with [[stations.override]] or read a station kernel with [stations] kernels
+error: missing station "ONSAL" in the catalog; similar names: ONSALA60, ONSALA85
+hint: `doppio info station` lists the catalog; in the configuration, map another name with [stations.aliases], add coordinates with [[stations.override]] or read a station kernel with [stations] kernels
 [exit 3]
 ```
 
 The station is shown as a run with the same options would use it: `--config` applies the
-catalogue choice, aliases, station kernels and coordinate overrides of a configuration. Without a name the whole
-catalogue is listed (238 builtin stations, 378 with the SCHED locations catalogue of 2026-05-07 in
+catalog choice, aliases, station kernels and coordinate overrides of a configuration. Without a name the whole
+catalog is listed (238 builtin stations, 378 with the SCHED locations catalog of 2026-05-07 in
 the store, most of the 140 more being pads of the VLA, the ATCA and Westerbork), `--epoch` defaults
 to now.
 
-The order of the station catalogues: ITRF2020-u2024, the RFC for what ITRF2020 lacks, 17 rows of
-pypride for what both lack, then any configured station kernels, then the SCHED locations catalogue (the entry whose `BEGIN` and `END`
+The order of the station catalogs: ITRF2020-u2024, the RFC for what ITRF2020 lacks, 17 rows of
+pypride for what both lack, then any configured station kernels, then the SCHED locations catalog (the entry whose `BEGIN` and `END`
 hold the epoch), then the coordinates of the VEX file. One pypride row yields to SCHED. Dwingeloo's
 position was read off a map and is 32 m from SCHED's 2018 entry, 27 m of it in height.
-`[stations] catalogue = "sched"` puts the SCHED coordinates first wherever that catalogue has the
+`[stations] catalog = "sched"` puts the SCHED coordinates first wherever that catalog has the
 station under the same name, for a like-for-like run against software that reads it: the 29
 stations of GR035 then move by 1.1 cm (median) and at most 21 cm (Urumqi) on 2013-12-29.
 
 Stations from SPICE kernels. `[stations] kernels` names SPK files that hold ground stations
-in the two-state linear PINPOINT format (type 8, degree 1) about the centre of the Earth in
-ITRF93. For a kernel labelled EARTH_FIXED, confirm its frame kernel binds that alias to ITRF93
+in the two-state linear PINPOINT format (type 8, degree 1) about the center of the Earth in
+ITRF93. For a kernel labeled EARTH_FIXED, confirm its frame kernel binds that alias to ITRF93
 before setting `[stations] earth_fixed_is_itrf93 = true`. Other bindings are unsupported. `"earthstns"` is NAIF's kernel of the DSN antennas
 (`earthstns_itrf93_260814.bsp`, 27 kB), fetched into the store on first use (`doppio data fetch
 earthstns` before an offline run); anything else is a path, absolute or relative to the store. The
-positions are brought from ITRF93 to ITRF2020. The builtin catalogue comes first: a kernel adds the
-stations the catalogue lacks (from the DSN kernel DSS23, DSS24, DSS25, DSS33, DSS53, DSS54 and
+positions are brought from ITRF93 to ITRF2020. The builtin catalog comes first: a kernel adds the
+stations the catalog lacks (from the DSN kernel DSS23, DSS24, DSS25, DSS33, DSS53, DSS54 and
 DSS55) and leaves the others as they are, unless `prefer_kernel = ["DSS14"]` names them. A DSN
 antenna is `DSSnn` with alias `DSS-nn`. The exception is `DSS-65`, which moved in 2005. Choose
 `DSS65` for the old pad or `DSS65A` for the new one, or set a site alias explicitly.
 Other stations have the name of their segment
 (`KOUROU`, `NEW_NORCIA2`). Such a station has no mount, no axis offset and no ocean-loading
-coefficients, which the run says; how far the kernels are from the catalogue is in
+coefficients, which the run says; how far the kernels are from the catalog is in
 [GROUNDS.md](GROUNDS.md#status-and-known-gaps).
 
 ```
@@ -860,22 +860,22 @@ $ doppio info body mex --spacecraft mex --epoch 2013-12-29T07:16:00
 mex at 2013-12-29T07:16:00.000 UTC, ephemeris de440s
   BCRS position    -223917387769.658 96472511502.414 50294526458.728 m
   BCRS velocity    -9215.396871 -16769.154857 -9783.950346 m/s
-  from geocentre   ra 12h40m59.5150s, dec -02d04'50.129" (astrometric, ICRS)
+  from geocenter   ra 12h40m59.5150s, dec -02d04'50.129" (astrometric, ICRS)
   distance         208224779285 m = 1.391896678 au (geometric), light time 694.533996 s
 
 $ doppio info body mars --epoch 2013-12-29T07:16:00
 Mars barycenter at 2013-12-29T07:16:00.000 UTC, ephemeris de440s
-  (de440s has no centre of mars: this is its system barycentre)
+  (de440s has no center of mars: this is its system barycenter)
   BCRS position    -223909663275.074 96476225498.251 50292788191.318 m
   BCRS velocity    -9669.482606 -18022.911542 -8005.618052 m/s
-  from geocentre   ra 12h40m59.3137s, dec -02d04'53.353" (astrometric, ICRS)
+  from geocenter   ra 12h40m59.3137s, dec -02d04'53.353" (astrometric, ICRS)
   distance         208216585794 m = 1.391841908 au (geometric), light time 694.505654 s
 ```
 
 `info body` takes `sun`, `moon`, a planet, `phobos`, `deimos`, a NAIF id or a configured
 spacecraft. It needs the ephemeris, leap seconds and EOP for the epoch in the store (the default
 epoch, now, needs `eop/finals2000A.all`, which is in the `core` pack). For comparison, the GR035
-schedule points its fly-by scan of 07:16 at 12h40m59.6s, -02d04'55.0".
+schedule points its flyby scan of 07:16 at 12h40m59.6s, -02d04'55.0".
 
 ### info del
 
@@ -897,18 +897,18 @@ crates/doppio-io/tests/data/EC094A_Ef.del  station Ef, version 0 (scan names, no
   amplitude                       1                     1
 ```
 
-A block is one phase centre of one scan. `--scans` lists every block with its start, length and
+A block is one phase center of one scan. `--scans` lists every block with its start, length and
 rows; `--json` gives all of it as one document (`blocks`, `columns`, `step_s` as smallest, median
 and largest step). For pypride's layout, `scans` is null because there are no scan names.
 Truncated rows, non-finite values and time tags that fail to increase within a block give exit code 2.
 
 With a second table, or with `--vex`, the command compares. The rows of every scan and source are
-paired by time tag (to 1 us), and FILE minus the other table is summarised per block: rms and
+paired by time tag (to 1 us), and FILE minus the other table is summarized per block: rms and
 largest difference of delay, u, v, w and phase, the number of rows that share a tag, and the
 number of tags only the first or only the second table has. Blocks are paired by source and
 overlapping time span, so a table without scan names (pypride's layout) or with padding rows
 compares with one that has them. Scan names must agree when both files supply them. Matching
-scan starts (after padding) take precedence when neighbouring blocks overlap. If more than one
+scan starts (after padding) take precedence when neighboring blocks overlap. If more than one
 match remains possible the command reports the ambiguity and exits with code 2. A block
 only one table has is a row without statistics.
 
@@ -928,7 +928,7 @@ target/doppio-out/del/GR035_Hh.del minus doppio's table for crates/doppio-io/tes
 ```
 
 `--vex` computes the other table as `doppio sfxc` writes it, for the station of FILE, the scans it
-names (every scan of the station where the layout has no scan names), its header flavour and its
+names (every scan of the station where the layout has no scan names), its header flavor and its
 step (the median one, to the microsecond; 1 s with the padding of the header for version 1), with
 `--near-field` and `--ionosphere` as for `sfxc` and the configuration of the global options. The
 file above has no ionosphere in its delays, so against a table computed with `--ionosphere group`
@@ -952,14 +952,14 @@ double-shapiro             delay           Gravitational delay of all bodies but
 shapiro-rate-bracket       Doppler         2GM/c^2 added to range rates instead of distances in the Doppler relativistic term
 point-mass-earth-clock     Doppler         Station clocks as proper time in a point-mass Earth potential (no J2) instead of TT
 no-simultaneity            delay           Station 2 taken at the GCRS epoch of station 1 (no relativity of simultaneity)
-earth-shapiro              delay           The Earth's own gravitational delay dropped or unregularised
+earth-shapiro              delay           The Earth's own gravitational delay dropped or unregularized
 
 $ doppio museum double-shapiro
 double-shapiro
   Gravitational delay of all bodies but the Earth counted twice in the near-field (Moyer) delay
   affects   delay
   pypride   vintlib.py:16923 (also 16561, 16894-16910)
-  measured  +-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
+  measured  +-479 ps diurnal on a geocenter-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
   enable    --legacy double-shapiro   or   [legacy] enable = ["double-shapiro"] in the configuration
 ```
 
@@ -1060,10 +1060,10 @@ T6Zc.CAL5.sub5: T6-Zc CAL5, 2 scans, 10 fringes (0 flagged, 0 of them not detect
 
 What the numbers are, and how far they hold:
 
-* **The phase** is that of channel 0, the band edge the spectra start at: the band-centre phase
+* **The phase** is that of channel 0, the band edge the spectra start at: the band-center phase
   carried there with the fitted delay, so an error of the delay enters it at 1.57 rad per lag (a lag
   is 31.25 ns at 16 MHz). On the GR035 calibrator J1232-0224 that makes the scatter about a line
-  through each scan 0.083 rad where the band-centre phase would have 0.052 rad; for Mars Express it
+  through each scan 0.083 rad where the band-center phase would have 0.052 rad; for Mars Express it
   makes no difference.
 * **`--peak poly9`** (frifit's `line`) is for a spacecraft tone, whose lag peak is wide. On a flat
   spectrum it is off by up to 0.10 lag (3.1 ns at 16 MHz; noise-free, delays within a lag of zero),
@@ -1124,23 +1124,23 @@ $ doppio fringe exp.FITS --spacecraft mex --near-field 'MEX*' --model doppio --v
   They are numbered `No0001`..., or carry the names of the schedule with `--vex`.
 * **Rows** start with `baseline`, `source` and `band`; `-o` and `--txt` name their files
   `<file>.<st1><st2>.<source>.sub<band>`. `--baseline`, `--source` and `--band` choose,
-  `--polarisation` takes another product than the first, autocorrelations are skipped.
+  `--polarization` takes another product than the first, autocorrelations are skipped.
 * **Signs.** `delay` is what the model left of station 2 minus station 1, in the order of the file,
   and `phase` is `2 pi nu` times it: the fit gets the conjugates of the visibilities, whose own
   phase falls as that delay grows.
 * **One spacecraft, many sources.** A correlator gives every scan on a spacecraft its own phase
-  centre and source name. `--near-field 'PATTERN[=TARGET]'` fits them as one source.
+  center and source name. `--near-field 'PATTERN[=TARGET]'` fits them as one source.
 * **`--model doppio`** re-references the visibilities to doppio's delay model before the fit:
   `vis * exp(2 pi i nu r)` with `r` the delay of doppio minus that of the correlator, station 2
   minus station 1, clocks left out on both sides. The correlator's delay is its polynomial
   (`INTERFEROMETER_MODEL`, `GDELAY_1`) with the clock of `MODEL_COMPS` put back, as DiFX writes
   them; a file of another correlator is refused. doppio's is the total without ionosphere and
   solar plasma. Far-field sources are taken at the coordinates of the file, near-field targets
-  from the configuration, stations from the schedule (`--vex`), else from the catalogue by name
-  if it has one within a kilometre of the file's position, else at that position. stderr says
+  from the configuration, stations from the schedule (`--vex`), else from the catalog by name
+  if it has one within a kilometer of the file's position, else at that position. stderr says
   which. `model_shift` is `r` at each fringe.
 * **What it cannot undo.** Only the phase is turned. A model that was off by more than a lag also
-  shifted the samples in the correlator, and that coherence is gone. One frequency set-up per file.
+  shifted the samples in the correlator, and that coherence is gone. One frequency setup per file.
 
 No FITS-IDI file is in the repository: the tests write their own (`doppio_io::idi::write`), with
 delays, a turning fringe and a correlator model that are known (`crates/doppio/tests/idi.rs`,
@@ -1232,7 +1232,7 @@ eop/finals2000A.all: fetched, 3.8 MB
 ```
 
 * **Files that go stale** are the ones with a maximum age: Earth orientation (`finals2000A.all`
-  and 20 C04, a day), leap seconds, the planner station catalogue and the Horizons list of
+  and 20 C04, a day), leap seconds, the planner station catalog and the Horizons list of
   spacecraft (30 days). One that is past its age is fetched again, side by side with the others
   and with the progress lines of `data fetch`; one that is young enough stays (`in the store`).
   Without this command such a file is fetched again by the next run that needs it.
@@ -1270,7 +1270,7 @@ mro         horizons:-74   2026-11-20/510b290d              -                   
 
 (The table of MPO in that store was from 2026-11-23 03:02 UTC; the data sheet of MPO was revised
 on 2026-11-23, eight days before its Mercury orbit insertion. The new table has it 170 km from
-where the old one did at the time of the run, 0.17 arcsec as seen from the geocentre.)
+where the old one did at the time of the run, 0.17 arcsec as seen from the geocenter.)
 
 * **The question costs one small request per spacecraft.** For JPL Horizons it is the data sheet
   of the object without an ephemeris (2 to 6 kB): the revision is its `Revised:` date and a digest
@@ -1288,7 +1288,7 @@ where the old one did at the time of the run, 0.17 arcsec as seen from the geoce
   that covers the span). If anything fails the old file stays, the row says `FAILED` with the
   reason and the exit code is 1.
 * **The last column** is how far the files fetched again move the spacecraft at the clock time:
-  the distance, and the angle as seen from the geocentre (read with the pipeline's own readers
+  the distance, and the angle as seen from the geocenter (read with the pipeline's own readers
   before and after; `-` when the files do not hold that moment).
 * **Without the command** an orbit is kept fresh in passing, whenever `doppio plan` (or the
   library, or crema) uses it: upstream is asked at most once a day per spacecraft, and only about
@@ -1348,6 +1348,16 @@ error: parse error in configuration: [model] legacy_double_shapiro is set, but t
 hint: `doppio config init -` prints the reference configuration with every key
 [exit 2]
 ```
+
+<a id="spellings"></a>
+Spellings. Up to 0.4.0 doppio was written in British English, and what a command line, a file or
+a script of that time says is still read: `[stations] catalogue` (now `catalog`), `--polarisation`
+(`--polarization`), `--reference geocentre` (`geocenter`), and in Python `GEOCENTRE` and
+`BAND_CENTRE` (`GEOCENTER`, `BAND_CENTER`). Three recorded values keep their spelling, because
+files and hashes carry them: the key `catalogue` of a recorded configuration (`config show`, the
+provenance), so that the hash of a configuration is the one earlier products have; the legacy id
+`planet-centre-barycentre`, which `planet-center-barycenter` also names; and the value `geocentre`
+of `doppio.reference` in a table.
 
 Troposphere with gradients. `[media] troposphere = "vmf3"`, the default, reads TU Wien's site-wise
 VMF3 product, which has no horizontal gradients. `"v3gr"` reads the site-wise V3GR product: the
@@ -1415,10 +1425,10 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
   finds no difference and with `--ionosphere group` the ionosphere, the phase column of `sfxc
   --doppler-phase` is 0 at the scan start, the same for two stations, 0 in the calibrator scan,
   and its rate is that of the reference minus the three-way frequency the library predicts at the
-  geocentre (to 1e-4 Hz), three-way Doppler from the uplink table equals
+  geocenter (to 1e-4 Hz), three-way Doppler from the uplink table equals
   the library's and a constant uplink at the table's frequency agrees to 1 mHz, the museum measures
   `double-shapiro` (near field only), `earth-shapiro` and `shapiro-rate-bracket`, and `info body
-  mex` lands within 20 arcsec of the schedule's fly-by pointing, and `plan mex` for the night of
+  mex` lands within 20 arcsec of the schedule's flyby pointing, and `plan mex` for the night of
   GR035 places a three-hour window, has J1232-0224 (the calibrator the real experiment used) among
   its first three, and writes a VEX file that `doppio delay` runs with the near-field mapping the
   plan names. Without `DOPPIO_DATA` these tests print SKIP and pass; with it set, a store that
@@ -1451,8 +1461,8 @@ listings of one host refreshed at once in `tests/orbits.rs`.
 * `--scan` takes names, not a time window; `--near-field` patterns match a prefix only.
 * JSON Lines of a whole experiment is large (GR035: 783 648 rows); use Parquet.
 * `plan`: the pointing positions and calibrator separations are geocentric (fine for a planetary
-  probe, not for the Moon or an Earth orbiter); the VEX file is a plan with a template set-up
+  probe, not for the Moon or an Earth orbiter); the VEX file is a plan with a template setup
   (see above); the gap before a scan waits for the slowest antenna instead of letting it arrive
-  late; azimuth slews take the shorter way round (no cable wrap); the calibrator is one for the
+  late; azimuth slews take the shorter way around (no cable wrap); the calibrator is one for the
   whole window.
 * Timings are from the dev profile on one laptop; no `--release` build was measured.

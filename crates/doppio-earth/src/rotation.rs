@@ -55,7 +55,7 @@ pub struct EarthOptions {
     /// contributes 4.3e-7 m/s (W^2 h^2 / 6 = 8.9e-10 of the rotation velocity).
     pub legacy_frozen_eop_rate: bool,
     /// pypride's `eop_iers` (vintlib.py:2612, 2628): UT1-UTC interpolated straight across leap
-    /// seconds and without zonal-tide regularisation, see [`EopSeries::at_legacy_ut1_utc`].
+    /// seconds and without zonal-tide regularization, see [`EopSeries::at_legacy_ut1_utc`].
     pub legacy_ut1_utc_interpolation: bool,
 }
 
@@ -209,7 +209,7 @@ pub fn cip(nutation: NutationModel, tt: Epoch<Tt>) -> ([f64; 3], [f64; 3]) {
 /// Earth rotation angle [rad, 0..2pi) at `ut1`: `2pi (0.7790572732640 + 1.00273781191135448 Tu)`,
 /// Tu = UT1 days since J2000.0 (IAU 2000 B1.8), accurate to 3e-15 rad.
 ///
-/// SOFA/ERFA `era00` forms `0.0027378 * Tu` (~30 turns) in one f64, which quantises the angle at
+/// SOFA/ERFA `era00` forms `0.0027378 * Tu` (~30 turns) in one f64, which quantizes the angle at
 /// 2-5e-14 rad (0.3 um at the equator, and visible as noise in anything differenced over seconds).
 /// Here the whole turns are removed first: the product with the day number is formed exactly (FMA),
 /// its fraction taken, and only then are the terms summed. Agrees with ERFA to that round-off of

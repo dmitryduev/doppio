@@ -179,8 +179,7 @@ fn waterfall(app: &App, buf: &mut Buffer, area: Rect) {
         format!(" fringes {pair} · {} · {:.0}–{:.0} MHz · w next ", WATERFALL[which], f0 / 1e6, (f0 + bw) / 1e6);
     let inner = panel(buf, area, title);
     if tau.is_empty() || inner.height < 2 || inner.width < 8 {
-        let why =
-            if which == 4 { legacy_state(app, inner.width as usize) } else { "not modelled in this scene".into() };
+        let why = if which == 4 { legacy_state(app, inner.width as usize) } else { "not modeled in this scene".into() };
         put_centered(buf, inner, i32::from(inner.width) / 2, i32::from(inner.height) / 2, &why, theme::muted());
         return;
     }

@@ -1,12 +1,12 @@
-//! Static catalogues and grids: ICRF3, ITRF2020 (VLBI), the ocean-pole-tide coefficient grid, the
-//! Radio Fundamental Catalogue, the station catalogue of the EVN Observation Planner and the
-//! locations catalogue of SCHED.
+//! Static catalogs and grids: ICRF3, ITRF2020 (VLBI), the ocean-pole-tide coefficient grid, the
+//! Radio Fundamental Catalogue, the station catalog of the EVN Observation Planner and the
+//! locations catalog of SCHED.
 //! URLs answered on 2026-11-21 (see `tests/live.rs`). Who provides each file, the paper to cite and
 //! the terms of the source: `REFERENCES.md` at the root of the repository.
 
 use crate::resource::{Kind, Resource};
 
-/// ICRF3 catalogue by band (Charlot et al. 2020; positions at epoch 2015.0).
+/// ICRF3 catalog by band (Charlot et al. 2020; positions at epoch 2015.0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icrf3Band {
     /// S/X, 4536 sources: the one to use at 8.4 GHz.
@@ -15,8 +15,8 @@ pub enum Icrf3Band {
     XKa,
 }
 
-/// An ICRF3 catalogue file from the IERS ICRS Centre at Paris Observatory (Charlot et al. 2020,
-/// A&A 644, A159). The S/X catalogue is compiled into `doppio-station`; nothing fetches this copy.
+/// An ICRF3 catalog file from the IERS ICRS Centre at Paris Observatory (Charlot et al. 2020,
+/// A&A 644, A159). The S/X catalog is compiled into `doppio-station`; nothing fetches this copy.
 pub fn icrf3(band: Icrf3Band) -> Resource {
     let name = match band {
         Icrf3Band::Sx => "icrf3sx.txt",
@@ -46,8 +46,8 @@ pub enum ItrfFile {
     Discontinuities,
 }
 
-/// ITRF2020 VLBI catalogue files (IGN and IERS; Altamimi et al. 2023, J. Geod. 97, 47) from the
-/// IERS data centre. The u2024 files are compiled into `doppio-station`; nothing fetches these.
+/// ITRF2020 VLBI catalog files (IGN and IERS; Altamimi et al. 2023, J. Geod. 97, 47) from the
+/// IERS data center. The u2024 files are compiled into `doppio-station`; nothing fetches these.
 // ponytail: the primary site itrf.ign.fr answered every URL with a maintenance page on
 // 2026-11-21 and is not listed; add it as a mirror once its paths can be verified.
 pub fn itrf2020(release: ItrfRelease, file: ItrfFile) -> Resource {
@@ -72,7 +72,7 @@ pub fn itrf2020(release: ItrfRelease, file: ItrfFile) -> Resource {
 }
 
 /// Ocean-pole-tide loading coefficients (Desai 2002; IERS Conventions 2010 section 7.1.5), from
-/// the IERS Conventions Centre: 0.5 degree grid, `lon lat u_r^R u_r^I u_n^R u_n^I u_e^R u_e^I`
+/// the IERS Conventions Center: 0.5 degree grid, `lon lat u_r^R u_r^I u_n^R u_n^I u_e^R u_e^I`
 /// after 14 header lines, 6.3 MB gzipped, 24 MB inflated.
 pub fn ocean_pole_tide_grid() -> Resource {
     Resource::new(
@@ -85,7 +85,7 @@ pub fn ocean_pole_tide_grid() -> Resource {
 
 /// The release of the Radio Fundamental Catalogue that [`rfc`] names.
 // ponytail: pinned, the server has no "latest" alias (rfc_2026c was the newest release with a
-// catalogue on 2026-11-22); bump the constant when a new one comes out.
+// catalog on 2026-11-22); bump the constant when a new one comes out.
 pub const RFC_RELEASE: &str = "rfc_2026c";
 
 /// The Radio Fundamental Catalogue (L. Petrov; Petrov and Kovalev 2025, ApJS 276, 38, the
@@ -99,7 +99,7 @@ pub fn rfc() -> Resource {
         .mirror(format!("https://astrogeo.sciencecloud.nasa.gov/{rel}"))
 }
 
-/// The station catalogue of the EVN Observation Planner (`vlbiplanobs`, B. Marcote, JIVE): dish
+/// The station catalog of the EVN Observation Planner (`vlbiplanobs`, B. Marcote, JIVE): dish
 /// diameters, networks, mounts, axis limits, slew rates and SEFDs per band of about a hundred
 /// VLBI antennas, 42 kB, read by `doppio_station::planning::parse`. The planner
 /// (<https://github.com/bmarcote/vlbi_calculator>) is GPL-3.0: the file is fetched, never bundled.
@@ -114,14 +114,14 @@ pub fn planner_stations() -> Resource {
     .max_age_days(30.0)
 }
 
-/// The locations catalogue of NRAO SCHED (`catalogs/locations.dat`): positions, rates, reference
+/// The locations catalog of NRAO SCHED (`catalogs/locations.dat`): positions, rates, reference
 /// epochs, validity intervals and axis offsets of some 250 VLBI antennas and array pads in keyin
 /// format, 78 kB, read by `doppio_station::sched::parse_locations`. From the SCHED that is
 /// maintained today, JIVE's fork with pySCHED (<https://github.com/jive-vlbi/sched>; the
-/// catalogue of NRAO's last release is on its branch `nrao-master`). That repository is GPL-3.0:
+/// catalog of NRAO's last release is on its branch `nrao-master`). That repository is GPL-3.0:
 /// the file is fetched, never bundled. Refreshed monthly.
-// ponytail: the tip of the default branch, as for the planner catalogue. pySCHED itself clones its
-// catalogues from a branch per data format (`data_files_v1.27` on 2026-12-15, with the same
+// ponytail: the tip of the default branch, as for the planner catalog. pySCHED itself clones its
+// catalogs from a branch per data format (`data_files_v1.27` on 2026-12-15, with the same
 // bytes); name that branch here if the two drift apart.
 pub fn sched_locations() -> Resource {
     Resource::new(

@@ -1,11 +1,11 @@
 //! What an observation planner needs to know about an antenna beyond its position: dish
 //! diameter, networks, mount, axis limits, slew rates, horizon mask and sensitivity (SEFD) per
-//! band. Read from the station catalogue of the EVN Observation Planner (`vlbiplanobs`,
+//! band. Read from the station catalog of the EVN Observation Planner (`vlbiplanobs`,
 //! B. Marcote, JIVE; `stations_catalog.inp`, an INI file whose mount and slew fields follow the
-//! conventions of the NRAO SCHED station catalogue). That file is GPL-3 and is not part of
+//! conventions of the NRAO SCHED station catalog). That file is GPL-3 and is not part of
 //! doppio: `doppio_data::catalogs::planner_stations` fetches it into the data store.
 //!
-//! [`StationInfo`] sits next to [`crate::Station`] rather than inside it: the geodetic catalogue is
+//! [`StationInfo`] sits next to [`crate::Station`] rather than inside it: the geodetic catalog is
 //! embedded and complete, this one is optional, external and covers the astronomical networks
 //! only. [`join`] brings the two together.
 
@@ -15,8 +15,8 @@ use doppio_core::{Error, Result, Vec3};
 use crate::station::Mount;
 
 /// System temperature [K] and aperture efficiency assumed by [`StationInfo::sefd`] when the
-/// catalogue has no value: round numbers for a cooled centimetre receiver on a Cassegrain dish.
-/// With them a 32-m dish gets 343 Jy (catalogue values at 3.6 cm: Medicina 320, Noto 770,
+/// catalog has no value: round numbers for a cooled centimeter receiver on a Cassegrain dish.
+/// With them a 32-m dish gets 343 Jy (catalog values at 3.6 cm: Medicina 320, Noto 770,
 /// Torun 250) and a 25-m dish 563 Jy; cryogenic deep-space dishes do 2 to 4 times better.
 pub const ESTIMATE_TSYS: f64 = 50.0;
 pub const ESTIMATE_EFFICIENCY: f64 = 0.5;
@@ -40,16 +40,16 @@ pub fn sefd_from_diameter(diameter: f64, tsys: f64, efficiency: f64) -> f64 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sefd {
     pub jy: f64,
-    /// Not a catalogue value: computed from the dish diameter with [`ESTIMATE_TSYS`] and
+    /// Not a catalog value: computed from the dish diameter with [`ESTIMATE_TSYS`] and
     /// [`ESTIMATE_EFFICIENCY`]. Says nothing about whether the antenna has a receiver there.
     pub estimated: bool,
 }
 
 /// Planning metadata of one antenna. Angles in rad, rates in rad/s, lengths in m; a field the
-/// catalogue does not give is `None` / empty.
+/// catalog does not give is `None` / empty.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StationInfo {
-    /// Catalogue key (`Effelsberg`) and descriptive name.
+    /// Catalog key (`Effelsberg`) and descriptive name.
     pub name: String,
     pub full_name: String,
     /// Station name in NRAO SCHED schedules and VEX files, upper case (`EFLSBERG`).
@@ -83,7 +83,7 @@ pub struct StationInfo {
 }
 
 impl StationInfo {
-    /// The catalogue SEFD of the receiver band that `frequency` [Hz] falls in (the nearest
+    /// The catalog SEFD of the receiver band that `frequency` [Hz] falls in (the nearest
     /// tabulated wavelength, if within 15 %).
     pub fn tabulated_sefd(&self, frequency: f64) -> Option<f64> {
         let wavelength = C / frequency;
@@ -92,8 +92,8 @@ impl StationInfo {
         (off(nearest.0) <= BAND_TOLERANCE).then_some(nearest.1)
     }
 
-    /// SEFD at `frequency` [Hz]: the catalogue value, else an estimate from the dish diameter
-    /// flagged as such, else `None`. Mind that a catalogue listing other bands but not this one
+    /// SEFD at `frequency` [Hz]: the catalog value, else an estimate from the dish diameter
+    /// flagged as such, else `None`. Mind that a catalog listing other bands but not this one
     /// usually means the antenna has no receiver there.
     pub fn sefd(&self, frequency: f64) -> Option<Sefd> {
         match self.tabulated_sefd(frequency) {
@@ -119,7 +119,7 @@ impl StationInfo {
 /// minute), `horizon_az` / `horizon_el` (degrees), `decommissioned` and `sefd_<wavelength in
 /// cm>` (Jy). Other keys are ignored.
 pub fn parse(text: &str) -> Result<Vec<StationInfo>> {
-    let what = "planner station catalogue";
+    let what = "planner station catalog";
     let mut out: Vec<StationInfo> = Vec::new();
     // values that need the mount, which may come after them
     let mut raw: Vec<[Option<Vec<f64>>; 6]> = Vec::new();
@@ -188,8 +188,8 @@ pub fn parse(text: &str) -> Result<Vec<StationInfo>> {
             _ => {
                 if let Some(cm) = key.strip_prefix("sefd_") {
                     // "3.6" cm -> 0.036 m, parsed as written so that the wavelength is the nearest double
-                    let metres: f64 = format!("{cm}e-2").parse().map_err(|_| bad())?;
-                    st.sefds.push((metres, value.parse().map_err(|_| bad())?));
+                    let meters: f64 = format!("{cm}e-2").parse().map_err(|_| bad())?;
+                    st.sefds.push((meters, value.parse().map_err(|_| bad())?));
                 }
             }
         }
@@ -229,7 +229,7 @@ pub fn parse(text: &str) -> Result<Vec<StationInfo>> {
     Ok(out)
 }
 
-/// Join the planning entries to a station catalogue: for each station (in the order of
+/// Join the planning entries to a station catalog: for each station (in the order of
 /// `catalog.stations()`) the entry that describes it, or `None`.
 ///
 /// An entry belongs to the station whose name or alias is its SCHED name, if that station lies
@@ -238,12 +238,12 @@ pub fn parse(text: &str) -> Result<Vec<StationInfo>> {
 /// builtin match. Where both name and position exist and differ, the dish
 /// diameter decides (that of the entry against [`crate::catalog::dish_diameters`], within 10 %).
 /// In a tie, a position within 10 m outweighs a more distant alias. A conflict with a canonical
-/// name stays unresolved. In the catalogue of 2026-11-22 the diameter
+/// name stays unresolved. In the catalog of 2026-11-22 the diameter
 /// settles three entries: Wettzell (the 20-m dish, listed at the position of the 13-m WETTZ13N),
 /// Robledo 70 (listed at DSS65) and Tsukuba (the 32-m TSUKUB32; the station that schedules call
-/// TSUKUBA is a 5-m dish 319 m away). Catalogue keys such as `Kashima` or `Yebes` are labels, not
-/// station names, and are not used. The same antenna catalogued under a second name (within a
-/// metre) shares the entry; of two entries for one station the first wins (the single dish
+/// TSUKUBA is a 5-m dish 319 m away). Catalog keys such as `Kashima` or `Yebes` are labels, not
+/// station names, and are not used. The same antenna cataloged under a second name (within a
+/// meter) shares the entry; of two entries for one station the first wins (the single dish
 /// before the phased array). Station positions are those of the latest solution at its epoch.
 pub fn join<'a>(infos: &'a [StationInfo], catalog: &crate::StationCatalog) -> Vec<Option<&'a StationInfo>> {
     let stations = catalog.stations();
@@ -267,7 +267,7 @@ pub fn join<'a>(infos: &'a [StationInfo], catalog: &crate::StationCatalog) -> Ve
             (Some(n), Some(p)) => match (same_dish(n), same_dish(p)) {
                 (true, false) => n,
                 (false, true) => p,
-                // Westerbork is listed at RT0 and VLA1 at the array centre. Extra SCHED pads
+                // Westerbork is listed at RT0 and VLA1 at the array center. Extra SCHED pads
                 // must not displace existing matches, nor overrule a known dish diameter when
                 // SCHED supplies the coordinates of the original station too.
                 _ if sched(p) && !sched(n) => n,
@@ -292,10 +292,10 @@ mod tests {
     use super::*;
     use crate::StationCatalog;
 
-    /// A made-up catalogue in the planner's format, with made-up properties. The positions are
-    /// filled in by the test: next to two stations of the built-in catalogue, for `find`.
+    /// A made-up catalog in the planner's format, with made-up properties. The positions are
+    /// filled in by the test: next to two stations of the built-in catalog, for `find`.
     const SAMPLE: &str = "\
-# synthetic test input, not catalogue data
+# synthetic test input, not catalog data
 [Testdish]
 station = Test dish (32 m)
 sched_name = medicina
@@ -332,7 +332,7 @@ ax1rate = 18
 ";
 
     #[test]
-    fn planner_catalogue() {
+    fn planner_catalog() {
         let cat = StationCatalog::builtin().unwrap();
         // 5 m from Medicina; 1 km from Westerbork (found by its SCHED name only)
         let near = |name: &str, dx: f64| {
@@ -369,7 +369,7 @@ ax1rate = 18
         assert_eq!((p.axis2_limits, p.elevation_limits()), (Some((-38.0 * DEG, 90.0 * DEG)), None));
         assert_eq!((p.axis1_rate, p.axis2_rate), (Some(18.0 * DEG / 60.0), None));
 
-        // joined to the built-in catalogue: by position (5 m from Medicina), by SCHED name at the
+        // joined to the built-in catalog: by position (5 m from Medicina), by SCHED name at the
         // same site (1 km from Westerbork); every other station has no entry
         let joined = join(&infos, &cat);
         let of = |name: &str| {
@@ -387,7 +387,7 @@ ax1rate = 18
         let extra = join(&infos, &expanded);
         assert_eq!(&extra[..joined.len()], &joined);
         assert!(extra.last().unwrap().is_none());
-        // an entry named after one antenna of a site but listed at another (the real catalogue
+        // an entry named after one antenna of a site but listed at another (the real catalog
         // lists the 20-m Wettzell dish at the position of the 13-m WETTZ13N): the dish diameter
         // decides, here against both (32 m), so the entry is joined to neither; as a 20-m dish it
         // goes to the station it is named after

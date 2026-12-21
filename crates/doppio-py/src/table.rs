@@ -70,7 +70,7 @@ impl Experiment {
 }
 
 /// An experiment-level product: an Arrow record batch (key columns `mjd`, `sec`, `scan`, `station`,
-/// `source`, then Float64 columns in SI units, null = not modelled) with the provenance of its
+/// `source`, then Float64 columns in SI units, null = not modeled) with the provenance of its
 /// numbers. Hand it to anything that speaks the Arrow PyCapsule interface: `pyarrow.table(t)`,
 /// `pyarrow.record_batch(t)`, `polars.DataFrame(t)`. The schema metadata `doppio.product` says
 /// what the table was computed for (product, experiment, plan, link, count).
@@ -193,7 +193,7 @@ pub fn read_parquet(py: Python, path: PathBuf) -> PyResult<Table> {
 /// Read an SFXC delay table (`.del`: version 1, version 0 or pypride's layout), whoever wrote it.
 /// One row per time tag: `mjd`, `sec` (UTC), `scan` (empty in pypride's layout, which has no scan
 /// names), `station`, `source`, `u`, `v`, `w` [m], `delay` [s], `phase` [rad], `amplitude`. The
-/// schema metadata `doppio.product` names the station and the header flavour. A `.del` file
+/// schema metadata `doppio.product` names the station and the header flavor. A `.del` file
 /// carries no provenance, so that of the table is empty.
 #[pyfunction]
 pub fn read_del(py: Python, path: PathBuf) -> PyResult<Table> {

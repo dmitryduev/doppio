@@ -25,7 +25,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │● Psyche                   NASA ││  no positions      .               ·                                                                                 . ││ antenna      1.6 m high-gain dish        │
 │● Europa Clipper           NASA ││. there is no data store: no ephemeris to compute positions from     .                .                                 ││ downlink     X 8420.432 MHz · S 2296.482 │
 │● OSIRIS-APEX              NASA ││  set DOPPIO_DATA or --data-dir and run `doppio data fetch plan` once with the                      ·                   ││              MHz                         │
-│● Lunar Reconnaissance Or… NASA ││  network .                                                                     ·         ·          .                  ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 │
+│● Lunar Reconnaissance Or… NASA ││  network .                                                                     ·         ·          .                  ││ turnaround   S↑S↓ 240/221 · S↑X↓ 880/221 │
 │● Hayabusa2                JAXA ││.                                                              ∙ .                                                      ││              · X↑S↓ 240/749 · X↑X↓       │
 │● Martian Moons eXplorati… JAXA ││                       ·   .                             ✦   ·               .                       ·                 ·││              880/749                     │
 │● Tianwen-1                CNSA ││      ∙            .    .                        ∙                     .                     .          ∙     ∙         ││ ephemeris    esa:MEX, horizons:-41       │
@@ -38,7 +38,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                                ││   .                                                ✦                                      ∙                            ││ network                                  │
 │                                ││      ·                                                                                                              ·  ││                                          │
 │                                ││                                                            · ·               .   .                      ·.             ││ PRIDE near-field VLBI and Doppler        │
-│                                ││                  ·                  ·                      ∙                    .                       .    ∙         ││ tracking of the Phobos fly-by of         │
+│                                ││                  ·                  ·                      ∙                    .                       .    ∙         ││ tracking of the Phobos flyby of          │
 │                                ││      .                    ✦                       .                        .    ∙                                      ││ 2013-12-28/29, EVN experiment GR035      │
 │                                ││    .      ·             .                                                 ✦                     .    ·                 ││ (Duev et al. 2016, A&A 593, A34). MaRS   │
 │                                ││                       ✦    .                                  .                       .                                ││ radio-science experiment: coherent X-    │
@@ -61,4 +61,4 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                                ││                            ∙            ·  ·∙                  .                    .      ·    ∙  .      .            ││                                          │
 │                                ││                           .                     ·                   .         .                                  .·    ││                                          │
 ╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────╯
- ▸ ×1      2013-12-29 07:00:00 UTC  ✗ there is no data store: no ephemeris to compute p…  ━━━━━━━━━━●───────────────────────── v V view  z Z zoom  c centre  space play  ←→ time  0 now  ? help  q quit
+ ▸ ×1      2013-12-29 07:00:00 UTC  ✗ there is no data store: no ephemeris to compute p…  ━━━━━━━━━━●───────────────────────── v V view  z Z zoom  c center  space play  ←→ time  0 now  ? help  q quit

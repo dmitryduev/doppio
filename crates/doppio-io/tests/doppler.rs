@@ -1,6 +1,6 @@
 //! DSN ODF and MaRS level-2 Doppler: each reader against an independent Python decode
 //! (tools/oracle/io_odf.py, io_mars_l2.py), and the two real products of the same DSS-63 pass
-//! (GR035 Phobos fly-by, 2013-12-29) against each other.
+//! (GR035 Phobos flyby, 2013-12-29) against each other.
 
 mod common;
 use common::*;
@@ -138,7 +138,7 @@ fn odf_concrete_values() {
         (d.data_type[0], d.rx_station[0], d.tx_station[0], d.uplink_band[0], d.downlink_band[0]),
         (THREE_WAY, 63, 74, BAND_X, BAND_X)
     );
-    // two-way block around the fly-by: 1-s counts tagged at the half second
+    // two-way block around the flyby: 1-s counts tagged at the half second
     let i = d.data_type.iter().position(|&t| t == TWO_WAY).unwrap();
     assert_eq!(d.time[i], utc("2013-12-29T07:03:50.5"));
     assert_eq!(
@@ -263,7 +263,7 @@ fn mars_l2_concrete_values() {
         (8_420_874_823.277_081, 8_420_874_823.241_217, -0.001_673, 0.035_864)
     );
     assert!(t.signal_level.iter().all(|x| x.is_nan()));
-    // closest approach to Phobos' centre of mass in this product: 60.78 km in the row tagged 07:09:03.5
+    // closest approach to Phobos' center of mass in this product: 60.78 km in the row tagged 07:09:03.5
     let (k, d) = t.distance.iter().enumerate().fold((0, f64::MAX), |m, (k, &d)| if d < m.1 { (k, d) } else { m });
     assert_eq!(t.utc[k], utc("2013-12-29T07:09:03.5"));
     close(d, 60_778.643, 1e-10, "closest approach [m]");
@@ -296,7 +296,7 @@ fn odf_vs_l2_identity_and_one_second_shift() {
     }
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
     println!(
-        "ODF vs MaRS L2 (601 rows around the fly-by): tags - 1 s: max {worst:.2e} Hz; same tags: mean {:.2} Hz; tags + 1 s: mean {:.2} Hz",
+        "ODF vs MaRS L2 (601 rows around the flyby): tags - 1 s: max {worst:.2e} Hz; same tags: mean {:.2} Hz; tags + 1 s: mean {:.2} Hz",
         mean(&same_tag),
         mean(&plus_one)
     );
@@ -305,7 +305,7 @@ fn odf_vs_l2_identity_and_one_second_shift() {
     // the whole pass (12820 rows, oracle); in exact rational arithmetic the difference is 1.45e-6 Hz.
     assert!(worst < 4e-6, "{worst}");
     // With equal tags the two products disagree by the Doppler drift over one second: tens of Hz
-    // during the fly-by (6.5 Hz mean over the whole pass), i.e. 1e4 times the measurement noise.
+    // during the flyby (6.5 Hz mean over the whole pass), i.e. 1e4 times the measurement noise.
     assert!(mean(&same_tag) > 10.0 && mean(&plus_one) > 2.0 * mean(&same_tag) * 0.95);
     let fx = fixture("odf.json");
     if let Some(full) = fx.get("full_pass_odf_vs_l2") {

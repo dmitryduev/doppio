@@ -1,6 +1,6 @@
 """The library, the planner and the proposals files from Python, and the agent example on top of
 them (examples/agent_plan.py). The first tests need nothing but the repository; the rest need the
-data store (``DOPPIO_DATA``, with the Mars Express kernels of December 2013 and the catalogues of
+data store (``DOPPIO_DATA``, with the Mars Express kernels of December 2013 and the catalogs of
 ``doppio data fetch plan``) and skip without it."""
 
 import importlib.util
@@ -38,7 +38,7 @@ def agent():
 
 def test_request_vocabulary():
     """A request is a mapping, keywords, or both, in the words of the proposals files; an absent
-    field is the planner's default and a misspelt one is an error."""
+    field is the planner's default and a misspelled one is an error."""
     full = doppio.complete_request(GR035_NIGHT)
     assert full == GR035_NIGHT | {
         "from": "2013-12-28T22:00:00.000",
@@ -107,7 +107,8 @@ def test_library_without_a_store():
     mex = next(s for s in doppio.spacecraft() if s["slug"] == "mex")
     assert (mex["naif_id"], mex["status"], mex["downlink_hz"]["x"]) == (-41, "active", 8_420_432_000.0)
     assert mex["ephemeris"] == ["esa:MEX", "horizons:-41"] and mex["sources"]["downlink_hz"].startswith("https://")
-    assert doppio.BAND_CENTRE == {"S": 2295e6, "X": 8425e6, "Ka": 32_050e6}
+    assert doppio.BAND_CENTER == {"S": 2295e6, "X": 8425e6, "Ka": 32_050e6}
+    assert doppio.BAND_CENTRE is doppio.BAND_CENTER  # the name up to 0.4.0
     with pytest.raises(ValueError, match="band"):
         doppio.calibrators(0.0, 0.0, 1.0, band="Q")
 

@@ -61,7 +61,7 @@ def load_kernels():
 
 def station_xyz(cdp):
     """ITRF2020 position (km) of a station by CDP number: last solution in the file, reference epoch
-    (velocities ignored: centimetres per year)."""
+    (velocities ignored: centimeters per year)."""
     xyz = None
     for line in open(SSC):
         if line[32:36] == f"{cdp:4d}" and line[26:30] == "VLBI":
@@ -105,7 +105,7 @@ def earth_station(xyz_km, t):
 
 
 def moon(et):
-    """Geocentric position of the Moon's centre (T, 3) km and rotation MOON_ME -> J2000 (T, 3, 3)."""
+    """Geocentric position of the Moon's center (T, 3) km and rotation MOON_ME -> J2000 (T, 3, 3)."""
     r = np.array(sp.spkpos("MOON", et, "J2000", "NONE", "EARTH")[0])
     rot = np.array([sp.pxform("MOON_ME", "J2000", e) for e in et])
     return r, rot
@@ -125,7 +125,7 @@ def surface_site(lat, lon, r_moon, rot):
 def orbiter(el, et, r_moon):
     """Two-body Keplerian orbit about the Moon. Elements (dict as QQ2) refer to the Moon's equator and
     prime meridian (MOON_ME) frozen at et[0], epoch of m0 = et[0]. No perturbations (the real orbit's node
-    and perilune drift). Returns geocentric position (T, 3) km and the Moon-centred vector."""
+    and perilune drift). Returns geocentric position (T, 3) km and the Moon-centered vector."""
     mu = float(sp.bodvrd("MOON", "GM", 1)[1][0])
     a = (mu * (el["period_h"] * 3600 / (2 * np.pi)) ** 2) ** (1 / 3)
     rp = moon_radius() + el["peri_alt"]
@@ -196,7 +196,7 @@ def lovex():
         sep = np.rad2deg(np.arccos(r_moon @ s / np.linalg.norm(r_moon, axis=1)))
         u, v = uv(r_moon, ra, dec)
         print(f"\n{utc0} (+20 min); paper: ~{quoted} D_earth = {quoted * D_EARTH:.0f} km")
-        print(f"  Moon-source angle seen from the geocentre {sep[0]:.2f} -> {sep[-1]:.2f} deg; geocentre - Moon centre projected "
+        print(f"  Moon-source angle seen from the geocenter {sep[0]:.2f} -> {sep[-1]:.2f} deg; geocenter - Moon center projected "
               f"{np.hypot(u, v)[0]:.0f} -> {np.hypot(u, v)[-1]:.0f} km ({np.hypot(u, v)[mid] / D_EARTH:.2f} D_earth)")
         # every position the published orbit allows: node and mean anomaly unknown, perilune north or south
         cand = []
@@ -209,7 +209,7 @@ def lovex():
         pos = np.array([c[3] for c in cand])
         free = ~np.array([c[4] for c in cand])
         argp = np.array([c[0] for c in cand])
-        row = dict(utc=utc0, quoted=quoted, centre=float(np.hypot(u, v)[mid] / D_EARTH), stations={})
+        row = dict(utc=utc0, quoted=quoted, center=float(np.hypot(u, v)[mid] / D_EARTH), stations={})
         for name, cdp in sta.items():
             ps = earth_station(station_xyz(cdp), t)
             up = earth_sees(ps, r_moon, s, 0.0)
@@ -217,15 +217,15 @@ def lovex():
             uc, vc = uv(r_moon - ps, ra, dec)
             uq, vq = uv(pos - ps[mid], ra, dec)
             bq = np.hypot(uq, vq) / D_EARTH
-            row["stations"][name] = dict(elev=float(el_deg[mid]), to_centre=float(np.hypot(uc, vc)[mid] / D_EARTH),
+            row["stations"][name] = dict(elev=float(el_deg[mid]), to_center=float(np.hypot(uc, vc)[mid] / D_EARTH),
                                          lo=float(bq[free].min()), hi=float(bq[free].max()), med=float(np.median(bq[free])),
                                          lo_s=float(bq[free & (argp == 90)].min()), hi_s=float(bq[free & (argp == 90)].max()))
             r = row["stations"][name]
-            print(f"  {name:8s} elevation {el_deg[mid]:5.1f} deg, Moon limb clear: {bool(up.all())};  to Moon centre {r['to_centre']:.2f} D;  "
+            print(f"  {name:8s} elevation {el_deg[mid]:5.1f} deg, Moon limb clear: {bool(up.all())};  to Moon center {r['to_center']:.2f} D;  "
                   f"to Queqiao-2, any orbital phase: {r['lo']:.2f}-{r['hi']:.2f} D (median {r['med']:.2f}); apolune south only: {r['lo_s']:.2f}-{r['hi_s']:.2f} D")
         # fraction of the allowed orbit positions that reproduce the quoted value on all three baselines
         ok = free.copy()
-        tol = 0.15 * quoted + 0.15       # "~" in the paper: 15 per cent plus the 0.15 D spread between the three stations
+        tol = 0.15 * quoted + 0.15       # "~" in the paper: 15 percent plus the 0.15 D spread between the three stations
         for name, cdp in sta.items():
             ps = earth_station(station_xyz(cdp), t)[mid]
             uq, vq = uv(pos - ps, ra, dec)

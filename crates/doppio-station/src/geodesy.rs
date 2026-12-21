@@ -19,7 +19,7 @@ const E2: f64 = (2.0 - 1.0 / GRS80_INV_F) / GRS80_INV_F;
 ///
 /// Fixed-point iteration `lat = atan2(z + e^2 N sin(lat), p)`: the contraction factor is
 /// `e^2 N/(N+h)` < 0.007, so 12 passes are exact to f64 for any height above -6000 km. The poles
-/// (p = 0) and the geocentre (lat = lon = 0, h = -a) need no special casing.
+/// (p = 0) and the geocenter (lat = lon = 0, h = -a) need no special casing.
 pub fn geodetic_from_itrs(r: Vec3) -> Geodetic {
     let p = r.x.hypot(r.y);
     let mut lat = r.z.atan2(p * (1.0 - E2));
@@ -57,7 +57,7 @@ pub fn enu_from_az_el(az: f64, el: f64) -> Vec3 {
 }
 
 /// Geometric (azimuth in [0, 2pi) from North through East, elevation) [rad] of a direction given
-/// in the ITRS; `enu` is [`enu_basis`] at the site. The direction need not be normalised.
+/// in the ITRS; `enu` is [`enu_basis`] at the site. The direction need not be normalized.
 pub fn az_el_itrs(enu: Mat3, dir_itrs: Vec3) -> (f64, f64) {
     let v = enu * dir_itrs;
     (v.x.atan2(v.y).rem_euclid(std::f64::consts::TAU), v.z.atan2(v.x.hypot(v.y)))

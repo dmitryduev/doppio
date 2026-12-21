@@ -1,5 +1,5 @@
 //! `doppio::idi` on FITS-IDI files made here: three antennas with known delays, a calibrator and a
-//! spacecraft that the correlator followed with two phase centres, an upper and a lower sideband.
+//! spacecraft that the correlator followed with two phase centers, an upper and a lower sideband.
 //! No context: the visibilities are fitted as the correlator made them. Re-referencing to doppio's
 //! model is in `offline.rs`, which has a context.
 
@@ -13,7 +13,7 @@ use doppio::doppio_fringe::legacy::FringeOptions;
 use doppio::doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities, write};
 use doppio::idi::{Selection, read_idi};
 
-/// Delay of each antenna against the geocentre that the correlator's model missed [s].
+/// Delay of each antenna against the geocenter that the correlator's model missed [s].
 const LEFT: [f64; 3] = [0.0, 10e-9, -25e-9];
 /// What it missed on top of that for the spacecraft, at the third antenna.
 const EXTRA: f64 = 5e-9;
@@ -126,7 +126,7 @@ fn every_baseline_source_and_band_of_a_file() {
         for band in 0..2 {
             let b = data.fringe(*pair, source, band, &opt).unwrap();
             assert_eq!((b.st1.as_str(), b.st2.as_str(), b.band), (st1.as_str(), st2.as_str(), Some(band)));
-            // 60 spectra a scan, 20 a fringe; the two phase centres of the spacecraft are two scans
+            // 60 spectra a scan, 20 a fringe; the two phase centers of the spacecraft are two scans
             assert_eq!((b.scans.len(), b.keep.len()), if probe { (3, 9) } else { (1, 3) });
             assert!(b.keep.iter().all(|k| *k) && b.model_shift.is_empty());
             for (scan, fit) in &b.scans {
@@ -152,7 +152,7 @@ fn every_baseline_source_and_band_of_a_file() {
 #[test]
 fn a_file_is_read_in_part() {
     let path = file("idi-part.FITS");
-    // one baseline, named either way round; the delays stay those of the file's order
+    // one baseline, named either way around; the delays stay those of the file's order
     let select = Selection { baseline: Some(("cc".into(), "AA".into())), ..Default::default() };
     let data = read_idi(&path, &select, None).unwrap();
     assert_eq!(data.vis.rows(), 240);

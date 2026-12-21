@@ -26,22 +26,22 @@ plt.rcParams.update({"font.size": 9, "svg.fonttype": "none", "axes.spines.top": 
 fig, (a, b) = plt.subplots(2, 1, figsize=(8, 5.2), sharex=True, constrained_layout=True)
 LIM = 0.15
 hours = lambda t: (np.array(t["mjd"]) - 56654) * 24 + np.array(t["sec"]) / 3600
-for name, colour in [("MEX", "#c2410c"), ("J1232-0224", "#1d4ed8")]:
+for name, color in [("MEX", "#c2410c"), ("J1232-0224", "#1d4ed8")]:
     d = spectra / f"T6Zc.{name}.sub5"
     new = pa.table(doppio.fringe(d, exp, "T6", "Zc", name, peak="poly9" if name == "MEX" else "parabola"))
     old = pa.table(doppio.fringe(d, exp, "T6", "Zc", name, frifit=["all"]))
     h, flag = hours(new.to_pydict()), np.array(old["flagged"].to_pylist())
     delay = np.array(new["delay"].to_pylist()) * 1e9
-    a.plot(h, delay, ".", color=colour, ms=4, label=name)
+    a.plot(h, delay, ".", color=color, ms=4, label=name)
     a.plot(h[flag], delay[flag], "x", color="k", ms=5)
     measured = np.array(old["phase"].to_pylist())
     state = np.array([np.nan if v is None else v for v in old["phase_connected"].to_pylist()])
     diff = np.angle(np.exp(1j * (measured - state)))
     rms, big = np.sqrt(np.nanmean(diff**2)), np.nanargmax(np.abs(diff))
-    b.plot(h, np.clip(diff, -LIM, LIM), ".", color=colour, ms=4, label=f"{name}: rms {rms:.2f}, largest {diff[big]:+.2f} rad")
+    b.plot(h, np.clip(diff, -LIM, LIM), ".", color=color, ms=4, label=f"{name}: rms {rms:.2f}, largest {diff[big]:+.2f} rad")
     if abs(diff[big]) > LIM:
         b.annotate(f"{diff[big]:+.2f} rad", (h[big], np.sign(diff[big]) * LIM), xytext=(8, 0),
-                   textcoords="offset points", va="center", color=colour)
+                   textcoords="offset points", va="center", color=color)
 a.plot([], [], "x", color="k", label="frifit's flag: the lowest tenth, always")
 a.set_ylim(top=a.get_ylim()[1] + 1.2)
 a.set_ylabel("residual delay [ns]")

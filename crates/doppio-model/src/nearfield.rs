@@ -63,7 +63,7 @@ pub fn near_field_delay(
     let leg1 = solve_emission(target, x1, e1.tdb, eph, opts)?;
     let x0 = leg1.emitter.pos;
     // emitter -> station 1, the Earth-sized parts subtracted first
-    // ponytail: x0 comes from a `Worldline` in f64 barycentric metres (3e-5 m granularity), which
+    // ponytail: x0 comes from a `Worldline` in f64 barycentric meters (3e-5 m granularity), which
     // enters the delay scaled by baseline/distance: 1e-17 s in deep space, 5e-16 s at the Moon,
     // 3e-14 s at GNSS altitude. Earth orbiters need a geocentric worldline interface in doppio-core.
     let d1 = (e1.earth.pos - x0) + e1.offset;
@@ -72,7 +72,7 @@ pub fn near_field_delay(
     let mut delta = 0.0; // t2 - t1 [s, TDB]
     for _ in 0..MAX_ITER {
         let g2 = geocenter(eph, opts, e1.tdb + delta)?;
-        // TT elapsed at the geocentre over [t1, t2] (trapezoid on the rate, error 1e-20 s)
+        // TT elapsed at the geocenter over [t1, t2] (trapezoid on the rate, error 1e-20 s)
         let dtt_gc = delta * (1.0 + 0.5 * (e1.earth.tt_rate_m1() + g2.tt_rate_m1()));
         // station 2's clock: tau = dtt_gc + d1 - d2(tau), d = simultaneity terms
         let (tau, s2, l2) = if opts.legacy_no_simultaneity {
@@ -139,7 +139,7 @@ pub fn near_field_delay(
 /// gravitational term taken over all bodies (the Earth included, same conventions as the primary
 /// model; pypride excluded the Earth). Same time tag and sign as [`near_field_delay`]. pypride is the
 /// predecessor of doppio by the same author (`REFERENCES.md` at the root of the repository).
-/// Accuracy: ~0.1 ps for targets from GNSS altitude outwards.
+/// Accuracy: ~0.1 ps for targets from GNSS altitude outward.
 pub fn sekido_fukushima_delay(
     target: &dyn Worldline,
     sta1: &Terrestrial,
@@ -153,7 +153,7 @@ pub fn sekido_fukushima_delay(
     // both stations at the same GCRS epoch (the formula carries the simultaneity terms itself)
     let s2 = sta2.site.gcrs_state(tt1)?;
     let l2 = lift(&g, &s2);
-    let from_gc = leg1.emitter.pos - g.pos; // geocentre(t1) -> source(t0)
+    let from_gc = leg1.emitter.pos - g.pos; // geocenter(t1) -> source(t0)
     let (r01, r02) = (from_gc - e1.offset, from_gc - l2.offset);
     let k: Vec3 = (r01 + r02) / (r01.norm() + r02.norm()); // pseudo source vector
     let r2h = r02.unit();

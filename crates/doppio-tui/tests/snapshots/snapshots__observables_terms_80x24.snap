@@ -2,7 +2,7 @@
 source: crates/doppio-tui/tests/snapshots.rs
 expression: "export::text(&export::frame(&app, w, h))"
 ---
- crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+ crema   DEMO   1  2  3  4  5  6  7  8  9     GR035 · Mars Express Phobos flyby
 ╭ delay Ys→Hh · terms · -1.842 ms ─────╮╭ Doppler Hh · terms · 1.153 MHz ──────╮
 │ geometric                ⠅⢀⣠⠴⠚⠉⠉⠙⠲⢤⣀ ││ geometric         ⢠⢧     ⣷     ⢰⡆    │
 │ -1.842 ms     ⠛⠶⣄⠂⠐ ⠂⠐ ⠂⣰⠵⠋⠐ ⠂⠐ ⠂⠐ ⠊⠓││ 1.153 MHz         ⣸⠘⣆   ⢠⠏⣇    ⡞⢳⡀   │

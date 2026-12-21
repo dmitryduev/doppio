@@ -4,11 +4,11 @@
 //!
 //! Scans are those of the file: a new one starts where the source changes or the data stop for
 //! more than [`SCAN_GAP`] seconds. Sources that are pointings at one spacecraft (a correlator
-//! gives every scan its own phase centre) are fitted as one source: [`Selection::near_field`].
+//! gives every scan its own phase center) are fitted as one source: [`Selection::near_field`].
 //!
 //! Re-referencing ([`IdiData::rereference`]). A visibility carries the phase of what the
 //! correlator's model left, `-2 pi nu (tau_2 - tau_1)` with `tau` the true delay of a station
-//! against the geocentre minus the modelled one. With `r = (doppio - correlator)` of station 2
+//! against the geocenter minus the modeled one. With `r = (doppio - correlator)` of station 2
 //! minus that of station 1, `vis * exp(2 pi i nu r)` is the visibility the correlator would have
 //! made with doppio's model. Station clocks are no part of either side: the correlator's delay is
 //! its polynomial with the clock put back (DiFX writes `GDELAY_1` as geometry + atmosphere -
@@ -48,7 +48,7 @@ pub struct Selection {
     pub baseline: Option<(String, String)>,
     /// The one source to read, by the name it is fitted under; `None`: all.
     pub source: Option<String>,
-    /// Stokes code of the polarisation product (-1 RR, -2 LL, ...); `None`: the first of the file.
+    /// Stokes code of the polarization product (-1 RR, -2 LL, ...); `None`: the first of the file.
     pub stokes: Option<i32>,
     /// (pattern, target): sources of the file that are one near-field target and are fitted
     /// under its name, as in [`crate::Plan::near_field`]. A trailing `*` in the pattern matches
@@ -154,7 +154,7 @@ pub fn read_idi(path: impl AsRef<Path>, select: &Selection, exp: Option<&Experim
     let stokes = match select.stokes {
         None => 0,
         Some(code) => idi.stokes.iter().position(|s| *s == code).ok_or_else(|| {
-            Error::Missing(format!("FITS-IDI polarisation product {code}: {} has {:?}", path.display(), idi.stokes))
+            Error::Missing(format!("FITS-IDI polarization product {code}: {} has {:?}", path.display(), idi.stokes))
         })?,
     };
     let vis = idi.visibilities(&mut file, stokes, keep).map_err(named)?;
@@ -231,7 +231,7 @@ impl<'a> CorrelatorModel<'a> {
         Ok(CorrelatorModel { rdate: idi.rdate, rows })
     }
 
-    /// The delay [s] of `antenna` against the geocentre that the correlator applied for `source`
+    /// The delay [s] of `antenna` against the geocenter that the correlator applied for `source`
     /// at `t`, station clock excluded: geometry and atmosphere.
     pub fn delay(&self, antenna: i32, source: i32, t: Epoch<Utc>) -> Result<f64> {
         let days = f64::from(t.day() - self.rdate.day()) + t.sec() / 86400.0;
@@ -254,8 +254,8 @@ impl<'a> CorrelatorModel<'a> {
 }
 
 /// The station an antenna of the file is in doppio's model, and a line saying which and why:
-/// that of the schedule (code or site name), else the catalogue station of that name or code if
-/// it stands within a kilometre of the file's position, else the file's position.
+/// that of the schedule (code or site name), else the catalog station of that name or code if
+/// it stands within a kilometer of the file's position, else the file's position.
 fn observer(ctx: &Context, idi: &Idi, antenna: &Antenna, exp: Option<&Experiment>) -> Result<(Observer, String)> {
     let name = antenna.name.as_str();
     let in_schedule = exp.and_then(|exp| {
@@ -273,12 +273,12 @@ fn observer(ctx: &Context, idi: &Idi, antenna: &Antenna, exp: Option<&Experiment
         && (!located || known.itrs_state(tt).is_ok_and(|s| (s.pos - xyz).norm() < 1000.0))
     {
         let obs = ctx.observer_for(known.clone())?;
-        let note = format!("{name} = {} (catalogue)", obs.name);
+        let note = format!("{name} = {} (catalog)", obs.name);
         return Ok((obs, note));
     }
     if !located {
         return Err(Error::Missing(format!(
-            "station {name}: not in the catalogue, and the file has no ARRAY_GEOMETRY position for it"
+            "station {name}: not in the catalog, and the file has no ARRAY_GEOMETRY position for it"
         )));
     }
     let v = antenna.velocity;
@@ -289,7 +289,7 @@ fn observer(ctx: &Context, idi: &Idi, antenna: &Antenna, exp: Option<&Experiment
         valid_from: None,
         valid_until: None,
     };
-    let mut station = Station::new(name, solution, "FITS-IDI ARRAY_GEOMETRY (station not in the catalogue)");
+    let mut station = Station::new(name, solution, "FITS-IDI ARRAY_GEOMETRY (station not in the catalog)");
     // ponytail: X-Y mounts (3) are left without an axis offset: the table does not say which way
     // the fixed axis points
     station.mount = match antenna.mount {
@@ -298,7 +298,7 @@ fn observer(ctx: &Context, idi: &Idi, antenna: &Antenna, exp: Option<&Experiment
         _ => None,
     };
     station.axis_offset = station.mount.map(|_| antenna.axis_offset);
-    Ok((ctx.observer_for(station)?, format!("{name}: position of the file (not in the catalogue)")))
+    Ok((ctx.observer_for(station)?, format!("{name}: position of the file (not in the catalog)")))
 }
 
 impl IdiData {
@@ -360,13 +360,13 @@ impl IdiData {
             keys.insert((a2, vis.source[i], t.day(), t.sec().to_bits()));
         }
         let keys: Vec<(i32, i32, i32, u64)> = keys.into_iter().collect();
-        let geocentre = ctx.geocentre();
+        let geocenter = ctx.geocenter();
         let differences: HashMap<(i32, i32, i32, u64), f64> = keys
             .par_iter()
             .map(|&key| {
                 let (antenna, source, day, sec) = key;
                 let t = Epoch::new(day, f64::from_bits(sec));
-                let ours = ctx.delay(&geocentre, &observers[&antenna], &targets[&source], t, None)?.total;
+                let ours = ctx.delay(&geocenter, &observers[&antenna], &targets[&source], t, None)?.total;
                 Ok((key, ours - model.delay(antenna, source, t)?))
             })
             .collect::<Result<_>>()?;

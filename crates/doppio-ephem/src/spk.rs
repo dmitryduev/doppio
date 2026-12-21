@@ -99,7 +99,7 @@ impl Spk {
         &self.segments
     }
 
-    /// Keep only the segments accepted by `keep` (e.g. the planet-centre segments of a satellite
+    /// Keep only the segments accepted by `keep` (e.g. the planet-center segments of a satellite
     /// kernel that also carries a copy of some planetary ephemeris).
     pub fn retain(&mut self, keep: impl FnMut(&Segment) -> bool) {
         self.segments.retain(keep);
@@ -115,9 +115,9 @@ impl Spk {
         self.segments.iter().rev().find(|s| s.target == target && s.start <= et && et <= s.stop)
     }
 
-    /// Geometric state [m, m/s] of `target` relative to the centre of its governing segment, in
+    /// Geometric state [m, m/s] of `target` relative to the center of its governing segment, in
     /// ICRF/J2000 axes, at `tdb`; `None` if no segment of this file covers the epoch.
-    /// Interpolation arguments are formed from the two-part epoch (no 6e-8 s quantisation).
+    /// Interpolation arguments are formed from the two-part epoch (no 6e-8 s quantization).
     pub fn state(&self, target: Body, tdb: Epoch<Tdb>) -> Result<Option<(Body, State)>> {
         let Some(seg) = self.find(target, tdb) else { return Ok(None) };
         let State { pos, vel } = self.state_in_frame(seg, tdb)?;
@@ -138,7 +138,7 @@ impl Spk {
     }
 
     /// State [m, m/s] of a segment of this file at `tdb`, in the segment's OWN frame and relative
-    /// to its centre: what a caller that knows the frame needs where [`Spk::state`] refuses it
+    /// to its center: what a caller that knows the frame needs where [`Spk::state`] refuses it
     /// (a ground station in an Earth-fixed frame, [`FRAME_ITRF93`] or [`FRAME_EARTH_FIXED`]).
     fn state_in_frame(&self, seg: &Segment, tdb: Epoch<Tdb>) -> Result<State> {
         let s = self.raw(seg, tdb)?;

@@ -15,7 +15,7 @@
 //! doi:10.1029/2005JB003629).
 //! `mf_vmf3` and `mf_vmf3_ht` are ports of `vmf3.f90` / `vmf3_ht.f90` by D. Landskron (TU Wien, 2018;
 //! Landskron & Boehm 2018, J. Geod. 92, 349), including the coefficient tables. TU Wien states no
-//! licence for these files; what its data server says about use is recorded in `REFERENCES.md` at the
+//! license for these files; what its data server says about use is recorded in `REFERENCES.md` at the
 //! root of the repository.
 
 use std::f64::consts::{PI, TAU};
@@ -39,7 +39,7 @@ pub(crate) struct Mf {
     pub d_a: f64,
 }
 
-/// Three-term continued fraction in `sin(el)` normalised to 1 at the zenith (Marini 1972, Herring 1992).
+/// Three-term continued fraction in `sin(el)` normalized to 1 at the zenith (Marini 1972, Herring 1992).
 pub(crate) fn marini(a: f64, b: f64, c: f64, el: f64) -> Mf {
     let (s, cos_el) = el.sin_cos();
     let e = s + c;

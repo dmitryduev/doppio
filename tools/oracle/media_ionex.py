@@ -93,7 +93,7 @@ class Ionex:
         if wrap:
             lon = (lon - self.lon[0]) % 360.0 + self.lon[0]
         else:
-            lon = min(max(lon, self.lon[0]), self.lon[-1])  # scipy interp2d(fill_value=None) behaviour
+            lon = min(max(lon, self.lon[0]), self.lon[-1])  # scipy interp2d(fill_value=None) behavior
         return float(self.f[i]([lat, lon])[0])
 
     def vtec(self, lat, lon, t, rotate=True, wrap=True):

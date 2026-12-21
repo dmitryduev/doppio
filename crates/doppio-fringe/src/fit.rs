@@ -6,17 +6,17 @@
 //! 2. Average `n_av` consecutive spectra (a remainder is dropped) and take their time mean.
 //! 3. Lag transform: multiply channel `k` by `(-1)^k`, pad with zeros to `2^padd` times the channel
 //!    count, FFT. The fringe is the amplitude peak; zero residual delay is the central lag.
-//! 4. First delay: the peak, refined by a parabola through it and its neighbours (or a quadratic fit
+//! 4. First delay: the peak, refined by a parabola through it and its neighbors (or a quadratic fit
 //!    to 9 points, `Peak::Poly`), in lags, then in seconds with the lag spacing `1 / (2^padd B)`.
 //! 5. Rotate every spectrum by its first delay; the phase at the central lag, unwrapped within the
 //!    scan, is the fringe phase.
 //! 6. Second delay on the rotated spectra; the delay of the interval is the sum of the two.
 //!
 //! The rotation of step 5 is about channel 0, so the phase is that of channel 0 (the band edge the
-//! spectra start at): the band-centre phase carried there with the first delay, whose error enters at
+//! spectra start at): the band-center phase carried there with the first delay, whose error enters at
 //! `pi (nf - 1) / (2^padd nf)` = 1.57 rad per lag. On GR035 (T6-Zc, J1232-0224, 95 fringes) the scatter
 //! of the phase about a line through each scan is 0.083 rad, correlated -0.78 with the first delay;
-//! referred to the band centre it would be 0.052 rad. For Mars Express it makes no difference (0.16 rad
+//! referred to the band center it would be 0.052 rad. For Mars Express it makes no difference (0.16 rad
 //! either way).
 //!
 //! SNR: the peak height above, and in units of the scatter of, the lag amplitudes within `Nf/4` lags
@@ -41,7 +41,7 @@ use doppio_core::{Error, Result};
 use rustfft::FftPlanner;
 use rustfft::num_complex::Complex64;
 
-/// Complex cross-spectra of one baseline and polarisation: `time.len()` rows of `nf` channels.
+/// Complex cross-spectra of one baseline and polarization: `time.len()` rows of `nf` channels.
 #[derive(Clone, Debug)]
 pub struct Spectra {
     /// Middle of each integration, UTC MJD.
@@ -69,7 +69,7 @@ impl Spectra {
 /// How the lag of the fringe peak is refined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Peak {
-    /// Parabola through the peak and its two neighbours (frifit's `continuum`).
+    /// Parabola through the peak and its two neighbors (frifit's `continuum`).
     Parabola,
     /// Quadratic least-squares fit to the 9 lags around the peak (frifit's `line`), for a spectrum
     /// that is a line (a spacecraft tone), whose lag peak is wide. On a flat spectrum, whose lag peak
@@ -105,7 +105,7 @@ pub struct FitOptions {
     /// Channels zeroed at each band edge.
     pub edge_channels: usize,
     pub peak: Peak,
-    /// frifit, in `numpy`: a fringe peak in the very first lag reads its left neighbour from the last
+    /// frifit, in `numpy`: a fringe peak in the very first lag reads its left neighbor from the last
     /// lag (index -1). Off: such a fringe is an error.
     pub legacy_peak_wrap: bool,
     pub rate_search: RateSearch,
@@ -184,7 +184,7 @@ fn find_peak(s: &[f64], peak: Peak, legacy_wrap: bool) -> Result<(usize, f64, f6
             j as f64 + (l - r) / (2.0 * c)
         }
         Peak::Poly9 => {
-            // FindMaxPoly(nPoints=9, polyOrder=2): normalised values, x = -4..4, vertex of the parabola
+            // FindMaxPoly(nPoints=9, polyOrder=2): normalized values, x = -4..4, vertex of the parabola
             if j < 4 || j + 4 >= n {
                 return Err(Error::out_of_range("fringe peak", format!("lag {j} of {n}: fewer than 4 lags on a side")));
             }
@@ -259,7 +259,7 @@ impl Lags {
         let nl = nf << padd;
         Lags { nf, nl, fft: FftPlanner::new().plan_fft_forward(nl) }
     }
-    /// `Fringe.Sp2Lag`: amplitudes |FFT((-1)^k s_k, zero-padded)|, and the complex value at the centre lag.
+    /// `Fringe.Sp2Lag`: amplitudes |FFT((-1)^k s_k, zero-padded)|, and the complex value at the center lag.
     fn transform(&self, spec: &[Complex64]) -> (Vec<f64>, Complex64) {
         let mut buf = vec![Complex64::new(0.0, 0.0); self.nl];
         for (k, (b, s)) in buf.iter_mut().zip(spec).enumerate() {
@@ -468,7 +468,7 @@ fn fit_at_rate(spec: &Spectra, opt: &FitOptions, rate: f64) -> Result<ScanFit> {
     let lags = Lags::new(nf, opt.padd);
     let lag_rate = f64::from(1u32 << opt.padd) * opt.bandwidth; // lags per second of delay
     let (spread, void) = (nf / 4, nf / 12);
-    let centre = (lags.nl / 2) as f64;
+    let center = (lags.nl / 2) as f64;
 
     let mut out = ScanFit { time_mjd: t, interval, ..Default::default() };
     let mut phase_wrapped = Vec::with_capacity(nta);
@@ -476,14 +476,14 @@ fn fit_at_rate(spec: &Spectra, opt: &FitOptions, rate: f64) -> Result<ScanFit> {
         let row = &mut csp[a * nf..(a + 1) * nf];
         let (amp, _) = lags.transform(row);
         let (j, pos, _) = find_peak(&amp, opt.peak, opt.legacy_peak_wrap)?;
-        let d1 = pos - centre;
+        let d1 = pos - center;
         out.snr1.push(snr(&amp, j, spread, void)?);
         out.delay1_lag.push(d1);
         lags.rotate(row, d1);
         let (amp2, c) = lags.transform(row);
         phase_wrapped.push(c.im.atan2(c.re));
         let (j2, pos2, _) = find_peak(&amp2, opt.peak, opt.legacy_peak_wrap)?;
-        let d2 = pos2 - centre;
+        let d2 = pos2 - center;
         out.delay2_lag.push(d2);
         out.snr.push(snr(&amp2, j2, spread, void)?);
         out.detection.push(detection(&amp2, j2, 2 << opt.padd));
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(fit.interval, 20.0);
         for (d, p) in fit.delay.iter().zip(&fit.phase) {
             assert!((d - tau).abs() < 0.3e-9, "delay {d}");
-            // the phase at the centre lag after rotation: the tone's phase at channel 0
+            // the phase at the center lag after rotation: the tone's phase at channel 0
             let dp = (p - phi).rem_euclid(2.0 * std::f64::consts::PI);
             assert!(dp.min(2.0 * std::f64::consts::PI - dp) < 0.1, "phase {p}");
         }
@@ -630,7 +630,7 @@ mod tests {
             let mean = found.delay.iter().sum::<f64>() / 10.0;
             assert!((mean - tau).abs() < 1.5e-9, "{mean}");
         }
-        // the other way round, and beyond half a turn per spectrum the rate comes back aliased
+        // the other way around, and beyond half a turn per spectrum the rate comes back aliased
         assert!((fit_scan(&spectra(0.5, -0.12), &with(RateSearch::Auto)).unwrap().rate + 0.12).abs() < 2e-4);
         assert!((fit_scan(&spectra(0.5, 0.7), &with(RateSearch::Auto)).unwrap().rate + 0.3).abs() < 2e-4);
         let noise = fit_scan(&spectra(0.0, 0.0), &with(RateSearch::Auto)).unwrap();

@@ -1,4 +1,4 @@
-//! Drawing primitives shared by the screens: a Braille dot canvas with per-cell colour priority, a half-block heat
+//! Drawing primitives shared by the screens: a Braille dot canvas with per-cell color priority, a half-block heat
 //! map, clipped text, panels and a small time-series chart. Everything clips; nothing here can panic on tiny areas.
 
 use ratatui::buffer::Buffer;
@@ -11,8 +11,8 @@ use crate::math::{eng, hhmm, min_max, sample};
 use crate::scene::TimeGrid;
 use crate::theme;
 
-/// A grid of Braille dots (2 x 4 per cell) over `area`. Dots of all colours merge within a cell; the cell takes the
-/// colour of the highest-priority dot. Dot coordinates are (x right, y down), origin top-left.
+/// A grid of Braille dots (2 x 4 per cell) over `area`. Dots of all colors merge within a cell; the cell takes the
+/// color of the highest-priority dot. Dot coordinates are (x right, y down), origin top-left.
 pub struct Braille {
     pub area: Rect,
     w: usize,
@@ -72,11 +72,11 @@ impl Braille {
             self.dot(cx + r * a.cos(), cy + r * a.sin(), color, prio);
         }
     }
-    /// Filled disc of radius `r` dots; `keep(dx, dy)` decides which dots of the disc are set.
-    pub fn disc(&mut self, cx: f64, cy: f64, r: f64, color: Color, prio: u8, keep: impl Fn(f64, f64) -> bool) {
+    /// Filled disk of radius `r` dots; `keep(dx, dy)` decides which dots of the disk are set.
+    pub fn disk(&mut self, cx: f64, cy: f64, r: f64, color: Color, prio: u8, keep: impl Fn(f64, f64) -> bool) {
         self.shade(cx, cy, r, prio, |dx, dy| keep(dx, dy).then_some(color));
     }
-    /// Shaded disc of radius `r` dots: `f(dx, dy)` gives the colour of a dot, or `None` to leave it unset.
+    /// Shaded disk of radius `r` dots: `f(dx, dy)` gives the color of a dot, or `None` to leave it unset.
     pub fn shade(&mut self, cx: f64, cy: f64, r: f64, prio: u8, f: impl Fn(f64, f64) -> Option<Color>) {
         if !(r.is_finite() && cx.is_finite() && cy.is_finite()) {
             return;
@@ -125,7 +125,7 @@ pub struct Frame2 {
 }
 
 impl Frame2 {
-    /// Centres world point (cx, cy) on the canvas with `half` world units fitting in the smaller dimension.
+    /// Centers world point (cx, cy) on the canvas with `half` world units fitting in the smaller dimension.
     pub fn fit(canvas: &Braille, cx: f64, cy: f64, half: f64) -> Self {
         let (w, h) = canvas.size();
         Frame2 { cx, cy, scale: (w.min(h) / 2.0 - 1.0).max(1.0) / half, ox: w / 2.0, oy: h / 2.0 }
@@ -239,12 +239,12 @@ impl Marks {
     }
 }
 
-/// Text centred on cell x.
+/// Text centered on cell x.
 pub fn put_centered(buf: &mut Buffer, area: Rect, x: i32, y: i32, s: &str, style: Style) {
     put(buf, area, x - s.chars().count() as i32 / 2, y, s, style);
 }
 
-/// Half-block image: every cell shows two square pixels. `f(px, py, nx, ny)` returns the pixel colour.
+/// Half-block image: every cell shows two square pixels. `f(px, py, nx, ny)` returns the pixel color.
 pub fn heatmap(buf: &mut Buffer, area: Rect, f: impl Fn(usize, usize, usize, usize) -> Color) {
     let (nx, ny) = (area.width as usize, area.height as usize * 2);
     for y in 0..area.height {

@@ -1,13 +1,13 @@
 //! Typed view of one IVS vgosDB session: observables, Calc theoreticals with their per-term
 //! contributions, and the a-priori model state Calc stored (rotation matrices, ERP, nutation,
-//! ephemeris vectors, catalogues). SI units throughout: the conversions happen here.
+//! ephemeris vectors, catalogs). SI units throughout: the conversions happen here.
 //!
 //! Traps handled here (all verified numerically against the sessions under `.notes/downloads`):
 //! * file names vary -> everything is resolved through the newest wrapper ([`Wrapper`]);
 //! * the `REPEAT` attribute (value stored once, logically repeated) is expanded;
 //! * `Rot-CF2J2K` is written by Fortran: the stored 3x3 blocks are the transpose of TRF->CRF;
 //! * station-based Calc terms change sign with the producer, see [`Session::station_sign`];
-//! * cross-reference indices are 1-based and the catalogue order may differ from the
+//! * cross-reference indices are 1-based and the catalog order may differ from the
 //!   cross-reference order -> every link is made by name.
 
 // ponytail: only the X band and the quantities listed in the structs below have a typed view.
@@ -25,7 +25,7 @@ use crate::netcdf::{self, Values, Var};
 use crate::obs::{AxisType, Observations, WithRate, utc_epoch};
 use crate::wrapper::Wrapper;
 
-/// A station of the session: a-priori catalogue entry plus its per-scan tables
+/// A station of the session: a-priori catalog entry plus its per-scan tables
 /// (struct-of-arrays over the scans this station took part in).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Station {
@@ -71,7 +71,7 @@ pub struct Source {
 }
 
 impl Source {
-    /// Unit vector towards the source.
+    /// Unit vector toward the source.
     pub fn unit(&self) -> Vec3 {
         Vec3::from_lon_lat(self.ra, self.dec)
     }
@@ -96,7 +96,7 @@ pub struct Scans {
     /// CIP coordinates and CIO locator (X, Y, s) [rad] and their rates [rad/s].
     pub nut_xys: Vec<[f64; 3]>,
     pub nut_xys_rate: Vec<[f64; 3]>,
-    /// Barycentric state of the geocentre [m, m/s] and its acceleration [m/s^2].
+    /// Barycentric state of the geocenter [m, m/s] and its acceleration [m/s^2].
     pub earth: Vec<State>,
     pub earth_acc: Vec<Vec3>,
     /// Geocentric states of the Sun and the Moon [m, m/s].
@@ -192,12 +192,12 @@ pub struct Session {
     pub tai_minus_utc: f64,
     /// +1 if the station files store station-based Calc terms (axis offset, troposphere) with their
     /// physical sign (vgosDbCalc), -1 if negated (db2vgosDB-converted Mk3 databases). The typed view
-    /// is already normalised: `stored = station_sign * typed`. Determined from the data (the
+    /// is already normalized: `stored = station_sign * typed`. Determined from the data (the
     /// hydrostatic slant delay is positive) and cross-checked against the axis-offset term.
     pub station_sign: f64,
     pub stations: Vec<Station>,
     pub sources: Vec<Source>,
-    /// X-band observables; `obs.stations` / `obs.sources` are in catalogue order.
+    /// X-band observables; `obs.stations` / `obs.sources` are in catalog order.
     pub obs: Observations,
     /// Scan index of every observation.
     pub obs_scan: Vec<usize>,
@@ -359,7 +359,7 @@ fn load(w: Wrapper) -> Result<Session> {
     let nscan = scalar(&head, "NumScan")? as usize;
     let name = head.get("Session").and_then(|v| v.data.to_text()).unwrap_or_else(|| w.session.clone());
 
-    // ---- catalogues (Apriori) --------------------------------------------------------------
+    // ---- catalogs (Apriori) --------------------------------------------------------------
     let f = need(&w, "Apriori", "Station", None)?;
     let sta_names = f.var("AprioriStationList")?.strings()?;
     let nsta = sta_names.len();
@@ -601,7 +601,7 @@ fn load(w: Wrapper) -> Result<Session> {
             humidity: per_scan(&met, "RelHum", 1.0, 0.0)?,
         });
     }
-    let station_sign = normalise_station_terms(&mut stations)?;
+    let station_sign = normalize_station_terms(&mut stations)?;
     for i in 0..nobs {
         for sta in [sta1[i], sta2[i]] {
             if stations[sta].row[obs_scan[i]].is_none() {
@@ -669,7 +669,7 @@ fn load(w: Wrapper) -> Result<Session> {
 /// Bring the station-based Calc terms to their physical sign and return the sign that the files
 /// used (see [`Session::station_sign`]). The hydrostatic slant delay is positive by nature, so its
 /// stored sign gives the convention; the axis-offset term (`-AO * positive / c`) must agree.
-fn normalise_station_terms(stations: &mut [Station]) -> Result<f64> {
+fn normalize_station_terms(stations: &mut [Station]) -> Result<f64> {
     let mut sign = 0.0;
     for s in stations.iter() {
         for &v in &s.trop_dry.value {

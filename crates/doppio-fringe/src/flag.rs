@@ -1,6 +1,6 @@
 //! Outlier flags for the fringe delays of one baseline, all scans together.
 //!
-//! frifit (`FringeFit.flagging`) normalised time and delay to their maxima, trained a one-class SVM
+//! frifit (`FringeFit.flagging`) normalized time and delay to their maxima, trained a one-class SVM
 //! (`nu = 0.5`, RBF kernel, `gamma = 300`) on the pairs and dropped every point whose decision value
 //! was below the 10th percentile of all of them: a tenth of the data, outliers or not. That is
 //! [`Flagging::LegacySvm`], with libsvm's solver reimplemented. The default, [`Flagging::Robust`],

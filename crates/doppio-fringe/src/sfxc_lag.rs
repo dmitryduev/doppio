@@ -82,7 +82,7 @@ pub fn peak(data: &[[f32; 2]]) -> Result<Peak> {
 }
 
 /// Independent continuum estimate for checking agreement below one lag.
-/// The angle is the phase at band centre, in the input's baseband convention.
+/// The angle is the phase at band center, in the input's baseband convention.
 /// A positive delay is a positive phase slope (opposite the real-lag peak).
 #[derive(Clone, Copy, Debug)]
 pub struct Continuum {

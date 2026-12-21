@@ -3,7 +3,7 @@
 //! Keplerian orbits, and tools to compare ephemerides on the sky.
 //!
 //! Conventions: states are geometric, in ICRF axes (SPK frame `J2000` is taken as ICRF, as in
-//! SPICE), SI units [m, m/s], tagged in TDB. Kilometres exist only inside the parsers.
+//! SPICE), SI units [m, m/s], tagged in TDB. Kilometers exist only inside the parsers.
 
 mod daf;
 mod eval;

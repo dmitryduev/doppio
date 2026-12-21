@@ -50,7 +50,7 @@ for name in ("ramp.mex", "ramp.vex"):
 
 mex = legacy_rows("ramp.mex")
 probes = [
-    "2013-12-29 06:45:51.274000",  # uplink transmit time of the DSS-63 two-way data received 07:09:00.5 (fly-by)
+    "2013-12-29 06:45:51.274000",  # uplink transmit time of the DSS-63 two-way data received 07:09:00.5 (flyby)
     "2013-12-29 07:03:36.000000",  # boundary between two rows
     "2013-12-29 07:04:00.000000",  # DSS-63 retuned
     "2013-12-29 07:09:00.000000",

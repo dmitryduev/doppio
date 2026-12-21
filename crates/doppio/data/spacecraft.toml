@@ -14,11 +14,11 @@
 #   ephemeris   orbit sources in order of preference: "esa:<MISSION>" (ESA SPICE Service, a name
 #               of doppio_data::esa::MISSIONS) and "horizons:<id>" (JPL Horizons vector tables)
 #   mass_kg     with mass_kind saying which mass the source quotes (launch, dry, ...)
-#   bus_m       body dimensions in metres, as many numbers as the source gives
-#   hga_m       diameter of the high-gain antenna in metres
+#   bus_m       body dimensions in meters, as many numbers as the source gives
+#   hga_m       diameter of the high-gain antenna in meters
 #   bands       downlink bands ("S", "X", "Ka")
 #   [spacecraft.downlink_hz]   carrier frequency per band (keys s, x, ka), in Hz
-#   [spacecraft.turnaround]    coherent turn-around ratios [downlink, uplink], keyed by uplink
+#   [spacecraft.turnaround]    coherent turnaround ratios [downlink, uplink], keyed by uplink
 #                              band then downlink band: xx = X up and X down, sx = S up and X down
 #   radio       VLBI, PRIDE or radio-science history, where there is one
 #   [spacecraft.sources]       for every technical field present above, the public document the
@@ -26,7 +26,7 @@
 #                              means unknown, not zero.
 #
 # Sources read on 2026-11-22: the object pages of JPL Horizons (launch dates, status and location
-# come from them as well), the PDS catalogue files of the Mars Express and MRO radio-science
+# come from them as well), the PDS catalog files of the Mars Express and MRO radio-science
 # archives, the live DSN Now feed (which bands the Deep Space Network was receiving that day) and,
 # for Huygens, the abstract of Witasse et al. 2006 in the Crossref record of its DOI.
 # The standard ratios of every band pair are in DSN 810-005, module 201, Rev. E, table 1
@@ -47,7 +47,7 @@ mass_kind = "launch"
 bus_m = [1.7, 1.7, 1.4]
 hga_m = 1.6
 bands = ["X", "S"]
-radio = "PRIDE near-field VLBI and Doppler tracking of the Phobos fly-by of 2013-12-28/29, EVN experiment GR035 (Duev et al. 2016, A&A 593, A34). MaRS radio-science experiment: coherent X- and S-band downlinks."
+radio = "PRIDE near-field VLBI and Doppler tracking of the Phobos flyby of 2013-12-28/29, EVN experiment GR035 (Duev et al. 2016, A&A 593, A34). MaRS radio-science experiment: coherent X- and S-band downlinks."
 [spacecraft.downlink_hz]
 x = 8420432000.0
 s = 2296482000.0
@@ -149,7 +149,7 @@ status = "active"
 location = "at the Didymos-Dimorphos asteroid system (arrival November 2026)"
 ephemeris = ["horizons:-91"]
 mass_kg = 1801.0
-mass_kind = "fully fuelled"
+mass_kind = "fully fueled"
 bus_m = [1.6, 1.6, 1.7]
 [spacecraft.sources]
 mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-91'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
@@ -180,7 +180,7 @@ status = "ended"
 location = "mission ended 2016-09-30"
 ephemeris = ["esa:ROSETTA", "horizons:-226"]
 mass_kg = 3000.0
-mass_kind = "fully fuelled"
+mass_kind = "fully fueled"
 bus_m = [2.8, 2.1, 2.0]
 hga_m = 2.2
 [spacecraft.sources]
@@ -248,7 +248,7 @@ naif_id = -98
 agency = "NASA"
 launch = "2006-01-19"
 status = "active"
-location = "Kuiper belt, outbound (Arrokoth fly-by 2019-01-01)"
+location = "Kuiper belt, outbound (Arrokoth flyby 2019-01-01)"
 ephemeris = ["horizons:-98"]
 mass_kg = 465.0
 mass_kind = "total"
@@ -324,10 +324,10 @@ naif_id = -49
 agency = "NASA"
 launch = "2021-10-16"
 status = "active"
-location = "cruise to the Jupiter Trojans (Eurybates fly-by 2027-08-11)"
+location = "cruise to the Jupiter Trojans (Eurybates flyby 2027-08-11)"
 ephemeris = ["horizons:-49"]
 mass_kg = 1550.0
-mass_kind = "launch, fuelled"
+mass_kind = "launch, fueled"
 [spacecraft.sources]
 mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-49'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"
 
@@ -376,7 +376,7 @@ status = "active"
 location = "cruise to asteroid Apophis"
 ephemeris = ["horizons:-64"]
 mass_kg = 2110.0
-mass_kind = "launch, fuelled"
+mass_kind = "launch, fueled"
 bands = ["X"]
 [spacecraft.sources]
 mass_kg = "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='-64'&MAKE_EPHEM='NO'&OBJ_DATA='YES'"

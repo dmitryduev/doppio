@@ -1,11 +1,11 @@
-//! Two-body (Keplerian) orbit about a centre body: for offline demos and tests.
+//! Two-body (Keplerian) orbit about a center body: for offline demos and tests.
 
 use std::sync::Arc;
 
 use doppio_core::{Body, Ephemeris, Epoch, Error, Mat3, Result, State, Tdb, Vec3, Worldline};
 
 /// Classical elements of an elliptic orbit (ICRF axes): semi-major axis (m), eccentricity,
-/// inclination, longitude of the ascending node, argument of pericentre, mean anomaly at epoch (rad).
+/// inclination, longitude of the ascending node, argument of pericenter, mean anomaly at epoch (rad).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KeplerElements {
     pub a: f64,
@@ -29,7 +29,7 @@ pub struct KeplerOrbit {
 }
 
 impl KeplerOrbit {
-    /// From a state vector relative to `center` at `epoch`; `eph` supplies the centre's barycentric
+    /// From a state vector relative to `center` at `epoch`; `eph` supplies the center's barycentric
     /// state for the [`Worldline`] (an empty [`crate::Kernels`] is enough for `Body::SSB`).
     pub fn from_state(
         center: Body,

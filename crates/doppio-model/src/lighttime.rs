@@ -102,7 +102,7 @@ fn solve(opts: &ModelOptions, lt: &mut f64, eval: impl Fn(f64) -> Result<(LightT
         }
         last = Some((step.abs(), l.emitter.pos.norm() + l.receiver.pos.norm()));
     }
-    // Barycentric positions in metres resolve rho/c only to a few eps (|r1| + |r2|) / c (4e-13 s at
+    // Barycentric positions in meters resolve rho/c only to a few eps (|r1| + |r2|) / c (4e-13 s at
     // 5 au, more for an interpolated table): an iteration that ends jittering inside that band has
     // converged as far as f64 coordinates allow, whatever the requested tolerance.
     if let Some((step, reach)) = last

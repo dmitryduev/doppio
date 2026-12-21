@@ -48,7 +48,7 @@ fn bad(detail: impl Into<String>) -> Error {
     Error::parse("IONEX", detail)
 }
 
-/// Whitespace-separated numbers of the first 60 columns (the data part of a labelled record).
+/// Whitespace-separated numbers of the first 60 columns (the data part of a labeled record).
 fn fields(line: &str) -> Result<Vec<f64>> {
     let data = line.get(..60).unwrap_or(line);
     data.split_whitespace()
@@ -383,7 +383,7 @@ mod tests {
         // nodes are reproduced; values are in electrons/m^2
         assert_eq!(x.vtec(deg(60.0), deg(-90.0), t0).unwrap(), 20.0 * TECU);
         assert_eq!(x.vtec(0.0, deg(90.0), t0).unwrap(), 80.0 * TECU);
-        // bilinear centre of a cell; longitude is periodic (270 deg == -90 deg, 180 == -180)
+        // bilinear center of a cell; longitude is periodic (270 deg == -90 deg, 180 == -180)
         let c = x.vtec(deg(30.0), deg(-135.0), t0).unwrap();
         assert!((c / TECU - (10.0 + 20.0 + 50.0 + 60.0) / 4.0).abs() < 1e-12);
         assert_eq!(x.vtec(0.0, deg(270.0), t0).unwrap(), x.vtec(0.0, deg(-90.0), t0).unwrap());

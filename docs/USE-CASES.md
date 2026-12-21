@@ -30,7 +30,7 @@ ln -s raw/n24l2.vix n24l2.vix; ln -s raw/n24l2_cm_no0004.vdif cm.vdif; ln -s raw
 
 ```
 $ doppio plan juice --stations Ef,Mc,On,Ys,Hh --from 2027-03-01 --to 2027-03-02 --duration 6 -o juice.vex
-JUICE (juice), X band, carrier 8425.000 MHz (band centre), orbit from esa:JUICE
+JUICE (juice), X band, carrier 8425.000 MHz (band center), orbit from esa:JUICE
 target 2027-03-01 00:00 .. 2027-03-02 00:00: 0.561 au, Sun 146.0 deg, 1.23 arcsec/min on the sky (geocentric)
 ...
 windows, by baseline-hours:
@@ -48,8 +48,8 @@ schedule 2027-03-01 00:00 .. 2027-03-01 05:59: 164 scans (4 fringe finder, 82 ca
 --stations Ef,Mc,On,Ys,Hh --screen plan`. Who sees JUICE when, the window worth having, and a calibrator
 1.3° away.*
 
-The VEX file is a plan, not a schedule to observe with: its frequency set-up is a template, the
-carrier here is the band centre because none is on record, and nobody has asked the stations.
+The VEX file is a plan, not a schedule to observe with: its frequency setup is a template, the
+carrier here is the band center because none is on record, and nobody has asked the stations.
 (Block from the README, run online; the first run fetches 65 MB.) More: [`doppio plan`](CLI.md#plan),
 [the planning loop with an agent](AGENT-PLANNING.md).
 
@@ -63,7 +63,7 @@ $ doppio delay n24l2.vix --scan No0004 --stations Cm,De --step 60 -n 2
 2024-05-23T12:32:00.000  No0004  Cm       J0442-0017  -0.013000371287229    13199.0   31659.7   -3973.6            -   37.572
 2024-05-23T12:33:00.000  No0004  Cm       J0442-0017  -0.013001559593643    13197.7   31672.2   -3973.4            -   37.576
 2 of 22 rows; -n 0 prints all, -o FILE.parquet or --json give every column
-N24L2: 22 delays (0 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+N24L2: 22 delays (0 near field) against the geocenter in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
 ...
 $ doppio pointing n24l2.vix --scan No0004 --stations Cm,De --step 120 -n 1
                     utc  scan    station  source        ra[deg]   dec[deg]   az[deg]  el[deg]  refraction[arcsec]
@@ -183,7 +183,7 @@ polarization or sideband a thread carries: that comes from the station. More:
 ![Affogato in a terminal: two seconds of J0442-0017 on Cambridge-Defford, outer LL, SNR 45.96 at lag +1](shots/fx-live.svg)
 
 *Affogato, the live view of `doppio fx`. Two seconds of 64 MHz data, one 32 MHz product, 4.2 s on the
-laptop's CPU, start-up and report included. Drawn from the real run by
+laptop's CPU, startup and report included. Drawn from the real run by
 [`docs/shots/render.sh`](shots/render.sh).*
 
 The four products of that integration, from the saved reports:
@@ -210,7 +210,7 @@ up to 51% and one lag: [why, and what fixes it](CORRELATOR.md#1-correlate-a-cali
 
 ## Find a station clock offset
 
-*The fringe is two lags off centre. What would I add to Defford's clock?*
+*The fringe is two lags off center. What would I add to Defford's clock?*
 
 ```
 $ doppio correlate clock --reference Cm rr-inner.json rr-outer.json | jq -r '.stations[] | [.station, .residual_s, .joint.status] | @tsv'
@@ -316,7 +316,7 @@ double-shapiro
   Gravitational delay of all bodies but the Earth counted twice in the near-field (Moyer) delay
   affects   delay
   pypride   vintlib.py:16923 (also 16561, 16894-16910)
-  measured  +-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
+  measured  +-479 ps diurnal on a geocenter-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)
   enable    --legacy double-shapiro   or   [legacy] enable = ["double-shapiro"] in the configuration
 ```
 

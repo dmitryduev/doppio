@@ -25,7 +25,7 @@ pub struct EpochPhases {
     pub weight: Vec<f64>,
 }
 
-/// `image(n, J, phi, w, grid_step)` of frifit: `n x n`, row `l` (the `u` axis), column `m`, centre at
+/// `image(n, J, phi, w, grid_step)` of frifit: `n x n`, row `l` (the `u` axis), column `m`, center at
 /// `n / 2`, spacing `step` [rad]. frifit transposed the result before use; this returns `I[l][m]`.
 pub fn dirty_image(n: usize, e: &EpochPhases, step: f64) -> Vec<f64> {
     let h = (n / 2) as f64;
@@ -38,7 +38,7 @@ pub fn dirty_image(n: usize, e: &EpochPhases, step: f64) -> Vec<f64> {
     img
 }
 
-/// One pixel, `dl`, `dm` grid steps from the centre.
+/// One pixel, `dl`, `dm` grid steps from the center.
 pub fn pixel(e: &EpochPhases, step: f64, dl: f64, dm: f64) -> f64 {
     let mut acc = 0.0;
     for ((uv, p), w) in e.uv.iter().zip(&e.phase).zip(&e.weight) {
@@ -61,7 +61,7 @@ pub fn dirty_image_zoom(
 ) -> Vec<f64> {
     let new_step = step / zoom as f64;
     let (ci, cj) = (mi * zoom, mj * zoom);
-    // the centre pixel n / 2 of the coarse grid, in fine pixels (frifit: n * zoom / 2, half a coarse
+    // the center pixel n / 2 of the coarse grid, in fine pixels (frifit: n * zoom / 2, half a coarse
     // step off for odd n)
     let h = (n / 2 * zoom) as f64;
     let mut img = vec![0.0; n_out * n_out];
@@ -191,7 +191,7 @@ pub fn gaussian(p: &[f64; 5], x: f64, y: f64) -> f64 {
 }
 
 /// `moments(data)`: the starting point of [`fit_gaussian`], for `rows x cols` data. The widths use
-/// the other axis's centre, as the cookbook does. A patch of an image of cosines need not sum
+/// the other axis's center, as the cookbook does. A patch of an image of cosines need not sum
 /// positive or have its centroid inside it (a zoom window wider than a fringe): that is an error.
 pub fn moments(data: &[f64], rows: usize, cols: usize) -> Result<[f64; 5]> {
     let total: f64 = data.iter().sum();
@@ -224,7 +224,7 @@ fn no_peak() -> Error {
 /// `fitgaussian(data)`: least-squares 2-D Gaussian from [`moments`], Levenberg-Marquardt with a
 /// forward-difference Jacobian (MINPACK `lmdif` as `scipy.optimize.leastsq` calls it: steps of
 /// sqrt(eps) |p|, column scaling, stopping at relative changes of 1.49e-8). A fit that is not finite
-/// or whose centre has left the patch is an error.
+/// or whose center has left the patch is an error.
 pub fn fit_gaussian(data: &[f64], rows: usize, cols: usize) -> Result<[f64; 5]> {
     let mut p = moments(data, rows, cols)?;
     let checked = |p: [f64; 5]| {
@@ -423,8 +423,8 @@ mod tests {
 
     const MAS: f64 = PI / 180.0 / 3600.0 / 1000.0;
 
-    /// `nb` baselines on a spiral out to `max_m` metres at `freq` Hz, with the phases of a source
-    /// `off` [rad] from the phase centre plus `noise` [rad] of a fixed pattern.
+    /// `nb` baselines on a spiral out to `max_m` meters at `freq` Hz, with the phases of a source
+    /// `off` [rad] from the phase center plus `noise` [rad] of a fixed pattern.
     fn epoch(nb: usize, max_m: f64, freq: f64, off: [f64; 2], noise: f64) -> EpochPhases {
         let mut e = EpochPhases::default();
         for b in 0..nb {
@@ -451,7 +451,7 @@ mod tests {
             assert!(far(s.image_offset) < 0.02, "n = {n}: image {} mas off", far(s.image_offset));
             let sigma = s.sigma.unwrap();
             assert!(sigma.iter().all(|v| (0.002 * MAS..0.02 * MAS).contains(v)), "{sigma:?}");
-            // the widths of the synthesised beam: a fraction of the 1.05 mas fringe of the longest baseline
+            // the widths of the synthesized beam: a fraction of the 1.05 mas fringe of the longest baseline
             assert!(s.image_sigma.iter().all(|v| (0.1 * MAS..0.5 * MAS).contains(v)), "{:?}", s.image_sigma);
             let old = SolveOptions { legacy_sigma: true, legacy_gauss_third: true, ..opt };
             let l = solve_epoch(&e, &old, dirty_image).unwrap();

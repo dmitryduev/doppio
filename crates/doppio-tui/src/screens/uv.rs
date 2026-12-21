@@ -1,4 +1,4 @@
-//! uv-plane: coverage tracks accumulating in time and the dirty beam they synthesise.
+//! uv-plane: coverage tracks accumulating in time and the dirty beam they synthesize.
 //!
 //! The beam is a direct Fourier sum `B(l, m) = sum cos 2 pi (u l + v m)` over every uv point observed so far, on a
 //! small grid. It is derived state: [`Beam`] lives in `App` and accumulates incrementally as the clock advances.
@@ -19,7 +19,7 @@ pub fn fov_mas(zoom: usize) -> f64 {
     [2.0, 4.0, 8.0, 16.0][zoom.min(3)]
 }
 
-/// Beam image grid (odd, so that the centre pixel is the phase centre).
+/// Beam image grid (odd, so that the center pixel is the phase center).
 const G: usize = 65;
 /// Fine grid for the FWHM measurement, covering +-`FINE` mas.
 const GF: usize = 65;
@@ -45,7 +45,7 @@ pub struct Beam {
 fn accumulate(grid: &mut [f64], g: usize, fov: f64, u: f64, v: f64) {
     let pixel = 2.0 * fov / (g - 1) as f64 / MAS;
     let table = |w: f64| -> Vec<(f64, f64)> {
-        // Phase of pixel k: -2 pi w pixel (k - centre).
+        // Phase of pixel k: -2 pi w pixel (k - center).
         let step = -std::f64::consts::TAU * w * pixel;
         let (ds, dc) = step.sin_cos();
         let (mut s, mut c) = (-step * ((g - 1) / 2) as f64).sin_cos();
@@ -96,7 +96,7 @@ impl Beam {
         self.n += 1;
     }
 
-    /// Normalised beam (peak 1) at image coordinates `x`, `y` in [-1, 1] (right, down), bilinear.
+    /// Normalized beam (peak 1) at image coordinates `x`, `y` in [-1, 1] (right, down), bilinear.
     pub fn at(&self, x: f64, y: f64) -> f64 {
         if self.n == 0 {
             return 0.0;
@@ -113,7 +113,7 @@ impl Beam {
 
     /// Major and minor FWHM [mas] and position angle [deg, north through east] of the main lobe: from the second
     /// moments of its half-power region on the fine grid or, while the lobe is wider than that grid, from the
-    /// Gaussian with the curvature of the beam at its peak. `None` if the coverage does not localise the source.
+    /// Gaussian with the curvature of the beam at its peak. `None` if the coverage does not localize the source.
     pub fn fwhm(&self) -> Option<(f64, f64, f64)> {
         // Symmetric 2 x 2 matrix (xx, xy, yy) -> (larger eigenvalue, smaller, angle of the larger one's axis).
         let eigen = |xx: f64, xy: f64, yy: f64| {
@@ -145,7 +145,7 @@ impl Beam {
         (short > 1e-9 * long && long > 0.0).then(|| (width(short), width(long), fold(-theta)))
     }
 
-    /// Pixels (right, down, from the centre) of the connected half-power region around the peak on the fine grid;
+    /// Pixels (right, down, from the center) of the connected half-power region around the peak on the fine grid;
     /// `None` if it reaches the edge of the grid.
     fn half_power_region(&self) -> Option<Vec<(f64, f64)>> {
         let half = 0.5 * self.n as f64;
@@ -166,7 +166,7 @@ impl Beam {
     }
 
     /// Highest sidelobe as a fraction of the peak: the largest value of the image further than `radius` mas from
-    /// the centre.
+    /// the center.
     fn sidelobe(&self, radius: f64) -> f64 {
         let pixel = 2.0 * self.fov / (G - 1) as f64;
         let c = ((G - 1) / 2) as f64;
@@ -246,7 +246,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
     let fwhm = app.beam.fwhm();
     let inner = panel(buf, right, format!(" dirty beam · ±{fov:.0} mas · N ↑ E ← "));
     let px = inner.width.min(inner.height.saturating_sub(1) * 2);
-    // Rows the square image leaves free go to two cuts through the peak; otherwise the image is centred.
+    // Rows the square image leaves free go to two cuts through the peak; otherwise the image is centered.
     let spare = inner.height.saturating_sub(1 + px / 2);
     let cuts = if app.beam.n > 0 && spare >= 6 { spare.min(14) } else { 0 };
     let img = Rect { x: inner.x + (inner.width - px) / 2, y: inner.y + (spare - cuts) / 2, width: px, height: px / 2 };
@@ -343,17 +343,17 @@ mod tests {
     use super::*;
 
     /// One east-west baseline of 1e8 wavelengths gives fringes of 1/u = 2.06 mas along RA; a second, crossed one
-    /// of the same length localises the lobe in both axes.
+    /// of the same length localizes the lobe in both axes.
     #[test]
     fn beam_of_known_baselines() {
         let mut b = Beam { fov: 8.0, img: vec![0.0; G * G], fine: vec![0.0; GF * GF], ..Beam::default() };
         accumulate(&mut b.img, G, 8.0, 1e8, 0.0);
         b.n = 1;
-        assert!((b.at(0.0, 0.0) - 1.0).abs() < 1e-9, "peak at the phase centre");
+        assert!((b.at(0.0, 0.0) - 1.0).abs() < 1e-9, "peak at the phase center");
         let fringe = 1.0 / 1e8 * MAS; // 2.06 mas
         assert!((b.at(fringe / 8.0, 0.3) - 1.0).abs() < 0.1, "one fringe period east is again a crest");
         assert!((b.at(fringe / 16.0, -0.5) + 1.0).abs() < 0.1, "half a period is a trough, at any declination");
-        assert!(b.fwhm().is_none(), "a single baseline does not localise the source");
+        assert!(b.fwhm().is_none(), "a single baseline does not localize the source");
         for (u, v) in [(1e8, 0.0), (0.0, 1e8), (7e7, 7e7), (7e7, -7e7)] {
             accumulate(&mut b.fine, GF, FINE, u, v);
         }

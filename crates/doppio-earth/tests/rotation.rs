@@ -336,10 +336,10 @@ fn end_to_end_against_python_chain() {
 }
 
 /// Every legacy switch of this crate, one at a time and all together, at the epochs of the two
-/// papers (EM081c 2011-03-28, GR035 2013-12-28/29; pypride's own 14 C04 catalogue): the largest
+/// papers (EM081c 2011-03-28, GR035 2013-12-28/29; pypride's own 14 C04 catalog): the largest
 /// displacement and velocity change of a point on the Earth's surface (equator at 0 and 90 deg
 /// longitude, pole) over 48 h. Both dates are far from a leap second, so the UT1-UTC switch shows
-/// only its missing zonal-tide regularisation here (see `leap_second_boundary` for the 356 m case).
+/// only its missing zonal-tide regularization here (see `leap_second_boundary` for the 356 m case).
 #[test]
 fn legacy_switches_at_the_paper_epochs() {
     let d = EarthOptions::default();

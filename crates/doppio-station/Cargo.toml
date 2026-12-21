@@ -1,6 +1,6 @@
 [package]
 name = "doppio-station"
-description = "doppio: station and source catalogues, site displacements, antenna models, geodesy"
+description = "doppio: station and source catalogs, site displacements, antenna models, geodesy"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -40,7 +40,7 @@ impl MockBody {
     }
 }
 
-/// Analytic solar system. `TDB - TT` at the geocentre is `p0` at the reference epoch plus the
+/// Analytic solar system. `TDB - TT` at the geocenter is `p0` at the reference epoch plus the
 /// integral of `[(V_E^2/2 + U_E)/c^2 - L_C]/(1 - L_C)` (U_E from all bodies with GM > 0 but the
 /// Earth), i.e. exactly consistent with the states at 1PN.
 #[derive(Clone, Debug)]
@@ -124,7 +124,7 @@ impl MockEphemeris {
         })
     }
 
-    /// d(TDB - TT)/dTDB at the geocentre, `dt` seconds after the reference epoch.
+    /// d(TDB - TT)/dTDB at the geocenter, `dt` seconds after the reference epoch.
     fn p_rate(&self, dt: f64) -> f64 {
         let e = self.state_at(Body::EARTH, dt).expect("the mock ephemeris needs the Earth");
         let mut pot = 0.0;

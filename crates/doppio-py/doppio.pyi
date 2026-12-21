@@ -1,6 +1,6 @@
 """doppio: VLBI delays (far and near field), Doppler, pointings and uvw for spacecraft tracking.
 
-Python bindings of the Rust pipeline. SI units throughout: seconds, hertz, radians, metres.
+Python bindings of the Rust pipeline. SI units throughout: seconds, hertz, radians, meters.
 A delay is ``t2 - t1`` for the wavefront that reaches station 1 at the given UTC.
 """
 
@@ -15,8 +15,10 @@ import numpy.typing as npt
 
 __version__: Final[str]
 
+GEOCENTER: Final[str]
+"""The station name of the geocenter (``"GEOCENTR"``)."""
 GEOCENTRE: Final[str]
-"""The station name of the geocentre (``"GEOCENTR"``)."""
+"""``GEOCENTER`` under its name up to 0.4.0."""
 
 DEFECTS: Final[tuple[Defect, ...]]
 """The legacy-defect registry, in table order."""
@@ -52,9 +54,11 @@ UplinkLike: TypeAlias = float | Iterable[RampSegment]
 Columns: TypeAlias = dict[str, npt.NDArray[np.float64]]
 """The float attributes of a result class as arrays; nested ones joined with ``_``, None as NaN."""
 
-BAND_CENTRE: Final[dict[str, float]]
-"""Centres of the deep-space downlink allocations [Hz], keys ``S``, ``X``, ``Ka``: the planner's
+BAND_CENTER: Final[dict[str, float]]
+"""Centers of the deep-space downlink allocations [Hz], keys ``S``, ``X``, ``Ka``: the planner's
 carrier for a spacecraft without one on record."""
+BAND_CENTRE: Final[dict[str, float]]
+"""``BAND_CENTER`` under its name up to 0.4.0."""
 
 PROPOSALS_VERSION: Final[int]
 """Version of the proposals and decision files this build reads and writes."""
@@ -85,7 +89,7 @@ class Defect:
 
 @final
 class StationTerms:
-    """Per-station terms of a delay: arrival-time increments [s]. None = not modelled."""
+    """Per-station terms of a delay: arrival-time increments [s]. None = not modeled."""
 
     az: Final[float]
     el: Final[float]
@@ -207,7 +211,7 @@ class Table:
     """An experiment-level product: an Arrow record batch plus the provenance of its numbers.
 
     Key columns ``mjd`` (int32), ``sec`` (float64), ``scan``, ``station``, ``source``; the rest
-    float64 in SI units, null = not modelled. Import it with ``pyarrow.table(t)``,
+    float64 in SI units, null = not modeled. Import it with ``pyarrow.table(t)``,
     ``pyarrow.record_batch(t)`` or ``polars.DataFrame(t)``: the buffers are shared, not copied.
     """
 
@@ -372,7 +376,7 @@ def calibrators(
 def stations(*, config: ConfigLike = None) -> list[dict[str, Any]]:
     """Planning metadata of the antennas the planner knows: ``station``, ``name``, ``code``,
     ``networks``, ``country``, ``diameter`` [m], ``mount``, ``position`` [m], ``elevation_limits``
-    [rad], ``slew`` [rad/s], ``decommissioned``, ``sefd`` [Jy] per band of ``BAND_CENTRE``."""
+    [rad], ``slew`` [rad/s], ``decommissioned``, ``sefd`` [Jy] per band of ``BAND_CENTER``."""
 
 def track(
     spacecraft: str,
@@ -396,7 +400,7 @@ def plan(
     **fields: Any,
 ) -> dict[str, Any]:
     """Plan an observation (``doppio plan``): the whole plan as plain data, what ``--json`` prints
-    (SI units: radians, seconds, metres, hertz; Jy). ``vex`` writes the schedule as a VEX file."""
+    (SI units: radians, seconds, meters, hertz; Jy). ``vex`` writes the schedule as a VEX file."""
 
 def complete_request(request: RequestLike | None = None, **fields: Any) -> dict[str, Any]:
     """The request with every field stated (the planner's defaults filled in), as a decision file

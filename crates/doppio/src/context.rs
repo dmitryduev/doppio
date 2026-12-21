@@ -1,5 +1,5 @@
 //! The run context: everything a job needs for a UTC time span, resolved through the data store
-//! (leap seconds first, then EOP, kernels, catalogues, media tables per day) or injected by the
+//! (leap seconds first, then EOP, kernels, catalogs, media tables per day) or injected by the
 //! caller. The gridded troposphere files are read when building an [`Observer`] for an unlisted
 //! station. With both in hand, the observation computations are pure and thread-safe.
 
@@ -28,7 +28,7 @@ use doppio_station::{Site, SourceCatalog, StationCatalog, sched};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    Config, EopSource, IonosphereModel, SolarPlasma, StationCatalogue, StationsConfig, TroposphereModel, sha256_hex,
+    Config, EopSource, IonosphereModel, SolarPlasma, StationCatalogKind, StationsConfig, TroposphereModel, sha256_hex,
 };
 use crate::observe::{Observer, Target};
 
@@ -37,7 +37,7 @@ use crate::observe::{Observer, Target};
 /// 2012-2015), verbatim. Origin and terms of the three files: `REFERENCES.md` at the root of the
 /// repository.
 const BLQ_TPXO72: &str = include_str!("../data/tpxo72.blq");
-/// pypride `cats/glo.sit` and `cats/glo.vel` (the `legacy-glo` catalogue): generated from the VLBI
+/// pypride `cats/glo.sit` and `cats/glo.vel` (the `legacy-glo` catalog): generated from the VLBI
 /// solution 2005d (ITRF2000 era); by their format and modification log station files of L. Petrov's
 /// VLBI analysis (the headers name no author), with rows added later, some by the author of pypride.
 /// Verbatim but for personal data masked in a few row comments.
@@ -101,7 +101,7 @@ pub struct Provenance {
     pub stations_on_gpt3: Vec<String>,
     /// Stations without a mount type / axis offset (no axis-offset and thermal terms).
     pub stations_without_axis_offset: Vec<String>,
-    /// Coordinate provenance of every station used: name -> catalogue note.
+    /// Coordinate provenance of every station used: name -> catalog note.
     pub station_coordinates: BTreeMap<String, String>,
     /// Providers supplied by the caller instead of the data store.
     pub injected: Vec<String>,
@@ -118,7 +118,7 @@ pub(crate) struct Tropo {
     pub grid: Option<Store>,
 }
 
-/// The name under which the troposphere site product has a station: its catalogue name, else one
+/// The name under which the troposphere site product has a station: its catalog name, else one
 /// of its aliases (the product goes by IVS names: the YAMAGU32 of the schedules is its YAMAGUCH).
 pub(crate) fn site_product_name<'a>(product: &VmfSite, station: &'a Station) -> Option<&'a str> {
     let has = |name: &&str| product.stations().binary_search(&name.trim().to_ascii_uppercase()).is_ok();
@@ -250,7 +250,7 @@ impl ContextBuilder {
         self.eop = Some(series);
         self
     }
-    /// Add a station, or replace the catalogue entry of the same name (its lookup keys are kept).
+    /// Add a station, or replace the catalog entry of the same name (its lookup keys are kept).
     pub fn station(mut self, station: Station) -> Self {
         self.stations.push(station);
         self
@@ -402,7 +402,7 @@ impl ContextBuilder {
             }
         };
 
-        // 4. catalogues
+        // 4. catalogs
         let mut stations = load_stations(&config, &store, &mut files, Some(&mut prov.notes))?;
         for st in std::mem::take(&mut self.stations) {
             prov.injected.push(format!("station {}", st.name));
@@ -524,8 +524,8 @@ fn spacecraft_body(sc: &crate::config::SpacecraftConfig) -> Result<Body> {
     }
 }
 
-/// The kernel pool: planets, extras, spacecraft orbits, and the planet centre a planetocentric
-/// orbit hangs on when the planetary ephemeris has only the system barycentre.
+/// The kernel pool: planets, extras, spacecraft orbits, and the planet center a planetocentric
+/// orbit hangs on when the planetary ephemeris has only the system barycenter.
 fn load_kernels(config: &Config, store: &Store, t0: Epoch<Utc>, t1: Epoch<Utc>, files: &mut Files) -> Result<Kernels> {
     let mut pool = Kernels::new();
     pool.options = config.ephemeris.kernel_options();
@@ -567,27 +567,27 @@ fn load_kernels(config: &Config, store: &Store, t0: Epoch<Utc>, t1: Epoch<Utc>, 
             load(&mut pool, "spacecraft orbit", path)?;
         }
     }
-    // a planetocentric orbit needs the planet centre relative to its system barycentre
+    // a planetocentric orbit needs the planet center relative to its system barycenter
     let has = |pool: &Kernels, b: Body| pool.spks().iter().any(|s| s.segments().iter().any(|g| g.target == b));
-    let centres: Vec<Body> = pool
+    let centers: Vec<Body> = pool
         .spks()
         .iter()
         .flat_map(|s| s.segments())
         .filter(|g| bodies.contains(&g.target) && g.center.0 % 100 == 99 && (199..=999).contains(&g.center.0))
         .map(|g| g.center)
         .collect();
-    for centre in centres {
-        if has(&pool, centre) || config.ephemeris.legacy_planet_center_is_barycenter {
+    for center in centers {
+        if has(&pool, center) || config.ephemeris.legacy_planet_center_is_barycenter {
             continue;
         }
-        if centre != Body::MARS {
+        if center != Body::MARS {
             return Err(Error::Missing(format!(
-                "ephemeris of {centre} relative to its system barycentre: add a satellite kernel to [ephemeris] extra"
+                "ephemeris of {center} relative to its system barycenter: add a satellite kernel to [ephemeris] extra"
             )));
         }
-        let path = fetch(store, &kernels::mars_satellites(), "Mars centre (satellite ephemeris mar099s)")?;
+        let path = fetch(store, &kernels::mars_satellites(), "Mars center (satellite ephemeris mar099s)")?;
         pool.load_targets(&path, &[Body::MARS, Body::PHOBOS, Body::DEIMOS])?;
-        files.0.push(("planet centre (satellite ephemeris)".into(), path));
+        files.0.push(("planet center (satellite ephemeris)".into(), path));
     }
     Ok(pool)
 }
@@ -668,10 +668,10 @@ fn kernel_solution(spk: &Spk, seg: &Segment) -> Result<Solution> {
 /// name, one position solution per segment in load order, so that a later file or segment takes
 /// precedence where it has coverage, as in SPICE.
 ///
-/// A station is a segment about the centre of the Earth (399) in the frame ITRF93, or in
+/// A station is a segment about the center of the Earth (399) in the frame ITRF93, or in
 /// EARTH_FIXED with an explicit ITRF93 binding. NAIF uses that binding for accurate work,
 /// and the DSN kernel holds the same numbers under either name. (The ESTRACK kernel does not say
-/// which terrestrial frame its geodetic coordinates are in; they are good to metres.) The name is
+/// which terrestrial frame its geodetic coordinates are in; they are good to meters.) The name is
 /// `DSSnn`, with NAIF's own `DSS-nn` as an alias, for the ids 3990nn that NAIF assigns to the DSN
 /// antennas (NAIF IDs Required Reading, "Ground Stations"). The ids of other stations are defined
 /// in frame kernels, which doppio does not read: their name is the segment identifier, where
@@ -750,11 +750,11 @@ fn kernel_stations(
     Ok(out)
 }
 
-/// Names that SCHED's stations catalogue gives to antennas whose entry in its locations catalogue
+/// Names that SCHED's stations catalog gives to antennas whose entry in its locations catalog
 /// goes by another `DBNAME`: (`DBNAME`, station name). The station name is what SCHED writes as
-/// the VEX `site_name`. Only the antennas that the builtin catalogue lacks.
+/// the VEX `site_name`. Only the antennas that the builtin catalog lacks.
 // ponytail: six names by hand (stations_RDBE.dat of 2026-12). The complete mapping is that
-// catalogue: fetch and read it (keyin with array values) when schedules bring more names.
+// catalog: fetch and read it (keyin with array values) when schedules bring more names.
 const SCHED_STATION_NAMES: [(&str, &str); 6] = [
     ("CAMB32", "CAMBG32M"),
     ("JODLMKI", "JB1_MERL"),
@@ -764,7 +764,7 @@ const SCHED_STATION_NAMES: [(&str, &str); 6] = [
     ("KP12", "KITTPEAK"),
 ];
 
-/// The SCHED locations catalogue as a tier of `cat`: its stations that `cat` lacks are added, and
+/// The SCHED locations catalog as a tier of `cat`: its stations that `cat` lacks are added, and
 /// ITRF2020, the RFC and the pypride rows stay as they are, with one exception: the pypride row
 /// of Dwingeloo was read off a map (its tag says so; it is 32 m from the entry of SCHED, 27 m of
 /// that in height) and yields. With `first` the coordinates of SCHED replace those of every
@@ -778,9 +778,9 @@ fn sched_tier(
     files: &mut Files,
     notes: Option<&mut Vec<String>>,
 ) -> Result<()> {
-    let role = "station positions (SCHED locations catalogue)";
-    // a copy that could not be refreshed is still the catalogue
-    // A catalogue-only query uses the cache. Only a full run fetches the optional tier.
+    let role = "station positions (SCHED locations catalog)";
+    // a copy that could not be refreshed is still the catalog
+    // A catalog-only query uses the cache. Only a full run fetches the optional tier.
     let source = if notes.is_some() {
         fetch(store, &sched_locations(), role).or_else(|e| store.cached(&sched_locations()).map_err(|_| e))
     } else {
@@ -797,7 +797,7 @@ fn sched_tier(
         Err(_) => {
             if let Some(notes) = notes {
                 notes.push(format!(
-                    "the SCHED locations catalogue ({}) is not in the data store: a station that the builtin catalogue \
+                    "the SCHED locations catalog ({}) is not in the data store: a station that the builtin catalog \
                  lacks runs on the coordinates of the VEX file, and Dwingeloo on a map position 32 m from SCHED's. A \
                  run with the network fetches it, and so does `doppio data fetch sched-locations`",
                     sched_locations().path
@@ -814,7 +814,7 @@ fn sched_tier(
         }
         if !cat.contains(&st.name) {
             // As in plan::select_stations, list one antenna once when two names are within a
-            // metre. Keep both keys so that either spelling in a schedule still resolves.
+            // meter. Keep both keys so that either spelling in a schedule still resolves.
             let here = st.solutions.last().expect("a SCHED entry has a position").pos;
             let same = |old: &&Station| old.solutions.last().is_some_and(|s| (s.pos - here).norm() <= 1.0);
             if let Some(name) = cat.stations().iter().find(same).map(|s| s.name.clone()) {
@@ -850,7 +850,7 @@ fn sched_tier(
     Ok(())
 }
 
-/// The station catalogue of `[stations]`: catalogue choice, loading coefficients, aliases,
+/// The station catalog of `[stations]`: catalog choice, loading coefficients, aliases,
 /// station kernels, coordinate overrides.
 fn load_stations(
     config: &Config,
@@ -860,7 +860,7 @@ fn load_stations(
 ) -> Result<StationCatalog> {
     let cfg = &config.stations;
     let mut cat = StationCatalog::builtin()?;
-    if cfg.catalogue == StationCatalogue::LegacyGlo {
+    if cfg.catalog == StationCatalogKind::LegacyGlo {
         for st in doppio_station::legacy::parse_stations(GLO_SIT, GLO_VEL, cfg.legacy_site_epoch_2000)? {
             match cat.get_mut(&st.name) {
                 Ok(old) => {
@@ -871,22 +871,22 @@ fn load_stations(
             }
         }
     } else {
-        sched_tier(&mut cat, cfg.catalogue == StationCatalogue::Sched, store, files, notes)?;
+        sched_tier(&mut cat, cfg.catalog == StationCatalogKind::Sched, store, files, notes)?;
     }
-    // an alias of a catalogue station is in force before the kernels are read (it can say that a
-    // kernel's name is a station the catalogue has); one of a station that only a kernel holds waits
+    // an alias of a catalog station is in force before the kernels are read (it can say that a
+    // kernel's name is a station the catalog has); one of a station that only a kernel holds waits
     let (now, later): (Vec<_>, Vec<_>) = cfg.aliases.iter().partition(|(_, name)| cat.contains(name));
     for (alias, name) in now {
         cat.add_alias(name, alias)?;
     }
-    // The catalogue first: a kernel fills in the stations it lacks. What the catalogue has (some
+    // The catalog first: a kernel fills in the stations it lacks. What the catalog has (some
     // of it checked against tracking data) a kernel replaces only where `prefer_kernel` says so.
     let mut held: Vec<(String, Option<Station>)> = Vec::new();
     for st in kernel_stations(cfg, &cat, store, files)? {
         let known = std::iter::once(&st.name).chain(&st.aliases).find_map(|n| cat.get(n).ok());
         match known.map(|old| old.name.clone()) {
             Some(name) => {
-                // Keep the NAIF spelling even when the position stays the catalogue's.
+                // Keep the NAIF spelling even when the position stays the catalog's.
                 // DSS65 and DSS65A are different pads. Never infer which one DSS-65 means.
                 for alias in &st.aliases {
                     if alias != "DSS-65" {
@@ -910,7 +910,7 @@ fn load_stations(
         .iter()
         .filter_map(|(name, _)| {
             let old = cat.get(name).ok()?;
-            (cfg.catalogue == StationCatalogue::Builtin && old.provenance.starts_with(sched::PROVENANCE))
+            (cfg.catalog == StationCatalogKind::Builtin && old.provenance.starts_with(sched::PROVENANCE))
                 .then(|| name.clone())
         })
         .collect();
@@ -925,7 +925,7 @@ fn load_stations(
         };
         if let Some(st) = from_kernel.take() {
             let old = cat.get_mut(&name)?;
-            // the antenna parameters stay the catalogue's, and so does the note on them
+            // the antenna parameters stay the catalog's, and so does the note on them
             let antenna = old.provenance.find("; antenna").map_or(String::new(), |i| old.provenance[i..].to_string());
             (old.solutions, old.provenance) = (st.solutions, st.provenance + &antenna);
             old.psd.clear();
@@ -958,11 +958,11 @@ fn load_stations(
     Ok(cat)
 }
 
-/// The station catalogue a run with `config` uses (catalogue choice, loading coefficients,
+/// The station catalog a run with `config` uses (catalog choice, loading coefficients,
 /// aliases, station kernels, coordinate overrides), without building a [`Context`]: nothing is
 /// fetched but NAIF's DSN station kernel, if `[stations] kernels` names it and the store lacks it.
-/// The SCHED locations catalogue takes part if the store already has it.
-pub fn station_catalogue(config: &Config) -> Result<StationCatalog> {
+/// The SCHED locations catalog takes part if the store already has it.
+pub fn station_catalog(config: &Config) -> Result<StationCatalog> {
     let store = Store::configured(&config.data.dir, config.data.offline)?;
     load_stations(config, &store, &mut Files::default(), None)
 }
@@ -1053,7 +1053,7 @@ impl Context {
     pub fn spacecraft(&self) -> Vec<&str> {
         self.spacecraft.iter().map(|(n, _)| n.as_str()).collect()
     }
-    /// Where the numbers come from, including what was learnt since the context was built
+    /// Where the numbers come from, including what was learned since the context was built
     /// (stations that ran without loading coefficients, ...).
     pub fn provenance(&self) -> Provenance {
         self.provenance.lock().unwrap().clone()
@@ -1068,17 +1068,17 @@ impl Context {
         }
     }
 
-    /// The geocentre as an observer: the phase centre of correlator delay tables.
-    pub fn geocentre(&self) -> Observer {
-        Observer::geocentre()
+    /// The geocenter as an observer: the phase center of correlator delay tables.
+    pub fn geocenter(&self) -> Observer {
+        Observer::geocenter()
     }
 
-    /// A station of the catalogue by name, alias or code.
+    /// A station of the catalog by name, alias or code.
     pub fn observer(&self, name: &str) -> Result<Observer> {
         self.observer_for(self.stations.get(name)?.clone())
     }
 
-    /// An observer from station data that need not be in the catalogue (e.g. VEX coordinates).
+    /// An observer from station data that need not be in the catalog (e.g. VEX coordinates).
     /// A station without ocean-loading coefficients runs without that term and is recorded in
     /// the provenance. A station that the troposphere site product lacks gets TU Wien's gridded
     /// product at its place: read from the store here, and fetched into it if need be.
@@ -1157,8 +1157,8 @@ impl Context {
     }
 
     /// Resolve a target by name: configured/injected spacecraft, then solar-system bodies
-    /// (`sun`, `moon`, planet names or a NAIF id; a planet whose centre the ephemeris lacks is
-    /// its system barycentre), then radio sources of ICRF3 (any of their names).
+    /// (`sun`, `moon`, planet names or a NAIF id; a planet whose center the ephemeris lacks is
+    /// its system barycenter), then radio sources of ICRF3 (any of their names).
     pub fn target(&self, name: &str) -> Result<Target> {
         if let Some((n, line)) = self.spacecraft.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
             return Ok(Target::body(n, line.clone()));
@@ -1183,15 +1183,15 @@ impl Context {
         };
         if let Some(body) = body {
             let tdb = self.eph.tdb(self.span.0.to_tt());
-            let barycentre = Body(body.0 / 100);
+            let barycenter = Body(body.0 / 100);
             let body = match self.eph.state(body, tdb) {
                 Ok(_) => body,
-                Err(_) if body.0 % 100 == 99 && self.eph.state(barycentre, tdb).is_ok() => barycentre,
+                Err(_) if body.0 % 100 == 99 && self.eph.state(barycenter, tdb).is_ok() => barycenter,
                 Err(e) => return Err(e),
             };
             return Ok(Target::body(&body.to_string(), Arc::new(EphemerisTarget { eph: self.eph.clone(), body })));
         }
-        // ponytail: catalogue-epoch direction; galactic aberration (<= 70 uas by 2027) is available
+        // ponytail: catalog-epoch direction; galactic aberration (<= 70 uas by 2027) is available
         // as `Source::direction_at` if someone needs it
         let source = self.sources.get(name)?;
         Ok(Target::source(&source.iers, source.ra, source.dec))

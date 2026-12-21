@@ -59,7 +59,7 @@ for st in ("Ht", "Ur"):
     lines = (DL / "gr035_fdets" / name).read_text().splitlines(keepends=True)
     (OUT / name).write_text("".join(lines[:204]))
 
-# --- Fdets: the Ht detections of the fly-by window (same span as the level-2 / ODF samples below)
+# --- Fdets: the Ht detections of the flyby window (same span as the level-2 / ODF samples below)
 lines = (DL / "gr035_fdets" / "Fdets.mex2013.12.28.Ht.complete.r2i.txt").read_text().splitlines(keepends=True)
 keep = [l for l in lines[4:] if "2013-12-29T07:04:00.500" <= l[:23] <= "2013-12-29T07:14:00.500"]
 keep += [l for l in lines[4:] if "2013-12-29T07:24:00.500" <= l[:23]]  # the last minute before loss of lock

@@ -2,7 +2,7 @@
 //! range, limits) and the array (stations taken in and out by hand, or one network). `doppio::plan` makes the plan
 //! in the worker thread on every change, and the views draw what came back: when each station sees the target and
 //! which windows the array has, the calibrators along the track, the schedule scan by scan, and the uv coverage
-//! with the beam it synthesises. `e` writes the VEX file, `o` opens it on the experiment screens (`App::open`).
+//! with the beam it synthesizes. `e` writes the VEX file, `o` opens it on the experiment screens (`App::open`).
 //! Nothing here computes a position: every number is one of [`ObservingPlan`].
 //!
 //! With `crema --proposals FILE` the tab also holds the candidates of an agent (`doppio::proposals`): the
@@ -337,10 +337,10 @@ pub fn rows(e: &Explore) -> Vec<usize> {
 }
 
 /// The antennas of a network the planner itself would take (`doppio::plan::select_stations`): in service, with a
-/// catalogue SEFD in the band and a position.
+/// catalog SEFD in the band and a position.
 fn members(e: &Explore, network: &str) -> Vec<usize> {
     let sc = e.library.get(e.craft);
-    let f = sc.and_then(|sc| sc.downlink(band(e))).or_else(|| library::band_centre(band(e))).unwrap_or(8.4e9);
+    let f = sc.and_then(|sc| sc.downlink(band(e))).or_else(|| library::band_center(band(e))).unwrap_or(8.4e9);
     let member = |i: &usize| {
         let s = &e.sites[*i];
         let fit = |info: &library::StationInfo| {
@@ -357,7 +357,7 @@ pub(super) fn take(e: &mut Explore, network: Option<String>) {
     e.plan.preset = network;
 }
 
-/// With the planner catalogue in the store and nothing picked, the array starts as the EVN (a default like any
+/// With the planner catalog in the store and nothing picked, the array starts as the EVN (a default like any
 /// other: `n` goes through the networks, `x` takes single stations).
 pub fn default_array(e: &mut Explore) {
     if e.plan.picked.is_empty() && e.plan.preset.is_none() && e.networks().iter().any(|n| n == "EVN") {
@@ -420,7 +420,7 @@ fn step(e: &mut Explore, k: usize, d: i32, big: bool) {
     }
 }
 
-/// Takes the selected station into the array or out of it; the selection moves on to its neighbour.
+/// Takes the selected station into the array or out of it; the selection moves on to its neighbor.
 fn toggle(e: &mut Explore) {
     let Some(site) = e.plan.row.checked_sub(PARAMS.len()) else { return };
     let at = rows(e).iter().position(|r| *r == e.plan.row).unwrap_or(0);
@@ -500,7 +500,7 @@ pub fn key(app: &mut App, code: KeyCode) -> bool {
         KeyCode::Char('h' | 'l' | 'H' | 'L') => {}
         KeyCode::Char('x') => toggle(e),
         KeyCode::Char(c @ ('n' | 'N')) => {
-            // none, then every network in turn (without the planner catalogue there is none to take)
+            // none, then every network in turn (without the planner catalog there is none to take)
             let nets = e.networks();
             let at = e.plan.preset.as_ref().and_then(|n| nets.iter().position(|x| x == n)).map_or(0, |i| i + 1);
             let next = (at + if c == 'n' { 1 } else { nets.len() }) % (nets.len() + 1);
@@ -548,7 +548,7 @@ fn outcome(e: &Explore) -> Result<&Outcome, Vec<Line<'static>>> {
             Line::raw("↓ to the stations of the list, x takes one in or out; / filters them as you type."),
         ];
         lines.push(match e.networks().is_empty() {
-            true => hint("With the planner station catalogue (`doppio data fetch plan`) n takes a whole network."),
+            true => hint("With the planner station catalog (`doppio data fetch plan`) n takes a whole network."),
             false => hint("n takes a whole network."),
         });
         return Err(lines);
@@ -651,7 +651,7 @@ fn summary(e: &Explore, buf: &mut Buffer, area: Rect) {
         lines.extend(kv("proposal", &format!("{} · {edited}", taken.id), w));
     }
     let s = &plan.setup;
-    let on_record = if s.carrier_documented { "on record" } else { "band centre" };
+    let on_record = if s.carrier_documented { "on record" } else { "band center" };
     lines.extend(kv("spacecraft", &format!("{} ({})", plan.spacecraft, plan.slug), w));
     lines.extend(kv("carrier", &format!("{} band, {:.3} MHz ({on_record})", s.band, s.carrier / 1e6), w));
     lines.extend(kv("orbit", &plan.orbit_source, w));
@@ -732,7 +732,7 @@ fn summary(e: &Explore, buf: &mut Buffer, area: Rect) {
         Some(Ok(path)) => {
             let (pattern, target) = &plan.near_field;
             let text = format!(
-                "wrote {} ({} scans; the frequency set-up is a TEMPLATE, not validated against field systems). \
+                "wrote {} ({} scans; the frequency setup is a TEMPLATE, not validated against field systems). \
                  Again: crema {} --craft {target} --near-field '{pattern}'",
                 path.display(),
                 plan.scans.len(),
@@ -1169,11 +1169,11 @@ fn calibrators(e: &Explore, plan: &ObservingPlan, buf: &mut Buffer, area: Rect) 
     let [map, table] =
         Layout::vertical([Constraint::Fill(1), Constraint::Length(table.min(area.height / 2))]).areas(area);
 
-    // --- the map: centred on the target in the middle of the window (of the range without one)
+    // --- the map: centered on the target in the middle of the window (of the range without one)
     let inside = |t: Epoch<Utc>| plan.window.is_none_or(|w| w.contains(t));
     let during: Vec<&doppio::plan::TrackPoint> = plan.track.iter().filter(|p| inside(p.utc)).collect();
     let Some(mid) = during.get(during.len() / 2) else { return };
-    let centre = (mid.ra, mid.dec);
+    let center = (mid.ra, mid.dec);
     let reach = plan.request.max_calibrator_separation.to_degrees();
     let far = plan.fringe_finders.iter().map(|f| f.separation.to_degrees()).fold(3.0 * reach, f64::max);
     let fov = if wide { (1.1 * far).min(80.0) } else { 1.3 * reach };
@@ -1182,7 +1182,7 @@ fn calibrators(e: &Explore, plan: &ObservingPlan, buf: &mut Buffer, area: Rect) 
     let fr = Frame2::fit(&c, 0.0, 0.0, fov.to_radians().sin());
     let (w, h) = c.size();
     let on = |p: (f64, f64)| p.0 >= 0.0 && p.1 >= 0.0 && p.0 < w && p.1 < h;
-    let dot_of = |ra: f64, dec: f64| tangent(ra, dec, centre).map(|(x, y)| fr.to(x, y)).filter(|p| on(*p));
+    let dot_of = |ra: f64, dec: f64| tangent(ra, dec, center).map(|(x, y)| fr.to(x, y)).filter(|p| on(*p));
     let cell = |p: (f64, f64)| ((p.0 / 2.0).floor() as i32, (p.1 / 4.0).floor() as i32);
     // how far the search reaches from the target in mid-window
     let (ox, oy) = fr.to(0.0, 0.0);
@@ -1211,10 +1211,10 @@ fn calibrators(e: &Explore, plan: &ObservingPlan, buf: &mut Buffer, area: Rect) 
             marks.mark(buf, cell(p).0, cell(p).1, size(f.flux_unresolved), style, Some((&f.name, style)));
         }
     }
-    // the rest of the catalogue in the field, for what the candidates were chosen from
+    // the rest of the catalog in the field, for what the candidates were chosen from
     let band = rfc_band(&plan.setup.band);
     let radius = (fov * w.hypot(h) / w.min(h)).min(90.0).to_radians();
-    for (cal, _) in library::cone_search(&e.calibrators, centre.0, centre.1, radius, band, 0.0).iter().take(600) {
+    for (cal, _) in library::cone_search(&e.calibrators, center.0, center.1, radius, band, 0.0).iter().take(600) {
         if let Some(p) = dot_of(cal.ra, cal.dec) {
             marks.mark(buf, cell(p).0, cell(p).1, "·", theme::fg(theme::BORDER), None);
         }
@@ -1385,7 +1385,7 @@ fn schedule(e: &Explore, plan: &ObservingPlan, buf: &mut Buffer, area: Rect) {
     }
 }
 
-/// The predicted uv coverage of the target scans, the beam it synthesises and the rule-of-thumb precision.
+/// The predicted uv coverage of the target scans, the beam it synthesizes and the rule-of-thumb precision.
 fn coverage(o: &Outcome, buf: &mut Buffer, area: Rect) {
     let plan = &o.plan;
     let lambda = C / plan.setup.carrier;
@@ -1426,7 +1426,7 @@ fn coverage(o: &Outcome, buf: &mut Buffer, area: Rect) {
     let legend = " every baseline in the middle of every target scan, and its mirror image ";
     put(buf, inner, 0, i32::from(inner.height) - 1, &fit(legend, inner.width as usize), theme::muted());
 
-    let inner = panel(buf, right, format!(" synthesised (dirty) beam · ±{:.2} mas · N ↑ E ← ", o.fov));
+    let inner = panel(buf, right, format!(" synthesized (dirty) beam · ±{:.2} mas · N ↑ E ← ", o.fov));
     let mut lines = vec![match o.beam.fwhm() {
         Some((a, b, pa)) => {
             Line::styled(format!(" FWHM {a:.2} × {b:.2} mas, PA {pa:.0}° (natural weighting)"), theme::fg(theme::CREMA))

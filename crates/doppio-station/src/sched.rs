@@ -1,8 +1,8 @@
-//! Reader for the locations catalogue of NRAO SCHED (`catalogs/locations.dat`): positions, rates
+//! Reader for the locations catalog of NRAO SCHED (`catalogs/locations.dat`): positions, rates
 //! and axis offsets of the antennas that astronomy schedules, among them single dishes, array pads
 //! and new antennas that are in neither ITRF2020 nor the RFC. Written from the SCHED User Manual
-//! ("Keyin Free-format Input"; the parameters of the station and locations catalogues) and from
-//! the header of the catalogue. SCHED is GPL and the file is not part of doppio:
+//! ("Keyin Free-format Input"; the parameters of the station and locations catalogs) and from
+//! the header of the catalog. SCHED is GPL and the file is not part of doppio:
 //! `doppio_data::catalogs::sched_locations` fetches it into the data store.
 //!
 //! The format is keyin: `KEYWORD = value` groups separated by blanks or line ends, keywords in any
@@ -10,23 +10,23 @@
 //! `DBNAME`, optional `DBCODE`, `X`, `Y`, `Z` [m], `DXDT`, `DYDT`, `DZDT` [m/yr], `EPOCH` (MJD of the position),
 //! `BEGIN` and `END` (MJD; the entry holds for `BEGIN <= t < END`, by default 0 to 100000: episodic
 //! motion), `AXISTYPE`, `AXISOFF` [m] and `FRAME` (where the position comes from). `VERSION` is
-//! the date on which the catalogue was assembled.
+//! the date on which the catalog was assembled.
 //!
-// ponytail: the part of keyin that the catalogue uses. The `=` is required, a value is one number
+// ponytail: the part of keyin that the catalog uses. The `=` is required, a value is one number
 // or one string on one line: no arrays, no expressions in parentheses, no dd:mm:ss. Read them when
-// the catalogue starts to use them.
+// the catalog starts to use them.
 
 use doppio_core::{Epoch, Error, Result, Tt, Vec3};
 
 use crate::station::{Mount, Solution, Station, YEAR};
 
-/// How the provenance of a station of this catalogue starts.
+/// How the provenance of a station of this catalog starts.
 pub const PROVENANCE: &str = "SCHED locations";
 /// `END` of an entry that has no end, and what SCHED takes when `END` is not given (MJD).
 const NO_END: f64 = 1e5;
 
 fn bad(detail: String) -> Error {
-    Error::parse("SCHED locations catalogue", detail)
+    Error::parse("SCHED locations catalog", detail)
 }
 
 /// The entries of a keyin text: the `(KEYWORD, value)` pairs up to each `/`, keywords in upper case.
@@ -60,7 +60,7 @@ fn entries(text: &str) -> Result<Vec<Vec<(String, String)>>> {
     Ok(out)
 }
 
-/// The stations of the catalogue, one per `DBNAME`: a solution per entry, valid from `BEGIN`
+/// The stations of the catalog, one per `DBNAME`: a solution per entry, valid from `BEGIN`
 /// until `END` (so that [`Station::solution`] takes the entry that holds at the epoch, not the
 /// newest one); mount and axis offset where `AXISTYPE` names a mount; a provenance that starts
 /// with [`PROVENANCE`] and gives the `VERSION` of the file and the `FRAME` of the entry.
@@ -135,7 +135,7 @@ pub fn parse_locations(text: &str) -> Result<Vec<Station>> {
 mod tests {
     use super::*;
 
-    /// Made-up entries in the layout of the catalogue (the catalogue itself is GPL and stays out
+    /// Made-up entries in the layout of the catalog (the catalog itself is GPL and stays out
     /// of the repository): the first has three episodes, as MK-VLBA has in the real file.
     const SAMPLE: &str = "\
 !  a comment / with an endmark and a KEY=value in it

@@ -1,12 +1,12 @@
 //! Readers for L. Petrov's Radio Fundamental Catalogue (astrogeo.org; Petrov and Kovalev 2025,
 //! ApJS 276, 38): the station files of a solution
 //! (`rfc_*.sta`, `rfc_*.vel`: GETPAR format 1.1; `rfc_*.axof`: station description format) and
-//! its source catalogue (`rfc_*_cat.txt`: positions and flux densities, the calibrator list).
+//! its source catalog (`rfc_*_cat.txt`: positions and flux densities, the calibrator list).
 //! The RFC covers many astronomical antennas that are not in the ITRF. Which files of release
-//! rfc_2026c ship inside doppio, what was changed in them and how the catalogue asks to be cited:
+//! rfc_2026c ship inside doppio, what was changed in them and how the catalog asks to be cited:
 //! `REFERENCES.md` at the root of the repository.
 //!
-//! Frame warning: an RFC solution realises its own terrestrial frame (no-net-translation/rotation
+//! Frame warning: an RFC solution realizes its own terrestrial frame (no-net-translation/rotation
 //! with respect to ITRF2000 for a station subset). rfc_2026c differs from ITRF2020-u2024 by 7 cm
 //! in 2014 and 12 cm in 2026 (mostly a Z translation rate of 4.5 mm/yr): never mix raw RFC
 //! coordinates with ITRF2020 ones in one experiment. The embedded fallback set is aligned to
@@ -104,7 +104,7 @@ impl Band {
     pub const ALL: [Band; 5] = [Band::S, Band::C, Band::X, Band::U, Band::K];
 }
 
-/// Median correlated flux density of a source in one band [Jy]; `None` where the catalogue has
+/// Median correlated flux density of a source in one band [Jy]; `None` where the catalog has
 /// no estimate.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Flux {
@@ -128,7 +128,7 @@ pub struct Calibrator {
     pub ra: f64,
     pub dec: f64,
     /// RFC formal errors [rad]; that of the right ascension is without the cos(dec) factor,
-    /// as in the catalogue.
+    /// as in the catalog.
     pub ra_err: f64,
     pub dec_err: f64,
     /// Observations used in the RFC solution.
@@ -143,19 +143,19 @@ impl Calibrator {
     pub fn flux(&self, band: Band) -> Flux {
         self.fluxes[band as usize]
     }
-    /// ICRS unit vector towards the source.
+    /// ICRS unit vector toward the source.
     pub fn direction(&self) -> Vec3 {
         Vec3::from_lon_lat(self.ra, self.dec)
     }
 }
 
-/// Parse the RFC source catalogue (`rfc_*_cat.txt`, "format version of 2024.10.14": fixed
+/// Parse the RFC source catalog (`rfc_*_cat.txt`, "format version of 2024.10.14": fixed
 /// columns as in its byte-by-byte description; `-9.99` is "no estimate"). Of the three baseline
 /// ranges per band the short one (total) and the long one (unresolved) are kept.
 pub fn parse_calibrators(text: &str) -> Result<Vec<Calibrator>> {
     let mut out = Vec::new();
     for line in text.lines().filter(|l| l.starts_with("RFC ")) {
-        let bad = || Error::parse("RFC source catalogue", line);
+        let bad = || Error::parse("RFC source catalog", line);
         // 1-based inclusive byte columns of the format description
         let field = |a: usize, b: usize| line.get(a - 1..b).map(str::trim).ok_or_else(bad);
         let num = |a: usize, b: usize| field(a, b)?.parse::<f64>().map_err(|_| bad());
@@ -179,7 +179,7 @@ pub fn parse_calibrators(text: &str) -> Result<Vec<Calibrator>> {
         });
     }
     if out.is_empty() {
-        return Err(Error::parse("RFC source catalogue", "no source records"));
+        return Err(Error::parse("RFC source catalog", "no source records"));
     }
     Ok(out)
 }
@@ -212,11 +212,11 @@ pub fn cone_search(
     band: Band,
     min_unresolved: f64,
 ) -> Vec<(&Calibrator, f64)> {
-    let centre = Vec3::from_lon_lat(ra, dec);
+    let center = Vec3::from_lon_lat(ra, dec);
     let mut found: Vec<(&Calibrator, f64)> = calibrators
         .iter()
         .filter(|c| c.flux(band).unresolved.is_some_and(|f| f >= min_unresolved))
-        .map(|c| (c, centre.cross(c.direction()).norm().atan2(centre.dot(c.direction()))))
+        .map(|c| (c, center.cross(c.direction()).norm().atan2(center.dot(c.direction()))))
         .filter(|&(_, sep)| sep <= radius)
         .collect();
     found.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -255,7 +255,7 @@ mod tests {
 
     /// The head of the real rfc_2026c_cat.txt plus the rows of two well-known calibrators.
     #[test]
-    fn source_catalogue() {
+    fn source_catalog() {
         use doppio_core::constants::{ARCSEC, DEG};
         let mut cal = parse_calibrators(include_str!("../tests/data/rfc_2026c_cat_excerpt.txt")).unwrap();
         assert_eq!(cal.len(), 15);
@@ -277,7 +277,7 @@ mod tests {
         let before = cal.iter().find(|c| c.name == "J0854+2006").unwrap().clone();
         let n = adopt_icrf3(&mut cal, &icrf3);
         let oj287 = cal.iter().find(|c| c.name == "J0854+2006").unwrap();
-        // the RFC calls it OJ287, ICRF3 0851+202: found through the catalogue's common names
+        // the RFC calls it OJ287, ICRF3 0851+202: found through the catalog's common names
         let s = icrf3.get("0851+202").unwrap();
         assert!(oj287.icrf3 && (oj287.ra, oj287.dec) == (s.ra, s.dec));
         let moved = before.direction().cross(oj287.direction()).norm();

@@ -2,7 +2,7 @@
 source: crates/doppio-tui/tests/snapshots.rs
 expression: "export::text(&export::frame(&app, w, h))"
 ---
- crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+ crema   DEMO   1  2  3  4  5  6  7  8  9     GR035 · Mars Express Phobos flyby
 ╭ timeline · stations 9–16 of 29 · ▆ observing, by elevation ▂ occulted ───────╮
 │ ↑             NWNORCIA                  DSS63                 DSS14          │
 │ Ku ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆───       │                           ──▆▆▆▆▆▆▆│
@@ -20,9 +20,9 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ light time 11 min 34.8 s one-way     ││ 05:14 ▲ AOS Sc (VLBA_SC), az 96°     │
 │ range rate -20.587 km/s              ││ 05:20 ▽ LOS Ur (URUMQI), az 258°     │
 │ pointing   12h40m55.3s -02°04′26″    ││ 05:36 ◆ MEX goes behind Mars         │
-│ link       DSS63 → MEX → Hh          ││ 05:55 ◆ pericentre, 350 km above Mars│
+│ link       DSS63 → MEX → Hh          ││ 05:55 ◆ pericenter, 350 km above Mars│
 │ Doppler Hh +1153180.821 Hz           ││ 06:02 ▲ AOS Hn (VLBA_HN), az 103°    │
 │ az / el Hh 308.9° / 55.2°            ││ 06:02 ◆ MEX out of occultation       │
-│ altitude   634 km above Mars         ││ next  in 1 h 04 min: PHOBOS FLY-BY, …│
+│ altitude   634 km above Mars         ││ next  in 1 h 04 min: PHOBOS FLYBY, 5…│
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
- ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━●──── z span  t colours  ? help  q quit
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━●──── z span  t colors  ? help  q quit

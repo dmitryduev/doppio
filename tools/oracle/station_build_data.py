@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the embedded runtime data of doppio-station (crates/doppio-station/data/) from the raw
-catalogue files in .notes/downloads and the legacy pypride catalogues. Every output keeps the
+catalog files in .notes/downloads and the legacy pypride catalogs. Every output keeps the
 native format of its source (so the crate's public parsers read it), trimmed of what is not used.
 
   itrf2020-u2024_vlbi.ssc, itrf2020-u2024_psd_vlbi.dat   ITRF2020-u2024 (IGN/IERS), verbatim
@@ -10,7 +10,7 @@ native format of its source (so the crate's public parsers read it), trimmed of 
   rfc_fallback.sta/.vel    RFC 2026c (Petrov) stations that are NOT in ITRF2020, aligned to
                            ITRF2020 with a 14-parameter similarity fitted on the common stations
   rfc_fallback.axof        RFC 2026c axis offsets for antennas that are not in antenna-info
-  legacy_fallback.sit/.vel pypride glo.sit/glo.vel rows of stations in neither catalogue
+  legacy_fallback.sit/.vel pypride glo.sit/glo.vel rows of stations in neither catalog
   icrf3sx.txt              ICRF3 S/X: IERS name, ICRF name, RA, Dec, defining flag
   source_aliases.txt       common source names (IVS) -> IERS designation
 

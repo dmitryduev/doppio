@@ -1,6 +1,6 @@
 //! Station frequency standards and proper-time rates.
 //!
-//! Default: a station clock realises TT (masers are steered/calibrated against UTC), so its rate
+//! Default: a station clock realizes TT (masers are steered/calibrated against UTC), so its rate
 //! against TDB is the derivative of the time transformation,
 //! `dTT/dTDB = [1 - (U_E + V_E^2/2)/c^2]/(1 - L_C) - (A_E . r + V_E . v)/c^2` at 1PN.
 //! Options: a measured fractional rate offset (VEX `$CLOCK`), and ideal free-running proper-time
@@ -10,13 +10,13 @@ use doppio_core::constants::{C, J2_EARTH, L_B, L_G, OMEGA_EARTH, R_EARTH};
 use doppio_core::{Body, Ephemeris, Epoch, Result, State, Tdb};
 
 use crate::ModelOptions;
-use crate::shapiro::CENTRE;
+use crate::shapiro::CENTER;
 use crate::terrestrial::StationEvent;
 
-/// What the station's frequency standard realises.
+/// What the station's frequency standard realizes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ClockModel {
-    /// TT (a standard syntonised to UTC): the default.
+    /// TT (a standard syntonized to UTC): the default.
     #[default]
     Tt,
     /// Ideal proper-time clock; geopotential from GM, J2 and the station's GCRS velocity at the
@@ -50,7 +50,7 @@ pub fn proper_rate_j2_m1(s: &State, gm_earth: f64) -> f64 {
     L_G - w / (C * C)
 }
 
-/// `dtau/dTT - 1` of an ideal clock `height` metres above the geoid: `g H / c^2` with normal
+/// `dtau/dTT - 1` of an ideal clock `height` meters above the geoid: `g H / c^2` with normal
 /// gravity (Somigliana, GRS80) at the latitude of the GCRS state and the free-air gradient.
 pub fn proper_rate_height_m1(s: &State, height: f64) -> f64 {
     let sin2 = (1.0 - s.vel.norm2() / (OMEGA_EARTH * s.pos.norm()).powi(2)).max(0.0);
@@ -66,7 +66,7 @@ pub fn proper_time_rate(s: &State, tdb: Epoch<Tdb>, eph: &dyn Ephemeris, opts: &
     let mut pot = 0.0;
     for &b in &opts.bodies {
         let r = (s.pos - eph.state(b, tdb)?.pos).norm();
-        if r >= CENTRE {
+        if r >= CENTER {
             pot += eph.gm(b)? / r;
         }
     }
@@ -76,7 +76,7 @@ pub fn proper_time_rate(s: &State, tdb: Epoch<Tdb>, eph: &dyn Ephemeris, opts: &
 /// d(clock reading)/dTDB of a station frequency standard at a station event.
 pub fn clock_rate(ev: &StationEvent, clock: &Clock, eph: &dyn Ephemeris, opts: &ModelOptions) -> Result<f64> {
     let tt_rate = 1.0 + ev.tt_rate_m1;
-    let model = if ev.is_geocentre() {
+    let model = if ev.is_geocenter() {
         // no physical clock there: TT is the only meaningful reading (and r = 0 has no geopotential)
         tt_rate
     } else if opts.legacy_point_mass_earth_clock {

@@ -65,7 +65,7 @@ fn gr035_scene_equals_direct_facade_calls() {
     let exp = Experiment::parse(&std::fs::read_to_string(&opts.vex).unwrap()).unwrap();
     let table = UplinkTable::parse(&std::fs::read_to_string(opts.uplink.as_ref().unwrap()).unwrap()).unwrap();
     let ctx = pipeline.context().unwrap();
-    let (geo, mex) = (ctx.geocentre(), ctx.target("mex").unwrap());
+    let (geo, mex) = (ctx.geocenter(), ctx.target("mex").unwrap());
     let t0 = pipeline.epochs()[0];
     let code = |c: &str| s.stations.iter().position(|x| x.code == c).unwrap();
     let (hh, ys) = (code("Hh"), code("Ys"));
@@ -74,7 +74,7 @@ fn gr035_scene_equals_direct_facade_calls() {
     let bl = &s.baselines[b];
     let (o_hh, o_ys) = (observer(&ctx, &exp, "Hh", t0), observer(&ctx, &exp, "Ys", t0));
 
-    // 2013-12-29 02:00, 06:00 and 07:10 UTC (the fly-by): Mars Express up over Europe and South Africa
+    // 2013-12-29 02:00, 06:00 and 07:10 UTC (the flyby): Mars Express up over Europe and South Africa
     for i in [50, 74, 81] {
         let (utc, f) = (pipeline.epochs()[i], pipeline.carrier()[i]);
         // delays: the baseline is the difference of two geocentric delays for the same wavefront
@@ -114,7 +114,7 @@ fn gr035_scene_equals_direct_facade_calls() {
         assert!((terms - st.doppler[i]).abs() < 1e-5, "Doppler terms add up to {terms}");
         assert!((5e5..1.3e6).contains(&st.doppler[i]), "Mars was closing in at 16 km/s: {} Hz", st.doppler[i]);
 
-        // the geocentre: pointing and light time
+        // the geocenter: pointing and light time
         let p = ctx.pointing(&geo, &mex, utc, false).unwrap();
         assert_eq!((s.target.ra[i], s.target.dec[i], s.target.light_time[i]), (p.ra, p.dec, p.light_time.unwrap()));
         // the light time is range / c plus the gravitational delay of the Sun (some 1e-5 s)
@@ -128,9 +128,9 @@ fn gr035_scene_equals_direct_facade_calls() {
     // where everything is: Mars Express orbits Mars, 1.39 au away; Phobos is flown by at 07:09 UTC
     assert_eq!((s.bodies[s.target.center].name.as_str(), s.target.code.as_str()), ("Mars", "MEX"));
     assert!((1.38..1.41).contains(&(s.target.range[74] / 1.495_978_707e11)));
-    let flyby = s.events.iter().find(|e| e.kind == EventKind::Key).expect("the fly-by");
+    let flyby = s.events.iter().find(|e| e.kind == EventKind::Key).expect("the flyby");
     let utc = (s.time.epoch_unix + flyby.t).rem_euclid(86_400.0) / 3600.0;
-    assert!(flyby.text.starts_with("PHOBOS FLY-BY, 58.") && (7.1..7.2).contains(&utc), "{} at {utc} h", flyby.text);
+    assert!(flyby.text.starts_with("PHOBOS FLYBY, 58.") && (7.1..7.2).contains(&utc), "{} at {utc} h", flyby.text);
     // the uplink: New Norcia, then Madrid and Goldstone
     let names: Vec<&str> = s.uplink.iter().map(|u| s.stations[u.station].name.as_str()).collect();
     assert!(names.starts_with(&["NWNORCIA"]) && names.contains(&"DSS63") && names.contains(&"DSS14"));

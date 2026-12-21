@@ -288,7 +288,7 @@
       "fits_files": 0,
       "doi": null,
       "archive": "https://archive.jive.nl/scripts/arch.php?exp=EC094A_231019",
-      "note": "Same series as EC094C. Linear polarisation only at Effelsberg.",
+      "note": "Same series as EC094C. Linear polarization only at Effelsberg.",
       "feedback": "https://archive.jive.nl/scripts/getfeed.php?exp=EC094A_231019"
     },
     {

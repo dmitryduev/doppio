@@ -1,7 +1,7 @@
-//! Reader for the legacy pypride station catalogues `glo.sit` / `glo.vel` (L. Petrov's
+//! Reader for the legacy pypride station catalogs `glo.sit` / `glo.vel` (L. Petrov's
 //! SIT-MODFILE / VEL-MODFILE format of 2001.09.26, ITRF2000-era values plus hand-added rows).
 //! For reproducing pypride results and as a last-resort source for antennas that are in neither
-//! ITRF2020 nor the RFC; not a geodetic-quality catalogue. Where the files come from:
+//! ITRF2020 nor the RFC; not a geodetic-quality catalog. Where the files come from:
 //! `REFERENCES.md` at the root of the repository.
 
 use std::collections::HashMap;
@@ -43,7 +43,7 @@ fn triple(line: &str, what: &str) -> Result<Vec3> {
 /// Europe, up to 20 cm in Australia/Hawaii) - quantified in the test `legacy_site_epoch`.
 ///
 /// Stations without a velocity row are dropped (one in the pypride file; pypride raised an
-/// exception when such a station was requested, and so does a lookup in the resulting catalogue).
+/// exception when such a station was requested, and so does a lookup in the resulting catalog).
 pub fn parse_stations(sit: &str, vel: &str, legacy_site_epoch_2000: bool) -> Result<Vec<Station>> {
     let header_epoch: Epoch<Tt> = sit
         .lines()

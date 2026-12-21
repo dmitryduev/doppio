@@ -1,15 +1,15 @@
 """Real-data fixture for the Doppler model of doppio-model: ESA Mars Express, two-way X-band
-Doppler at New Norcia on 2013-12-29 (the GR035 / Phobos fly-by day), MaRS level-2 closed-loop
+Doppler at New Norcia on 2013-12-29 (the GR035 / Phobos flyby day), MaRS level-2 closed-loop
 file, with the real geometry tabulated from SPICE kernels so that the Rust test needs no kernel.
 
 Contents:
   * observations: ten consecutive 1-s counts averaged into one 10-s count: UTC receive tag
-    (centre of the count), uplink frequency, observed sky frequency, the MaRS troposphere
+    (center of the count), uplink frequency, observed sky frequency, the MaRS troposphere
     correction, and the prediction of the independent SPICE oracle
     (.notes/oracles/oracle_doppler.py, variant C: differenced round-trip light time with station
     proper time and solar Shapiro delay);
   * tables for cubic Hermite interpolation: barycentric states of the 11 gravitating bodies
-    (DE405, the ephemeris of the ESOC orbit), of Mars Express relative to the Mars barycentre
+    (DE405, the ephemeris of the ESOC orbit), of Mars Express relative to the Mars barycenter
     (ESOC ORMM SPK, smoothed) and the GCRS state of New Norcia (ITRF93 high-precision Earth
     orientation, smoothed), all in SI units.
     Body and spacecraft tables are tagged in TDB seconds past J2000, the station table in TT.
@@ -82,7 +82,7 @@ for i in range(0, len(rows) - 10, 100):
     ets = np.array([sp.utc2et(r[1]) for r in grp])
     if any(float(r[8]) <= 0 for r in grp) or np.abs(np.diff(ets) - 1.0).max() > 1e-6 or len({r[6] for r in grp}) != 1:
         continue
-    et = ets.mean()  # centre of the 10-s count
+    et = ets.mean()  # center of the 10-s count
     ratio, rt = oracle_ratio(sp.unitim(et, "TDB", "TAI"), COUNT / 2)
     atm = [float(r[10]) for r in grp]
     obs.append({"utc": sp.et2utc(et, "ISOC", 6), "count": COUNT, "f_uplink": float(grp[0][6]),
@@ -131,10 +131,10 @@ def smooth(fn, t0, t1, deg, step=1.0):
     return fn, float(np.sqrt((miss**2).mean())), float(miss.max())
 
 
-# Mars Express relative to the Mars barycentre. The position of the ESOC type-19 SPK is a
+# Mars Express relative to the Mars barycenter. The position of the ESOC type-19 SPK is a
 # sawtooth about a smooth orbit: it jumps by ~0.04 mm (up to 0.4 mm) where the interpolation
 # window changes, every ~10 s (its velocity is smooth to 2e-6 m/s). The fixture carries a smooth
-# orbit: a Chebyshev fit of the SPK positions with its exact derivative. It is kept planet-centred
+# orbit: a Chebyshev fit of the SPK positions with its exact derivative. It is kept planet-centered
 # so that interpolation never differentiates 3e-5-m-granular barycentric coordinates.
 # (the table also covers the reception epochs: a light-time iteration starts from zero light time)
 sc_span = (et_rx.min() - rts.max() / 2 - 80.0, et_rx.max() + 80.0)
@@ -149,7 +149,7 @@ print("MEX      : %3d nodes, Hermite error %.1e m %.1e m/s" % ((len(t),) + hermi
 print("           SPK position minus smooth fit: rms %.1e max %.1e m; SPK velocity minus d(fit)/dt: rms %.1e max %.1e m/s"
       % (rms, worst, doc["spk_roughness"]["velocity_rms_m_s"], vel.max()), file=sys.stderr)
 # Station: GCRS state as a function of TT; SPICE evaluates Earth orientation at ET = TT + (TDB-TT).
-# Smoothed the same way: the rotation angle of the binary PCK is quantised at 7e-12 rad (5e-5 m).
+# Smoothed the same way: the rotation angle of the binary PCK is quantized at 7e-12 rad (5e-5 m).
 site, rms, worst = smooth(lambda tt: state(STA, tt + tdb_minus_tt(tt), "399")[:3], span[0] - 40.0, span[1] + 40.0, 20, step=2.0)
 t, s = table(span[0], span[1], 20.0, site)
 doc["station"] = {"name": "New Norcia (398990)", "t0": t[0], "step": 20.0, "states": s.tolist()}

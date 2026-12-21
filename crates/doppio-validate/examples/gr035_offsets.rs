@@ -7,12 +7,12 @@
 //! Writes `docs/verification/gr035_offsets.json` and prints the tables of the report.
 //!
 //! Method. For every MEX scan of the VEX file (mid-scan epoch) and every station of the paper's
-//! sub-array above 20 deg elevation, the geocentre-station delay of MEX (near field) and of the
+//! sub-array above 20 deg elevation, the geocenter-station delay of MEX (near field) and of the
 //! phase-reference calibrator J1232-0224 (far field, same epoch) is computed with the reference
 //! configuration ("truth as far as doppio knows") and with a candidate. Phase referencing
 //! subtracts the calibrator's residual from the spacecraft's, station by station, so what is left
 //! of a model error is `D = (applied - truth)_MEX - (applied - truth)_calibrator`. An image then
-//! shows the spacecraft displaced from the phase centre by the `x` that solves, over all baselines
+//! shows the spacecraft displaced from the phase center by the `x` that solves, over all baselines
 //! of the scan with equal weights, `u x_ra + v x_dec = c D` (`u, v` = minus the partials of `c tau`):
 //! `x` is "measured minus a priori", the quantity of Fig. 14.
 // ponytail: the calibrator is evaluated at the MEX scan epoch instead of interpolating its two
@@ -33,7 +33,7 @@ use doppio_core::{Body, Ephemeris, Epoch, Error, Result, State, Tdb, Utc, Vec3, 
 use doppio_validate::lsq;
 use serde_json::{Value, json};
 
-/// The paper's three sub-arrays (Fig. 3 colours; reference stations Bd, Ys, Pt): end of the
+/// The paper's three sub-arrays (Fig. 3 colors; reference stations Bd, Ys, Pt): end of the
 /// window [h since 2013-12-28T00 UTC] and stations. T6 was dropped in the paper. The VEX file
 /// also schedules Ke, Ym, Ku and La, which the paper does not use.
 const SUBARRAYS: [(f64, &[&str]); 3] = [
@@ -50,7 +50,7 @@ const WINDOWS: [(&str, f64, f64); 5] = [
     ("12-29 01:00..14:30 (best)", 24.75, 38.5),
 ];
 const BEST: usize = 4;
-/// Elevation cut-off of the paper.
+/// Elevation cutoff of the paper.
 const EL_MIN: f64 = 20.0 * DEG;
 /// MEX carrier [Hz]: the frequency of the dispersive terms.
 const CARRIER: f64 = 8420.77e6;
@@ -88,7 +88,7 @@ struct Scan {
     present: Vec<bool>,
 }
 
-/// A worldline displaced on the sky as seen from the geocentre and/or read at a shifted epoch.
+/// A worldline displaced on the sky as seen from the geocenter and/or read at a shifted epoch.
 struct Shifted {
     inner: Arc<dyn Worldline>,
     eph: Arc<dyn Ephemeris>,
@@ -135,7 +135,7 @@ fn config(ids: &[&str], orbit: Option<&str>) -> Result<Config> {
 }
 
 fn compute(ctx: &Context, exp: &Experiment, scans: &[Scan], sc: &Target, cal: &Target) -> Result<Run> {
-    let geo = ctx.geocentre();
+    let geo = ctx.geocenter();
     let observers =
         stations().iter().map(|code| ctx.observer(&exp.station(code)?.site_name)).collect::<Result<Vec<_>>>()?;
     let one = |scan: &Scan, i: usize| -> Result<Option<Tau>> {
@@ -371,7 +371,7 @@ fn main() -> Result<()> {
         let source = Target::Source { name: "far".into(), k: (far - earth).unit() };
         for (code, _) in names.iter().zip(&scan.present).filter(|(_, present)| **present) {
             let obs = ctx.observer(&exp.station(code)?.site_name)?;
-            let delay = |t| ctx.delay(&ctx.geocentre(), &obs, t, scan.utc, Some(CARRIER));
+            let delay = |t| ctx.delay(&ctx.geocenter(), &obs, t, scan.utc, Some(CARRIER));
             let (near, flat) = (delay(&body)?, delay(&source)?);
             if near.station2.el >= EL_MIN {
                 closure = closure.max((near.total - flat.total).abs());
@@ -382,7 +382,7 @@ fn main() -> Result<()> {
 
     // ---- geometry
     let (ra, dec) = {
-        let p = ctx.pointing(&ctx.geocentre(), &mex, scans[scans.len() / 2].utc, false)?;
+        let p = ctx.pointing(&ctx.geocenter(), &mex, scans[scans.len() / 2].utc, false)?;
         (p.ra, p.dec)
     };
     let separation = Vec3::from_lon_lat(ra, dec).dot(*k_cal).acos() / DEG;
@@ -425,7 +425,7 @@ fn main() -> Result<()> {
         if d.id == "earth-shapiro" {
             row(
                 "earth-shapiro/fukushima",
-                "pypride delay_nf_fukushima: no Earth term in the near field, none in the far field (geocentric phase centre)",
+                "pypride delay_nf_fukushima: no Earth term in the near field, none in the far field (geocentric phase center)",
                 (&run, FUKUSHIMA),
                 (&base, GROUP),
             );

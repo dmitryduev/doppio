@@ -30,7 +30,7 @@ small or points the other way. What caused the offset is not established.
 | calibrator at rfc_2011d instead of ICRF3 | +0.09 | -0.03 |
 | EOP series 05 C04 / 08 C04 (final versions) instead of 20 C04, in both chains | +0.01 / +0.00 | -0.00 / -0.00 |
 | first ESOC orbit delivery after the pass instead of the final one | -0.07 | +0.18 |
-| zenith troposphere under-modelled by 1 cm at every station | +0.12 | +0.63 |
+| zenith troposphere under-modeled by 1 cm at every station | +0.12 | +0.63 |
 
 - The mixed ephemeris (spacecraft placed with DE405, Earth with DE421) is confirmed as a pure position shift
   of the a priori by (-0.146, +0.817) mas, 61 % of the published size and 10 degrees from north-south. But an
@@ -44,7 +44,7 @@ small or points the other way. What caused the offset is not established.
   about -0.12, -0.16 and -0.73 mas, still negative, and only the mixed one is well above the 0.1-0.2 mas
   uncertainty of the truth.)
 - The only deterministic term with the right sign and direction is the Earth-term asymmetry, +0.37 mas,
-  27 % of the offset, and only if the 2012 code special-cased the geocentre the way pypride later did.
+  27 % of the offset, and only if the 2012 code special-cased the geocenter the way pypride later did.
   That is an assumption.
 - The EOP rows use the final version of each series, not the files that existed in 2011. The conclusion for
   a common model survives (a 140 us error of UT1 costs 0.02 mas when it is in both chains); the rows with
@@ -59,8 +59,8 @@ small or points the other way. What caused the offset is not established.
 - Fig. 10 caption: offsets "with respect to the a priori trajectory", X and Y approximately RA and Dec,
   30 s per point. Read by eye (checked again on the rendered PDF page): Y about +1.2 km
   over 8.87-11.37 h, between +0.3 and +2.2 km, with a drop from about +1.3 to +0.4 km near 10.85 h;
-  X about +0.05 km, within 0.5 km. The digitisation is good to about 0.1 km.
-- Fig. 9 shows the same displacement in five 20-minute dirty images whose vertical axis is labelled as the
+  X about +0.05 km, within 0.5 km. The digitization is good to about 0.1 km.
+- Fig. 9 shows the same displacement in five 20-minute dirty images whose vertical axis is labeled as the
   deviation from the nominal declination: the peak sits at about +1.8, +1.4, +1.1, +1.5, +0.6 mas (by eye).
   So the paper presents the offset as measured minus nominal, north positive, in two figures, in the
   captions, in eqs. 31-33 (corrections to the a priori position) and in the sentence that Fig. 10 shows the
@@ -82,13 +82,13 @@ small or points the other way. What caused the offset is not established.
   to 66.3 arcsec from VEX (Fig. 4 of the paper: VEX 58-66 arcsec south of Venus).
 - Array: On, Wz, Ma, Mc, Ys, Mh, Sv, Zc. Who was in at a given time follows Fig. 9: Ys from the 15th scan,
   Sv out before the 09:55 image, Mh before the 10:20 image, Zc before the 10:45 image. The images are
-  20-minute averages centred 25 minutes apart, which brackets each departure to about 5 minutes. The JSON
+  20-minute averages centered 25 minutes apart, which brackets each departure to about 5 minutes. The JSON
   also carries every row for the array as scheduled; that is not the array as run (the VEX file keeps Sv,
   Mh and Zc down to 7-10 deg until 11:24 and schedules Ys from the start), so only the Fig. 9 array is
   meaningful.
 - Reference model: doppio defaults. DE440s, ESOC orbit `ORVV_T19_110301000000_00357.BSP` about Venus,
   ITRF2020-u2024 coordinates for all eight stations, 20 C04, VMF3 site product for all eight stations,
-  CODE ionosphere maps, calibrator at its ICRF3 S/X position, 8419 MHz. Observable: phase delay, geocentre to
+  CODE ionosphere maps, calibrator at its ICRF3 S/X position, 8419 MHz. Observable: phase delay, geocenter to
   station, for the spacecraft (light-time model) and for the calibrator (consensus model).
 - Geometry at 10:08 UTC: VEX at RA 22.23331 h, Dec -11.7255 deg, 1.2367 au (1 mas = 896.9 m), calibrator
   1.855 deg away and lower in the sky at every station.
@@ -114,13 +114,13 @@ small or points the other way. What caused the offset is not established.
   1 mas north comes back as o = (-1.0001, 0.0000) and (0.0000, -1.0001) mas with 0.00 ps left. The raw ESOC
   file of the final orbit, read through a separate route, equals the SPK to 0.000 mas. Twelve geometric
   defects enabled together give the sum of their separate effects to 0.0001 mas. The mixed-ephemeris row
-  equals the Venus-centre number of doppio-ephem (+0.1455, -0.8171) to 0.001 mas (the assert allows 0.005).
+  equals the Venus-center number of doppio-ephem (+0.1455, -0.8171) to 0.001 mas (the assert allows 0.005).
 
 ## Which model the paper describes, and which later defects it can have had
 
 The paper's near-field model (eqs. 13-20) is Moyer's light-time solution: one emission epoch T0 found from
 the down-leg to station 1, the reception epoch T2 at station 2 found from the same T0, the relativistic term
-RLT inside both iterations (the Sun with the 2GM/c^2 regularisation, ten more bodies without),
+RLT inside both iterations (the Sun with the 2GM/c^2 regularization, ten more bodies without),
 and T2 - T1 converted from TDB to TT by eq. 20. The far-field model (eqs. 10-12) is the IERS consensus
 model. Both are stated to include the Earth among the gravitating bodies. From that:
 
@@ -133,8 +133,8 @@ model. Both are stated to include the Earth among the gravitating bodies. From t
   and why the number depends on the array.
 - `no-simultaneity`: present by construction, eqs. 4-6 and 20 contain no simultaneity shift of station 2.
   Worth -0.01 mas.
-- `earth-shapiro`: eq. 12 and eq. 14 are both singular when one end is the geocentre, which is the phase
-  centre the paper uses. Some special case existed and is not described. pypride's choice (verified in
+- `earth-shapiro`: eq. 12 and eq. 14 are both singular when one end is the geocenter, which is the phase
+  center the paper uses. Some special case existed and is not described. pypride's choice (verified in
   `vintlib.py:15808-15810` and `16732`, `16776`) drops the Earth entirely in the far field and keeps it for
   the station leg in the near field. With that choice only the calibrator delays change between stations,
   by 5.0-13.5 ps, growing with elevation, and the spacecraft appears (+0.10, +0.37) mas north. Possible in
@@ -143,17 +143,17 @@ model. Both are stated to include the Earth among the gravitating bodies. From t
 - Planetary ephemeris: the DE version is not given anywhere in the paper or its references. See the next
   section.
 - EOP: 14 C04 did not exist. 05 C04 and 08 C04 did, but not in the versions tested here: the rows use the
-  final files of each series. The 08 C04 catalogue in pypride's commits of 2015-09-07 (rows to August 2015) has
+  final files of each series. The 08 C04 catalog in pypride's commits of 2015-09-07 (rows to August 2015) has
   UT1-UTC +94.0 us from 20 C04 on 2011-03-28, the final 08 C04 -21.9 us. In a common model either changes
   the differential by at most 0.02 mas (the 14 C04 row shows it for a 140 us error); in one chain only the
   vintage file would give of order +0.8 mas in RA, not the -0.20 of the table.
-- Station catalogue, tides, antenna terms, ionosphere mapping: not described. Applied to both sources they
+- Station catalog, tides, antenna terms, ionosphere mapping: not described. Applied to both sources they
   cancel to -0.21 .. +0.13 mas each, except pypride's pierce-point defect, which acts on Yebes only (west
   longitude, +387 ps) and gives (+0.48, +0.72) mas, growing from +0.05 to +1.45 mas in dDec over the session.
   That row describes pypride, not the 2012 processing: the Yebes effect needs a longitude kept in
   [0, 2 pi) and an interpolator that returns the edge value beyond the map (scipy `interp2d` in the 2015
   Python port). Matlab's `interp2` returns NaN outside the grid, which could not have gone unnoticed for a
-  station used in the solution. The catalogue glo.sit, read at its header epoch 2000.0, is a more likely
+  station used in the solution. The catalog glo.sit, read at its header epoch 2000.0, is a more likely
   2011 input than the first version of this report allowed: its change log has an entry of 2011-10-27 and
   the rows of the eight stations have not changed since the first commit. Its differential effect is small
   and south (-0.06, -0.21 mas).
@@ -165,7 +165,7 @@ model. Both are stated to include the Earth among the gravitating bodies. From t
 ## Cause -> offset
 
 o is the offset an analysis with that cause would report (measured minus a priori). "Spacecraft chain only"
-is the same when the calibrator was modelled without the cause. The last column is the scatter of the
+is the same when the calibrator was modeled without the cause. The last column is the scatter of the
 differential delay change between stations before and after the position fit: a small second number means
 the cause looks like a position shift.
 
@@ -189,17 +189,17 @@ the cause looks like a position shift.
 | eop-c04-14 | no: released in 2017; the final IERS file, not the copy pypride shipped | +0.02, +0.02 | +0.02, +0.02 | +0.02 .. +0.03 | +1.38, +0.03 | 0.3 / 0.0 |
 | single-f64-jd | unknown: a detail of the ephemeris reader | +0.00, +0.00 | +0.00, +0.00 | -0.00 .. +0.00 | +0.00, +0.00 | 0.0 / 0.0 |
 | planet-centre-barycentre | yes, and exact for Venus | +0.00, +0.00 | +0.00, +0.00 | -0.00 .. -0.00 | +0.00, +0.00 | 0.0 / 0.0 |
-| site-epoch-2000 | possible: the catalogue has a change-log entry of 2011 under the header epoch 2000.0 | -0.06, -0.21 | -0.05, -0.19 | -0.31 .. -0.07 | -2.20, -2.17 | 2.0 / 1.5 |
+| site-epoch-2000 | possible: the catalog has a change-log entry of 2011 under the header epoch 2000.0 | -0.06, -0.21 | -0.05, -0.19 | -0.31 .. -0.07 | -2.20, -2.17 | 2.0 / 1.5 |
 | pole-tide | possible: not described | -0.01, +0.00 | -0.01, +0.00 | -0.00 .. +0.00 | -0.06, -0.16 | 0.1 / 0.0 |
 | otl-en-swap | possible: not described | +0.00, +0.00 | +0.00, +0.00 | -0.00 .. -0.00 | +0.15, +0.20 | 0.0 / 0.0 |
 | thermal-sign | possible: not described | +0.00, -0.01 | +0.00, -0.01 | -0.02 .. -0.01 | -0.02, +0.15 | 0.1 / 0.1 |
-| iono-pierce-point | not supported: the Yebes effect is behaviour of the 2015 Python port | +0.48, +0.72 | +0.43, +0.65 | +0.04 .. +1.45 | -9.43, -12.29 | 7.0 / 3.4 |
+| iono-pierce-point | not supported: the Yebes effect is behavior of the 2015 Python port | +0.48, +0.72 | +0.43, +0.65 | +0.04 .. +1.45 | -9.43, -12.29 | 7.0 / 3.4 |
 | iono-no-map-rotation | possible: not described | +0.00, +0.13 | +0.00, +0.12 | +0.01 .. +0.26 | +0.62, +1.39 | 1.1 / 0.4 |
 | ionex-igs | yes: the paper names IGS maps | -0.04, -0.16 | -0.04, -0.15 | -0.28 .. -0.02 | +0.21, -2.21 | 1.4 / 0.7 |
 | tropo-vmf1 | no for EM081c (ECMWF ray tracing was used); VMF1 is the paper's other option | +0.03, +0.44 | +0.02, +0.39 | +0.29 .. +0.71 | +0.32, -3.78 | 4.1 / 2.5 |
 | mode-frequency | possible: not described | +0.00, +0.00 | +0.00, +0.00 | +0.00 .. +0.00 | -0.02, -0.01 | 0.0 / 0.0 |
 | **stations** | | | | | | |
-| pypride glo.sit coordinates (2005-2008 solutions) at their own epochs | possible: the catalogue is not named | -0.02, -0.18 | -0.02, -0.16 | -0.34 .. -0.03 | -0.11, -3.17 | 2.7 / 2.4 |
+| pypride glo.sit coordinates (2005-2008 solutions) at their own epochs | possible: the catalog is not named | -0.02, -0.18 | -0.02, -0.16 | -0.34 .. -0.03 | -0.11, -3.17 | 2.7 / 2.4 |
 | **media** | | | | | | |
 | ionosphere applied to carrier phases with the group sign | possible: not stated | -1.52, -2.33 | -1.37, -2.09 | -2.84 .. -1.93 | +19.44, +8.54 | 23.7 / 6.9 |
 | no ionosphere applied | possible: not stated | -0.76, -1.17 | -0.68, -1.05 | -1.42 .. -0.96 | +9.72, +4.27 | 11.8 / 3.5 |
@@ -210,8 +210,8 @@ the cause looks like a position shift.
 | **calibrator** | | | | | | |
 | calibrator at rfc_2011d (the paper) | yes: stated | +0.09, -0.03 | +0.08, -0.03 | -0.03 .. -0.03 | +0.00, +0.00 | 1.2 / 0.0 |
 | calibrator at the VEX-file position | possible: what a correlator model takes | +0.28, -0.07 | +0.25, -0.06 | -0.07 .. -0.07 | +0.00, +0.00 | 3.8 / 0.0 |
-| calibrator at ICRF3 K | no: catalogue scatter | +0.00, +0.11 | +0.00, +0.10 | +0.11 .. +0.11 | +0.00, +0.00 | 0.7 / 0.0 |
-| calibrator at ICRF3 X/Ka | no: catalogue scatter | -0.24, -0.12 | -0.21, -0.11 | -0.12 .. -0.12 | +0.00, +0.00 | 3.1 / 0.0 |
+| calibrator at ICRF3 K | no: catalog scatter | +0.00, +0.11 | +0.00, +0.10 | +0.11 .. +0.11 | +0.00, +0.00 | 0.7 / 0.0 |
+| calibrator at ICRF3 X/Ka | no: catalog scatter | -0.24, -0.12 | -0.21, -0.11 | -0.12 .. -0.12 | +0.00, +0.00 | 3.1 / 0.0 |
 | **orbit** | | | | | | |
 | ESOC orbit _00353: prediction of 2011-03-22 | possible: the latest delivery on the observing day | +1.39, -2.57 | +1.25, -2.31 | -3.45 .. -1.77 | +1.39, -2.57 | 27.2 / 0.0 |
 | ESOC orbit _00355: delivery of 2011-03-29 | possible: the first delivery after the experiment | -0.07, +0.18 | -0.06, +0.16 | +0.13 .. +0.25 | -0.07, +0.18 | 1.6 / 0.0 |
@@ -229,7 +229,7 @@ the cause looks like a position shift.
 | G405: 12 relativity/EOP/station defects, DE405 throughout | speculative | -0.55, -0.11 | -0.49, -0.10 | -0.20 .. +0.05 | -2.91, -2.15 | 7.3 / 1.4 |
 | Gmix: the same, spacecraft on DE405, Earth on DE421 | speculative | +0.17, -0.68 | +0.15, -0.61 | -0.77 .. -0.52 | -2.19, -2.71 | 5.2 / 1.4 |
 | G421: the same, DE421 throughout | speculative | +0.21, -0.07 | +0.18, -0.07 | -0.16 .. +0.09 | -2.15, -2.11 | 3.2 / 1.4 |
-| A405: G405 + pypride media (IGS maps, pierce point, no map rotation, VMF1) | speculative; +0.72 of it is the pierce-point term (2015 behaviour) | -0.14, +0.83 | -0.13, +0.74 | +0.42 .. +1.69 | -11.83, -19.85 | 7.0 / 3.2 |
+| A405: G405 + pypride media (IGS maps, pierce point, no map rotation, VMF1) | speculative; +0.72 of it is the pierce-point term (2015 behavior) | -0.14, +0.83 | -0.13, +0.74 | +0.42 .. +1.69 | -11.83, -19.85 | 7.0 / 3.2 |
 | pypride as shipped: Config::legacy(), 33 defects, DE405, 14 C04 | no (2015 code) | +5.65, +9.54 | +5.07, +8.55 | +8.70 .. +11.09 | -4.51, -11.22 | 85.5 / 10.0 |
 
 Not run: `lagrange-tables` (tabulated orbits only; 4.5e-5 m on this day's ESOC nodes), `dec-sign` (no source
@@ -245,7 +245,7 @@ Reading the table:
   (12.7 of 16.1 ps and 32.7 of 38.4 ps remain after the fit). pypride's `glo.sit` (2005-2008 solutions) is
   1.5 to 8.9 cm from ITRF2020 at these stations in 2011 with every row at epoch 1997.0, the convention
   doppio-station uses and the one that reproduces these offsets (the 10 cm of the first version was Svetloe
-  taken at 2000.0). The paper does not say how the calibrator was modelled. The computed combinations do not
+  taken at 2000.0). The paper does not say how the calibrator was modeled. The computed combinations do not
   reproduce the published offset either.
 - `eop-c04-14` is the final IERS 14 C04 file, which has UT1-UTC 140 us from 20 C04 on this day (+178, +140,
   +33 us on 03-27, 28, 29). In a common model that costs 0.02 mas. In one chain only it is (+1.38, +0.03) mas.
@@ -268,11 +268,11 @@ Was such a mix in the 2011 processing? Not established.
 - The paper says that ESOC provides the ephemerides of an ESA spacecraft (footnote to eq. 14). It does not
   say that ESOC supplied barycentric states.
 - pypride's first commit (d6189a1, 2015-09-07) contains `esa_sc_eph_down`, which requests the state of VEX
-  relative to the solar-system barycentre in TDB from an ESOC web service. Its file reader carries the comment
+  relative to the solar-system barycenter in TDB from an ESOC web service. Its file reader carries the comment
   "do what the matlab function load does", so it was ported from the Matlab code. ESOC built such states on
   DE405 (the ESA meta-kernel `VEX_OPS.TM` loads `DE405.BSP`).
 - But in that commit, and in every later one before May 2016, the function is dead code: its only call
-  sites are commented out. The live route adds Venus from the configured DE file to the Venus-centred ESOC
+  sites are commented out. The live route adds Venus from the configured DE file to the Venus-centered ESOC
   file, which is self-consistent and cannot mix ephemerides. A docstring of 2016 says that the DE405 mismatch
   was handled "when ESOC used to provide raw orbits". So the history shows that the barycentric route was
   abandoned at an unknown date before September 2015; that it was the route of EM081c in 2011 is an inference
@@ -303,11 +303,11 @@ The paper's own suspicion is a differential propagation error between the spacec
 1.86 deg below it. What supports it:
 
 - Direction and sign. The north-south resolution of the array is three times worse than east-west and the
-  northern stations look lowest, so an under-modelled troposphere moves the spacecraft north and little
+  northern stations look lowest, so an under-modeled troposphere moves the spacecraft north and little
   in X: (+0.12, +0.63) mas per cm of zenith delay at every station, (+0.07, +0.79) mas per cm at the stations
   below 21 deg. Both referees reproduced these two sensitivities with their own geometry.
 - Size. The published offset needs 2.1 cm of zenith delay at every station, or 1.7 cm at the low stations.
-- Time behaviour of the alternatives. Fig. 10 declines from +1.6 to +0.8 km and steps when stations leave.
+- Time behavior of the alternatives. Fig. 10 declines from +1.6 to +0.8 km and steps when stations leave.
   Ephemeris, orbit, calibrator and EOP terms are constant to 0.01-0.12 mas over the session and cannot do that.
 
 What does not support it, or is missing:
@@ -316,7 +316,7 @@ What does not support it, or is missing:
   all stations; errors of random sign give either sign of the offset.
 - A constant common deficit does not reproduce the time pattern either: for the five windows of Fig. 9 it
   predicts +0.66, +0.65, +0.63, +0.47, +0.58 mas per cm against peaks of +1.81, +1.34, +0.99, +1.50,
-  +0.60 mas (implied deficit 2.8, 2.1, 1.6, 3.2, 1.0 cm; correlation 0.07). The time behaviour is evidence
+  +0.60 mas (implied deficit 2.8, 2.1, 1.6, 3.2, 1.0 cm; correlation 0.07). The time behavior is evidence
   against constant terms, not for this model.
 - The two operational products of TU Wien for that day, VMF1_OP and VMF3_OP, differ by up to 1.8 cm in
   zenith wet delay at the eight stations, and swapping one for the other moves the position by (+0.03, +0.44)
@@ -330,7 +330,7 @@ What does not support it, or is missing:
   could carry a few tenths of a mas of the mean, not the hour-scale change. One further a priori candidate
   was tested by a referee and excluded: an orbit evaluated 0.95 s late reproduces Y and its decline (+1.49,
   +1.21, +0.95 km in the three segments) but predicts X = -0.8 km.
-- An unmodelled ionosphere acts the other way, (-0.76, -1.17) mas, and the ionosphere with the group sign on
+- An unmodeled ionosphere acts the other way, (-0.76, -1.17) mas, and the ionosphere with the group sign on
   phases gives (-1.52, -2.33) mas. Wrong 2-pi integers on the low stations (one cycle is 119 ps, the offset is
   40-60 ps on the north-south baselines) and errors of the ionosphere maps were not simulated, so
   "tropospheric" is not separated from other station-based phase errors.
@@ -372,7 +372,7 @@ Fig. 10 as presented, the by-eye +1.2 km, and that a re-analysis would see the s
 for this array and a climatology by 3.9 mas, so a re-analysis decides nothing below about 0.5 mas unless the
 differential zenith delays are known to better than 1 cm. A405 is listed to show how far the media choices
 alone can move the answer (+0.94 mas in dDec between G405 and A405); +0.72 of that is the pierce-point
-term, which is behaviour of the 2015 Python code, so A405 is not a candidate for 2012.
+term, which is behavior of the 2015 Python code, so A405 is not a candidate for 2012.
 
 Reprocessing with pypride as shipped would have moved the result by 5.6 and 8.2 mas: the double-counted
 gravitational delay dominates and could not have gone unnoticed in Fig. 10.
@@ -381,7 +381,7 @@ gravitational delay dominates and could not have gone unnoticed in Fig. 10.
 
 The data do not allow the same reconstruction: there is no VEX schedule for either run in the workspace, the
 paper reports no position offsets for them (run a: Doppler only, run b: no results), and the ESOC kernels
-for those months were not fetched. Only the ephemeris term can be given (Venus centre, geometric, relative
+for those months were not fetched. Only the ephemeris term can be given (Venus center, geometric, relative
 to DE440, same sign convention as above; the hour of run b is not stated in the paper and 12:00 is assumed):
 
 | epoch (TDB) | Venus [au] | all DE405 | all DE421 | Venus DE405, Earth DE421 | Venus DE421, Earth DE405 |
@@ -400,7 +400,7 @@ result.
 - The sign of Fig. 10 inside the processing chain. The paper presents measured minus nominal; its
   equations are not consistent in sign. Only the visibilities or the 2012 code can settle it.
 - Which DE file VINT used in 2011, whether the spacecraft state came from the barycentric ESOC service or
-  from the Venus-centred ESOC file, and which ESOC orbit version was the a priori. The mixed-ephemeris route
+  from the Venus-centered ESOC file, and which ESOC orbit version was the a priori. The mixed-ephemeris route
   is dead code in every surviving commit.
 - Which delay model the calibrator was correlated with. If it was not the model used for the spacecraft,
   mas-level terms appear that this experiment can only bound.
@@ -414,9 +414,9 @@ result.
 - Wrong 2-pi integers, ionosphere map errors and calibrator structure were not simulated.
 - DE440 is taken as the truth. DE430 differs from it by (-0.16, -0.09) mas for Venus on this day (from an
   earlier notes file; no DE430 kernel in the store), DE442 by 0.01 mas.
-- The first version read Fig. 10 by eye (about 0.1 km); the referees digitised it from pixels (mean Y
+- The first version read Fig. 10 by eye (about 0.1 km); the referees digitized it from pixels (mean Y
   +1.15 km against the +1.2 km used here). No point-by-point comparison with the per-scan series was made.
-- pypride's handling of the geocentre in the Earth term was verified in its source. That the Matlab code of
+- pypride's handling of the geocenter in the Earth term was verified in its source. That the Matlab code of
   2012 did the same is an assumption; the +0.37 mas stands or falls with it.
 - Not checked by a referee: the GPT3 row numerically (its sign and size are supported by the surface
   pressure of the day), the twelve legacy-defect rows below 0.01 mas, the second part of the pierce-point
@@ -425,10 +425,10 @@ result.
 ## Referee review
 
 Two referees checked the 18 claims of the experiment on 2026-11-21. Referee I ("independent physics")
-recomputed the ephemeris, orbit, troposphere, Earth-term, ionosphere, catalogue and two-chain rows with
+recomputed the ephemeris, orbit, troposphere, Earth-term, ionosphere, catalog and two-chain rows with
 SPICE, ERFA and numpy only, through an estimator written from scratch; more than twenty rows agree in sign
 and to about 1 % in size. Referee P ("provenance") re-ran the example (the JSON came back byte-identical,
-all four built-in checks passed), read the pypride history, the paper and the catalogue files, and
+all four built-in checks passed), read the pypride history, the paper and the catalog files, and
 reproduced twelve rows to 0.001-0.03 mas with jplephem and a second estimator. The numbers and the sign
 convention of the experiment stand; every open point is about attribution to the 2011 processing. Where
 the verdicts differ, the weaker one is the one this report follows.
@@ -443,11 +443,11 @@ the verdicts differ, the weaker one is the one this report follows.
 | C6: the double-counted gravitational delay gives (+5.78, +8.68) mas and was not in the 2012 processing | confirmed / confirmed | Sun only, own estimator: (+5.75, +8.67) mas, 82.8 / 10.2 ps. The history shows the term added under a commented-out copy without it. The exclusion rests on the paper's equations and on size |
 | C7: Earth term dropped for the calibrator only gives (+0.098, +0.365) mas north | confirmed / confirmed | (+0.096, +0.364) and (+0.097, +0.364); the term spans 5.9-13.7 ps. Conditional on the 2012 code having pypride's special case |
 | C8: EOP series in both chains change the offset by at most 0.02 mas; 14 C04 in one chain (+1.38, +0.03) | confirmed / weakened | 14 C04: both chains (+0.016, +0.025), one chain (+1.40, +0.01). The files are the final versions: pypride's 08 C04 of 2015-09-07 is +94.0 us from 20 C04 on this day (final: -21.9), pypride's 14 C04 copy -9.6 us (final: +139.8) |
-| C9: calibrator at rfc_2011d (+0.086, -0.034); VEX-file position (+0.283, -0.070) | confirmed / confirmed | catalogue differences (+0.0862, -0.0348), (+0.2831, -0.0688), K (+0.0012, +0.1205), X/Ka (-0.2416, -0.1289) mas |
+| C9: calibrator at rfc_2011d (+0.086, -0.034); VEX-file position (+0.283, -0.070) | confirmed / confirmed | catalog differences (+0.0862, -0.0348), (+0.2831, -0.0688), K (+0.0012, +0.1205), X/Ka (-0.2416, -0.1289) mas |
 | C10: orbit prediction of 2011-03-22 gives (+1.39, -2.58) mas; first delivery after the pass (-0.07, +0.18) | confirmed / confirmed | own parser and Hermite interpolation: (+1.393, -2.582) and (+1.393, -2.585); (-0.067, +0.184); raw final file minus SPK 0.000 mas |
 | C11: 1 cm of zenith delay gives (+0.12, +0.63) mas; 1 % of slant delay (+0.25, +1.39); VMF1 for VMF3 (+0.03, +0.44); GPT3 (-0.04, -3.91) | confirmed / confirmed | (+0.119, +0.627), scheduled array (+0.333, +1.037); 1 % (+0.245, +1.42) and (+0.248, +1.387); VMF1 from zenith delays alone (+0.02, +0.41); GPT3 from zenith delays alone (-0.04, -4.04) |
 | C12: the offset corresponds to 2.1 cm (all stations) or 1.7 cm (low stations); VMF1 and VMF3 differ by 0.0-1.8 cm | confirmed / confirmed | 2.13 cm, 1.69 cm; 0.00-1.81 cm. The differences have mixed signs and are 0.0-0.4 cm at the low stations; a constant deficit does not follow Fig. 9 |
-| C13: no ionosphere (-0.76, -1.17); group sign (-1.52, -2.33); pierce-point defect +387 ps at Yebes, (+0.48, +0.72) | confirmed / confirmed | own thin-shell model: (-0.753, -1.166) and (-0.762, -1.166); Yebes +388 ps. The Yebes effect is behaviour of the 2015 Python port, not a candidate for 2012 |
+| C13: no ionosphere (-0.76, -1.17); group sign (-1.52, -2.33); pierce-point defect +387 ps at Yebes, (+0.48, +0.72) | confirmed / confirmed | own thin-shell model: (-0.753, -1.166) and (-0.762, -1.166); Yebes +388 ps. The Yebes effect is behavior of the 2015 Python port, not a candidate for 2012 |
 | C14: calibrator on VEX-file coordinates gives (+0.42, +0.62) or (+0.30, -2.55); glo.sit is 1.5-10.1 cm from ITRF2020 | weakened / weakened | offsets reproduced: (+0.416, +0.619), (+0.305, -2.553). The range is 1.5-8.9 cm with every row at 1997.0; 10.1 cm is Svetloe at 2000.0 |
 | C15: a re-analysis would leave +1.41 to +2.02 mas in declination | weakened / weakened | arithmetic right: (+0.607, +1.451), (-0.116, +2.017), (-0.150, +1.412), A405 (+0.200, +0.509). Conditional on unverifiable scenario members; not a forecast |
 | C16: the estimator recovers 1 mas to 1e-4 and twelve defects add up to 0.0001 mas | confirmed / confirmed | own estimators return (-1.000, 0.000) and (0.000, -1.000); JSON regenerated byte-identically; in-code tolerances are 2e-3 and 0.02 mas |

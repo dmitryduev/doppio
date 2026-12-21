@@ -80,7 +80,7 @@ fn consensus_matches_calc11() {
 #[test]
 fn gravitational_delay_of_a_moving_body() {
     use doppio_core::constants::C;
-    // Jupiter-like body 5 AU away along +x, moving 13 km/s along +y; source 1 arcmin off its centre
+    // Jupiter-like body 5 AU away along +x, moving 13 km/s along +y; source 1 arcmin off its center
     let gm = 1.267e17;
     let sep = 2.9e-4_f64;
     let k = Vec3::new(sep.cos(), sep.sin(), 0.0);

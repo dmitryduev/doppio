@@ -1,7 +1,7 @@
 {
   "url": "https://archive.jive.nl/exp/RM012C_170808/fits/rm012c_3_1.IDI44",
   "source": "MEX",
-  "polarisation": "RR",
+  "polarization": "RR",
   "band_one_based": 5,
   "channel_width_hz": 30.517578125,
   "integration_s": 0.999935985,

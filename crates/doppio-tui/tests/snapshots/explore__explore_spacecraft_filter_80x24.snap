@@ -21,7 +21,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                      ││ bus          1.7 × 1.7 × 1.4 m                       │
 │                      ││ antenna      1.6 m high-gain dish                    │
 │                      ││ downlink     X 8420.432 MHz · S 2296.482 MHz         │
-│                      ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 · X↑S↓      │
+│                      ││ turnaround   S↑S↓ 240/221 · S↑X↓ 880/221 · X↑S↓      │
 │                      ││              240/749 · X↑X↓ 880/749                  │
 │                      ││ ephemeris    esa:MEX, horizons:-41                   │
 ╰──────────────────────╯╰──────────────────────────────────────────────────────╯

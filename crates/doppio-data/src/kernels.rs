@@ -20,13 +20,13 @@ pub const DE_NAMES: [&str; 9] = ["de440s", "de440", "de440t", "de442s", "de442",
 /// A JPL planetary ephemeris as an SPK file (TDB, ICRF axes, km and km/s inside).
 ///
 /// * `de440s` (32.7 MB, 1849-2150): the default. `de440` (120 MB, 1549-2650): same, longer.
-/// * `de440t` (153 MB): de440 plus TT-TDB at the geocentre (body 1000000001 wrt 1000000000).
+/// * `de440t` (153 MB): de440 plus TT-TDB at the geocenter (body 1000000001 wrt 1000000000).
 /// * `de442s`, `de442`: the 2024 update of DE440.
 /// * `de432s` (10.9 MB, 1950-2050) for reproducing observations reduced with that kernel.
 /// * `de430` (120 MB), `de421` (16.8 MB), `de405` (10.9 MB, 1950-2050, pre-N0052 `NAIF/DAF`
 ///   header): legacy, to reproduce old results. DE405 is what ESOC orbits of MEX/VEX are
 ///   consistent with and what pypride used by default until 2016. Never mix barycentric vectors
-///   of different DE versions: the DE440 barycentre is ~100 km away from the older ones.
+///   of different DE versions: the DE440 barycenter is ~100 km away from the older ones.
 pub fn de(name: &str) -> Result<Resource> {
     let file = format!("{name}.bsp");
     let planets = format!("{NAIF}/spk/planets");
@@ -76,8 +76,8 @@ pub fn pck00011() -> Resource {
 }
 
 /// `mar099s.bsp` (67.6 MB, 1995-2050, fitted with DE440): Phobos 401, Deimos 402 and the Mars
-/// centre 499 relative to the Mars system barycentre 4. Needed with DE430 and later, which have
-/// no 499: the Mars centre moves by ~0.2 m and 34 um/s about the barycentre with Phobos' period.
+/// center 499 relative to the Mars system barycenter 4. Needed with DE430 and later, which have
+/// no 499: the Mars center moves by ~0.2 m and 34 um/s about the barycenter with Phobos' period.
 pub fn mars_satellites() -> Resource {
     Resource::new(format!("{NAIF}/spk/satellites/mar099s.bsp"), "kernels/mar099s.bsp", Kind::Daf)
 }

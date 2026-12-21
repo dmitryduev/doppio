@@ -1,4 +1,4 @@
-//! Weighted linear least squares by dense normal equations and Cholesky factorisation: just
+//! Weighted linear least squares by dense normal equations and Cholesky factorization: just
 //! enough to fit per-station clock polynomials and zenith wet delays to O-C residuals.
 // ponytail: normal equations square the condition number (fine for tens of well-scaled parameters;
 // columns are equilibrated first). Switch to QR if a design ever gets ill-conditioned.

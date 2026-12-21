@@ -56,7 +56,7 @@ def main():
            "knot A, 30 mJy (r < 1 mas)": np.hypot(X - TRUTH[1][1], Y - TRUTH[1][2]) < 1.0,
            "knot B, 8 mJy (r < 1.5 mas)": np.hypot(X - TRUTH[2][1], Y - TRUTH[2][2]) < 1.5}
     wb = wandb.init(project="jets", name=f"synthetic-{tag}", mode="offline", dir=jets.HERE,
-                    config=dict(epoch=ep, truth=TRUTH, gain_amp_rms=gamp, gain_phase_deg_rms=gph, realisations=NREAL, members=run_all.MEMBERS))
+                    config=dict(epoch=ep, truth=TRUTH, gain_amp_rms=gamp, gain_phase_deg_rms=gph, realizations=NREAL, members=run_all.MEMBERS))
     reals, zs = [], {}
     for seed in range(NREAL):
         rng = np.random.default_rng(500 + seed)
@@ -91,7 +91,7 @@ def main():
             c = [r[kind][k] for r in reals]
             summ[f"{kind} | {k}"] = {kk: float(np.mean([x[kk] for x in c])) for kk in c[0]} | {
                 "within1_range": [min(x["within1"] for x in c), max(x["within1"] for x in c)], "within2_range": [min(x["within2"] for x in c), max(x["within2"] for x in c)]}
-    # pooled over realisations: coverage for sigma^2 = (a * ensemble std)^2 + (b * thermal)^2 on a small grid of (a, b)
+    # pooled over realizations: coverage for sigma^2 = (a * ensemble std)^2 + (b * thermal)^2 on a small grid of (a, b)
     cand = {}
     for k, lst in zs.items():
         err = np.concatenate([e for e, _, _ in lst])
@@ -109,7 +109,7 @@ def main():
     wb.finish()
     print("on source, (a, b) -> within 1 sigma, within 2 sigma:", {k: [round(x, 3) for x in v] for k, v in cand["on source (truth > 5 x thermal)"].items()})
     json.dump(dict(epoch=ep, truth=TRUTH, gain_amp_rms=gamp, gain_phase_deg_rms=gph, expected=dict(within1=0.6827, within2=0.9545), summary=summ, candidates=cand,
-                   flux_ratio=fr, realisations=reals), open(os.path.join(jets.OUT, f"synthetic_{tag}.json"), "w"), indent=1)
+                   flux_ratio=fr, realizations=reals), open(os.path.join(jets.OUT, f"synthetic_{tag}.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":

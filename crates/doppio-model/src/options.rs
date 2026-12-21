@@ -9,7 +9,7 @@ use doppio_core::constants::GAMMA;
 /// of each defect measured (see `tests/legacy.rs` for the numbers quoted below).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelOptions {
-    /// Bodies whose gravity enters the potential at the geocentre, the relativistic light-time
+    /// Bodies whose gravity enters the potential at the geocenter, the relativistic light-time
     /// (Shapiro) terms and proper-time rates. The `Ephemeris` must provide a state and a GM for
     /// each of them (a missing body is an error, never a silent zero).
     pub bodies: Vec<Body>,
@@ -21,7 +21,7 @@ pub struct ModelOptions {
 
     /// vintlib.py:16923 (`delay_nf_moyer`, also 16561): the gravitational delay difference
     /// `T_g_21` of all bodies but the Earth is added to a TDB delay that already contains it.
-    /// Effect on a geocentre-station baseline: diurnal, up to 480 ps at the Mars Express geometry
+    /// Effect on a geocenter-station baseline: diurnal, up to 480 ps at the Mars Express geometry
     /// of GR035 and 590 ps at the Venus Express geometry of EM081c (-416 / -476 ps for the
     /// station and epoch of the audit notes); equivalent to shifting the target by ~2-4 mas.
     pub legacy_double_shapiro: bool,
@@ -32,7 +32,7 @@ pub struct ModelOptions {
     pub legacy_shapiro_rate_bracket: bool,
     /// vintlib.py:17318-17331 and 17631-17644 (`doppler_bc`): station clocks are ideal
     /// proper-time clocks in the potential of a point-mass Earth (no J2), instead of clocks that
-    /// realise TT. Effect: `-7.55e-13 P2(sin lat) + g H/c^2` per station clock (H above the geoid,
+    /// realize TT. Effect: `-7.55e-13 P2(sin lat) + g H/c^2` per station clock (H above the geoid,
     /// 1.09e-13 per km: 1.5e-13 at Hartebeesthoek, 4.1e-13 on Mauna Kea), seen in one-way and as
     /// the station-pair difference in three-way (sea-level stations at latitude -31 deg -> 60 deg:
     /// +4.7 mHz at X band); zero in two-way.
@@ -43,9 +43,9 @@ pub struct ModelOptions {
     /// GR035 / EM081c geometries), constant + semi-diurnal.
     pub legacy_no_simultaneity: bool,
     /// The Earth's own gravitational delay as pypride treated it: vintlib.py:15809-15810,
-    /// 15867-15868 (`delay_iers`: dropped when one station is the geocentre: -18 ps at 60 deg
-    /// elevation, elevation dependent), 16899 (`delay_nf_moyer`: the geocentre leg gets no Earth
-    /// term, the station leg an unregularised one: +328 ps, nearly constant) and 17101
+    /// 15867-15868 (`delay_iers`: dropped when one station is the geocenter: -18 ps at 60 deg
+    /// elevation, elevation dependent), 16899 (`delay_nf_moyer`: the geocenter leg gets no Earth
+    /// term, the station leg an unregularized one: +328 ps, nearly constant) and 17101
     /// (`delay_nf_fukushima`: no Earth term at all: 9 ps here).
     pub legacy_earth_shapiro: bool,
     /// vintlib.py:17172-17174 (`doppler_bc`): the receiver's BCRS velocity is scaled by

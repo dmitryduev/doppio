@@ -85,7 +85,7 @@ def session(path, nmax):
         pe, pve = bary(399, *tt)
         bodies = [[10, GMS] + list(xe + sun[sc, 0]) + list(ve + sun[sc, 1]),
                   [301, GM[301]] + list(xe + moon[sc, 0]) + list(ve + moon[sc, 1])]
-        for b in (1, 2, 4, 5, 6, 7, 8):  # geocentric DE440 vector on Calc's Earth: one barycentre
+        for b in (1, 2, 4, 5, 6, 7, 8):  # geocentric DE440 vector on Calc's Earth: one barycenter
             p, v = bary(b, *tt)
             bodies.append([b, GM[b]] + [float("%.10e" % c) for c in list(xe + p - pe) + list(ve + v - pve)])
         ax = axo[s2][s2s[sc, i2] - 1] - axo[s1][s2s[sc, i1] - 1]

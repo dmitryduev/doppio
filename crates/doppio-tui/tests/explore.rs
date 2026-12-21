@@ -88,10 +88,10 @@ fn sites_tab_from_bundled_data() {
     });
 }
 
-/// The planner catalogue, when the store has it: networks to list by, catalogue SEFDs and elevation limits.
-/// (The input is made up, in the planner's format, at the positions of two stations of the built-in catalogue.)
+/// The planner catalog, when the store has it: networks to list by, catalog SEFDs and elevation limits.
+/// (The input is made up, in the planner's format, at the positions of two stations of the built-in catalog.)
 #[test]
-fn planner_catalogue_adds_networks_and_limits() {
+fn planner_catalog_adds_networks_and_limits() {
     let mut app = explore(Tab::Sites, 80);
     let e = app.explore.as_mut().unwrap();
     let at = |name: &str| e.sites.iter().find(|s| s.name == name).map(|s| s.xyz).unwrap();
@@ -130,7 +130,7 @@ fn planner_catalogue_adds_networks_and_limits() {
     for shown in [
         "EVN · 2 stations",
         "networks     EVN, GMVA",
-        "SEFD X       20 Jy (catalogue)",
+        "SEFD X       20 Jy (catalog)",
         "elevation    9° to 88° at 16°/min",
     ] {
         assert!(frame.contains(shown), "{shown} is not in the frame:\n{frame}");
@@ -222,7 +222,7 @@ fn made_up(e: &Explore) -> (Track, Dome) {
     )
 }
 
-/// Every tab, view and zoom draws at every size, with positions and without, typing a filter and maximised; tiny
+/// Every tab, view and zoom draws at every size, with positions and without, typing a filter and maximized; tiny
 /// terminals get a message instead of a layout. The frames with positions show them.
 #[test]
 fn every_view_draws() {
@@ -245,7 +245,7 @@ fn every_view_draws() {
                     for focus in [false, true] {
                         let e = app.explore.as_mut().unwrap();
                         (e.view[tab.index()], e.zoom[tab.index()][view], e.typing) = (view, zoom, focus);
-                        // (every step of the solar-system view, about each of its centres in turn)
+                        // (every step of the solar-system view, about each of its centers in turn)
                         (e.fit, e.origin) =
                             (false, [Origin::Sun, Origin::Earth, Origin::Craft, Origin::Body][zoom % 4]);
                         app.focus = focus;
@@ -283,11 +283,11 @@ fn solar() -> App {
     app
 }
 
-/// The solar-system view: the fit frames the spacecraft about every centre, `z` and `Z` walk the ladder one step
-/// at a time from what is on screen and stop at its ends, `f` fits again, `c` goes round the centres; the
+/// The solar-system view: the fit frames the spacecraft about every center, `z` and `Z` walk the ladder one step
+/// at a time from what is on screen and stop at its ends, `f` fits again, `c` cycles through the centers; the
 /// spacecraft is marked and named at every step, in the picture or by the way to it.
 #[test]
-fn solar_view_zooms_and_centres() {
+fn solar_view_zooms_and_centers() {
     let mut app = solar();
     let shown = |app: &App| export::text(&export::frame(app, 160, 48));
     let title = |app: &App| shown(app).lines().nth(1).unwrap().to_string();
@@ -315,7 +315,7 @@ fn solar_view_zooms_and_centres() {
     }
     assert!(title(&app).contains("±2000 km") && shown(&app).contains("from here"), "{}", shown(&app));
     assert!((solar_half(0) - 2e6).abs() < 1e-6);
-    // the centres in turn, each with the fit: the Earth, the spacecraft, the body it is bound to, the Sun again
+    // the centers in turn, each with the fit: the Earth, the spacecraft, the body it is bound to, the Sun again
     press(&mut app, KeyCode::Char('f'));
     let mut seen = vec![];
     for _ in 0..4 {
@@ -323,8 +323,8 @@ fn solar_view_zooms_and_centres() {
         seen.push((app.explore.as_ref().unwrap().origin, title(&app).split("about ").nth(1).unwrap().to_string()));
         assert!(shown(&app).contains("MEX") && seen.last().unwrap().1.contains("· fit"), "{seen:?}");
     }
-    let centres: Vec<Origin> = seen.iter().map(|s| s.0).collect();
-    assert_eq!(centres, [Origin::Earth, Origin::Craft, Origin::Body, Origin::Sun]);
+    let centers: Vec<Origin> = seen.iter().map(|s| s.0).collect();
+    assert_eq!(centers, [Origin::Earth, Origin::Craft, Origin::Body, Origin::Sun]);
     assert!(seen[1].1.starts_with("MEX") && seen[2].1.starts_with("Mars"), "{seen:?}");
     // the line of sight carries its length and light time, the rings theirs, and the others of the library are there
     let frame = shown(&app);
@@ -552,7 +552,7 @@ fn mars_express_equals_direct_pipeline_calls() {
     (config.media.troposphere, config.media.ionosphere) = (TroposphereModel::Off, IonosphereModel::Off);
     config.spacecraft.push(SpacecraftConfig { name: "mex".into(), mission: Some("mex".into()), ..Default::default() });
     let ctx = Context::new(config, epoch(clock() - 3600.0), epoch(clock() + 3600.0)).unwrap();
-    let (geo, mex, sun) = (ctx.geocentre(), ctx.target("mex").unwrap(), ctx.target("sun").unwrap());
+    let (geo, mex, sun) = (ctx.geocenter(), ctx.target("mex").unwrap(), ctx.target("sun").unwrap());
     let f = e.downlink().0;
     assert_eq!(f, 8_420_432_000.0, "the X-band carrier of the library entry");
     // on a sample (07:00:00) and half-way between two (07:00:30): (clock, tolerance in s, Hz, rad)
@@ -597,7 +597,7 @@ fn mars_express_equals_direct_pipeline_calls() {
 /// Beyond the end of an orbit, on the real data store and offline, if the store holds the end of the two
 /// Horizons trajectories (crema fetches them the first time it is asked online; else SKIP). Tianwen-1 is an active
 /// mission whose Horizons trajectory ends on 2021-02-10, at its arrival at Mars: two days on it is continued as
-/// a two-body orbit from that state (about the Sun: the state is a fly-by of Mars, which the capture burn that
+/// a two-body orbit from that state (about the Sun: the state is a flyby of Mars, which the capture burn that
 /// followed made an orbit) and every number says so; with the setting off it is shown where it was last known
 /// to be, as Rosetta always is five days after its mission ended, on the day its trajectory ends.
 #[test]
@@ -664,7 +664,7 @@ fn press(app: &mut App, code: KeyCode) {
 }
 
 /// A plan made offline, as the planner's own test makes one: a Mars-Express-like orbiter in the analytic solar
-/// system of `doppio_model::mock`, six stations of the built-in catalogue for five hours from 2013-12-28 18:00
+/// system of `doppio_model::mock`, six stations of the built-in catalog for five hours from 2013-12-28 18:00
 /// and three made-up calibrators. The request is the one of the Plan tab, whose array and range are set here.
 fn mock_plan(e: &mut Explore) -> Outcome {
     e.plan.picked = SIX.iter().map(|n| e.site_named(n).unwrap()).collect();
@@ -702,7 +702,7 @@ fn mock_plan_for(ask: &doppio::plan::Request) -> doppio::plan::ObservingPlan {
     let craft = Spacecraft { slug: "-41".into(), name: "mock orbiter".into(), ..Default::default() };
     let all = library::plan_stations(ctx.stations(), &[]);
     let (stations, _) = doppio::plan::select_stations(&all, ask, 8.4e9).unwrap();
-    let p = ctx.pointing(&ctx.geocentre(), &ctx.target("-41").unwrap(), ask.from, false).unwrap();
+    let p = ctx.pointing(&ctx.geocenter(), &ctx.target("-41").unwrap(), ask.from, false).unwrap();
     let source = |name: &str, ra: f64, dec: f64, unresolved: f64| Calibrator {
         name: name.into(),
         ivs: name.into(),
@@ -777,7 +777,7 @@ fn proposals_from_the_file_to_the_decision() {
     app.apply(Msg::Explore(Reply::Checked(
         id,
         Box::new(other.clone()),
-        Err(("no calibrator catalogue".into(), "fetch it".into())),
+        Err(("no calibrator catalog".into(), "fetch it".into())),
     )));
     assert!(plan::to_check(app.explore.as_ref().unwrap()).is_none(), "both are checked");
     insta::assert_snapshot!("explore_proposals_160x48", export::text(&export::frame(&app, 160, 48)));
@@ -785,7 +785,7 @@ fn proposals_from_the_file_to_the_decision() {
     let frame = export::text(&export::frame(&app, 160, 48));
     for text in [
         "✗ 1 of 4 claims contradicted",
-        "✗ no plan: no calibrator catalogue",
+        "✗ no plan: no calibrator catalog",
         "calibrator         J-NEAR",
         "✗ contradicted",
         "no number of that name",
@@ -959,7 +959,7 @@ fn plan_tab_from_an_offline_plan() {
 
 /// Mars Express on 2013-12-28/29 (the range of GR035) from six stations: the plan the worker makes on the real
 /// data store, and that plan through the real-data path onto every experiment screen. The store is used without
-/// the planner station catalogue and without the Horizons index, which a store may or may not have, so that the
+/// the planner station catalog and without the Horizons index, which a store may or may not have, so that the
 /// frame is the same on every store that has the kernels of GR035.
 #[cfg(unix)]
 #[test]

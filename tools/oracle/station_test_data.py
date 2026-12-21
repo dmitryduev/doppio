@@ -2,11 +2,11 @@
 """Copy (trimmed) real input files into crates/doppio-station/tests/data for parser tests and
 for quantifying the legacy switches:
 
-  glo.sit, glo.vel            the pypride station catalogues, verbatim
+  glo.sit, glo.vel            the pypride station catalogs, verbatim
   legacy_antenna-info.txt     pypride's 2013 antenna-info, ANTENNA_INFO records only
   tpxo72_sample.blq           blocks of pypride's tpxo72.blq (TPXO.7.2, Scherneck's loading
                               provider) for the stations of the EM081c and GR035 experiments
-  glo_src_sample.src          rows of pypride's glo.src source catalogue (incl. -1 deg < Dec < 0)
+  glo_src_sample.src          rows of pypride's glo.src source catalog (incl. -1 deg < Dec < 0)
   rfc_2026c_head.*            first records of the raw RFC 2026c station files
 
 Run: .venv/bin/python -I tools/oracle/station_test_data.py

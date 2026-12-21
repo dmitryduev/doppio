@@ -11,7 +11,7 @@ use crate::ocean_loading::Blq;
 /// Julian year [s]: the unit of ITRF velocities ("m/y") and PSD relaxation times.
 pub const YEAR: f64 = 365.25 * DAY;
 
-/// Epoch of a decimal year, `2020.0` = 2020-01-01T00:00 (catalogue reference epochs; the
+/// Epoch of a decimal year, `2020.0` = 2020-01-01T00:00 (catalog reference epochs; the
 /// fraction is taken in Julian years).
 pub fn epoch_from_year(year: f64) -> Epoch<Tt> {
     let whole = year.floor();
@@ -49,9 +49,9 @@ pub struct Solution {
     pub vel: Vec3,
     /// Reference epoch of `pos`.
     pub epoch: Epoch<Tt>,
-    /// Start of validity (`None` = open-ended towards the past).
+    /// Start of validity (`None` = open-ended toward the past).
     pub valid_from: Option<Epoch<Tt>>,
-    /// End of validity (`None` = open-ended towards the future).
+    /// End of validity (`None` = open-ended toward the future).
     pub valid_until: Option<Epoch<Tt>>,
 }
 
@@ -120,7 +120,7 @@ pub struct Station {
     pub thermal: Option<Thermal>,
     pub gravity: Option<GravityDeformation>,
     pub ocean_loading: Option<Blq>,
-    /// Where the coordinates and the antenna parameters come from (frame, catalogue, caveats).
+    /// Where the coordinates and the antenna parameters come from (frame, catalog, caveats).
     pub provenance: String,
 }
 
@@ -161,7 +161,7 @@ impl Station {
         })
     }
 
-    /// Catalogue position [m] and velocity [m/s] in the ITRS at `tt`: linear motion of the valid
+    /// Catalog position [m] and velocity [m/s] in the ITRS at `tt`: linear motion of the valid
     /// solution plus post-seismic deformation and its rate (3e-7 m/s at Mizusawa in the days after
     /// the 2011 Tohoku earthquake, ~1e-9 m/s like plate motion otherwise). No tidal or loading
     /// displacements (see `Site`).
@@ -191,12 +191,12 @@ impl Station {
         Ok(State { pos, vel })
     }
 
-    /// Catalogue position [m] in the ITRS at `tt` (see [`Station::itrs_state`]).
+    /// Catalog position [m] in the ITRS at `tt` (see [`Station::itrs_state`]).
     pub fn itrs_position(&self, tt: Epoch<Tt>) -> Result<Vec3> {
         Ok(self.itrs_state(tt)?.pos)
     }
 
-    /// GRS80 geodetic coordinates of the catalogue position at `tt`.
+    /// GRS80 geodetic coordinates of the catalog position at `tt`.
     pub fn geodetic(&self, tt: Epoch<Tt>) -> Result<Geodetic> {
         Ok(geodetic_from_itrs(self.itrs_position(tt)?))
     }
@@ -222,7 +222,7 @@ mod tests {
         st.solutions.push(sol(6.4e6 + 1.0, Some(2011.0)));
         // in the gap between the two solutions there is no position
         assert!(st.itrs_position(epoch_from_year(2010.75)).is_err());
-        // before the break: first solution, extrapolated backwards from its epoch
+        // before the break: first solution, extrapolated backward from its epoch
         // (2010-01-01 is 3652 days, not 10 Julian years, before 2020-01-01)
         let p = st.itrs_position(epoch_from_year(2010.0)).unwrap();
         assert!((p - Vec3::new(6.4e6, -0.01 * 3652.0 / 365.25, 0.0)).norm() < 1e-9);

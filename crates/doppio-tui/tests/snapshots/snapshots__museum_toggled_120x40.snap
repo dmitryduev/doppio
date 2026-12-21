@@ -15,7 +15,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ □ point-mass-earth-clock               0      4.69 ││ Δτ Ys→Hh · legacy − modern ━ all enabled                       │
 │ □ receiver-velocity                    0     0.123 ││ 410.9 ps                           ⠨   ⢀⣀⡤⠤⠤⢤⣀                 │
 │                                                    ││                                    ⠨⢀⡤⠞⠉     ⠈⠙⠲⣄              │
-│ |Δτ|, |Δf|: largest change of the delay geocentre  ││                                   ⢀⡼⠋           ⠈⠓⢦            │
+│ |Δτ|, |Δf|: largest change of the delay geocenter  ││                                   ⢀⡼⠋           ⠈⠓⢦            │
 │ → station and of the Doppler shift, over the       ││                                 ⢀⡴⠋⠨              ⠈⠳⣄          │
 │ array, while a station observes the target. Each   ││                                ⣠⠞  ⠨                ⠈⢳⡀        │
 │ defect is switched on alone.                       ││                              ⢀⡼⠁   ⠨                  ⠙⢦       │

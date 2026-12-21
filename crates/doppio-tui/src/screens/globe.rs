@@ -23,7 +23,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
     let code = &s.target.code;
     let (title, lon0, lat0) = match app.zoom() {
         0 => (format!("the Earth as {code} sees it"), below.0, below.1),
-        1 => ("centred on the selected station".into(), s.stations[app.sel].lon, s.stations[app.sel].lat),
+        1 => ("centered on the selected station".into(), s.stations[app.sel].lon, s.stations[app.sel].lat),
         _ => ("from above the north pole".into(), below.0 + PI, FRAC_PI_2),
     };
     let inner = panel(buf, main, format!(" globe · {title} "));
@@ -190,7 +190,7 @@ impl Ortho {
 
 /// The Earth under projection `o`: the surface dithered to the sunlight it gets (the sub-solar point `sun` as an
 /// Earth-fixed unit vector), the terminator, a graticule, the limb and the coastlines. Without a Sun the whole
-/// disc is in even light and there is no terminator.
+/// disk is in even light and there is no terminator.
 pub fn earth(c: &mut Braille, o: &Ortho, sun: Option<V3>) {
     let (ox, oy, r, c0, east, north) = (o.ox, o.oy, o.r, o.c0, o.east, o.north);
     let project = |p: V3| o.project(p);
@@ -261,7 +261,7 @@ pub fn earth(c: &mut Braille, o: &Ortho, sun: Option<V3>) {
     }
 }
 
-/// The target's path across the sky of the selected station: zenith in the centre, horizon on the rim, north up
+/// The target's path across the sky of the selected station: zenith in the center, horizon on the rim, north up
 /// and east right as on a compass. The path is bright while the station can see the target.
 fn sky(app: &App, buf: &mut Buffer, area: Rect) {
     let (s, x, j) = (&app.scene, app.idx(), app.sel);

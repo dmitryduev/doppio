@@ -17,13 +17,13 @@
 //! that leg's frequency (the same function converts a TEC rate to a delay rate).
 //!
 //! Scope: a smooth, steady, spherically symmetric mean density. Real solar-wind columns deviate from
-//! it by tens of per cent (streamers, CMEs, heliographic latitude, solar cycle) and their
+//! it by tens of percent (streamers, CMEs, heliographic latitude, solar cycle) and their
 //! fluctuations dominate the Doppler noise near conjunction; ray bending is ignored (negligible at X
 //! band outside a few solar radii). Legacy pypride had no plasma model at all.
 //!
 //! Sizes (one way, Earth to Mars, inverse-square with 5 cm^-3 at 1 AU, from `tests/fixtures/plasma.json`):
 //! 29 TECU (0.55 ns of group delay at 8.4 GHz) at opposition, 75 TECU (1.4 ns) at quadrature
-//! (2013-12-29, the GR035 fly-by), 390 TECU (7.5 ns) at a Sun-Earth-probe angle of 27 deg, 1500 TECU
+//! (2013-12-29, the GR035 flyby), 390 TECU (7.5 ns) at a Sun-Earth-probe angle of 27 deg, 1500 TECU
 //! (29 ns) at 8 deg and 14 000 TECU (265 ns) at 1 deg. Leblanc et al. give 1.43 times more far from
 //! the Sun and 2.9 times more at 1 deg.
 
@@ -47,7 +47,7 @@ pub struct ElectronDensity {
 impl ElectronDensity {
     /// Leblanc, Dulk & Bougeret (1998, Solar Phys. 183, 165): `3.3e5 x^-2 + 4.1e6 x^-4 + 8.0e7 x^-6`
     /// cm^-3, derived from type III radio bursts between 1.3 and 215 solar radii near solar minimum
-    /// and normalised to 7.2 cm^-3 at 1 AU.
+    /// and normalized to 7.2 cm^-3 at 1 AU.
     pub const LEBLANC_1998: ElectronDensity = ElectronDensity { a2: 3.3e11, a4: 4.1e12, a6: 8.0e13 };
 
     /// Pure inverse-square solar wind with density `n_1au` [electrons/m^3] at 1 AU. Typical mean
@@ -135,7 +135,7 @@ fn path(model: &ElectronDensity, observer: Vec3, dir: Vec3, length: Option<f64>,
     if closest.is_nan() || closest < R_SUN {
         return Err(Error::out_of_range(
             "solar plasma",
-            format!("ray passes {:.3} solar radii from the Sun's centre", closest / R_SUN),
+            format!("ray passes {:.3} solar radii from the Sun's center", closest / R_SUN),
         ));
     }
     Ok(PlasmaPath { tec: column(model, impact, s_a, length.map(|l| s_a + l)), sep: impact.atan2(-s_a), impact })
@@ -184,7 +184,7 @@ mod tests {
         let m = ElectronDensity::inverse_square(5e6);
         assert!((m.density(AU) - 5e6).abs() < 1e-6);
         assert!((ElectronDensity::LEBLANC_1998.density(215.0 * R_SUN) / 1e6 - 7.2).abs() < 0.1);
-        // radial ray from 1 AU outwards to 1.5 AU: int n0 (AU/r)^2 dr = n0 AU^2 (1/r1 - 1/r2)
+        // radial ray from 1 AU outward to 1.5 AU: int n0 (AU/r)^2 dr = n0 AU^2 (1/r1 - 1/r2)
         let sun = Vec3::new(1e9, -2e9, 3e8);
         let e = sun + Vec3::new(AU, 0.0, 0.0);
         let mars = sun + Vec3::new(1.5 * AU, 1.0, 0.0); // 1 m off axis: a degenerate impact parameter

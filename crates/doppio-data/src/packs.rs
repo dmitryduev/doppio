@@ -22,7 +22,7 @@ pub const PACKS: [&str; 6] = ["core", "legacy-de", "mex-gr035", "vex-em081", "vg
 ///   20 C04), and the 5-degree GPT3 grid (bundled: unpacked, not downloaded). ICRF3, ITRF2020
 ///   and the station tables are compiled in and need no file at all.
 /// * `legacy-de` (147 MB): DE405, DE421 and DE430, to reproduce old results.
-/// * `mex-gr035` (260 MB): the Mars Express Phobos fly-by of 2013-12-28/29 (Duev et al. 2016):
+/// * `mex-gr035` (260 MB): the Mars Express Phobos flyby of 2013-12-28/29 (Duev et al. 2016):
 ///   ESOC and ROB orbits, MAR097 and mar099s, CODE and IGS ionosphere maps, VMF3 (site-wise, and
 ///   the grid for the stations the site files lack) and VMF1, the MaRS level-2 X-band Doppler of
 ///   New Norcia, DSS-63 and DSS-14, and the legacy 08/14 C04.
@@ -31,7 +31,7 @@ pub const PACKS: [&str; 6] = ["core", "legacy-de", "mex-gr035", "vex-em081", "vg
 /// * `vgosdb` (16 MB): IVS sessions around those dates (and two of November 2026) carrying the
 ///   Calc 11 theoreticals: the far-field validation set.
 /// * `plan` (4 MB): what observation planning adds to `core`: the Horizons list of spacecraft,
-///   the EVN Observation Planner station catalogue (dishes, mounts, SEFDs), finals2000A (EOP
+///   the EVN Observation Planner station catalog (dishes, mounts, SEFDs), finals2000A (EOP
 ///   predictions), and the Radio Fundamental Catalogue (calibrators with flux densities;
 ///   bundled: no download).
 ///

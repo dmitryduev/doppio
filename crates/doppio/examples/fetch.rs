@@ -1,6 +1,6 @@
 //! Fetch into the data store everything the GR035 (Mars Express, 2013-12-28/29) and EM081c
 //! (Venus Express, 2011-03-28) jobs need, for the default and for the legacy configuration and
-//! for the troposphere with gradients, so that they run offline afterwards:
+//! for the troposphere with gradients, so that they run offline afterward:
 //!
 //!     DOPPIO_DATA=/path/to/data cargo run -p doppio --example fetch
 

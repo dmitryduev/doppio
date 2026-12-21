@@ -6,7 +6,7 @@
 """Convert frifit's pickled spectra files (`T6Zc.MEX.sub5.npy`: a Python 2 pickle of a dict with
 `time`, `weight`, `data`) into the plain-NumPy directories `doppio fringe` reads:
 `<name>/time.npy` (UTC MJD, <f8), `weight.npy` (<f4) and `data.npy` (<c8, time x channels), first
-polarisation only.
+polarization only.
 
 Unpickling runs code from the file: convert only files you or your correlator wrote.
 

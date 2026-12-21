@@ -33,7 +33,7 @@ of the crates in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), packaging in
 - **A check that fails without it.** For a model term that means an oracle from an independent
   implementation (ERFA, SPICE, an IERS test case, Calc) or real data, not doppio's own output saved
   as the expected value. [docs/VERIFICATION.md](docs/VERIFICATION.md) shows the standard.
-- **The old behaviour, if pypride had it.** Where doppio corrects pypride, the defect stays available
+- **The old behavior, if pypride had it.** Where doppio corrects pypride, the defect stays available
   behind a switch (`crates/doppio/src/legacy.rs`), so that old results can be re-derived.
 - **Small code.** The standard library before a new dependency, no abstraction for a case that does not
   exist yet. A deliberate shortcut is marked `// ponytail: <its limit, and what to do when it is reached>`.
@@ -57,7 +57,7 @@ tools/scrub_personal_data.py --check            # what CI runs: fails on a new o
 
 The tool also looks inside `.gz` and `.Z` files; what it finds there is masked by hand and compressed
 again. Names are not a pattern: the tool finds them only from a list, which is not in the repository.
-Authors credited for a paper, a model, a program or a catalogue are attribution and stay.
+Authors credited for a paper, a model, a program or a catalog are attribution and stay.
 
 ## Reporting a problem
 
@@ -65,6 +65,7 @@ Say what you ran (the complete command or script), `doppio --version`, the platf
 expected. For a wrong number, attach the product with its provenance (the Parquet file, or the
 `.provenance.json` beside SFXC tables): it names every input file and its checksum.
 
-## Licence of contributions
+<a id="licence-of-contributions"></a>
+## License of contributions
 
-doppio is MIT. A contribution is offered under the same licence, without further terms.
+doppio is MIT. A contribution is offered under the same license, without further terms.

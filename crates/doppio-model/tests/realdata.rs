@@ -1,5 +1,5 @@
 //! Real data, real ephemerides: two-way X-band Doppler of Mars Express at New Norcia on
-//! 2013-12-29 (GR035, the Phobos fly-by day), ESA MaRS level-2 closed-loop data.
+//! 2013-12-29 (GR035, the Phobos flyby day), ESA MaRS level-2 closed-loop data.
 //! Fixture from tools/oracle/model_doppler_mex.py: observed sky frequencies (ten 1-s counts
 //! averaged), and the geometry tabulated from SPICE kernels (DE405, the ESOC orbit of MEX, ITRF93
 //! Earth orientation) for cubic Hermite interpolation, so that no kernel is needed here.
@@ -43,7 +43,7 @@ impl Table {
 struct TableEphemeris {
     bodies: Vec<(Body, f64, Table)>,
     spacecraft: Table,
-    centre: Body,
+    center: Body,
 }
 
 impl Ephemeris for TableEphemeris {
@@ -61,10 +61,10 @@ impl Ephemeris for TableEphemeris {
     }
 }
 
-/// Mars Express: planet-centred table plus the planet (velocities stay smooth this way).
+/// Mars Express: planet-centered table plus the planet (velocities stay smooth this way).
 impl Worldline for TableEphemeris {
     fn state(&self, tdb: Epoch<Tdb>) -> Result<State> {
-        let (rel, c) = (self.spacecraft.at(tdb.j2000_split())?, Ephemeris::state(self, self.centre, tdb)?);
+        let (rel, c) = (self.spacecraft.at(tdb.j2000_split())?, Ephemeris::state(self, self.center, tdb)?);
         Ok(State { pos: c.pos + rel.pos, vel: c.vel + rel.vel })
     }
 }
@@ -90,7 +90,7 @@ fn mex_two_way_doppler_at_new_norcia() {
     let eph = TableEphemeris {
         bodies,
         spacecraft: Table::new(&doc["spacecraft"]),
-        centre: Body(doc["spacecraft"]["center"].as_i64().unwrap() as i32),
+        center: Body(doc["spacecraft"]["center"].as_i64().unwrap() as i32),
     };
     let site = TableSite(Table::new(&doc["station"]));
     let opts = ModelOptions::default(); // all eleven gravitating bodies, from the real ephemeris
@@ -153,21 +153,21 @@ fn mex_two_way_doppler_at_new_norcia() {
     let velocity = shift(&|o| o.legacy_receiver_velocity = true);
     let clock = shift(&|o| o.legacy_point_mass_earth_clock = true);
     println!("legacy_shapiro_rate_bracket: {:+.3} mHz (sd {:.4})", bracket.0 / MHZ, bracket.1 / MHZ);
-    println!("without the Sun (Shapiro rate and potential at the geocentre): {:+.2} mHz", no_sun.0 / MHZ);
+    println!("without the Sun (Shapiro rate and potential at the geocenter): {:+.2} mHz", no_sun.0 / MHZ);
     println!("legacy_receiver_velocity: {:+.4} mHz (sd {:.4})", velocity.0 / MHZ, velocity.1 / MHZ);
     println!("legacy_point_mass_earth_clock (two-way): {:+.5} mHz", clock.0 / MHZ);
     // +1.76 mHz in the audit notes for this date (heliocentric Keplerian geometry)
     assert!((bracket.0 / MHZ - 1.76).abs() < 0.1 && bracket.1 < 0.01 * MHZ);
     assert!(no_sun.0.abs() > 15.0 * MHZ && velocity.0.abs() < 0.14 * MHZ && clock.0.abs() < 0.01 * MHZ);
 
-    // the instantaneous frequency at the centre of a 10-s count differs from its mean
+    // the instantaneous frequency at the center of a 10-s count differs from its mean
     let o = &obs[0];
     let tt = Epoch::<Utc>::parse(o["utc"].as_str().unwrap()).unwrap().to_tt();
     let carrier = Ramp::constant(f(&o["f_uplink"]));
     let up = Uplink { ramp: &carrier, turnaround: m2 };
     let inst = received_frequency(&three_way(&nno, &eph, &nno, tt).unwrap(), &up).unwrap();
     println!(
-        "10-s mean minus instantaneous frequency at the centre: {:+.2} mHz; round trip {:.3} s",
+        "10-s mean minus instantaneous frequency at the center: {:+.2} mHz; round trip {:.3} s",
         (model[0] - inst) / MHZ,
         three_way(&nno, &eph, &nno, tt).unwrap().round_trip()
     );

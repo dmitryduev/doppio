@@ -1,7 +1,7 @@
 //! Pointing: where a station sees a target, as unit vectors on the ICRF axes (GCRS orientation).
 //!
 //! * astrometric: the light-time corrected direction station(t_r) -> target(t_e), as in a star
-//!   catalogue;
+//!   catalog;
 //! * apparent: the same after stellar aberration by the station's BCRS velocity (annual + diurnal).
 //!
 //! Az/el and refraction live in `doppio-station`.
@@ -36,7 +36,7 @@ impl Pointing {
     }
 }
 
-/// Relativistic stellar aberration: the unit vector `p` towards a source for an observer at rest
+/// Relativistic stellar aberration: the unit vector `p` toward a source for an observer at rest
 /// becomes this for an observer moving with velocity `v` [m/s] in the same frame.
 pub fn aberrate(p: Vec3, v: Vec3) -> Vec3 {
     let beta = v / C;
@@ -55,7 +55,7 @@ pub fn point_at(target: &dyn Worldline, station: &Terrestrial, tt: Epoch<Tt>) ->
     Ok(Pointing { astrometric, apparent: aberrate(astrometric, rx.vel), leg: Some(leg) })
 }
 
-/// Direction of a far-field source (`k`: unit vector barycentre -> source) as seen from `station`
+/// Direction of a far-field source (`k`: unit vector barycenter -> source) as seen from `station`
 /// when its clock reads `tt`.
 pub fn point_at_source(k: Vec3, station: &Terrestrial, tt: Epoch<Tt>) -> Result<Pointing> {
     let rx = station.at_tt(tt)?.state();

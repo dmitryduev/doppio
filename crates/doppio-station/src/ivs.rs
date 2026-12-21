@@ -13,7 +13,7 @@ use crate::station::{Focus, Mount, Station, Thermal};
 /// One line of `ns-codes.txt`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NsCode {
-    /// Two-letter code (case matters in IVS usage; lookups in the catalogue are case-insensitive).
+    /// Two-letter code (case matters in IVS usage; lookups in the catalog are case-insensitive).
     pub code: String,
     /// Eight-character IVS station name.
     pub name: String,
@@ -39,7 +39,7 @@ pub fn parse_ns_codes(text: &str) -> Vec<NsCode> {
         .collect()
 }
 
-/// Give catalogue stations their IVS identity: a station is matched to `ns-codes` rows by CDP id,
+/// Give catalog stations their IVS identity: a station is matched to `ns-codes` rows by CDP id,
 /// else by DOMES number, else by its current name. The first matching row provides the canonical
 /// name and code; names of further rows (same antenna under another name) become aliases.
 pub fn name_stations(stations: &mut [Station], codes: &[NsCode]) {

@@ -92,7 +92,7 @@ insta = "1.49"
 lto = "thin"
 codegen-units = 1
 
-# workspace crates: light optimisation so that tests and examples on real data stay fast
+# workspace crates: light optimization so that tests and examples on real data stay fast
 [profile.dev]
 opt-level = 1
 

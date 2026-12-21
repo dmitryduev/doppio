@@ -130,7 +130,7 @@ fn context(
     t1: Epoch<Utc>,
 ) -> Result<(Context, Vec<String>)> {
     let mut config = Config::default();
-    // pointing without refraction, Doppler and uvw from the geocentre: no meteorology is needed
+    // pointing without refraction, Doppler and uvw from the geocenter: no meteorology is needed
     config.media.troposphere = TroposphereModel::Off;
     config.spacecraft = spacecraft;
     let (ctx, grade) = library::planning_context(config, store, t0, t1)?;
@@ -186,7 +186,7 @@ pub(crate) fn resolve(
         }
     }
     // a coarser table of the store that covers the span is orbit enough in cruise: about the Sun nothing happens
-    // in half an hour (about a planet a pericentre does, and the table would be read as if it did not)
+    // in half an hour (about a planet a pericenter does, and the table would be read as if it did not)
     let twin = offline(store);
     if let Ok((id, rel)) = library::coarse_table(&twin, sc, t0, t1, FLEET_STEP)
         && library::last_state(&twin, sc, t0).is_ok_and(|last| last.bound.name == "Sun")
@@ -288,7 +288,7 @@ impl Worker {
     }
 
     /// The library as far as the store has it (fetched when it is online): the Horizons index, the planner station
-    /// catalogue and the calibrators.
+    /// catalog and the calibrators.
     pub fn library(&mut self) -> Reply {
         let (mut infos, mut calibrators, mut notes) = (vec![], vec![], vec![]);
         match &self.store {
@@ -301,13 +301,12 @@ impl Worker {
                 match library::station_infos(store) {
                     Ok(list) => infos = list,
                     Err(_) => notes.push(
-                        "the planner station catalogue is not in the store: no networks, limits or catalogue SEFDs"
-                            .into(),
+                        "the planner station catalog is not in the store: no networks, limits or catalog SEFDs".into(),
                     ),
                 }
                 match library::calibrators(store) {
                     Ok(list) => calibrators = list,
-                    Err(_) => notes.push("the calibrator catalogue (RFC) is not in the store".into()),
+                    Err(_) => notes.push("the calibrator catalog (RFC) is not in the store".into()),
                 }
                 if !notes.is_empty() {
                     notes.push("`doppio data fetch plan` fetches them".into());
@@ -394,7 +393,7 @@ impl Worker {
         let same = |done: &Request| done.craft == req.craft && done.array == req.array && done.uv == req.uv;
         if !self.done.as_ref().is_some_and(same) {
             if let Some(sc) = craft {
-                send(Reply::Status(format!("{} on {date}: geocentre and {} stations", sc.name, req.array.len())));
+                send(Reply::Status(format!("{} on {date}: geocenter and {} stations", sc.name, req.array.len())));
             }
             send(Reply::Track(Box::new(track(day, store, catalog, req, craft))));
         }
@@ -468,7 +467,7 @@ impl Worker {
 
 /// The observing plan for `ask`, or (what the planner said, what to do about it). The orbit is found as for the
 /// track (what the store has, else Horizons before a mission's kernels) and handed to the planner, which builds
-/// its own planning context for the range and reads the catalogues.
+/// its own planning context for the range and reads the catalogs.
 fn observing_plan(
     store: &Store,
     library: &[Spacecraft],
@@ -522,11 +521,11 @@ pub fn run(mut worker: Worker, requests: Receiver<(u64, Request)>, tx: Sender<Ms
     }
 }
 
-/// The series of one day: the bodies, the spacecraft from the geocentre, and the spacecraft from every station of
+/// The series of one day: the bodies, the spacecraft from the geocenter, and the spacecraft from every station of
 /// the array.
 fn track(day: &Day, store: &Store, catalog: &StationCatalog, req: &Request, sc: Option<&Spacecraft>) -> Track {
     let (ctx, t0) = (&day.ctx, span(day.day).0);
-    let (eph, earth, geo) = (ctx.ephemeris(), ctx.earth_orientation(), ctx.geocentre());
+    let (eph, earth, geo) = (ctx.ephemeris(), ctx.earth_orientation(), ctx.geocenter());
     let tdb = |utc: Epoch<Utc>| eph.tdb(utc.to_tt());
     let coarse_n = (DAYS_AHEAD * 86_400.0 / COARSE) as usize + 1;
     let at = |k: usize, step: f64| t0.shift(k as f64 * step);
@@ -559,8 +558,8 @@ fn track(day: &Day, store: &Store, catalog: &StationCatalog, req: &Request, sc: 
             }
         }
         // the osculating orbit about the Sun (the Moon: about the Earth) at the start of the day
-        let centre = if parent == 0 { Naif::SUN } else { Naif::EARTH };
-        if let (Ok(s), Ok(c), Ok(mu)) = (worldline.state(tdb(t0)), eph.state(centre, tdb(t0)), eph.gm(centre))
+        let center = if parent == 0 { Naif::SUN } else { Naif::EARTH };
+        if let (Ok(s), Ok(c), Ok(mu)) = (worldline.state(tdb(t0)), eph.state(center, tdb(t0)), eph.gm(center))
             && name != "Sun"
         {
             body.orbit = osculating(s.pos - c.pos, s.vel - c.vel, mu, 720);
@@ -604,7 +603,7 @@ fn track(day: &Day, store: &Store, catalog: &StationCatalog, req: &Request, sc: 
     let Ok(Aim::Body { worldline, .. }) = ctx.target(&sc.slug) else { return track };
     let aim = Aim::Body { name: sc.slug.clone(), worldline: worldline.clone() };
 
-    // from the geocentre, every minute of the day
+    // from the geocenter, every minute of the day
     let fine = |k: usize| -> Result<[f64; 6]> {
         let utc = at(k, FINE);
         let point = ctx.pointing(&geo, &aim, utc, false)?;

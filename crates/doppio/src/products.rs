@@ -4,7 +4,7 @@
 //!
 //! Every table starts with the same key columns: `mjd` (Int32, UTC day) and `sec` (Float64,
 //! seconds of that day), so no precision is lost; `scan`, `station` (VEX two-letter code) and
-//! `source` (VEX source name). All other columns are Float64 in SI units; null = not modelled.
+//! `source` (VEX source name). All other columns are Float64 in SI units; null = not modeled.
 //! Rows are ordered by scan, source, station, time. What a table was computed for (product,
 //! experiment, plan, reference station, link, count) is the schema metadata [`PRODUCT_KEY`]; it
 //! travels with the table into Parquet and Arrow consumers.
@@ -42,7 +42,7 @@ pub struct Plan {
     pub padding: f64,
     /// VEX station codes to include; empty = every station of the experiment.
     pub stations: Vec<String>,
-    /// Frequency [Hz] of the dispersive terms. `None`: per station, the centre of its channels
+    /// Frequency [Hz] of the dispersive terms. `None`: per station, the center of its channels
     /// in the scan's VEX mode. Give the carrier frequency for a spacecraft.
     pub frequency: Option<f64>,
     /// Which VEX sources are near-field targets: (VEX source name, target name for
@@ -65,7 +65,7 @@ impl Default for Plan {
 pub enum DopplerLink {
     /// One-way; `frequency` is the proper transmitted frequency [Hz].
     OneWay { frequency: f64 },
-    /// Two-/three-way: per uplink station (catalogue name) its transmitted frequency history.
+    /// Two-/three-way: per uplink station (catalog name) its transmitted frequency history.
     /// For every reception epoch the station whose ramp covers the transmission epoch is the
     /// transmitter; epochs without an uplink produce no row.
     Uplink { stations: Vec<(String, Ramp)>, turnaround: f64 },
@@ -134,8 +134,8 @@ struct Row<const N: usize> {
     aux: usize,
 }
 
-/// An observer for a VEX station: the catalogue entry of its `site_name` (or def name), else the
-/// coordinates of the VEX file itself (recorded as such in the provenance). A catalogue station
+/// An observer for a VEX station: the catalog entry of its `site_name` (or def name), else the
+/// coordinates of the VEX file itself (recorded as such in the provenance). A catalog station
 /// whose mount the antenna tables do not know takes mount and axis offset of the `$ANTENNA` def
 /// (VEX 1.5 parameter tables: `axis_type`, `axis_offset`), and a note of the provenance says so.
 pub fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result<Observer> {
@@ -166,7 +166,7 @@ pub fn observer_of(ctx: &Context, st: &doppio_io::experiment::Station) -> Result
         valid_from: None,
         valid_until: None,
     };
-    let mut station = Station::new(&st.site_name, solution, "VEX $SITE coordinates (station not in the catalogue)");
+    let mut station = Station::new(&st.site_name, solution, "VEX $SITE coordinates (station not in the catalog)");
     (station.mount, station.axis_offset) = (mount, mount.map(|_| st.axis_offset));
     ctx.observer_for(station)
 }
@@ -212,9 +212,12 @@ fn target_of(ctx: &Context, exp: &Experiment, plan: &Plan, name: &str) -> Result
 /// [`Provenance`] says with what; this says of what.
 pub const PRODUCT_KEY: &str = "doppio.product";
 /// Schema metadata keys beside [`PRODUCT_KEY`], for a program to read: station 1 of a delay or
-/// uvw table (`geocentre`, or the VEX code of the reference station), and the step and the padding
+/// uvw table ([`GEOCENTER_REFERENCE`], or the VEX code of the reference station), and the step and the padding
 /// of the [`Plan`] in seconds. [`del_tables`] checks them against what an SFXC file claims.
 pub const REFERENCE_KEY: &str = "doppio.reference";
+/// The [`REFERENCE_KEY`] of a product against the geocenter, in the spelling of the files written
+/// so far (a documented value, so it stays); `geocenter` is read as the same.
+pub const GEOCENTER_REFERENCE: &str = "geocentre";
 pub const STEP_KEY: &str = "doppio.step";
 pub const PADDING_KEY: &str = "doppio.padding";
 /// What a product table says of itself: copied into the Parquet file metadata and put back.
@@ -363,14 +366,14 @@ fn frequency(ctx: &Context, exp: &Experiment, plan: &Plan, item: &Item) -> Resul
         return exp.legacy_mode_frequency(&item.scan.mode).map(Some);
     }
     let channels = &exp.setup(&item.scan.mode, &item.vex.code)?.channels;
-    let centre = |c: &Channel| match c.sideband {
+    let center = |c: &Channel| match c.sideband {
         Sideband::Upper => c.sky_freq + 0.5 * c.bandwidth,
         Sideband::Lower => c.sky_freq - 0.5 * c.bandwidth,
     };
     if channels.is_empty() {
         return Err(Error::Missing(format!("channels of {} in mode {}", item.vex.code, item.scan.mode)));
     }
-    Ok(Some(channels.iter().map(centre).sum::<f64>() / channels.len() as f64))
+    Ok(Some(channels.iter().map(center).sum::<f64>() / channels.len() as f64))
 }
 
 /// Columns of [`delays`] after the key columns and `near_field`.
@@ -394,8 +397,8 @@ pub const DELAY_COLUMNS: [&str; 17] = [
     "phase_delay",
 ];
 
-/// Delays of every station against the geocentre, in SFXC's convention: the row epoch is the
-/// UTC arrival of the wavefront at the geocentre, `delay = t_station - t_geocentre` [s] is the
+/// Delays of every station against the geocenter, in SFXC's convention: the row epoch is the
+/// UTC arrival of the wavefront at the geocenter, `delay = t_station - t_geocenter` [s] is the
 /// total group delay without the station clock. Columns: keys, `near_field` (Boolean),
 /// [`DELAY_COLUMNS`] (`az`, `el` [rad]; `u`, `v`, `w` [m]; `frequency` [Hz] of the dispersive
 /// terms; `phase_delay` = `delay` with the dispersive terms at the phase sign).
@@ -403,7 +406,7 @@ pub fn delays(ctx: &Context, exp: &Experiment, plan: &Plan) -> Result<RecordBatc
     delay_table(ctx, exp, plan, None)
 }
 
-/// [`delays`] with a station of the VEX file (its code) as station 1 instead of the geocentre:
+/// [`delays`] with a station of the VEX file (its code) as station 1 instead of the geocenter:
 /// the row epoch is the UTC arrival at that station, `delay = t_station - t_reference`, and the
 /// per-station columns (`troposphere` ... `antenna_gravity`) are station minus reference (`az`,
 /// `el` stay those of the row's station). The reference's own rows and the scans it does not take
@@ -412,9 +415,9 @@ pub fn delays_against(ctx: &Context, exp: &Experiment, plan: &Plan, reference: &
     delay_table(ctx, exp, plan, Some(reference))
 }
 
-/// Station 1 of [`delays`] / [`uvw`]: the geocentre, or a station of the VEX file.
+/// Station 1 of [`delays`] / [`uvw`]: the geocenter, or a station of the VEX file.
 struct First<'a> {
-    geocentre: Observer,
+    geocenter: Observer,
     station: Option<(&'a VexStation, Observer)>,
 }
 
@@ -427,13 +430,13 @@ impl<'a> First<'a> {
             }
             None => None,
         };
-        Ok(First { geocentre: ctx.geocentre(), station })
+        Ok(First { geocenter: ctx.geocenter(), station })
     }
 
     /// Station 1 for one item. `None`: the item has no rows (it is the reference station itself,
     /// or the reference does not take part in the scan).
     fn observer(&self, item: &Item) -> Option<Observer> {
-        let Some((vex, observer)) = &self.station else { return Some(self.geocentre.clone()) };
+        let Some((vex, observer)) = &self.station else { return Some(self.geocenter.clone()) };
         if item.vex.code == vex.code || !item.scan.stations.iter().any(|s| s.code == vex.code) {
             return None;
         }
@@ -447,8 +450,8 @@ fn delay_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&
         ctx,
         exp,
         plan,
-        format!("delays against {}", reference.unwrap_or("the geocentre")),
-        Some(reference.unwrap_or("geocentre")),
+        format!("delays against {}", reference.unwrap_or("the geocenter")),
+        Some(reference.unwrap_or(GEOCENTER_REFERENCE)),
         DELAY_COLUMNS,
         false,
         |item, i| {
@@ -463,7 +466,7 @@ fn delay_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&
                     set_clock(&mut station, item.vex, utc);
                     let d = ctx.delay(&reference, &station, item.target, utc, freq)?;
                     let s = &d.station2;
-                    // station 2 minus station 1 (the geocentre has no terms); null only where
+                    // station 2 minus station 1 (the geocenter has no terms); null only where
                     // neither station has the term
                     let term = |f: fn(&StationTerms) -> Option<f64>| match (f(&d.station1), f(s)) {
                         (None, None) => None,
@@ -499,13 +502,13 @@ fn delay_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&
     )
 }
 
-/// (u, v, w) [m] of every station against the geocentre (see [`crate::Delay::uvw`]), without
+/// (u, v, w) [m] of every station against the geocenter (see [`crate::Delay::uvw`]), without
 /// media. Columns: keys, `u`, `v`, `w`.
 pub fn uvw(ctx: &Context, exp: &Experiment, plan: &Plan) -> Result<RecordBatch> {
     uvw_table(ctx, exp, plan, None)
 }
 
-/// [`uvw`] of the baselines from a station of the VEX file (its code) instead of the geocentre;
+/// [`uvw`] of the baselines from a station of the VEX file (its code) instead of the geocenter;
 /// rows as in [`delays_against`].
 pub fn uvw_against(ctx: &Context, exp: &Experiment, plan: &Plan, reference: &str) -> Result<RecordBatch> {
     uvw_table(ctx, exp, plan, Some(reference))
@@ -517,8 +520,8 @@ fn uvw_table(ctx: &Context, exp: &Experiment, plan: &Plan, reference: Option<&st
         ctx,
         exp,
         plan,
-        format!("uvw against {}", reference.unwrap_or("the geocentre")),
-        Some(reference.unwrap_or("geocentre")),
+        format!("uvw against {}", reference.unwrap_or("the geocenter")),
+        Some(reference.unwrap_or(GEOCENTER_REFERENCE)),
         ["u", "v", "w"],
         false,
         |item, i| {
@@ -859,10 +862,10 @@ impl Dispersive {
 }
 
 /// SFXC delay tables, one per station, from a [`delays`] table: geocentric convention (time tag
-/// = UTC arrival at the geocentre, `delay = t_station - t_geocentre`), one block per scan and
+/// = UTC arrival at the geocenter, `delay = t_station - t_geocenter`), one block per scan and
 /// source with `u, v, w`, the delay with the dispersive terms as `dispersive` says, phase 0 and
 /// amplitude 1. `u, v, w` are those of the table with the opposite sign: SFXC's own generator
-/// writes the vector from the station to the geocentre for a far-field source. In the near
+/// writes the vector from the station to the geocenter for a far-field source. In the near
 /// field this sign gives the angular derivatives of the path delay and `w = c * geometric`
 /// (see [`crate::Delay::uvw`]). The station clock is not included (SFXC applies the VEX `$CLOCK` itself). With
 /// `DelFormat::V1 { n_padding }` the table must have been computed with `Plan::padding =
@@ -872,9 +875,9 @@ impl Dispersive {
 pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersive) -> Result<Vec<DelTable>> {
     let bad = |detail: String| Error::parse("SFXC delay table", detail);
     let own = |key: &str| delays.schema_ref().metadata().get(key).map_or("(absent)", String::as_str);
-    if own(REFERENCE_KEY) != "geocentre" {
+    if ![GEOCENTER_REFERENCE, "geocenter"].contains(&own(REFERENCE_KEY)) {
         return Err(bad(format!(
-            "it holds delays against the geocentre, and this table has {REFERENCE_KEY} = {} in its schema metadata. \
+            "it holds delays against the geocenter, and this table has {REFERENCE_KEY} = {} in its schema metadata. \
              Compute it with `delays` (Python: `delay_table` without `reference`)",
             own(REFERENCE_KEY)
         )));
@@ -896,7 +899,7 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
     let value = |name| column::<Float64Array>(delays, name);
     let (u, v, w, delay) = (value("u")?, value("v")?, value("w")?, value("delay")?);
     let (ionosphere, plasma, phase) = (value("ionosphere")?, value("solar_plasma")?, value("phase_delay")?);
-    // null = not modelled: nothing to take out
+    // null = not modeled: nothing to take out
     let or0 = |column: &Float64Array, i: usize| if column.is_null(i) { 0.0 } else { column.value(i) };
     // per station: its table and the row that went in last
     let mut tables: Vec<(DelTable, usize)> = Vec::new();
@@ -937,7 +940,7 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
         let block = table.scans.last_mut().unwrap();
         // seconds since 0h of the block's first day keep growing past midnight
         block.time.push((mjd.value(i) - block.mjd) as f64 * 86_400.0 + sec.value(i));
-        // the table has the baseline geocentre -> station; the file takes station -> geocentre
+        // the table has the baseline geocenter -> station; the file takes station -> geocenter
         block.u.push(-u.value(i));
         block.v.push(-v.value(i));
         block.w.push(-w.value(i));
@@ -957,12 +960,12 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
 ///
 /// `phase(t) = 2 pi * integral from the scan start to t of (reference - f(t')) dt'` [rad],
 ///
-/// `f` being the frequency of `link` as received at the geocentre on the time tags of the table
-/// (the phase centre of the correlator: the exact light-time derivative, no propagation media),
+/// `f` being the frequency of `link` as received at the geocenter on the time tags of the table
+/// (the phase center of the correlator: the exact light-time derivative, no propagation media),
 /// `reference` [Hz] the frequency at which the carrier is to stand. SFXC adds the column to the
 /// fringe-stopping phase `2 pi f delay` of the station, for both sidebands (`delay_correction.cc`,
 /// since its revision of 2014-04-14), which adds it to the sky phase of the station's signal as
-/// the geocentre would have received it: with this column a carrier that drifts with the Doppler
+/// the geocenter would have received it: with this column a carrier that drifts with the Doppler
 /// shift stays at `reference` for the length of a scan. It is the Doppler phase correction of
 /// Duev et al. 2012 (A&A 541, A43) and 2016 (A&A 593, A34), with the sign pypride's `bindel.dump`
 /// and the Python 3 pyPRIDE write. Every station of a scan gets the same numbers.
@@ -972,7 +975,7 @@ pub fn del_tables(delays: &RecordBatch, format: DelFormat, dispersive: Dispersiv
 /// table and is zero at the scan start, also where padding rows come before it. If the uplink
 /// fails to cover the longest recording including its padding, every station gets phase 0. Each
 /// such scan and source is returned once as `scan (source)`. A spacecraft after the first
-/// phase centre is rejected because SFXC reads only the first centre's phase.
+/// phase center is rejected because SFXC reads only the first center's phase.
 /// Only version 1 records padding. Other formats require a plan without padding.
 pub fn del_doppler_phase(
     ctx: &Context,
@@ -986,7 +989,7 @@ pub fn del_doppler_phase(
         return Err(Error::out_of_range("Doppler phase reference [Hz]", reference.to_string()));
     }
     let uplinks = uplink_observers(ctx, link)?;
-    let geocentre = ctx.geocentre();
+    let geocenter = ctx.geocenter();
     // version 1 has `n_padding` rows at 1 s before the scan start
     let start_row =
         |table: &DelTable| if let DelFormat::V1 { n_padding } = table.format { n_padding as usize } else { 0 };
@@ -1036,7 +1039,7 @@ pub fn del_doppler_phase(
                 }
             } else {
                 let target = target_of(ctx, exp, plan, &block.source)?;
-                // SFXC reads phase centre zero for fringe rotation. Legacy tables
+                // SFXC reads phase center zero for fringe rotation. Legacy tables
                 // have no scan names, so identify the scan by its unpadded start.
                 if target.is_near_field()
                     && exp.scans.iter().any(|s| {
@@ -1049,7 +1052,7 @@ pub fn del_doppler_phase(
                     })
                 {
                     return Err(bad(
-                        "SFXC uses the first phase centre for Doppler correction. Put the spacecraft first and use only one spacecraft per scan",
+                        "SFXC uses the first phase center for Doppler correction. Put the spacecraft first and use only one spacecraft per scan",
                     ));
                 }
                 jobs.push(Job {
@@ -1070,13 +1073,13 @@ pub fn del_doppler_phase(
         let first = time[0];
         let epoch = |seconds: f64| Epoch::<Utc>::new(job.mjd, seconds);
         // who transmits: from the round-trip light time at the first row, as for the Doppler table
-        let at = point_at(worldline.as_ref(), &ctx.terrestrial(&geocentre), epoch(first).to_tt())?;
+        let at = point_at(worldline.as_ref(), &ctx.terrestrial(&geocenter), epoch(first).to_tt())?;
         let down = at.leg.map_or(0.0, |l| l.total);
         let (mut turns, mut phase) = (0.0, vec![0.0]);
         for row in time.windows(2) {
             let dt = row[1] - row[0];
             let middle = epoch(row[0]).shift(0.5 * dt);
-            let Some((_, d)) = predict(ctx, link, &uplinks, &geocentre, target, down, middle, Some(dt))? else {
+            let Some((_, d)) = predict(ctx, link, &uplinks, &geocenter, target, down, middle, Some(dt))? else {
                 return Ok(None);
             };
             turns += (reference - d.vacuum) * dt;
@@ -1116,7 +1119,7 @@ pub fn del_doppler_phase(
 /// The rows of an SFXC delay table as an Arrow table, whoever wrote the file: the key columns of
 /// every product (`mjd`, `sec`: the UTC of the time tag; `scan`, empty in the legacy layout;
 /// `station`; `source`), then `u`, `v`, `w` [m], `delay` [s], `phase` [rad] and `amplitude`.
-/// [`PRODUCT_KEY`] names the station and the header flavour.
+/// [`PRODUCT_KEY`] names the station and the header flavor.
 pub fn del_rows(table: &DelTable) -> Result<RecordBatch> {
     for block in &table.scans {
         block.validate_rows()?;

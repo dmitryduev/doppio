@@ -118,7 +118,7 @@ impl AxisType {
 
 /// UTC epoch from calendar fields as written by vgosDB (`YMDHM` + `Second`) and NGS card 1.
 /// Two-digit years are taken as 1970-2069.
-// ponytail: a tag inside a leap second (23:59:60.x) is normalised by Epoch::new into the next day,
+// ponytail: a tag inside a leap second (23:59:60.x) is normalized by Epoch::new into the next day,
 // i.e. one second late; doppio-core has no public constructor for that label yet.
 pub(crate) fn utc_epoch(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: f64) -> Result<Epoch<Utc>> {
     let year = match year {

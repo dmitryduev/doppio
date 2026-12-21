@@ -4,7 +4,7 @@ Adapted from Figs. 6 and 12 of Molera Calvés et al. (2026), Ann. Geophys.
 44, 1501–1518, https://doi.org/10.5194/angeo-44-1501-2026, © authors,
 CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Retain attribution
 and identify changes when sharing derived measurements. This adaptation
-reads vector marker centres, clips to the plot and converts axes to s and Hz.
+reads vector marker centers, clips to the plot and converts axes to s and Hz.
 It also tests relative timing by correlating the published residuals.
 """
 
@@ -42,7 +42,7 @@ def _content(folder: str | Path, figure: int) -> bytes:
         raise ValueError(f"SHA-256 mismatch for {path}. Obtain {SOURCE.format(figure)}")
 
     # Both PDFs place page content in the first FlateDecode stream. Retain only
-    # transforms, colours and clipping rectangles while expanding the circles.
+    # transforms, colors and clipping rectangles while expanding the circles.
     data = pdf.split(b">> stream\n", 1)[1]
     decoder = zlib.decompressobj()
     tail = b""

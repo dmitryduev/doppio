@@ -187,7 +187,7 @@ impl Cuda {
     }
 
     /// Apply each row's fringe rate in cycles per input sample about the
-    /// window centre before transforming. Nonzero rates need complex FFTs.
+    /// window center before transforming. Nonzero rates need complex FFTs.
     pub fn process_with_rates(
         &mut self,
         samples: &[f32],

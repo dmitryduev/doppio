@@ -82,7 +82,7 @@ fn kepler_worldline() {
     assert!(matches!(around_mars.state(t0).unwrap_err(), Error::Missing(_)));
 }
 
-/// A 1-minute Horizons vector table of MEX through its 2013-12-29 pericentre, interpolated at 62
+/// A 1-minute Horizons vector table of MEX through its 2013-12-29 pericenter, interpolated at 62
 /// epochs between the nodes, against the ESOC kernel evaluated by CSPICE (Horizons serves the same
 /// ESOC orbit). The truncation error of the default Hermite (6 nodes, degree 11) is < 1e-9 m here;
 /// what is measured (7e-4 m, 2e-5 m/s) is the jitter of the ESOC product itself: its node epochs
@@ -128,13 +128,13 @@ fn horizons_table() {
     assert!(matches!(orbit.state(Epoch::from_ymd_hms(2013, 12, 29, 1, 0, 0.0)).unwrap_err(), Error::Missing(_)));
 }
 
-/// Parser details on the other Horizons samples: an SSB-centred table is refused unless allowed,
+/// Parser details on the other Horizons samples: an SSB-centered table is refused unless allowed,
 /// and malformed input is an error.
 #[test]
 fn horizons_parser_guards() {
     let ssb = std::fs::read_to_string(test_data("horizons_earth_ssb.txt")).unwrap();
     let e = TabulatedOrbit::from_horizons(&ssb, eph(), TableOptions::default()).err().unwrap();
-    assert!(e.to_string().contains("barycentre"), "{e}");
+    assert!(e.to_string().contains("barycenter"), "{e}");
     let allowed = TableOptions { allow_ssb_center: true, ..Default::default() };
     let earth = TabulatedOrbit::from_horizons(&ssb, eph(), allowed).unwrap();
     assert_eq!(earth.center, Body::SSB);
@@ -145,7 +145,7 @@ fn horizons_parser_guards() {
     let mex = std::fs::read_to_string(test_data("horizons_mex_20131229.txt")).unwrap();
     assert!(TabulatedOrbit::from_horizons(&mex.replace("ICRF", "Ecliptic of J2000.0"), eph(), allowed).is_err());
     assert!(TabulatedOrbit::from_horizons(&mex.replace("GEOMETRIC", "LT-corrected"), eph(), allowed).is_err());
-    // topocentric states (the centre is a site on the body) are not states about its centre
+    // topocentric states (the center is a site on the body) are not states about its center
     let site = TabulatedOrbit::from_horizons(&mex.replace("BODY CENTER", "Mauna Kea"), eph(), allowed);
     assert!(site.err().unwrap().to_string().contains("Mauna Kea"));
     assert!(TabulatedOrbit::from_horizons(&mex.replace("JDTDB", "JDUT"), eph(), allowed).is_err());
@@ -162,7 +162,7 @@ fn horizons_parser_guards() {
 /// CCSDS OEMs written from the ESOC VEX orbit (EM081c, 300 s and 180 s steps), against CSPICE on
 /// that orbit.
 /// * TDB-tagged segments (Hermite and Lagrange, degree 7, as prescribed in the file): truncation is
-///   negligible on VEX's slow apocentre arc; the measured 1.3e-4 m and 1.4e-6 m/s are again the
+///   negligible on VEX's slow apocenter arc; the measured 1.3e-4 m and 1.4e-6 m/s are again the
 ///   along-track jitter of the ESOC nodes (0.1 mm rms, 0.5 mm max for VEX). Tolerance 1e-3 m, 1e-5 m/s.
 ///   The Lagrange segment interpolates the tabulated velocities (6e-9 m/s; the derivative of the
 ///   position polynomial, which carries that jitter, is 1.4e-6 m/s off): tolerance 1e-7 m/s.
@@ -239,15 +239,15 @@ fn ccsds_oem() {
 /// |-----------------------------------------|------------------------|--------------------|
 /// | VEX during EM081c (131-207 s steps)     | 5e-8, 2.3e-6           | 4.5e-5, 2.6e-9     |
 /// | VEX short blocks incl. edges            | 1.1e-4, 4.4e-5         | 3.1e-4, 1.7e-8     |
-/// | VEX pericentre (3-6 s steps)            | 5e-9, 2.6e-4           | 2.7e-4, 2.3e-7     |
-/// | MEX pericentre, GR035 (1.5 s steps)     | 2e-9, 5.8e-4           | 1.3e-4, 9.7e-8     |
+/// | VEX pericenter (3-6 s steps)            | 5e-9, 2.6e-4           | 2.7e-4, 2.3e-7     |
+/// | MEX pericenter, GR035 (1.5 s steps)     | 2e-9, 5.8e-4           | 1.3e-4, 9.7e-8     |
 ///
 /// Reading: (1) the legacy scheme reproduced the ESOC velocity to < 3e-7 m/s (17 uHz two-way
 /// X-band) and the position to the jitter level of the nodes (< 0.4 mm): no measurable contribution
 /// to the residuals of the 2012/2016 papers. (2) The default table Hermite reproduces the ESOC
 /// position exactly (same polynomial), but its velocity, being the derivative of that polynomial,
 /// picks up the node jitter divided by the step: up to 0.58 mm/s (32 mHz two-way X-band) at MEX
-/// pericentre. Velocities of ESOC orbits must come from their velocity records (as SPK types 18/19
+/// pericenter. Velocities of ESOC orbits must come from their velocity records (as SPK types 18/19
 /// and the legacy code do), never from differentiating positions.
 #[test]
 fn legacy_lagrange_on_real_esoc_nodes() {
@@ -303,7 +303,7 @@ fn legacy_lagrange_on_real_esoc_nodes() {
     assert!(worst_legacy.0 > 1e-5 && worst_legacy.1 > 1e-8);
 }
 
-/// Why ESOC positions are jittery: consecutive nodes of the MEX orbit (2013-12-29 pericentre) are
+/// Why ESOC positions are jittery: consecutive nodes of the MEX orbit (2013-12-29 pericenter) are
 /// compared with the integral of the node velocities (cubic Hermite quadrature on (vel, acc), exact
 /// to 1e-10 m at 1.5 s steps). The mismatch is along the velocity and corresponds to node
 /// epochs that are off by a few 1e-8 s: the time tags were rounded when the product was converted
@@ -347,7 +347,7 @@ fn esoc_node_epochs_are_jittery() {
     let oracle = &case["epoch_jitter"];
     assert!((rms / oracle["rms_s"].as_f64().unwrap() - 1.0).abs() < 0.05, "rms differs from the generator's");
     assert!(oracle["max_across_m"].as_f64().unwrap() < 1e-9);
-    // the same statistics on every arc examined (pericentre or apocentre, MEX or VEX): a property of
+    // the same statistics on every arc examined (pericenter or apocenter, MEX or VEX): a property of
     // the time tags, not of the dynamics
     for c in fx["esoc_nodes"].as_array().unwrap() {
         let r = c["epoch_jitter"]["rms_s"].as_f64().unwrap();
@@ -355,7 +355,7 @@ fn esoc_node_epochs_are_jittery() {
     }
 }
 
-/// Tables built from an exact (Kepler) orbit, MEX-like pericentre arc sampled every 30 s: here
+/// Tables built from an exact (Kepler) orbit, MEX-like pericenter arc sampled every 30 s: here
 /// the nodes are consistent, so the interpolation itself is tested. Hermite (6 nodes) reaches the
 /// rounding floor (1e-7 m, 1e-8 m/s); position-only Lagrange (9 nodes) is limited by truncation
 /// (1e-5 m, 1e-6 m/s), with the velocity from the derivative of the interpolant.

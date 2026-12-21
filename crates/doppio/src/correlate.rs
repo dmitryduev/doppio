@@ -27,7 +27,7 @@ impl Model {
             return Err(bad("invalid model length"));
         }
         let obs = observer_of(ctx, station)?;
-        let origin = ctx.geocentre();
+        let origin = ctx.geocenter();
         let knots = (-1..=seconds.ceil() as i32 + 1)
             .map(|i| {
                 let d = ctx.delay(&origin, &obs, target, start.shift(i as f64), None)?;
@@ -128,7 +128,7 @@ fn transmit_clock(station: &Station, start: Epoch<Utc>, end: Epoch<Utc>) -> Resu
 }
 
 /// Station-clock mean sky frequencies for equal contiguous Doppler counts.
-/// Each interval is centred on its own receive epoch. Refuse any uncovered
+/// Each interval is centered on its own receive epoch. Refuse any uncovered
 /// interval rather than interpolating a carrier across a gap in the uplink.
 /// For a two-way link, pass the station's VEX entry at reception to look up
 /// its clock at transmission too. A custom clock applies to both legs and

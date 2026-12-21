@@ -5,7 +5,7 @@
 //!
 //! Spectra come as a directory of plain NumPy arrays: `time.npy` (UTC MJD, middle of each
 //! integration), `weight.npy` and `data.npy` (complex, `time x channels`, or `time x channels x
-//! polarisations`, of which the first is used). `tools/frifit_npy.py` writes them from the pickled
+//! polarizations`, of which the first is used). `tools/frifit_npy.py` writes them from the pickled
 //! files frifit read.
 //! A correlator's FITS-IDI file is read by [`crate::idi`], which fits its scans with
 //! [`fringe_scans`].

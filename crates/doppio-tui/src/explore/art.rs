@@ -8,7 +8,7 @@
 //! shield the Sun at the top. A wider spacecraft is drawn wider, but there is no common scale: the long wings of
 //! Rosetta and the small ESCAPADE share forty columns.
 //!
-//! A glyph says which part it is drawn for, and [`color`] colours by part: `▒` with `░` seams is solar array,
+//! A glyph says which part it is drawn for, and [`color`] colors by part: `▒` with `░` seams is solar array,
 //! double lines are the bus and the yokes, `╲▁▁▁╱`, braille and half blocks are dishes and shields, `▬` is an
 //! RTG, `▲` an engine, single lines are booms, antennas and legs, letters are captions.
 
@@ -746,8 +746,8 @@ pub fn class(sc: &Spacecraft) -> Option<&'static str> {
     art(sc).1
 }
 
-/// The colour of the glyph at `x` of a row: the glyph says which part of the spacecraft it is.
-// ponytail: the part is read off the glyph, with one rule about its neighbours for the slashes; a mask beside each
+/// The color of the glyph at `x` of a row: the glyph says which part of the spacecraft it is.
+// ponytail: the part is read off the glyph, with one rule about its neighbors for the slashes; a mask beside each
 // drawing once one glyph has to serve two parts
 fn color(row: &[char], x: usize) -> Color {
     let beside = |set: &str| [x.wrapping_sub(1), x + 1].iter().any(|&i| row.get(i).is_some_and(|c| set.contains(*c)));

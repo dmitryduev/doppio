@@ -1,4 +1,4 @@
-//! `crema`: command line, terminal set-up, the background workers and the event loop. Everything else lives in
+//! `crema`: command line, terminal setup, the background workers and the event loop. Everything else lives in
 //! the library.
 
 use std::io::{IsTerminal, Write, stderr, stdout};
@@ -49,7 +49,7 @@ explore mode reads besides orbits)."
 )]
 struct Cli {
     /// VEX file of the experiment; without one crema opens explore mode: the spacecraft library and
-    /// the station catalogue, with positions at the clock time
+    /// the station catalog, with positions at the clock time
     vex: Option<PathBuf>,
     /// The built-in synthetic scene (badged DEMO) on the nine experiment screens
     #[arg(long, conflicts_with = "vex")]
@@ -136,7 +136,7 @@ struct Cli {
     /// Time of the frame as a fraction of the observing window (of the animation for `boot`)
     #[arg(long, value_name = "FRACTION", default_value_t = 0.5, help_heading = "Frames")]
     t: f64,
-    /// Coloured snapshot (24-bit ANSI escapes) instead of plain text
+    /// Colored snapshot (24-bit ANSI escapes) instead of plain text
     #[arg(long, help_heading = "Frames")]
     ansi: bool,
     /// Zoom level of the frame (what `z` cycles through)
@@ -145,7 +145,7 @@ struct Cli {
     /// Overlay mode of the frame (what `t` cycles through; in explore mode the view, what `v` cycles through)
     #[arg(long, help_heading = "Frames")]
     mode: Option<usize>,
-    /// Maximise the main view
+    /// Maximize the main view
     #[arg(long, help_heading = "Frames")]
     focus: bool,
     /// Show the key help overlay in the frame
@@ -250,7 +250,7 @@ impl Cli {
         let mut e = Explore::new(self.at.unwrap_or_else(explore::now));
         let name = &self.set.station;
         if !e.select_site(name) {
-            bail!("station {name} (--station, or `station` of the settings): not a station of the built-in catalogue");
+            bail!("station {name} (--station, or `station` of the settings): not a station of the built-in catalog");
         }
         e.pin_network = Some(self.set.network.clone()).filter(|name| !name.is_empty());
         if let Some(path) = &self.proposals {
@@ -264,7 +264,7 @@ impl Cli {
             e.select_craft(name); // one of the Horizons index is found once the index is there
         }
         for name in &self.stations {
-            let i = e.site_named(name).with_context(|| format!("--stations {name}: not a station of the catalogue"))?;
+            let i = e.site_named(name).with_context(|| format!("--stations {name}: not a station of the catalog"))?;
             e.plan.picked.push(i);
         }
         e.plan.picked.sort_unstable();
@@ -380,7 +380,7 @@ fn explore_frame(cli: &Cli) -> Result<()> {
     app.still(cli.screen().unwrap_or(&cli.set.tab), cli.t).map_err(anyhow::Error::msg)?;
     let mut pipeline = None;
     for &code in &cli.keys {
-        // the keys act on what the worker has delivered (the plan, the positions the fit and the centre go by)
+        // the keys act on what the worker has delivered (the plan, the positions the fit and the center go by)
         if app.explore.is_some() {
             worker.settle(&mut app);
         }

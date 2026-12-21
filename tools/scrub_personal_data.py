@@ -19,9 +19,9 @@ also searched inflated, and what is found there has to be masked by hand and com
 
 A replacement has the length of the original: every letter and digit becomes `x`, punctuation stays.
 Fixed-width tables keep their columns and binary files (SPK comment areas) their offsets, and a
-second run finds nothing. Names cannot be recognised by a pattern, and a list of them in this file
+second run finds nothing. Names cannot be recognized by a pattern, and a list of them in this file
 would be the personal data it is meant to remove: the list lives outside the repository. Names that
-credit the author of a model, a program or a catalogue are attribution and stay (CONTRIBUTING.md).
+credit the author of a model, a program or a catalog are attribution and stay (CONTRIBUTING.md).
 """
 
 import argparse

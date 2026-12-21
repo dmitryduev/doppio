@@ -135,7 +135,7 @@ class Checks(unittest.TestCase):
 
     def test_tone_matches_fringe_rotated_fx_bin(self):
         # Station tones differ by several 1 kHz bins. A source at the selected
-        # band's centre lands exactly in bin 8 after the FX mixer at every site.
+        # band's center lands exactly in bin 8 after the FX mixer at every site.
         for sign, band in itertools.product((1, -1), ("full", "inner", "outer")):
             with self.subTest(sign=sign, band=band):
                 tone, fx = scan("tone"), scan("fx")

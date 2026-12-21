@@ -30,7 +30,7 @@ use crate::config::FarField;
 use crate::context::{Context, site_product_name};
 
 /// A place that receives (or transmits): a ground station with all its site displacements, or
-/// the geocentre.
+/// the geocenter.
 #[derive(Clone)]
 pub struct Observer {
     /// Canonical station name, or `GEOCENTR`.
@@ -43,7 +43,7 @@ pub struct Observer {
 }
 
 impl Observer {
-    pub(crate) fn geocentre() -> Observer {
+    pub(crate) fn geocenter() -> Observer {
         Observer { name: "GEOCENTR".into(), site: None, tropo_grid: None, clock: None }
     }
     pub(crate) fn station(site: Site, tropo_grid: Option<Arc<GridSite>>) -> Observer {
@@ -55,11 +55,11 @@ impl Observer {
         self.clock = Some((offset, rate, epoch));
         self
     }
-    pub fn is_geocentre(&self) -> bool {
+    pub fn is_geocenter(&self) -> bool {
         self.site.is_none()
     }
-    /// The bound station (catalogue entry, displacement options, geodetic position); `None` for
-    /// the geocentre.
+    /// The bound station (catalog entry, displacement options, geodetic position); `None` for
+    /// the geocenter.
     pub fn site(&self) -> Option<&Site> {
         self.site.as_deref()
     }
@@ -67,7 +67,7 @@ impl Observer {
     pub fn ground(&self) -> &dyn GroundSite {
         match &self.site {
             Some(site) => site.as_ref(),
-            None => &doppio_model::Geocentre,
+            None => &doppio_model::GeocenterSite,
         }
     }
     fn clock_offset(&self, utc: Epoch<Utc>) -> f64 {
@@ -103,13 +103,13 @@ impl Target {
 }
 
 /// Per-station terms of a delay: arrival-time increments [s] at that station and the direction
-/// they were evaluated for. `None` = not modelled (model switched off, no frequency given,
-/// antenna parameters unknown, source at or below the horizon, geocentre); such a term counts
+/// they were evaluated for. `None` = not modeled (model switched off, no frequency given,
+/// antenna parameters unknown, source at or below the horizon, geocenter); such a term counts
 /// as zero in the baseline sums.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct StationTerms {
     /// Azimuth (from north through east) and elevation [rad] of the aberrated vacuum direction;
-    /// NaN at the geocentre.
+    /// NaN at the geocenter.
     pub az: f64,
     pub el: f64,
     /// Slant tropospheric delay: hydrostatic, wet, gradient, total.
@@ -166,7 +166,7 @@ pub struct Delay {
     pub station2: StationTerms,
     /// (u, v, w) [m]. Far field: baseline `x2 - x1` (GCRS) projected on east, north and the
     /// source direction. Near field: `u = -d(c tau)/d(RA cos Dec)`, `v = -d(c tau)/d(Dec)` of the
-    /// target as seen from the geocentre (which tend to the far-field u, v), `w = -c * geometric`.
+    /// target as seen from the geocenter (which tend to the far-field u, v), `w = -c * geometric`.
     pub uvw: Vec3,
     /// Near field only: the analytic Jacobian of `c tau` with respect to the target position.
     pub partials: Option<DelayPartials>,
@@ -196,7 +196,7 @@ pub enum Link<'a> {
 }
 
 /// Media and antenna terms of one leg of a link, as frequency shifts [Hz] of the RECEIVED signal
-/// (`-f d(delay)/dt`, dispersive terms with the phase sign). `None` = not modelled.
+/// (`-f d(delay)/dt`, dispersive terms with the phase sign). `None` = not modeled.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LegTerms {
     /// Carrier frequency of this leg at the station [Hz].
@@ -209,7 +209,7 @@ pub struct LegTerms {
     pub troposphere: Option<f64>,
     pub ionosphere: Option<f64>,
     pub solar_plasma: Option<f64>,
-    /// Antenna axis offset: the phase centre moves along the line of sight as the antenna tracks
+    /// Antenna axis offset: the phase center moves along the line of sight as the antenna tracks
     /// (2 mHz at X band for a 1.5 m offset). `None` without a mount type and offset on record.
     pub axis_offset: Option<f64>,
     /// Light time of the leg [s].
@@ -217,7 +217,7 @@ pub struct LegTerms {
 }
 
 impl LegTerms {
-    /// Sum of the modelled media and antenna terms [Hz].
+    /// Sum of the modeled media and antenna terms [Hz].
     pub fn total(&self) -> f64 {
         self.troposphere.unwrap_or(0.0)
             + self.ionosphere.unwrap_or(0.0)
@@ -260,7 +260,7 @@ pub struct Pointing {
     /// Apparent direction on the GCRS axes: astrometric plus annual and diurnal aberration.
     pub ra_apparent: f64,
     pub dec_apparent: f64,
-    /// Vacuum azimuth and elevation [rad] of the apparent direction (NaN at the geocentre).
+    /// Vacuum azimuth and elevation [rad] of the apparent direction (NaN at the geocenter).
     pub az: f64,
     pub el: f64,
     /// Tropospheric bending [rad]: the antenna points at `el + refraction`. `None` unless asked
@@ -299,7 +299,7 @@ impl Context {
         Terrestrial::new(obs.ground(), self.eph.as_ref(), &self.opts).with_clock(clock)
     }
 
-    /// Direction-dependent terms at one station. `dir` is the aberrated GCRS unit vector towards
+    /// Direction-dependent terms at one station. `dir` is the aberrated GCRS unit vector toward
     /// the source, `ddir` its time derivative (zero when only delays are wanted).
     fn site_media(
         &self,
@@ -381,7 +381,7 @@ impl Context {
             terms.axis_offset = Some(antenna::axis_offset_delay(mount, offset, g.lat, az, el));
             // its rate along the track, for Doppler (central difference over +-1 s: exact to 1e-8)
             // ponytail: the thermal and gravitational deformation rates are left out of Doppler:
-            // millimetres times the elevation rate, < 0.02 mHz at X band
+            // millimeters times the elevation rate, < 0.02 mHz at X band
             let ao = |dt: f64| antenna::axis_offset_delay(mount, offset, g.lat, az + az_rate * dt, el + el_rate * dt);
             out.axis_rate = Some(0.5 * (ao(1.0) - ao(-1.0)));
             // ponytail: the structure temperature is the air temperature of the troposphere source at
@@ -417,7 +417,7 @@ impl Context {
 
     /// The delay `t2 - t1` between two observers for the wavefront of `target` that reaches
     /// `obs1` at `utc`, with every contribution separate. `frequency` [Hz] is needed for the
-    /// dispersive terms (ionosphere, solar plasma); without it they are not modelled.
+    /// dispersive terms (ionosphere, solar plasma); without it they are not modeled.
     pub fn delay(
         &self,
         obs1: &Observer,
@@ -483,7 +483,7 @@ impl Context {
             // the 20 ms between the two arrivals do not matter for directions and media
             let apparent = aberrate(dirs[i], bcrs[i].vel);
             st[i] = self.site_media(obs, utc, apparent, Vec3::default(), frequency)?.terms;
-            if let (Some(f), false) = (frequency, obs.is_geocentre())
+            if let (Some(f), false) = (frequency, obs.is_geocenter())
                 && let Some(tec) = self.plasma_tec(bcrs[i].pos, emitter, dirs[i], tdb)?
             {
                 st[i].solar_plasma = Some(dispersive_delay(tec, f, Observable::Group));
@@ -564,7 +564,7 @@ impl Context {
         let shift = |rate: f64| -carrier * rate * scale;
         let opts = self.config.media.iono_options();
         let solar_plasma = match &self.plasma {
-            Some(model) if !obs.is_geocentre() => {
+            Some(model) if !obs.is_geocenter() => {
                 let sun = self.eph.state(Body::SUN, t_station)?;
                 let (_, tec_rate) = doppio_media::solar_plasma_rate(model, station, craft, sun)?;
                 Some(shift(dispersive_delay(tec_rate, carrier, Observable::Phase)))
@@ -586,11 +586,11 @@ impl Context {
     }
 
     /// Predicted received frequency of `target` at `rx` for reception at `utc` on the receiver's
-    /// clock: instantaneous (`count = None`) or the mean over the count interval centred on `utc`.
+    /// clock: instantaneous (`count = None`) or the mean over the count interval centered on `utc`.
     /// Closed-loop receivers (DSN ODF, ESA IFMS) deliver count means; PRIDE frequency detections
     /// are instantaneous values at their time tag (a phase polynomial evaluated at mid-window:
     /// measured on GR035, docs/verification/gr035_doppler.md), so they take `count = None`.
-    /// Media terms are evaluated at mid-count. The receiver may be the geocentre, which has no media
+    /// Media terms are evaluated at mid-count. The receiver may be the geocenter, which has no media
     /// (the transmitter of a two- or three-way link is a ground station). Fails for a far-field source.
     pub fn doppler(
         &self,
@@ -640,8 +640,8 @@ impl Context {
             Link::TwoWay { uplink, turnaround } => (rx, uplink, turnaround),
             Link::ThreeWay { tx, uplink, turnaround } => (tx, uplink, turnaround),
         };
-        // the geocentre can receive (no media there: the frequency a correlator's phase centre sees)
-        if tx.is_geocentre() {
+        // the geocenter can receive (no media there: the frequency a correlator's phase center sees)
+        if tx.is_geocenter() {
             return Err(Error::Other(format!("2/3-way Doppler of {name} needs a ground station that transmits")));
         }
         let transmitter = self.terrestrial(tx);
@@ -678,7 +678,7 @@ impl Context {
             Target::Source { k, .. } => point_at_source(*k, &station, tt)?,
         };
         let m = self.site_media(obs, utc, p.apparent, Vec3::default(), None)?;
-        if refraction && self.tropo.is_none() && !obs.is_geocentre() {
+        if refraction && self.tropo.is_none() && !obs.is_geocenter() {
             return Err(Error::Missing(
                 "surface meteorology for refraction: set [media] troposphere to vmf3 or gpt3".into(),
             ));

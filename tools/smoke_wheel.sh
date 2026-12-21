@@ -18,7 +18,7 @@ cd "$venv"                                   # not the repository: the import mu
 test "$(bin/doppio --version)" = "doppio $version"
 test "$(bin/crema --version)" = "crema $version"
 bin/crema --help > /dev/null
-# a bundled catalogue comes out of the installed program: empty store, no network
+# a bundled catalog comes out of the installed program: empty store, no network
 DOPPIO_DATA="$tmp/store" DOPPIO_OFFLINE=1 bin/doppio -q data fetch gpt3 > /dev/null
 test -s "$tmp/store/vmf3/gpt3_5.grd"
 bin/python - "$root" "$version" <<'EOF'

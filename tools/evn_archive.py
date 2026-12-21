@@ -191,7 +191,7 @@ def integration(hdus, first):
         "utc": utc.isoformat(timespec="microseconds") + "Z",
         "mjd_utc": mjd,
         "integration_s": round(float(uv["INTTIM"][0]), 9),
-        "polarisation": "RR",
+        "polarization": "RR",
         "band_one_based": band + 1,
         "channel_one_based": chan + 1,
         "channel_width_hz": float(f["CH_WIDTH"][band]),
@@ -233,7 +233,7 @@ def measure(hdus, spectra=None):
 def summarize(reports):
     base = reports[0]
     for report in reports[1:]:
-        for key in ("source", "polarisation", "band_one_based", "channel_width_hz", "integration_s"):
+        for key in ("source", "polarization", "band_one_based", "channel_width_hz", "integration_s"):
             require(report[key] == base[key], f"changed {key}")
         require(list(report["products"]) == list(base["products"]), "changed station order")
         delta = (report["channel_one_based"] - base["channel_one_based"]) * base["channel_width_hz"]
@@ -244,7 +244,7 @@ def summarize(reports):
     return {
         "url": URL,
         "source": base["source"],
-        "polarisation": base["polarisation"],
+        "polarization": base["polarization"],
         "band_one_based": base["band_one_based"],
         "channel_width_hz": base["channel_width_hz"],
         "integration_s": base["integration_s"],
@@ -279,7 +279,7 @@ def series(cache, offline, spectra=None):
     return report
 
 
-# The target catalogue indexes correlated sources, while many tracking projects
+# The target catalog indexes correlated sources, while many tracking projects
 # distribute just their calibrators. Keep both types of evidence separate.
 CANDIDATES = Path(__file__).resolve().parents[1] / "docs" / "evn" / "candidates.json"
 TAP = "https://evn-vo.jive.eu/tap/sync?" + urlencode(
@@ -316,7 +316,7 @@ def discover(projects, archive, targets):
     codes = {r["code"] for r in projects}
     families = {r["series"] for r in projects}
     rows = list(csv.DictReader(io.StringIO(targets)))
-    require(0 < len(rows) < 100000, "missing or truncated TAP catalogue")
+    require(0 < len(rows) < 100000, "missing or truncated TAP catalog")
     matches = {}
     for row in rows:
         target = row["target_name"]
@@ -376,7 +376,7 @@ def main():
     sample.add_argument("--cache", type=Path, help="read or save raw byte ranges here")
     sample.add_argument("--offline", action="store_true", help="require cached ranges")
     sample.add_argument("--spectra", type=Path, help="new directory for six .npy spectra")
-    commands.add_parser("search", help="search the EVN index and TAP source catalogue")
+    commands.add_parser("search", help="search the EVN index and TAP source catalog")
     sources = commands.add_parser("sources", help="inspect public FITS source and array tables")
     sources.add_argument("code", type=str.upper, help="observation code, e.g. RM012C")
     sources.add_argument("--product", help="specific public IDI filename, e.g. rm012c_3_1.IDI44")

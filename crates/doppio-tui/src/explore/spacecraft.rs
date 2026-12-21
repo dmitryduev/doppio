@@ -111,7 +111,7 @@ fn beyond(e: &Explore, c: &CraftTrack, width: u16) -> Vec<Line<'static>> {
     let Some(what) = extrapolated(e, c) else { return vec![] };
     let loud = Style::new().fg(theme::BG).bg(theme::HOT).add_modifier(Modifier::BOLD);
     let mut lines = prose(&what, width, loud);
-    let rest = "No manoeuvre, fly-by or perturbation since then: a guess at where it is, not an ephemeris. Every \
+    let rest = "No maneuver, flyby or perturbation since then: a guess at where it is, not an ephemeris. Every \
                 number below stands on it.";
     lines.extend(prose(rest, width, theme::fg(theme::HOT)));
     lines
@@ -142,7 +142,7 @@ fn fresh(c: &CraftTrack, width: u16) -> Vec<Line<'static>> {
     if let Some(m) = &f.moved {
         let was = if m.was.is_empty() { String::new() } else { format!(" (it was of {})", m.was) };
         let text = format!(
-            "fetched again {}{was}: that moved it {:.3} km, {:.4}″ from the geocentre, at {} UTC",
+            "fetched again {}{was}: that moved it {:.3} km, {:.4}″ from the geocenter, at {} UTC",
             when(m.fetched_unix),
             m.km,
             m.arcsec,
@@ -220,7 +220,7 @@ fn card(e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
             let (up, down) = k.split_at(k.len() / 2);
             format!("{}↑{}↓ {}/{}", up.to_uppercase(), down.to_uppercase(), r[0], r[1])
         };
-        lines.extend(kv("turn-around", &sc.turnaround.iter().map(ratio).collect::<Vec<_>>().join(" · "), w));
+        lines.extend(kv("turnaround", &sc.turnaround.iter().map(ratio).collect::<Vec<_>>().join(" · "), w));
     }
     lines.extend(kv("ephemeris", &sc.ephemeris.join(", "), w));
 
@@ -237,7 +237,7 @@ fn card(e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
                 lines.extend(kv("Horizons", &format!("has {first} → {last}"), w));
             }
             lines.push(Line::raw(""));
-            lines.extend(prose(&format!("from the geocentre at {} UTC", utc_string(e.clock)), w, theme::muted()));
+            lines.extend(prose(&format!("from the geocenter at {} UTC", utc_string(e.clock)), w, theme::muted()));
             match t.live(e.clock) {
                 Some(l) => {
                     let time = match l.light_time {
@@ -293,7 +293,7 @@ fn scale_bar(buf: &mut Buffer, inner: Rect, fr: &Frame2, room: f64, unit: (f64, 
     put(buf, inner, cells as i32 + 2, i32::from(inner.height) - 1, &label, theme::muted());
 }
 
-/// Mean radii of the bodies of the solar-system view [m], for discs to scale where the view is close enough
+/// Mean radii of the bodies of the solar-system view [m], for disks to scale where the view is close enough
 /// (IAU WGCCRE 2015; the Sun: the IAU 2015 nominal radius).
 const RADII: [(&str, f64); 10] = [
     ("Sun", 6.957e8),
@@ -322,7 +322,7 @@ fn the(body: &str) -> String {
     if matches!(body, "Sun" | "Moon" | "Earth") { format!("the {body}") } else { body.to_string() }
 }
 
-/// A length [m] in a caption: au, or kilometres close to a body.
+/// A length [m] in a caption: au, or kilometers close to a body.
 fn reach(m: f64) -> String {
     if m >= 0.02 * AU { format!("{} au", digits(m / AU)) } else { format!("{} km", digits(m / 1e3)) }
 }
@@ -359,7 +359,7 @@ fn clip(a: (f64, f64), b: (f64, f64), w: f64, h: f64) -> Option<((f64, f64), (f6
 }
 
 /// The solar-system view at the clock: where things are from the Sun (ecliptic axes [m]), what the view is
-/// centred on and which step of its zoom it is at.
+/// centered on and which step of its zoom it is at.
 struct Solar<'a> {
     track: &'a Track,
     craft: Option<&'a CraftTrack>,
@@ -420,7 +420,7 @@ pub(super) fn solar_zoom(e: &Explore) -> usize {
     solar_frame(e).map_or(e.zoom[0][1], |s| s.zoom)
 }
 
-/// What `c` centres the solar-system view on next: the Sun, the Earth, the spacecraft, the body it orbits.
+/// What `c` centers the solar-system view on next: the Sun, the Earth, the spacecraft, the body it orbits.
 pub(super) fn next_origin(e: &Explore) -> Origin {
     let s = solar_frame(e);
     let seen = s.as_ref().is_some_and(|s| s.seen().is_some());
@@ -434,7 +434,7 @@ pub(super) fn next_origin(e: &Explore) -> Origin {
 }
 
 /// The solar system from the ecliptic north at any scale: the planets and their orbits as they come into view,
-/// distance rings about the centre with what light needs to cross them, the other spacecraft of the library, and
+/// distance rings about the center with what light needs to cross them, the other spacecraft of the library, and
 /// the selected one with the path it flies in the days loaded, the two-body orbit through its state, and the line
 /// of sight from the Earth with its length and light time.
 fn solar(app: &App, e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
@@ -444,7 +444,7 @@ fn solar(app: &App, e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) 
         return message(buf, inner, positions(e, sc).err().unwrap_or_default());
     };
     let (t, x, half) = (s.track, s.x, solar_half(s.zoom));
-    let centre = match e.origin {
+    let center = match e.origin {
         Origin::Sun => the("Sun"),
         Origin::Earth => the("Earth"),
         Origin::Craft => sc.slug.to_uppercase(),
@@ -453,7 +453,7 @@ fn solar(app: &App, e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) 
     let fitted = if e.fit { " · fit" } else { "" };
     // (a narrow panel does without the point of view)
     let room = usize::from(area.width.saturating_sub(4));
-    let scale = format!("±{} about {centre}{fitted} ", reach(half));
+    let scale = format!("±{} about {center}{fitted} ", reach(half));
     let title =
         [" solar system from the ecliptic north · ", " solar system · ", " "].map(|head| format!("{head}{scale}"));
     let title = title.iter().find(|t| t.chars().count() <= room).unwrap_or(&title[2]);
@@ -469,7 +469,7 @@ fn solar(app: &App, e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) 
     // what is written on the picture: (rank, cell, glyph, text, style), placed in order of rank
     let mut tags: Vec<Tag> = vec![];
 
-    // distance rings about the centre
+    // distance rings about the center
     let (ox, oy) = fr.to(0.0, 0.0);
     let (per, name) = if half < 0.02 * AU { (1e3, "km") } else { (AU, "au") };
     let round = 10_f64.powf((half / 2.2 / per).log10().floor());
@@ -517,10 +517,10 @@ fn solar(app: &App, e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) 
         let color = if moon { theme::FOAM } else { body_color(b.name) };
         let radius = RADII.iter().find(|r| r.0 == b.name).map_or(0.0, |r| r.1) * fr.scale;
         let d = dots(p);
-        // (a disc to scale is a backdrop: dimmed and thinned, so that what flies in front of it shows)
+        // (a disk to scale is a backdrop: dimmed and thinned, so that what flies in front of it shows)
         let (shade, thin) = if radius > 6.0 { (theme::lerp(color, theme::PANEL, 0.5), 0.3) } else { (color, 1.0) };
         let keep = |dx: f64, dy: f64| thin >= 1.0 || bayer((d.0 + dx) as i64, (d.1 + dy) as i64) < thin;
-        c.disc(d.0, d.1, radius.max(if sun { 2.6 } else { 1.8 }), shade, 6, keep);
+        c.disk(d.0, d.1, radius.max(if sun { 2.6 } else { 1.8 }), shade, 6, keep);
         if on(d) {
             let bold = if b.name == "Earth" { Modifier::BOLD } else { Modifier::empty() };
             let rank = if b.name == "Earth" || b.name == s.about { 2 } else { 4 };
@@ -603,9 +603,9 @@ fn solar(app: &App, e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) 
             let mid = cell(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
             tags.push((3, mid, "", format!("{} · {}", distance(range), light(time)), theme::fg(theme::SIGNAL)));
         }
-        c.disc(to.0, to.1, 2.0, theme::FOAM, 9, |_, _| true);
+        c.disk(to.0, to.1, 2.0, theme::FOAM, 9, |_, _| true);
     }
-    // always marked and labelled: where it is, where it was last known to be, or which way it lies
+    // always marked and labeled: where it is, where it was last known to be, or which way it lies
     let call = sc.slug.to_uppercase();
     let (text, glyph, style) = match (s.here, s.last) {
         (Some(_), _) if guessed => {
@@ -722,12 +722,12 @@ fn sky(e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
         Err(why) => return message(buf, inner, why),
     };
     let Some(live) = t.live(e.clock) else { return };
-    let centre = (live.ra, live.dec);
+    let center = (live.ra, live.dec);
     let mut c = Braille::new(inner);
     let fr = Frame2::fit(&c, 0.0, 0.0, fov.to_radians().sin());
     let (w, h) = c.size();
     let on = |p: (f64, f64)| p.0 >= 0.0 && p.1 >= 0.0 && p.0 < w && p.1 < h;
-    let dot_of = |ra: f64, dec: f64| tangent(ra, dec, centre).map(|(x, y)| fr.to(x, y)).filter(|p| on(*p));
+    let dot_of = |ra: f64, dec: f64| tangent(ra, dec, center).map(|(x, y)| fr.to(x, y)).filter(|p| on(*p));
     let cell = |p: (f64, f64)| ((p.0 / 2.0).floor() as i32, (p.1 / 4.0).floor() as i32);
     let mut marks = Marks::new(inner);
 
@@ -855,7 +855,7 @@ fn sky(e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
 }
 
 /// The path of the spacecraft across the sky of the selected station in the next 24 hours, with rise, transit and
-/// set above the station's elevation limit (the horizon where the catalogue has none).
+/// set above the station's elevation limit (the horizon where the catalog has none).
 fn station_sky(e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
     let Some(site) = e.sites.get(e.site) else { return };
     let inner = panel(buf, area, format!(" {} from {} · the next 24 h ", sc.name, site.name));
@@ -994,7 +994,7 @@ fn uv(e: &Explore, sc: &Spacecraft, buf: &mut Buffer, area: Rect) {
         if let Some((u, v)) = point(a, b, 0) {
             for sign in [1.0, -1.0] {
                 let (px, py) = fr.to(sign * u, sign * v);
-                c.disc(px, py, 1.5, theme::FOAM, 5, |_, _| true);
+                c.disk(px, py, 1.5, theme::FOAM, 5, |_, _| true);
             }
         }
     }

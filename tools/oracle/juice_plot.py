@@ -11,7 +11,7 @@ from matplotlib.ticker import FuncFormatter
 
 
 def plot(folder, report, output):
-    ink, slate, grey = "#132e45", "#456074", "#dfe6eb"
+    ink, slate, gray = "#132e45", "#456074", "#dfe6eb"
     colors = {"Hb": "#0069b1", "Ke": "#dc5323", "Yg": "#009178", "Cd": "#9954bb", "Hh": "#8a6a09"}
     plt.rcParams.update(
         {
@@ -23,7 +23,7 @@ def plot(folder, report, output):
             "axes.spines.top": False,
             "axes.spines.right": False,
             "axes.spines.left": False,
-            "axes.edgecolor": grey,
+            "axes.edgecolor": gray,
             "axes.axisbelow": True,
             "axes.titleweight": "bold",
         }
@@ -47,7 +47,7 @@ def plot(folder, report, output):
         for name, (t, f) in tracks.items():
             # Scatter preserves the actual breaks, including the step and the Ke gap.
             ax.scatter(t / 3600, (f - 8436e6) / 1000, s=1.5, c=colors[name], linewidth=0, label=name)
-        ax.grid(axis="y", color=grey)
+        ax.grid(axis="y", color=gray)
         ax.tick_params(length=0, pad=7)
         ax.xaxis.set_major_formatter(
             FuncFormatter(lambda h, _: f"{round(60 * h) // 60:02}:{round(60 * h) % 60:02}")
@@ -69,7 +69,7 @@ def plot(folder, report, output):
         ax.set_xlabel("Plotted UTC", labelpad=6)
         if not idx:
             ax.set_ylabel("kHz above 8,436 MHz", labelpad=9)
-        lower.grid(axis="x", color=grey)
+        lower.grid(axis="x", color=gray)
         lower.set_title("Held-out intervals   /   Pairwise RMS in Hz", loc="left", pad=14)
         lower.set_xlim(0.15, 18)
         lower.set_xscale("log")
@@ -112,7 +112,7 @@ def plot(folder, report, output):
     fig.text(
         0.04,
         0.043,
-        "Digitized and reanalysed from Molera Calvés et al. (2026), Figs. 6 and 12  /  doi.org/10.5194/angeo-44-1501-2026  /  CC BY 4.0",
+        "Digitized and reanalyzed from Molera Calvés et al. (2026), Figs. 6 and 12  /  doi.org/10.5194/angeo-44-1501-2026  /  CC BY 4.0",
         size=10,
         color=slate,
     )

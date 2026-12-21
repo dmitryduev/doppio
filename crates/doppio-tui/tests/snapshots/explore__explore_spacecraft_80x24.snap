@@ -21,7 +21,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │● Mars Reconnai… NASA ││ bus          1.7 × 1.7 × 1.4 m                       │
 │● Mars Odyssey   NASA ││ antenna      1.6 m high-gain dish                    │
 │● Parker Solar … NASA ││ downlink     X 8420.432 MHz · S 2296.482 MHz         │
-│● Lucy           NASA ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 · X↑S↓      │
+│● Lucy           NASA ││ turnaround   S↑S↓ 240/221 · S↑X↓ 880/221 · X↑S↓      │
 │● Psyche         NASA ││              240/749 · X↑X↓ 880/749                  │
 │● Europa Clipper NASA ││ ephemeris    esa:MEX, horizons:-41                   │
 ╰──────────────────────╯╰──────────────────────────────────────────────────────╯

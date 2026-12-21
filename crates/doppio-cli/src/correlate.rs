@@ -69,7 +69,7 @@ struct Observation {
     vex: PathBuf,
     #[arg(long)]
     scan: String,
-    /// Phase centre, required for a multi-source scan
+    /// Phase center, required for a multi-source scan
     #[arg(long)]
     source: Option<String>,
     /// Geocentric UTC integration start (ISO 8601)
@@ -371,7 +371,7 @@ pub fn run_fx(global: &Global, a: &Fx) -> Result<u8> {
     let (mut p, mut backend): (Prepared, Box<dyn fx::Backend>) = if let Some(_device) = a.cuda {
         #[cfg(feature = "cuda")]
         {
-            // Index recordings while the calling thread initialises CUDA and compiles the kernels.
+            // Index recordings while the calling thread initializes CUDA and compiles the kernels.
             let (p, gpu) = std::thread::scope(|scope| -> Result<_> {
                 let input = std::thread::Builder::new().spawn_scoped(scope, || prepare(global, o))?;
                 let gpu = doppio_fringe::cuda::Cuda::new(fft, ns, _device);

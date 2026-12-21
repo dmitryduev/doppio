@@ -1,6 +1,6 @@
 //! The result classes: frozen Python objects with one read-only attribute per contribution, and the
-//! same numbers as columns of the vectorised calls. Each class is declared once (`record!`), so
-//! the attributes of a scalar result and the keys of a vectorised one cannot drift apart.
+//! same numbers as columns of the vectorized calls. Each class is declared once (`record!`), so
+//! the attributes of a scalar result and the keys of a vectorized one cannot drift apart.
 
 use std::collections::BTreeMap;
 
@@ -10,7 +10,7 @@ use pyo3::prelude::*;
 
 use crate::mjd_sec;
 
-/// What a field of a result class contributes to `repr()` and to the vectorised calls.
+/// What a field of a result class contributes to `repr()` and to the vectorized calls.
 pub trait Field {
     fn repr(&self) -> String;
     /// Names of the float columns this field becomes (`prefix` is its attribute path), in the
@@ -31,7 +31,7 @@ impl Field for f64 {
     }
 }
 
-/// `None` (not modelled) is NaN in a column.
+/// `None` (not modeled) is NaN in a column.
 impl<T: Field> Field for Option<T> {
     fn repr(&self) -> String {
         self.as_ref().map_or("None".into(), T::repr)
@@ -112,10 +112,10 @@ macro_rules! record {
 
 record! {
     /// Per-station terms of a delay: arrival-time increments [s] at that station. `None` = not
-    /// modelled (counts as zero in the baseline sums).
+    /// modeled (counts as zero in the baseline sums).
     StationTerms {
         /// Azimuth (from north through east) and elevation [rad] of the aberrated vacuum direction;
-        /// NaN at the geocentre.
+        /// NaN at the geocenter.
         az: f64,
         el: f64,
         /// Slant tropospheric delay and its parts (`hydrostatic + wet + gradient`).
@@ -312,7 +312,7 @@ record! {
 
 record! {
     /// Media and antenna terms of one leg of a Doppler link, as shifts [Hz] of the RECEIVED frequency
-    /// (dispersive terms with the phase sign). `None` = not modelled.
+    /// (dispersive terms with the phase sign). `None` = not modeled.
     LegTerms {
         /// Carrier frequency of this leg at the station [Hz].
         carrier: f64,
@@ -324,9 +324,9 @@ record! {
         troposphere: Option<f64>,
         ionosphere: Option<f64>,
         solar_plasma: Option<f64>,
-        /// Antenna axis offset: the phase centre moves along the line of sight as the antenna tracks.
+        /// Antenna axis offset: the phase center moves along the line of sight as the antenna tracks.
         axis_offset: Option<f64>,
-        /// Sum of the modelled media and antenna terms [Hz].
+        /// Sum of the modeled media and antenna terms [Hz].
         total: f64,
         /// Light time of the leg [s].
         light_time: f64,
@@ -410,7 +410,7 @@ record! {
         /// Apparent direction on the GCRS axes (annual and diurnal aberration added).
         ra_apparent: f64,
         dec_apparent: f64,
-        /// Vacuum azimuth and elevation of the apparent direction (NaN at the geocentre).
+        /// Vacuum azimuth and elevation of the apparent direction (NaN at the geocenter).
         az: f64,
         el: f64,
         /// Tropospheric bending: the antenna points at `el + refraction`. `None` unless asked for,

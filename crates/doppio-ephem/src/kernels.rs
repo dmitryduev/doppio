@@ -10,28 +10,28 @@ use crate::gm::{GM_DE440_TPC, parse_gm};
 use crate::spk::Spk;
 
 /// NAIF ids of the time-ephemeris segment of `de440t.bsp`/`de430t.bsp`/INPOP/EPM kernels:
-/// "state" of 1000000001 relative to 1000000000 whose x component is TT - TDB (s) at the geocentre.
+/// "state" of 1000000001 relative to 1000000000 whose x component is TT - TDB (s) at the geocenter.
 const TIME_EPHEMERIS: Body = Body(1_000_000_001);
 const TIME_EPHEMERIS_CENTER: Body = Body(1_000_000_000);
 
-/// Behaviour switches of a [`Kernels`] pool. The defaults are the correct physics.
+/// Behavior switches of a [`Kernels`] pool. The defaults are the correct physics.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct KernelOptions {
-    /// Accept (a) segments of spacecraft/small bodies centred directly on the solar-system
-    /// barycentre and (b) more than one loaded file defining SSB-centred planetary segments.
-    /// Off by default: barycentres of different DE versions differ by ~117 km (DE440 vs
-    /// DE405/421/430), i.e. 27-100 mas of geocentric direction for Mars/Venus, so an SSB-centred
+    /// Accept (a) segments of spacecraft/small bodies centered directly on the solar-system
+    /// barycenter and (b) more than one loaded file defining SSB-centered planetary segments.
+    /// Off by default: barycenters of different DE versions differ by ~117 km (DE440 vs
+    /// DE405/421/430), i.e. 27-100 mas of geocentric direction for Mars/Venus, so an SSB-centered
     /// orbit is only meaningful together with the ephemeris it was produced with.
     pub allow_ssb_mixing: bool,
     /// Legacy pypride defect: `pleph` received the TDB Julian date as ONE double
     /// (vintflib.f:11838-11839 `ET2(1)=ET; ET2(2)=0`, every call site e.g. vintlib.py:1072-1091),
-    /// quantising the epoch to 40 us. Effect: up to ~0.6 m (0.35 m rms) white noise on the Earth's
+    /// quantizing the epoch to 40 us. Effect: up to ~0.6 m (0.35 m rms) white noise on the Earth's
     /// barycentric position, 1-2 ns on one-way light times.
     pub legacy_single_f64_jd: bool,
     /// Legacy pypride defect: planetocentric ESOC orbits were attached to `pleph(jd, planet, 12)`,
-    /// which is the planetary-system barycentre for Mars..Pluto (vintlib.py:1076-1084). With this
-    /// switch a planet centre x99 that has no segment in the pool is taken to coincide with
-    /// barycentre x. Effect for Mars (499 vs 4): 0.10-0.21 m and up to 39 um/s, dominated by Phobos'
+    /// which is the planetary-system barycenter for Mars..Pluto (vintlib.py:1076-1084). With this
+    /// switch a planet center x99 that has no segment in the pool is taken to coincide with
+    /// barycenter x. Effect for Mars (499 vs 4): 0.10-0.21 m and up to 39 um/s, dominated by Phobos'
     /// 7.65 h period (+-2.2 mHz in two-way X-band Doppler); zero for Mercury and Venus; 100s of km
     /// for Jupiter/Saturn.
     pub legacy_planet_center_is_barycenter: bool,
@@ -75,8 +75,8 @@ impl Kernels {
     }
 
     /// Load only the segments of the listed targets from an SPK file. Use it for satellite kernels
-    /// (MAR097, mar099, jup365...) that also carry a copy of Sun/Earth/barycentre segments from
-    /// some DE: take the planet centre and moons from them, never a second set of barycentres.
+    /// (MAR097, mar099, jup365...) that also carry a copy of Sun/Earth/barycenter segments from
+    /// some DE: take the planet center and moons from them, never a second set of barycenters.
     pub fn load_targets(&mut self, path: impl AsRef<Path>, targets: &[Body]) -> Result<()> {
         let mut spk = Spk::open(path)?;
         spk.retain(|s| targets.contains(&s.target));
@@ -119,7 +119,7 @@ impl Kernels {
     /// chaining segments through their common ancestor (no light-time or aberration corrections).
     pub fn state(&self, target: Body, center: Body, tdb: Epoch<Tdb>) -> Result<State> {
         let tdb = if self.options.legacy_single_f64_jd { single_f64_jd(tdb) } else { tdb };
-        // Two chains climb towards the SSB, from the target and from the centre, one link at a time
+        // Two chains climb toward the SSB, from the target and from the center, one link at a time
         // and alternately, until one reaches a node the other has visited. Each entry is (node, state
         // of the chain's origin relative to that node). A chain that cannot climb (no segment) is
         // parked: the other one may still reach it.
@@ -161,13 +161,13 @@ impl Kernels {
         }
     }
 
-    /// One link of a chain: the centre of the segment in force for `body` and the state relative to it.
+    /// One link of a chain: the center of the segment in force for `body` and the state relative to it.
     fn parent(&self, body: Body, tdb: Epoch<Tdb>) -> Result<(Body, State)> {
         for spk in self.spks.iter().rev() {
             if let Some((center, state)) = spk.state(body, tdb)? {
                 if center == Body::SSB && !is_planetary(body) && !self.options.allow_ssb_mixing {
                     return Err(Error::Other(format!(
-                        "{}: {body} is given relative to the solar-system barycentre; barycentres of different \
+                        "{}: {body} is given relative to the solar-system barycenter; barycenters of different \
                          planetary ephemerides differ by ~100 km, so this is refused unless allow_ssb_mixing is set",
                         spk.name()
                     )));
@@ -186,7 +186,7 @@ impl Kernels {
         }
     }
 
-    /// TT - TDB (s) at the geocentre from a loaded time-ephemeris segment (e.g. `de440t.bsp`),
+    /// TT - TDB (s) at the geocenter from a loaded time-ephemeris segment (e.g. `de440t.bsp`),
     /// evaluated at `tdb`; `None` if no loaded kernel has such a segment covering the epoch.
     pub fn tt_minus_tdb_kernel(&self, tdb: Epoch<Tdb>) -> Result<Option<f64>> {
         for spk in self.spks.iter().rev() {

@@ -63,7 +63,7 @@ fn named_and_legacy_headers_and_repeated_slices() {
         let first = r.next_block().unwrap().unwrap();
         assert_eq!(first.uvw[0].station, 2);
         assert_eq!(first.uvw[0].source, (layout >= 92).then_some(1));
-        assert_eq!(first.uvw[0].metres, [-2., 3., 1.5]);
+        assert_eq!(first.uvw[0].meters, [-2., 3., 1.5]);
         let stat = &first.statistics[0];
         assert_eq!((stat.station, stat.frequency, stat.sideband, stat.pol), (2, 3, Upper, L));
         assert_eq!(stat.levels, [5, 10, 12, 8]);

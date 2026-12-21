@@ -1,5 +1,5 @@
-//! Zonal-tide variations of UT1 (periods 5 days to 18.6 years), used to regularise UT1 before the
-//! daily series is interpolated (UT1R = UT1 - zonal tides) and restored afterwards.
+//! Zonal-tide variations of UT1 (periods 5 days to 18.6 years), used to regularize UT1 before the
+//! daily series is interpolated (UT1R = UT1 - zonal tides) and restored afterward.
 //!
 //! Model: IERS Conventions (2010) Table 8.1 (Yoder et al. 1981 elastic body tide, Wahr & Bergen
 //! 1986 anelasticity, Kantha et al. 1998 ocean tides), 62 terms. Derived from the IERS Conventions

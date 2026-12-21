@@ -1,6 +1,6 @@
 //! `doppio`: the command line of the doppio pipeline. VEX in; delays, Doppler, pointings, uvw
 //! (Parquet, JSON Lines or a table) and SFXC delay tables out; plus the data store, the
-//! catalogues and the legacy-defect registry.
+//! catalogs and the legacy-defect registry.
 //!
 //! Conventions: results on stdout, notes and progress on stderr (progress only on a terminal);
 //! `--json` switches every command to machine output; exit codes are in [`EXIT_CODES`].
@@ -237,7 +237,7 @@ fn hint(e: &anyhow::Error) -> Option<&'static str> {
              the store holds",
         ),
         Error::Missing(m) if m.starts_with("station") => Some(
-            "`doppio info station` lists the catalogue; in the configuration, map another name with \
+            "`doppio info station` lists the catalog; in the configuration, map another name with \
              [stations.aliases], add coordinates with [[stations.override]] or read a station kernel with \
              [stations] kernels",
         ),

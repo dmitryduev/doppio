@@ -4,14 +4,14 @@
 //! | table | read |
 //! |---|---|
 //! | `ARRAY_GEOMETRY` (else `ANTENNA`) | antenna names and numbers, ITRF positions, mount, axis offset |
-//! | `SOURCE` | names and coordinates of the phase centres |
-//! | `FREQUENCY` | the bands of the one frequency set-up |
+//! | `SOURCE` | names and coordinates of the phase centers |
+//! | `FREQUENCY` | the bands of the one frequency setup |
 //! | `INTERFEROMETER_MODEL` | the delay polynomials `GDELAY_1` the correlator applied |
 //! | `MODEL_COMPS` | their parts at the start of each interval: `GDELAY`, `ATMOS`, `CLOCK_1`, `DCLOCK_1` |
-//! | `UV_DATA` | visibilities and weights of one polarisation product, baseline, source, time |
+//! | `UV_DATA` | visibilities and weights of one polarization product, baseline, source, time |
 //!
 //! [`Idi::read`] takes the small tables into memory and notes where the visibilities are;
-//! [`Idi::visibilities`] streams them (a file is gigabytes) and keeps one polarisation product of
+//! [`Idi::visibilities`] streams them (a file is gigabytes) and keeps one polarization product of
 //! the rows the caller wants. [`write`] is the other direction for the same tables: what the tests
 //! make their files with.
 //!
@@ -36,7 +36,7 @@ pub struct Idi {
     pub obscode: String,
     /// 0 h UTC of the reference date.
     pub rdate: Epoch<Utc>,
-    /// Stokes codes of the polarisation products, in file order (-1 RR, -2 LL, -3 RL, -4 LR,
+    /// Stokes codes of the polarization products, in file order (-1 RR, -2 LL, -3 RL, -4 LR,
     /// -5 XX, -6 YY, -7 XY, -8 YX).
     pub stokes: Vec<i32>,
     /// Channels per band.
@@ -49,7 +49,7 @@ pub struct Idi {
     uv: Vec<UvTable>,
 }
 
-/// One band of the frequency set-up.
+/// One band of the frequency setup.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Band {
     /// Frequency of the first stored channel [Hz].
@@ -115,7 +115,7 @@ pub struct ModelComps {
     pub clock_rate: f64,
 }
 
-/// Visibilities of one polarisation product, in file order.
+/// Visibilities of one polarization product, in file order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Visibilities {
     /// Stokes code of the product.
@@ -404,7 +404,7 @@ impl Idi {
         let h = &first.header;
         let (n_stokes, n_band, n_chan) = (h.count("NO_STKD")?, h.count("NO_BAND")?, h.count("NO_CHAN")?);
         let stk1 = h.float("STK_1")? as i32;
-        // codes run downwards from STK_1 for circular and linear feeds, upwards for I, Q, U, V
+        // codes run downward from STK_1 for circular and linear feeds, upward for I, Q, U, V
         let stokes = (0..n_stokes as i32).map(|i| if stk1 < 0 { stk1 - i } else { stk1 + i }).collect();
         let date = h.text("RDATE")?;
         let mut ymd = date.splitn(3, '-').map(|p| p.trim().parse::<u32>().ok());
@@ -416,8 +416,8 @@ impl Idi {
 
         let t = need("FREQUENCY")?;
         if t.rows != 1 {
-            // ponytail: one frequency set-up. With more, the bands of a row follow its FREQID.
-            return Err(bad(format!("{} frequency set-ups in FREQUENCY, and one is read", t.rows)));
+            // ponytail: one frequency setup. With more, the bands of a row follow its FREQID.
+            return Err(bad(format!("{} frequency setups in FREQUENCY, and one is read", t.rows)));
         }
         let rows = t.load(&mut r)?;
         let (off, wid, tot, side) = (
@@ -586,7 +586,7 @@ impl Idi {
         self.uv.iter().map(|u| u.table.rows).sum()
     }
 
-    /// Read polarisation product `stokes` (an index into [`Idi::stokes`]) of the rows that `keep`
+    /// Read polarization product `stokes` (an index into [`Idi::stokes`]) of the rows that `keep`
     /// wants: it is asked with the two antenna numbers and the source id of each row.
     pub fn visibilities<R: Read + Seek>(
         &self,
@@ -595,7 +595,7 @@ impl Idi {
         mut keep: impl FnMut(i32, i32, i32) -> bool,
     ) -> Result<Visibilities> {
         let (n_band, n_chan, n_stokes) = (self.bands.len(), self.n_chan, self.stokes.len());
-        let code = *self.stokes.get(stokes).ok_or_else(|| bad(format!("no polarisation product {stokes}")))?;
+        let code = *self.stokes.get(stokes).ok_or_else(|| bad(format!("no polarization product {stokes}")))?;
         let mut out = Visibilities {
             stokes: code,
             n_band,
@@ -687,7 +687,7 @@ fn put_header(out: &mut Vec<u8>, cards: &[(String, String)]) {
     out.resize(len, b' ');
 }
 
-/// A FITS-IDI file of the tables this module reads, with `vis` as its only polarisation product.
+/// A FITS-IDI file of the tables this module reads, with `vis` as its only polarization product.
 /// Doubles are written with 17 significant digits, so that [`Idi::read`] gives `idi` back.
 pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
     let num = |x: f64| format!("{x:.16E}");
@@ -904,7 +904,7 @@ mod tests {
         assert_eq!(read, idi);
     }
 
-    /// A file as a correlator writes it: four polarisation products, a third complex component, the
+    /// A file as a correlator writes it: four polarization products, a third complex component, the
     /// Stokes axis before the complex one, a scale, a reference pixel, columns nobody reads.
     #[test]
     fn reads_a_general_data_matrix() {

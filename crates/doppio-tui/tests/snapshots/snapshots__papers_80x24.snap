@@ -2,7 +2,7 @@
 source: crates/doppio-tui/tests/snapshots.rs
 expression: "export::text(&export::frame(&app, w, h))"
 ---
- crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+ crema   DEMO   1  2  3  4  5  6  7  8  9     GR035 · Mars Express Phobos flyby
 ╭ GR035, 2013-12-28/29, Mars Express; Duev et al. 2016, A&A 593, A34, Fig. 14 ─╮
 │ N ↑  E ←     ⠁              measured − a priori, mas · 01:00–14:30 UTC       │
 │       ⢀ ⠐  ⠁ ⠉  ⠂ ⠠         Fig. 14, digitized        RA·cδ   Dec            │
@@ -19,10 +19,10 @@ expression: "export::text(&export::frame(&app, w, h))"
 │        ⠁ ⠄ ⢀ ⠁⡂⣞⣿⣻⠃⠣⠁       ◇ iono at the group sign  +0.44 -0.24            │
 │              ⠁ ⡀⠅mas · ±1.7   no ionosphere at all    +0.25 -0.21            │
 │ The (-0.50, -1.16) mas of Fig. 14 are reproduced to (+0.06, -0.19) by two a  │
-│ priori inputs, not by a delay-model bug: the DE405 ephemeris and the         │
-│ catalogue position of the phase calibrator. That holds IF the ionosphere did │
-│ no harm in the original correlation: applied at the group sign, pypride's    │
-│ default, (+0.44, -0.24) are left; with DE421 instead of DE405, (-0.81,       │
+│ priori inputs, not by a delay-model bug: the DE405 ephemeris and the catalog │
+│ position of the phase calibrator. That holds IF the ionosphere did no harm   │
+│ in the original correlation: applied at the group sign, pypride's default,   │
+│ (+0.44, -0.24) are left; with DE421 instead of DE405, (-0.81, -0.94). That   │
 │ source: docs/verification/gr035_offsets.json, fig14_digitized.csv · against… │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━━━●───────── z paper  ? help  q quit

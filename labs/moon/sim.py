@@ -1,8 +1,8 @@
-"""Sensitivity, truth models, simulated visibilities, regularised maximum-likelihood imaging and the
+"""Sensitivity, truth models, simulated visibilities, regularized maximum-likelihood imaging and the
 double-versus-single test for an Earth array with one lunar element. Plain functions.
 
 The imager follows labs/jets/jets.py (image = theta^2, separable direct Fourier transform, l1 + total
-squared variation, L-BFGS); jets.forward, jets.regularisers, jets.ncc and jets.device are imported from there.
+squared variation, L-BFGS); jets.forward, jets.regularizers, jets.ncc and jets.device are imported from there.
 What is different here: the grid (microarcseconds, scaled with wavelength) and the likelihood of the lunar
 baselines, in which the phase of the lunar antenna is unknown in every integration (see rml()).
 
@@ -26,7 +26,7 @@ SNR_DET = 7.0                   # fringe detection threshold for the lunar anten
 TB_CONST = 1.2238e12            # K: T_b = TB_CONST * S[Jy] / (nu[GHz]^2 * FWHM[mas]^2), circular Gaussian
 N = 256                         # image side, pixels
 PIX0 = 5.0                      # pixel in microarcseconds at 8.4 GHz; scales as 8.4/nu
-FREQS = {8.4: 8.419, 15: 15.363, 22: 22.236, 43: 43.124}     # GHz, VLBA band centres
+FREQS = {8.4: 8.419, 15: 15.363, 22: 22.236, 43: 43.124}     # GHz, VLBA band centers
 # zenith SEFD, Jy. VLBA: NRAO OSS 2027A table 5.1. EVN: EVN status table II (3.6, 1.3, 0.7 cm), 29 April 2024.
 SEFD = {**{k: {8.4: 327, 15: 543, 22: 640, 43: 1181} for k in geom.VLBA},
         "EF": {8.4: 20, 22: 70, 43: 200}, "MC": {8.4: 320, 22: 700}, "NT": {8.4: 840, 22: 800, 43: 900},
@@ -37,7 +37,7 @@ SEFD = {**{k: {8.4: 327, 15: 543, 22: 640, 43: 1181} for k in geom.VLBA},
 # tb_max / 2; the outer two are fixed. Everything angular scales as 8.4/nu (self-absorbed conical jet: flat
 # spectrum, constant T_b), so in units of the fringe spacing the source is the same at every frequency.
 TRUTH = [(0.26, 1.0, 0.0, 0.0), (0.13, 0.5, -39.0, -22.5), (0.40, 2e12, -139.0, -80.0), (0.60, 3e11, -330.0, -130.0)]
-CENTRE = (-150.0, -60.0)        # uas at 8.4 GHz: centre of the image grid
+CENTER = (-150.0, -60.0)        # uas at 8.4 GHz: center of the image grid
 
 
 def lunar_sefd(dish_m, tsys, eff):
@@ -125,7 +125,7 @@ def month_geometry(source, element, array, freq=None, utc0="2028-03-01T00:00:00"
     g.update(uE=cat(uE), vE=cat(vE), iE=cat(iE).astype(int), jE=cat(jE).astype(int), slotE=cat(sE).astype(int),
              uM=cat(uM), vM=cat(vM), iM=cat(iM).astype(int), slotM=cat(sM).astype(int))
     uc, vc = geom.uv(r_moon, ra, dec)
-    g["bcentre"] = np.hypot(uc, vc)             # geocentre to Moon centre, projected, km
+    g["bcenter"] = np.hypot(uc, vc)             # geocenter to Moon center, projected, km
     g["uc"], g["vc"] = uc, vc
     _GEO[key] = g
     return g
@@ -165,7 +165,7 @@ def simulate(g, freq, array_sefd, moon_sefd, bw_hz, comps, sys_frac=0.01, seed=0
 
 
 def window(d, g, days):
-    """Slot range [a, b) of a `days`-long campaign, placed on the passage: centred on the detected lunar scan
+    """Slot range [a, b) of a `days`-long campaign, placed on the passage: centered on the detected lunar scan
     with the shortest projected baseline and shifted to stay inside the month. That is where the Moon goes
     through the point opposite the source (or through the source) and, for a source near the lunar orbit
     plane, the projected baseline swings through all position angles within a day or two. (The first version
@@ -187,10 +187,10 @@ def window(d, g, days):
 # ---------------------------------------------------------------- imaging
 
 def grid(freq):
-    """Pixel-centre offsets (uas): l_j east (decreasing with j), m_i north; and the pixel (uas)."""
+    """Pixel-center offsets (uas): l_j east (decreasing with j), m_i north; and the pixel (uas)."""
     sc = FREQS[8.4] / FREQS[freq]
     pix = PIX0 * sc
-    return CENTRE[0] * sc + pix * (N // 2 - np.arange(N)), CENTRE[1] * sc + pix * (np.arange(N) - N // 2), pix
+    return CENTER[0] * sc + pix * (N // 2 - np.arange(N)), CENTER[1] * sc + pix * (np.arange(N) - N // 2), pix
 
 
 def dft_matrices(u, v, freq, dev):
@@ -220,7 +220,7 @@ def blur(img, fwhm_pix):
 
 
 def rml(mE, vE, wE, mM, vM, wM, slot, nslot, lam, f0, img0, iters=300):
-    """Regularised maximum likelihood, as jets.fit, for Earth baselines (complex visibilities) plus lunar
+    """Regularized maximum likelihood, as jets.fit, for Earth baselines (complex visibilities) plus lunar
     baselines whose common phase is unknown in every scan: the lunar antenna's phase (clock, position) is
     solved against the model, so for scan t only
         sum_k w_k (|V_k|^2 + |M_k|^2) - 2 |sum_k w_k V_k conj(M_k)|
@@ -249,7 +249,7 @@ def rml(mE, vE, wE, mM, vM, wM, slot, nslot, lam, f0, img0, iters=300):
             mo = torch.sqrt(re ** 2 + im ** 2 + 1e-20)
             pt = torch.zeros(nslot, device=dev).index_add(0, slot, wM * aM * mo)
             cM = (wM * (aM - mo) ** 2).sum() + 2 * (pt - torch.sqrt(cr ** 2 + ci ** 2 + 1e-12)).sum()
-        l1, tsv = jets.regularisers(img, f0)
+        l1, tsv = jets.regularizers(img, f0)
         return img, cE / (2 * nE), cM / max(2 * nM, 1), (cE + cM) / (2 * (nE + nM)) + lam[0] * l1 + lam[1] * tsv
 
     def closure():
@@ -292,7 +292,7 @@ def image(d, sel, freq, dev, with_moon, img0=None, lam=LAM, iters=300):
             mM = dft_matrices(m["u"][kM], m["v"][kM], freq, dev)
             vM, wM = (f(m["vis"][kM].real), f(m["vis"][kM].imag)), f(1 / m["sig"][kM] ** 2)
             slot = torch.tensor(m["slot"][kM], dtype=torch.long, device=dev)
-    if img0 is None:    # a round blob of 60 pixels FWHM at the grid centre
+    if img0 is None:    # a round blob of 60 pixels FWHM at the grid center
         c = np.arange(N) - N // 2
         b = np.exp(-4 * np.log(2) * (c[:, None] ** 2 + c[None] ** 2) / 60.0 ** 2)
         img0 = b * f0 / b.sum()
@@ -304,7 +304,7 @@ def image(d, sel, freq, dev, with_moon, img0=None, lam=LAM, iters=300):
 
 
 def fidelity(img, comps, freq, blur_uas):
-    """Normalised cross-correlation of reconstruction and truth, both convolved to FWHM blur_uas, maximised
+    """Normalized cross-correlation of reconstruction and truth, both convolved to FWHM blur_uas, maximized
     over a shift of the image (the Earth array fixes the absolute position only to a fraction of ITS beam)."""
     _, _, pix = grid(freq)
     a, t = blur(img, blur_uas / pix), truth_image(comps, freq, blur_uas)
@@ -347,7 +347,7 @@ def double_test(d, sel, freq, dev, flux, tb, seps, pas, with_moon, steps=300):
     position angle pas[j] deg), on the (u, v) points and noise of the scans in sel. Lunar baselines enter
     as in rml() (phase of the lunar antenna free in every scan), and only in scans where the double itself
     is detected (stacked SNR >= SNR_DET). Returns delta chi-squared (nsep, npa) and GPU seconds.
-    The single Gaussian (flux, centre, major, minor, angle) starts from the moments of the double and is
+    The single Gaussian (flux, center, major, minor, angle) starts from the moments of the double and is
     refined with Adam: a local optimum, so delta chi-squared can be overestimated."""
     f = lambda a: torch.tensor(np.asarray(a), dtype=torch.float32, device=dev)
     fw = 1e3 * np.sqrt(TB_CONST * (flux / 2) / (FREQS[freq] ** 2 * tb))            # uas
@@ -454,9 +454,9 @@ def selfcheck():
     # 3. the imager, Earth only, on a source the Earth array does resolve: the same truth 20 times larger
     g = month_geometry("3C 279", "nearside", "VLBA")
     big = comps * np.array([1, 20, 20, 20])
-    global PIX0, CENTRE
-    keep = PIX0, CENTRE
-    PIX0, CENTRE = PIX0 * 20, (CENTRE[0] * 20, CENTRE[1] * 20)
+    global PIX0, CENTER
+    keep = PIX0, CENTER
+    PIX0, CENTER = PIX0 * 20, (CENTER[0] * 20, CENTER[1] * 20)
     d = simulate(g, 8.4, SEFD, lunar_sefd(12, 40, 0.6), 512e6, big)
     a = window(d, g, 1)
     img, cE, _, _, sec = image(d, a, 8.4, dev, False)
@@ -467,7 +467,7 @@ def selfcheck():
           f"{big[:, 0].sum():.2f} Jy, NCC at the nominal beam ({beam:.0f} uas) {fidelity(img, big, 8.4, beam):.4f}, at half of it "
           f"{fidelity(img, big, 8.4, beam / 2):.4f}; {sec:.1f} GPU s")
     assert 0.7 < cE < 1.3 and fidelity(img, big, 8.4, beam) > 0.98
-    PIX0, CENTRE = keep
+    PIX0, CENTER = keep
 
 
 if __name__ == "__main__":

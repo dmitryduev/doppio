@@ -1,5 +1,5 @@
 //! Quickstart: one delay, one Doppler prediction and one pointing for Mars Express on the day of
-//! its Phobos fly-by. Data are fetched into `$DOPPIO_DATA` (else `~/.doppio`) on first use.
+//! its Phobos flyby. Data are fetched into `$DOPPIO_DATA` (else `~/.doppio`) on first use.
 //!
 //!     cargo run -p doppio --example quickstart
 
@@ -11,12 +11,12 @@ fn main() -> Result<()> {
     config.spacecraft.push(SpacecraftConfig { name: "mex".into(), mission: Some("mex".into()), ..Default::default() });
     let t: Epoch<Utc> = Epoch::parse("2013-12-29T02:00:00")?;
     let ctx = Context::new(config, t.shift(-1800.0), t.shift(1800.0))?;
-    let (geocentre, hart, nno) = (ctx.geocentre(), ctx.observer("HARTRAO")?, ctx.observer("NWNORCIA")?);
+    let (geocenter, hart, nno) = (ctx.geocenter(), ctx.observer("HARTRAO")?, ctx.observer("NWNORCIA")?);
     let mex = ctx.target("mex")?;
 
-    let d = ctx.delay(&geocentre, &hart, &mex, t, Some(8.42e9))?;
+    let d = ctx.delay(&geocenter, &hart, &mex, t, Some(8.42e9))?;
     let ps = |x: f64| x * 1e12;
-    println!("delay geocentre -> Hartebeesthoek {:.6} ms: geometric {:.6} ms", d.total * 1e3, d.geometric * 1e3);
+    println!("delay geocenter -> Hartebeesthoek {:.6} ms: geometric {:.6} ms", d.total * 1e3, d.geometric * 1e3);
     println!(
         "  troposphere {:.1} ps, ionosphere {:.1} ps, axis offset {:.1} ps",
         ps(d.troposphere),

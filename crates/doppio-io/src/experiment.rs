@@ -5,7 +5,7 @@
 //! `$CLOCK` rate, see [`ClockRateUnit`].
 //!
 // ponytail: only what the delay/Doppler pipeline reads is typed ($EXPER, $SCHED, $STATION + $SITE,
-// $ANTENNA, $CLOCK, $SOURCE, $MODE -> $FREQ, $EOP). $IF/$BBC (LO, polarisation), $DAS, $TRACKS,
+// $ANTENNA, $CLOCK, $SOURCE, $MODE -> $FREQ, $EOP). $IF/$BBC (LO, polarization), $DAS, $TRACKS,
 // source proper motion etc. stay in the generic tree; type them when a consumer needs them.
 
 use doppio_core::constants::{ARCSEC, DAY, DEG};
@@ -195,7 +195,7 @@ pub struct Scan {
     /// Nominal start (UTC).
     pub start: Epoch<Utc>,
     pub mode: String,
-    /// Source(s) of the scan (several `source =` lines = several phase centres).
+    /// Source(s) of the scan (several `source =` lines = several phase centers).
     pub sources: Vec<String>,
     pub stations: Vec<ScanStation>,
 }

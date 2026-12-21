@@ -12,7 +12,7 @@ use crate::station::{Psd, PsdTerm, Solution, Station, YEAR, epoch_from_year};
 
 /// ITRF2020 -> ITRF93 at 2015.0 and the rates per year: translation [mm], scale [ppb], rotation
 /// [mas]. The ITRF93 row of "Transformation parameters from ITRF2020 to past ITRFs" (IGN/IERS ITRF
-/// product centre, itrf.ign.fr, file `Transfo-ITRF2020_TRFs.txt`), which equals the ITRF2014 ->
+/// product center, itrf.ign.fr, file `Transfo-ITRF2020_TRFs.txt`), which equals the ITRF2014 ->
 /// ITRF93 row of IERS Conventions (2010) Table 4.1 (chapter 4 as updated on 2019-04-01) plus the
 /// ITRF2020 -> ITRF2014 row of the same file (Altamimi et al. 2023).
 const ITRF93_T: [[f64; 2]; 3] = [[-65.8, -2.8], [1.9, -0.2], [-71.3, -2.3]];

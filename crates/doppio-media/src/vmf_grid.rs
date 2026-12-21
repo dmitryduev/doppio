@@ -19,8 +19,8 @@
 //! height reduction of Kouba (2008, J. Geod. 82, 193):
 //!
 //! * the four nodes around the station, each brought to the station height first: the hydrostatic
-//!   zenith delay through the pressure (Saastamoinen backwards at the node height, the pressure
-//!   times `(1 - 2.26e-5 dh)^5.225`, Saastamoinen forwards at the station height), the wet one as
+//!   zenith delay through the pressure (Saastamoinen backward at the node height, the pressure
+//!   times `(1 - 2.26e-5 dh)^5.225`, Saastamoinen forward at the station height), the wet one as
 //!   `zwd exp(-dh / 2000 m)`;
 //! * bilinear interpolation of these, of `ah`, `aw` and of the gradients;
 //! * in time as the site product: the epochs become the records of a [`VmfSite`], so the linear
@@ -78,7 +78,7 @@ struct Node {
 }
 
 fn nodes(site: &Geodetic) -> [Node; 4] {
-    // fractional row (from 89.5 deg north, southwards) and column (from 0.5 deg east) of the station
+    // fractional row (from 89.5 deg north, southward) and column (from 0.5 deg east) of the station
     let (y, x) = (89.5 - site.lat.to_degrees(), site.lon.to_degrees().rem_euclid(360.0) - 0.5);
     let (i, j) = (y.floor(), x.floor());
     let (wy, wx) = (y - i, x - j);
@@ -89,7 +89,7 @@ fn nodes(site: &Geodetic) -> [Node; 4] {
         (i + 1.0, j + 1.0, wy * wx),
     ]
     .map(|(i, j, weight)| {
-        // polewards of the last parallel there is no second row: that parallel stands for the cap.
+        // poleward of the last parallel there is no second row: that parallel stands for the cap.
         // Columns wrap around at the Greenwich meridian.
         let (row, column) = (i.clamp(0.0, (ROWS - 1) as f64) as usize, j.rem_euclid(COLUMNS as f64) as usize);
         Node { lat: 89.5 - row as f64, lon: 0.5 + column as f64, index: row * COLUMNS + column, weight }

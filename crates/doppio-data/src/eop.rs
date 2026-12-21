@@ -2,7 +2,7 @@
 //! All URLs answered on 2026-11-21 (see `tests/live.rs`).
 //!
 //! All of these are products of the IERS: Bulletin C and the C04 series come from Paris
-//! Observatory (`hpiers.obspm.fr`), the finals files from the IERS data centre
+//! Observatory (`hpiers.obspm.fr`), the finals files from the IERS data center
 //! (`datacenter.iers.org`) with the U.S. Naval Observatory as second source. `leap-seconds.list`
 //! says that it is in the public domain; the other files state no terms and ask for no citation
 //! (`REFERENCES.md` at the root of the repository).
@@ -67,7 +67,7 @@ pub fn finals_daily() -> Resource {
 }
 
 /// The IERS C04 combined series, each sampled at 0h UTC from 1962. The `Legacy*` series are
-/// the earlier realisations: inputs for reproducing old results, not for new work. Their
+/// the earlier realizations: inputs for reproducing old results, not for new work. Their
 /// differences from 20 C04 on the observing dates of the two PRIDE papers are measured from the
 /// real files in `tests/legacy.rs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,7 +100,7 @@ pub fn c04(series: C04Series) -> Resource {
         Resource::new(format!("{HPIERS}/eop/{dir}/eopc04_IAU2000.62-now"), format!("eop/{file}"), Kind::Text)
     };
     match series {
-        // ponytail: single source. The IERS data centre copy (EOP_20_C04_one_file_1962-now.txt)
+        // ponytail: single source. The IERS data center copy (EOP_20_C04_one_file_1962-now.txt)
         // was last updated 2025-06-04, so it is not a mirror; add one if Paris gets flaky.
         C04Series::C20 => {
             Resource::new(format!("{HPIERS}/eop/eopc04/eopc04.1962-now"), "eop/eopc04.1962-now", Kind::Text)

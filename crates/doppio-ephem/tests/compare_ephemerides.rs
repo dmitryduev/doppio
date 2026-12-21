@@ -80,7 +80,7 @@ fn paper_epoch_offsets() {
     eprintln!("Venus 2011-03-28T10 TDB: DE440 - DE405 = ({:+.4}, {:+.4}) mas", x / MAS, y / MAS);
     assert!((x / MAS + 0.577).abs() < 1e-3 && (y / MAS + 0.252).abs() < 1e-3);
 
-    // the barycentre itself: Sun wrt SSB, DE405 minus DE440 = (+107.3, +47.4, +2.1) km, |d| = 117.3 km
+    // the barycenter itself: Sun wrt SSB, DE405 minus DE440 = (+107.3, +47.4, +2.1) km, |d| = 117.3 km
     let t: Epoch<Tdb> = Epoch::from_ymd_hms(2013, 12, 29, 3, 0, 0.0);
     let d = de405.state(Body::SUN, Body::SSB, t).unwrap().pos - de440.state(Body::SUN, Body::SSB, t).unwrap().pos;
     eprintln!(
@@ -96,7 +96,7 @@ fn paper_epoch_offsets() {
 /// The spacecraft themselves (ESOC orbit about the planet + planet from the DE): the a priori
 /// direction of MEX and VEX moves like the planet's, as it must for a planetocentric orbit at
 /// 1.2-1.4 au (the orbit radius subtends < 20 arcsec, so the DE rotation acts on it at < 1e-4 mas).
-/// DE405 carries 499 = 4; in DE440 the Mars centre comes from MAR097.
+/// DE405 carries 499 = 4; in DE440 the Mars center comes from MAR097.
 #[test]
 fn spacecraft_a_priori_shift() {
     let (Some(mut de405), Some(mut de440)) = (de("de405.bsp"), de("de440s.bsp")) else { return };
@@ -108,8 +108,8 @@ fn spacecraft_a_priori_shift() {
         return;
     };
     de440.load_targets(&mar097, &[Body::MARS]).unwrap();
-    // de405.bsp carries its own `499 wrt 4` segment (identically zero): with DE405 the Mars "centre"
-    // is the system barycentre, which is the convention ESOC's orbit determination used
+    // de405.bsp carries its own `499 wrt 4` segment (identically zero): with DE405 the Mars "center"
+    // is the system barycenter, which is the convention ESOC's orbit determination used
     assert!(
         de405.state(Body::MARS, Body::MARS_BARYCENTER, Epoch::from_ymd(2013, 12, 29, 0.0)).unwrap().pos.norm() == 0.0
     );
@@ -128,7 +128,7 @@ fn spacecraft_a_priori_shift() {
 }
 
 /// Orbit-solution dependence for GR035: ROB's MEX orbit (type 13) minus ESOC's (type 19), both
-/// about Mars in DE440, projected on the sky from the geocentre over 2013-12-28T18 .. 12-29T18 TDB.
+/// about Mars in DE440, projected on the sky from the geocenter over 2013-12-28T18 .. 12-29T18 TDB.
 /// Field notes (section 7.2): dRA* from +0.13 to -0.56 mas, dDec from -0.05 to +0.35 mas with the
 /// 7 h orbital period, 24 h mean (-0.296, +0.185) mas, |dr| 120-660 m.
 #[test]

@@ -34,11 +34,11 @@ use crate::vgosdb::Session;
 /// Vacuum delay `t2 - t1` [s] of the IERS (2010) consensus model, eq. 11.9 with gamma = 1 and
 /// without the gravitational delay.
 ///
-/// * `k`: unit vector from the barycentre to the source (no aberration);
+/// * `k`: unit vector from the barycenter to the source (no aberration);
 /// * `x1`, `x2`: geocentric (GCRS) station positions [m] at the arrival at station 1;
 /// * `w2`: geocentric velocity of station 2 [m/s];
-/// * `v_earth`: barycentric velocity of the geocentre [m/s];
-/// * `u`: gravitational potential at the geocentre without the Earth's own, `GM_sun / |r_sun|` [m^2/s^2].
+/// * `v_earth`: barycentric velocity of the geocenter [m/s];
+/// * `u`: gravitational potential at the geocenter without the Earth's own, `GM_sun / |r_sun|` [m^2/s^2].
 pub fn vacuum_delay(k: Vec3, x1: Vec3, x2: Vec3, w2: Vec3, v_earth: Vec3, u: f64) -> f64 {
     let b = x2 - x1;
     let c2 = C * C;

@@ -492,7 +492,7 @@ fn concurrent_fetches_share_one_store() {
 
 /// `fetch_all`: several files at once, never more than two transfers from one host nor four in
 /// all (seen at the servers and in the progress reports), every download in the manifest, a path
-/// named twice downloaded once, and afterwards only what went stale is asked for again.
+/// named twice downloaded once, and afterward only what went stale is asked for again.
 #[test]
 fn parallel_fetches_are_bounded_recorded_and_watched() {
     let (a, b, c, dir) = (Http::start(), Http::start(), Http::start(), Scratch::new("parallel"));

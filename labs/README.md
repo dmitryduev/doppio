@@ -21,7 +21,7 @@ Both studies are plain Python with their own virtual environment (`uv venv .venv
   everything in 22 minutes; `movies.py` renders the films. Commands: [jets/README.md](jets/README.md), "Run".
 - `moon/`: four NAIF kernels are fetched by hand (listed in its README); `run.py all` takes about
   45 minutes, `check.py` about 20. Commands: [moon/README.md](moon/README.md), "Running it".
-- `moon/` imports the forward model, regularisers and `device()` from `jets/jets.py`.
+- `moon/` imports the forward model, regularizers and `device()` from `jets/jets.py`.
 
 ## Before anything runs on a cluster
 
@@ -59,7 +59,7 @@ In order of value, what to do next:
    plane scatters by up to 0.07 in fidelity with identical data.
 3. **Scattering.** Not simulated. One model prediction says it multiplies the full-distance
    visibility by 0.34-0.62 at 8.4 GHz (0.86-0.93 at 22 GHz) and that the 4-7 uas separations the
-   double test reports lie inside the scattering disc. This can change the headline numbers.
+   double test reports lie inside the scattering disk. This can change the headline numbers.
 4. **Lunar topography.** A real horizon for polar sites from a lunar elevation model: at the pole,
    near-ecliptic sources sit 1-5 deg above an ideal horizon, so topography decides everything there.
 5. **Time-dependent imaging.** A knot moving 1 uas/day is harmless in a week and shows in a month;
@@ -71,10 +71,10 @@ In order of value, what to do next:
 
 ## Jets: what comes next
 
-- **A learned prior.** This version uses l1 and total-squared-variation regularisers; faint knots
+- **A learned prior.** This version uses l1 and total-squared-variation regularizers; faint knots
   come out at 0.4-1.1 of their flux. A diffusion or score-based prior trained on jet images is the
-  cluster-sized step. Training data: MOJAVE and the Boston University 43 GHz programme (both ask
-  only for acknowledgement); the Astrogeo image database (145,481 images; cite Petrov and
+  cluster-sized step. Training data: MOJAVE and the Boston University 43 GHz program (both ask
+  only for acknowledgment); the Astrogeo image database (145,481 images; cite Petrov and
   Kovalev 2025 and tell its author before publishing anything derived from it).
 - **More sources.** MOJAVE has 176 epochs of 3C 279, 149 of 3C 273, 195 of 3C 120, 48 of M87. The
   pipeline is per-source and linear in epochs: BL Lac took 22 minutes here.
@@ -91,7 +91,7 @@ Facts below were read on 2026-11-22/23; each needs a re-check before it is relie
 - Data: JIVE's SFXC workshop sets at `archive.jive.nl/sfxc-workshop/`: n24l2 (Effelsberg,
   Hartebeesthoek, Cambridge, Defford; about 10 GB), fp003 (four stations, 4 x 5 GB), pr359a. The
   official correlator output of N24L2 (4.1 GB FITS-IDI) is public in the EVN archive, so there is a
-  ground truth. No licence is stated on the baseband: ask JIVE.
+  ground truth. No license is stated on the baseband: ask JIVE.
 - Tool: NVIDIA's cuPhoton xBeam (Apache-2.0, repository created 2026-08; a GPU FX correlator
   validated against DiFX). doppio would supply the delay model.
 
@@ -100,7 +100,7 @@ Facts below were read on 2026-11-22/23; each needs a re-check before it is relie
   antennas (43 GB each), Voyager 1 with two antennas, Artemis I Orion (74 GB, one antenna),
   Chang'e-5 at X band (more than ten sets). Baselines are about 300 m, so this shows the pipeline,
   not milliarcsecond positions.
-- The positioning shot needs data that is not public: GR035 (Mars Express, 2013) is catalogued in
+- The positioning shot needs data that is not public: GR035 (Mars Express, 2013) is cataloged in
   the EVN archive with nothing downloadable; the public Venus Express files hold no spacecraft
   scans; AMSAT-DL and Bochum recorded more than 6 TB of Artemis II and have not said whether it is
   public. These are requests to people, not downloads.

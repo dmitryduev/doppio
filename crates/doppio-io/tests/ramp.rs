@@ -1,5 +1,5 @@
 //! Legacy ramp tables against a literal Python re-implementation of the legacy reader and lookup
-//! (tools/oracle/io_ramp.py), the GR035 uplink history around the Phobos fly-by, and the
+//! (tools/oracle/io_ramp.py), the GR035 uplink history around the Phobos flyby, and the
 //! cross-check of `ramp.mex` against the ramp group of the real DSN ODF of the same pass.
 
 // number literals below are copied digit for digit from the data files
@@ -184,7 +184,7 @@ fn ramp_mex_is_the_odf_ramp_group() {
         close(a.f0, b.f0, 1e-6, "f0");
         close(a.rate, b.rate, 1e-9, "rate");
         match k {
-            // the last table row is cut at the hand-over to DSS-14 (11:02:25); the ODF runs to 11:25:55
+            // the last table row is cut at the handover to DSS-14 (11:02:25); the ODF runs to 11:25:55
             25 => assert_eq!((b.end, a.end), (utc("2013-12-29T11:02:25"), utc("2013-12-29T11:25:55"))),
             _ => assert_eq!(a.end, b.end, "segment {k}"),
         }
@@ -229,7 +229,7 @@ fn one_way_tables() {
     // ... and the converter repeated f0 in the last row
     assert_eq!(t.f0[t.len() - 1], t.f0[t.len() - 2]);
 
-    // ramp1w.mex is a placeholder: the MALARGUE uplink row of ramp.mex relabelled as TDB
+    // ramp1w.mex is a placeholder: the MALARGUE uplink row of ramp.mex relabeled as TDB
     let mex = OnboardRamp::parse(&text("ramp1w.mex")).unwrap();
     let up = UplinkTable::parse(&text("ramp.mex")).unwrap();
     assert_eq!((mex.len(), mex.f0[0]), (1, up.rows[1].segment.f0));

@@ -6,7 +6,7 @@
   python -I check.py imaging    with / without the Moon for new noise seeds and a different truth; fairness of the
                                 Earth-only run; a source whose core flux changes during the month
   python -I check.py campaign   how many days, and which days, an image of a near-plane source needs
-  python -I check.py double     double against single: converged float64 fit, noise realisations, a free lunar gain
+  python -I check.py double     double against single: converged float64 fit, noise realizations, a free lunar gain
 
 Results go to out/check_*.json. Nothing here is used by run.py.
 """
@@ -23,7 +23,7 @@ SRC = {"3C 279": (12, 56, 11.1666, -5, 47, 21.525), "BL Lac": (22, 2, 43.2914, 4
        "0454-234": (4, 57, 3.1792, -23, 24, 52.020), "AO 0235+164": (2, 38, 38.9301, 16, 36, 59.275),
        "3C 273": (12, 29, 6.6997, 2, 3, 8.598), "1334-127": (13, 37, 39.7828, -12, 57, 24.693),
        "OJ 287": (8, 54, 48.8749, 20, 6, 30.641), "0637-752": (6, 35, 46.5079, -75, 16, 16.816)}
-# ITRF2020-u2024, metres (rounded to 1 m)
+# ITRF2020-u2024, meters (rounded to 1 m)
 STA = {"MK": (-5464075, -2495248, 2148298), "Tianma": (-2826709, 4679237, 3274667), "Kunming": (-1281153, 5640864, 2682653),
        "Nanshan": (228310, 4631923, 4367064)}
 # IAU WGCCRE lunar rotation, as printed in NAIF pck00011.tpc (BODY301_*, BODY3_NUT_PREC_ANGLES): degrees, degrees per century
@@ -105,9 +105,9 @@ def geometry():
     r_b, rot_b = geom.moon(et)
     p_b = geom.surface_site(-89.5, 0.0, r_b, rot_b)[0]
     mk_b = np.array([geom.earth_station(geom.station_xyz(7617), geom.times(d, [0.0])[1])[0] for d in dates])
-    print(f"Moon centre, mine (astropy + jplephem, DE440s) minus geom.py (SPICE): {np.linalg.norm(mj - r_b, axis=1).max() * 1e3:.1f} m; "
+    print(f"Moon center, mine (astropy + jplephem, DE440s) minus geom.py (SPICE): {np.linalg.norm(mj - r_b, axis=1).max() * 1e3:.1f} m; "
           f"astropy built-in theory minus DE440s: {np.linalg.norm(mb - mj, axis=1).max():.0f} km")
-    print("projected baseline in Earth diameters: geocentre - Moon centre | Mauna Kea - site at 89.5 S, 0 E   (mine / geom.py)")
+    print("projected baseline in Earth diameters: geocenter - Moon center | Mauna Kea - site at 89.5 S, 0 E   (mine / geom.py)")
     rows = []
     for name in ("3C 279", "BL Lac", "0454-234"):
         s = srcvec(name)
@@ -115,11 +115,11 @@ def geometry():
         for i, d in enumerate(dates):
             mine = (proj(mj[i:i + 1], s)[0] / D, proj((mj + R_MOON * z - mk)[i:i + 1], s)[0] / D)
             theirs = (np.hypot(*geom.uv(r_b[i:i + 1], ra, dec))[0] / D, np.hypot(*geom.uv((p_b - mk_b)[i:i + 1], ra, dec))[0] / D)
-            rows.append(dict(source=name, utc=d, centre_mine=mine[0], centre_geom=theirs[0], mk_pole_mine=mine[1], mk_pole_geom=theirs[1],
+            rows.append(dict(source=name, utc=d, center_mine=mine[0], center_geom=theirs[0], mk_pole_mine=mine[1], mk_pole_geom=theirs[1],
                              builtin_minus_de440_D=proj(mb[i:i + 1], s)[0] / D - mine[0]))
             print(f"  {name:9s} {d}  {mine[0]:7.3f} / {theirs[0]:7.3f} | {mine[1]:7.3f} / {theirs[1]:7.3f}")
     out["projected"] = rows
-    worst = max(max(abs(r["centre_mine"] - r["centre_geom"]), abs(r["mk_pole_mine"] - r["mk_pole_geom"])) for r in rows)
+    worst = max(max(abs(r["center_mine"] - r["center_geom"]), abs(r["mk_pole_mine"] - r["mk_pole_geom"])) for r in rows)
     print(f"  largest difference {worst * D:.1f} km ({worst:.4f} D)")
     out["projected_max_diff_km"] = worst * D
     assert worst * D < 5
@@ -130,7 +130,7 @@ def geometry():
     _, rot_b = geom.moon(geom.times("2028-03-01T00:00:00", np.arange(0, 27.32 * 86400, 900.0))[0])
     z_b = np.einsum("tij,j->ti", rot_b, geom.unit(0.0, -89.5))
     print(f"zenith of the 89.5 S site, IAU analytic against geom.py (DE440 MOON_ME): largest angle {np.rad2deg(np.arccos(np.clip((z * z_b).sum(1), -1, 1))).max():.3f} deg")
-    print("hours above the horizon in 655.7 h (site at 89.5 S, 0 E; in brackets a site exactly at the pole), smooth sphere:")
+    print("hours above the horizon in 655.7 h (site at 89.5 S, 0 E; in parentheses a site exactly at the pole), smooth sphere:")
     out["pole_hours"] = {}
     for name in ("0454-234", "0637-752", "1334-127", "3C 279", "AO 0235+164", "OJ 287", "3C 273", "BL Lac"):
         s = srcvec(name)
@@ -161,20 +161,20 @@ def geometry():
         t1 = Time([utc], scale="utc")
         m = moon_geo(t1, DE440S)
         ang = np.rad2deg(np.arccos(m[0] @ s / np.linalg.norm(m[0])))
-        row = dict(utc=utc, quoted_D=quoted, moon_source_deg=float(ang), dist_km=float(np.linalg.norm(m[0])), centre_D=float(proj(m, s)[0] / D), stations={})
+        row = dict(utc=utc, quoted_D=quoted, moon_source_deg=float(ang), dist_km=float(np.linalg.norm(m[0])), center_D=float(proj(m, s)[0] / D), stations={})
         for k in ("Tianma", "Kunming", "Nanshan"):
             p = station_gcrs(STA[k], t1)
             el = np.rad2deg(np.arcsin(p[0] @ s / np.linalg.norm(p[0])))
-            row["stations"][k] = dict(elev_geocentric=float(el), to_moon_centre_D=float(proj(m - p, s)[0] / D))
+            row["stations"][k] = dict(elev_geocentric=float(el), to_moon_center_D=float(proj(m - p, s)[0] / D))
         out["lovex"].append(row)
-        print(f"LOVEX {utc}: Moon-source angle {ang:.2f} deg, distance {row['dist_km']:.0f} km, geocentre - Moon centre {row['centre_D']:.2f} D; "
-              + "; ".join(f"{k} el {v['elev_geocentric']:.1f} deg, to Moon centre {v['to_moon_centre_D']:.2f} D" for k, v in row["stations"].items())
+        print(f"LOVEX {utc}: Moon-source angle {ang:.2f} deg, distance {row['dist_km']:.0f} km, geocenter - Moon center {row['center_D']:.2f} D; "
+              + "; ".join(f"{k} el {v['elev_geocentric']:.1f} deg, to Moon center {v['to_moon_center_D']:.2f} D" for k, v in row["stations"].items())
               + f"; paper: ~{quoted} D to QueQiao-2")
     mu = 4902.800                                   # km^3/s^2 (gm_de440.tpc BODY301_GM, rounded)
     a = (mu * (86400 / (2 * np.pi)) ** 2) ** (1 / 3)
     out["qq2"] = dict(a_km=a, apolune_radius_km=2 * a - (R_MOON + 300), apolune_altitude_km=2 * a - (R_MOON + 300) - R_MOON)
     print(f"QueQiao-2: a 24 h orbit has a = {a:.0f} km; with a 300 km perilune the apolune is {out['qq2']['apolune_altitude_km']:.0f} km above the surface, "
-          f"{out['qq2']['apolune_radius_km']:.0f} km = {out['qq2']['apolune_radius_km'] / D:.2f} D from the centre")
+          f"{out['qq2']['apolune_radius_km']:.0f} km = {out['qq2']['apolune_radius_km'] / D:.2f} D from the center")
     dump("check_geometry.json", out)
 
 
@@ -184,19 +184,19 @@ def sens():
     k = 1.380649e-23
     area = 0.6 * np.pi * 12.0 ** 2 / 4                       # m^2, 12 m dish at 60 %
     sefd = 2 * k * 40.0 / area * 1e26                        # Jy
-    sig = np.sqrt(327.0 * sefd / (2 * 2 * 512e6 * 300.0)) / 0.7   # Jy: two polarisations, 2 x bandwidth x time samples, efficiency 0.7
+    sig = np.sqrt(327.0 * sefd / (2 * 2 * 512e6 * 300.0)) / 0.7   # Jy: two polarizations, 2 x bandwidth x time samples, efficiency 0.7
     b = 384400e3
     tb = np.pi * np.e / (2 * k) * b ** 2 * 7 * sig * 1e-26   # K, least T_b of a Gaussian giving 7 sigma on b (size at exp(-1) visibility)
-    lov = 1.7566 * np.sqrt(50000.0 * 50.0 / (2 * 512e6 * 300.0))  # LOVEX table 3 convention: one polarisation, 1/eta = 1.7566
+    lov = 1.7566 * np.sqrt(50000.0 * 50.0 / (2 * 512e6 * 300.0))  # LOVEX table 3 convention: one polarization, 1/eta = 1.7566
     out = dict(area_m2=area, sefd_jy=sefd, sigma_mjy=sig * 1e3, det7_mjy=7e3 * sig, tb_min_K=tb, mjy_per_1e12K=1e12 / (np.pi * np.e / (2 * k) * b ** 2 * 1e-29),
                lovex_table3_512_mjy=lov * 1e3, study_over_lovex_convention=1.7566 * 0.7 * np.sqrt(2),
                lovex_rate_gbps=dict(one_pol_2bit_512MHz=2 * 512e6 * 2 / 1e9, two_pol_2bit_512MHz=2 * 512e6 * 2 * 2 / 1e9))
     print(f"12 m, 40 K, 60 %: effective area {area:.2f} m^2, SEFD {sefd:.0f} Jy")
-    print(f"with one VLBA dish (327 Jy), 512 MHz, 300 s, two polarisations, eta 0.7: sigma {sig * 1e3:.3f} mJy, 7 sigma {7e3 * sig:.2f} mJy")
+    print(f"with one VLBA dish (327 Jy), 512 MHz, 300 s, two polarizations, eta 0.7: sigma {sig * 1e3:.3f} mJy, 7 sigma {7e3 * sig:.2f} mJy")
     print(f"least brightness temperature at 384 400 km: {tb:.3e} K; 1e12 K gives at most {out['mjy_per_1e12K']:.3f} mJy")
     print(f"LOVEX table 3, 512 MHz: {lov * 1e3:.2f} mJy (paper 5.0). The study's convention gives a noise {out['study_over_lovex_convention']:.2f} times lower "
           f"than LOVEX's for the same SEFDs, bandwidth and time")
-    print(f"512 MHz at 2 bit: {out['lovex_rate_gbps']['one_pol_2bit_512MHz']:.3f} Gbit/s for one polarisation, {out['lovex_rate_gbps']['two_pol_2bit_512MHz']:.3f} for two "
+    print(f"512 MHz at 2 bit: {out['lovex_rate_gbps']['one_pol_2bit_512MHz']:.3f} Gbit/s for one polarization, {out['lovex_rate_gbps']['two_pol_2bit_512MHz']:.3f} for two "
           "(LOVEX table 2: sampling 2048 Msps, storage read-in 2048 Mbps)")
     # Interstellar scattering at the study's frequencies on a line of sight away from the Galactic plane. Johnson et al.
     # 2016 (arXiv:1601.05810, sec. 4): NE2001 predicts 0.75 mas at 1 GHz for 3C 273 (b = +64 deg, "typical of extragalactic
@@ -234,7 +234,7 @@ def sens():
               f"the 47 uas core of the 2e12 K model in {v['min_days_for_2e12K']:.0f} days")
     out["band_smearing"] = dict(frac_bw=512e6 / 8.419e9, fov_uas_at_fringe_18p2=18.2 / (512e6 / 8.419e9))
     print(f"512 MHz is {out['band_smearing']['frac_bw']:.3f} of 8.419 GHz: a band-averaged visibility at 18.2 uas fringe spacing is washed out "
-          f"beyond about {out['band_smearing']['fov_uas_at_fringe_18p2']:.0f} uas from the phase centre")
+          f"beyond about {out['band_smearing']['fov_uas_at_fringe_18p2']:.0f} uas from the phase center")
     dump("check_sens.json", out)
 
 
@@ -284,7 +284,7 @@ def imaging():
             im2 = sim.image(d, sel, 8.4, dev, False, img0=imE)[0]
             im3, c3 = sim.image(d, sel, 8.4, dev, False, img0=sim.blur(im2, 3.0))[:2]
             r.update(ncc_E_three_rounds=fid(im3), chi2_E_three_rounds=c3)
-            for lam in ((1e-4, 0.03), (1e-3, 0.03), (1e-2, 3.0)):      # weaker and stronger regularisation, Earth only
+            for lam in ((1e-4, 0.03), (1e-3, 0.03), (1e-2, 3.0)):      # weaker and stronger regularization, Earth only
                 im, c = sim.image(d, sel, 8.4, dev, False, lam=lam)[:2]
                 r[f"ncc_E_lam_{lam[0]:g}_{lam[1]:g}"] = fid(im)
                 r[f"chi2_E_lam_{lam[0]:g}_{lam[1]:g}"] = c
@@ -309,7 +309,7 @@ def imaging():
     run("study truth, 1 % non-closing error on the lunar baselines too", "3C 279", "nearside", study, 11, lunar_sys=0.01)
     run("study truth, lunar amplitudes 10 % high", "3C 279", "nearside", study, 11, gain=1.1)
     run("study truth, lunar amplitudes 3 % high", "3C 279", "nearside", study, 11, gain=1.03)
-    # LOVEX as built in a QueQiao-2-like orbit: lunar noise by LOVEX's own convention (table 3: one polarisation,
+    # LOVEX as built in a QueQiao-2-like orbit: lunar noise by LOVEX's own convention (table 3: one polarization,
     # 1/eta = 1.7566) is 1.74 times the study's, i.e. the lunar SEFD times 3.02
     lov = sim.lunar_sefd(4.2, 89.3, 0.35)
     for tb in (2e13, 2e12):
@@ -339,7 +339,7 @@ def campaign():
         n = d["nslot"]
         c = d["M"]["slot"][np.argmin(b_all)]                       # slot of the shortest projection
         sels = [(f"last {k} days", (n - k * 96, n)) for k in (2, 3, 4, 5, 7, 10)]
-        sels += [(f"one day centred {off:+.0f} d from the passage", (c + int(off * 96) - 48, c + int(off * 96) + 48)) for off in (0, -1, -2, -4)]
+        sels += [(f"one day centered {off:+.0f} d from the passage", (c + int(off * 96) - 48, c + int(off * 96) + 48)) for off in (0, -1, -2, -4)]
         for label, sel in sels:
             k = (d["M"]["slot"] >= sel[0]) & (d["M"]["slot"] < sel[1])
             pa = np.rad2deg(np.arctan2(g["uM"][k], g["vM"][k])) % 180
@@ -365,7 +365,7 @@ def moments(comps):
 
 
 def fit_single(d, comps, with_moon, noisy, free_gain=False):
-    """Smallest chi-squared of ONE elliptical Gaussian (flux, centre, major, minor, angle; optionally a constant
+    """Smallest chi-squared of ONE elliptical Gaussian (flux, center, major, minor, angle; optionally a constant
     amplitude factor of the lunar antenna) against the visibilities of `comps`, minus the chi-squared of the true
     model on the same data (0 without noise). float64, L-BFGS to convergence from three starts. The lunar phase is
     free in every scan, lunar scans count only if detected: the study's rules, in my own code."""
@@ -458,7 +458,7 @@ def double():
     uneq = dict(flux=(0.2, 0.1), fwhm=15.0)
     table("3C 279 near side, month, Earth + Moon, unequal double", "3C 279", "nearside", grid[1:15], True, **uneq)
     table("3C 279, month, Earth only, unequal double", "3C 279", "nearside", grid[11:22], False, **uneq)
-    # (d) noise realisations, position angle 40 deg (not on the study's grid): chi2(best single) - chi2(true double)
+    # (d) noise realizations, position angle 40 deg (not on the study's grid): chi2(best single) - chi2(true double)
     g = sim.month_geometry("3C 279", "nearside", "VLBA", 8.4)
     out["noisy"] = []
     for label, kw in (("equal double, 2e13 K", {}), ("unequal double, 0.2 + 0.1 Jy, 15 uas", uneq)):
@@ -466,7 +466,7 @@ def double():
             c = pair(sep, 40.0, **kw)
             exp = fit_single(sim.simulate(g, 8.4, sim.SEFD, m12, 512e6, c), c, True, False)
             got = [fit_single(sim.simulate(g, 8.4, sim.SEFD, m12, 512e6, c, seed=s), c, True, True) for s in (31, 32, 33, 34, 35)]
-            out["noisy"].append(dict(truth=label, sep_uas=sep, expected=exp, realised=got))
+            out["noisy"].append(dict(truth=label, sep_uas=sep, expected=exp, realized=got))
             print(f"{label}, {sep:4.1f} uas at 40 deg, Earth + Moon: expected {exp:7.1f}; five noise seeds {np.round(got, 1)}   [{time.perf_counter() - t0:.0f} s]", flush=True)
     dump("check_double.json", out)
 

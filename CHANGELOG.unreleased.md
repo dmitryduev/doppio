@@ -5,5 +5,6 @@
 ## Changed
 
 - Rewrote the README around what 0.4 does: a real delay table and Python call up front, the FITS-IDI fringe path in the list of jobs, the fringe fit in the verification list, and consistent numbers. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/65)
+- doppio is written in American English: the documentation, the help, notes, tables and errors of `doppio` and `crema`. New names, with the old ones still read: `[stations] catalog` (`catalogue`), `--polarization` (`--polarisation`), `--reference geocenter` (`geocentre`), the legacy id `planet-center-barycenter` (`planet-centre-barycentre`), and in Python `doppio.GEOCENTER` and `doppio.BAND_CENTER` (`GEOCENTRE`, `BAND_CENTRE`). Machine output that changes: `in_catalog` in `doppio info --json` (was `in_catalogue`), `setup.polarization` in `doppio plan --json` and in Python's `plan()` (was `polarisation`), and the text of the `doppio.product` metadata of a geocentric table. A recorded configuration, its hash, the legacy ids and `doppio.reference = geocentre` are as before. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/67)
 
 ## Fixed

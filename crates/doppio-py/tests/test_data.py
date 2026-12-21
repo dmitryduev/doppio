@@ -19,11 +19,11 @@ from conftest import IO_DATA, MEX_SOURCES, store_context
 import doppio
 
 PS = 1e-12
-G = doppio.GEOCENTRE
+G = doppio.GEOCENTER
 
 
 def bits(x):
-    """An f64 as the bit pattern the Rust reference writes; None (not modelled) and NaN as None."""
+    """An f64 as the bit pattern the Rust reference writes; None (not modeled) and NaN as None."""
     return None if x is None or math.isnan(x) else struct.pack(">d", x).hex()
 
 
@@ -45,7 +45,7 @@ def del_delays(path):
 
 
 def flat(result, prefix=""):
-    """The float attributes of a result object under the names of the vectorised calls."""
+    """The float attributes of a result object under the names of the vectorized calls."""
     out = {}
     for name in (n for n in dir(result) if not n.startswith("_")):
         value = getattr(result, name)
@@ -57,7 +57,7 @@ def flat(result, prefix=""):
 
 
 def calls(ctx, ref):
-    """The calls of examples/reference.rs: name -> (scalar call, vectorised call)."""
+    """The calls of examples/reference.rs: name -> (scalar call, vectorized call)."""
     f, link = (
         ref["frequency"],
         dict(uplink=ref["uplink"], turnaround=ref["turnaround"], tx="NWNORCIA", count=ref["count"]),
@@ -119,8 +119,8 @@ def test_bit_for_bit_against_rust(ctx, reference):
     assert compared > 100
 
 
-def test_scalar_and_vectorised_agree(ctx, reference):
-    """A vectorised call is the scalar call at every epoch: same names, same bits, None as NaN."""
+def test_scalar_and_vectorized_agree(ctx, reference):
+    """A vectorized call is the scalar call at every epoch: same names, same bits, None as NaN."""
     start = np.datetime64(reference["start"], "ns")
     utc = start + np.arange(0, 3600, 97) * np.timedelta64(1, "s")
     for name, (scalar, vector) in calls(ctx, reference).items():
@@ -150,7 +150,7 @@ def test_delay_anatomy(ctx, reference):
     assert abs(d.total - parts) < 1e-18 and abs(d.total) < 0.0215
     assert d.near_field and d.model["total"] == d.geometric and 600 < d.model["light_time"] < 800
     assert d.gravitational["Sun"] != 0.0 and d.d_range is not None and len(d.gradient) == 3
-    # the geocentre has no site terms; Hartebeesthoek has them all above the horizon
+    # the geocenter has no site terms; Hartebeesthoek has them all above the horizon
     assert d.station1.troposphere is None and math.isnan(d.station1.el)
     s = d.station2
     assert 4e-9 < s.troposphere < 3e-8 and 0 < s.ionosphere < 3e-9 and s.troposphere_source == "vmf3"
@@ -158,7 +158,7 @@ def test_delay_anatomy(ctx, reference):
     # Cebreros is not in TU Wien's site files: its troposphere is read from the grid, and says so
     assert ctx.delay(G, "CEBREROS", "mex", utc).station2.troposphere_source == "vmf3-grid"
     assert d.phase_delay == d.total - 2 * (d.ionosphere + d.solar_plasma)
-    # without a frequency the dispersive terms are not modelled; one that is not a positive number
+    # without a frequency the dispersive terms are not modeled; one that is not a positive number
     # is refused (0 used to give an infinite delay)
     assert ctx.delay(G, "HARTRAO", "mex", utc).station2.ionosphere is None
     for bad in (0.0, float("nan")):
@@ -259,7 +259,7 @@ def test_experiment_tables(gr035, gr035_ctx):
     )
     assert arrow.schema.field("mjd").type == pa.int32() and arrow.schema.field("delay").type == pa.float64()
 
-    # the rows of one station on the spacecraft are what the vectorised call gives at those epochs
+    # the rows of one station on the spacecraft are what the vectorized call gives at those epochs
     hh = frame.filter(pl.col("near_field") & (pl.col("station") == "Hh"))
     assert hh.height > 100 and set(frame["station"].unique()) == {"Hh", "On"}
     site = dict(gr035.stations)["Hh"]
@@ -278,7 +278,7 @@ def test_experiment_tables(gr035, gr035_ctx):
     ]:
         expected = hh[column].fill_null(float("nan")).to_numpy()
         assert np.array_equal(expected, columns[key], equal_nan=True), column
-    # null = not modelled: no troposphere below the horizon
+    # null = not modeled: no troposphere below the horizon
     assert frame.filter(pl.col("el") <= 0)["troposphere"].null_count() == frame.filter(pl.col("el") <= 0).height
 
     # the other products
@@ -327,7 +327,7 @@ def test_parquet_and_del(gr035, gr035_ctx, tmp_path):
     assert metadata[b"doppio.config.sha256"].decode() == table.provenance["config_sha256"]
     # what the table was computed for travels with it: in the file, and into any Arrow consumer
     product = metadata[b"doppio.product"]
-    assert product.startswith(b"delays against the geocentre; experiment GR035; Plan { step: 1.0")
+    assert product.startswith(b"delays against the geocenter; experiment GR035; Plan { step: 1.0")
     assert b'"M36*"' in product and b"8420000000.0" in product
     assert pa.table(table).schema.metadata[b"doppio.product"] == product == pa.table(back).schema.metadata[b"doppio.product"]
     provenance = table.provenance

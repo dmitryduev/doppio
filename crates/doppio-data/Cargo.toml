@@ -1,6 +1,6 @@
 [package]
 name = "doppio-data"
-description = "doppio: download cache, manifest and registry of external resources (EOP, kernels, IONEX, VMF3, catalogues)"
+description = "doppio: download cache, manifest and registry of external resources (EOP, kernels, IONEX, VMF3, catalogs)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

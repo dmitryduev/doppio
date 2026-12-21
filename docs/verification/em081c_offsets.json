@@ -3729,7 +3729,7 @@
       ],
       "cause": "site-epoch-2000",
       "group": "legacy defect",
-      "in_2012": "catalogue possible; the epoch defect unlikely (eq. 2 names 1997.0 and 2000.0)",
+      "in_2012": "catalog possible; the epoch defect unlikely (eq. 2 names 1997.0 and 2000.0)",
       "offset_km": [
         -0.0532,
         -0.1906
@@ -5583,7 +5583,7 @@
       ],
       "cause": "pypride glo.sit coordinates (2005-2008 solutions) at their own epochs",
       "group": "stations",
-      "in_2012": "possible: the catalogue is not named",
+      "in_2012": "possible: the catalog is not named",
       "offset_km": [
         -0.0176,
         -0.162
@@ -7437,7 +7437,7 @@
       ],
       "cause": "calibrator at ICRF3 K",
       "group": "calibrator",
-      "in_2012": "no: catalogue scatter",
+      "in_2012": "no: catalog scatter",
       "offset_km": [
         -0.0008,
         0.1023
@@ -7643,7 +7643,7 @@
       ],
       "cause": "calibrator at ICRF3 X/Ka",
       "group": "calibrator",
-      "in_2012": "no: catalogue scatter",
+      "in_2012": "no: catalog scatter",
       "offset_km": [
         -0.2135,
         -0.1057
@@ -11136,7 +11136,7 @@
     }
   ],
   "convention": "offset o = measured - a priori [(dRA cos Dec, dDec) mas; (X, Y) km] that an analysis made with the candidate model reports if the doppio reference model is the truth; o = -(a priori error on the sky). target_only: the cause in the spacecraft chain alone. Mean of per-epoch fits over the Fig. 9 array.",
-  "ephemeris_term_venus_centre_mas": [
+  "ephemeris_term_venus_center_mas": [
     {
       "all_de405": [
         -1.0579,
@@ -11586,7 +11586,7 @@
       "vmf3/site/2011/2011088.vmf3_r",
       "ionex/2011/codg0870.11i"
     ],
-    "observable": "phase delay, geocentre -> station",
+    "observable": "phase delay, geocenter -> station",
     "stations_on_gpt3": [],
     "stations_without_axis_offset": [],
     "stations_without_ocean_loading": []

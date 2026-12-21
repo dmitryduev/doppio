@@ -33,7 +33,7 @@ Check whether the measured UTC marks the start, midpoint or end of the integrati
 
 ## August 3 · Baselines
 
-[The delay check](../../tools/oracle/juice_delay.py) fixes one emission event per geocentre reception, solves the arrival at each moving site independently and differences the arrival times. The largest discrepancy from Doppio's geometric delays is 0.230 ns across 453 baseline samples. Differencing the discrepancy in time gives at most 0.202 mHz at 8.4 GHz. The reference linearizes site motion and uses first-order TT simultaneity.
+[The delay check](../../tools/oracle/juice_delay.py) fixes one emission event per geocenter reception, solves the arrival at each moving site independently and differences the arrival times. The largest discrepancy from Doppio's geometric delays is 0.230 ns across 453 baseline samples. Differencing the discrepancy in time gives at most 0.202 mHz at 8.4 GHz. The reference linearizes site motion and uses first-order TT simultaneity.
 
 A separate sensitivity test projects two geocentric rays onto the rotating array. The angle between the astrometric ray (CN) and the apparent ray (CN+S) is 18.292 to 18.307 arcsec. Each row gives CN minus CN+S for the indicated station order. Rates use +8.4 GHz times the delay derivative on the minute grid.
 

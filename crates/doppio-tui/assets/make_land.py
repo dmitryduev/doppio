@@ -2,8 +2,8 @@
 """Builds assets/land.bin, the land mask of the globe, from assets/coast110.bin. Run from the crate root.
 
 The coastline table is a set of polylines, some of them chains of islands, so polygons cannot be filled directly.
-Instead the coastlines are rasterised on a 0.5 deg equirectangular grid and the oceans are flood-filled from seed
-points; what the flood does not reach is land. Seas that the rasterised coast cuts off from the oceans get their
+Instead the coastlines are rasterized on a 0.5 deg equirectangular grid and the oceans are flood-filled from seed
+points; what the flood does not reach is land. Seas that the rasterized coast cuts off from the oceans get their
 own seeds. Output: 360 rows (north to south) of 720 bits (west to east), most significant bit first.
 
 `--show` prints the mask as text instead of writing it.

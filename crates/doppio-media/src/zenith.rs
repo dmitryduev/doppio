@@ -7,8 +7,8 @@ pub fn saastamoinen_zhd(pressure: f64, lat: f64, height: f64) -> f64 {
     0.002_276_8e-2 * pressure / (1.0 - 0.002_66 * (2.0 * lat).cos() - 0.28e-6 * height)
 }
 
-/// Zenith wet delay [m] of Askne & Nordius (1987), eq. 22, from the water-vapour pressure `wvp` [Pa]
-/// at the site, the mean temperature of the vapour `tm` [K] and the vapour decrease factor `lambda`
+/// Zenith wet delay [m] of Askne & Nordius (1987), eq. 22, from the water-vapor pressure `wvp` [Pa]
+/// at the site, the mean temperature of the vapor `tm` [K] and the vapor decrease factor `lambda`
 /// (constants as in TU Wien `asknewet.f`).
 pub fn askne_nordius_zwd(wvp: f64, tm: f64, lambda: f64) -> f64 {
     const K1: f64 = 77.604; // K/hPa

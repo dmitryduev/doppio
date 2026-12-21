@@ -1,5 +1,5 @@
 //! Streaming FX correlation. One real Nyquist channel per station. Delay is
-//! station arrival minus geocentre, including clock early, in seconds. Spectra
+//! station arrival minus geocenter, including clock early, in seconds. Spectra
 //! follow SFXC: first station times conjugate of second, ordered away from the LO.
 use doppio_core::{Error, Result};
 use rustfft::{Fft, FftPlanner, num_complex::Complex32};
@@ -54,7 +54,7 @@ impl Visibility {
 }
 
 /// A reader only has to provide a contiguous span on the common grid.
-/// Negative offsets allow for stations ahead of the geocentre. The mask must
+/// Negative offsets allow for stations ahead of the geocenter. The mask must
 /// distinguish missing data from a valid sample with value zero.
 /// Delays may include a whole-second clock step (e.g. GR035) plus
 /// the geometric delay. Both paths require a magnitude below 2 s.
@@ -76,7 +76,7 @@ pub trait Backend {
         pairs: &[[usize; 2]],
         output: &mut [[f64; 4]],
     ) -> Result<()>;
-    /// Stop the sky fringe inside a transform, referred to its centre.
+    /// Stop the sky fringe inside a transform, referred to its center.
     fn process_with_rates(
         &mut self,
         samples: &[f32],
@@ -336,7 +336,7 @@ pub fn integrate_with_progress(
     let (hop, k, fs) = (n / 2, n / 2 + 1, rate as f64);
     let pairs: Vec<_> = (0..stations).flat_map(|a| (a + 1..stations).map(move |b| [a, b])).collect();
     let win: Vec<_> = (0..n).map(|i| (0.5 - 0.5 * (TAU * i as f64 / (n - 1) as f64).cos()) as f32).collect();
-    // Keep the mean window centre within half a sample of the requested
+    // Keep the mean window center within half a sample of the requested
     // midpoint even when the exposure ends on a partial hop.
     let margin = ((count - n) % hop) / 2;
     let nw = 1 + (count - n) / hop;
@@ -363,7 +363,7 @@ pub fn integrate_with_progress(
                     return Err(bad("invalid station delay"));
                 }
                 // Differentiate arrival time w.r.t. station time. Mixing at
-                // the selected passband centre bounds differential smearing.
+                // the selected passband center bounds differential smearing.
                 let d0 = input.delay(a, idx as f64 / fs)?;
                 let d1 = input.delay(a, (idx as f64 + (n - 1) as f64) / fs)?;
                 let drift = (d1 - d0) * fs / (n - 1) as f64;
@@ -373,7 +373,7 @@ pub fn integrate_with_progress(
                     return Err(bad("delay changes too fast across an FFT, use fewer channels"));
                 }
                 let shift = (delay * fs).round();
-                // Centre of the actual integer-shifted sample window.
+                // Center of the actual integer-shifted sample window.
                 let delay = delay + (shift / fs - delay) * drift / (1. + drift);
                 *off = idx.checked_add(shift as i64).ok_or_else(|| bad("shift overflow"))?;
                 phases[a * m + b] = [(sign as f64 * edge * delay).fract(), (delay * fs - shift) / n as f64];

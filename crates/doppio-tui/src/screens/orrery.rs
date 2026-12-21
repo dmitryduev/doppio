@@ -171,7 +171,7 @@ fn solar(app: &App, c: &mut Braille, labels: &mut Labels) -> Option<(Frame2, f64
             }
             BodyKind::Planet => {
                 if orbits {
-                    // The two ends of the link get orbits in their own colour.
+                    // The two ends of the link get orbits in their own color.
                     let link = b.name == "Earth" || s.bodies[s.target.center].name == b.name;
                     let (color, dash) = match link {
                         true => (theme::lerp(body_color(&b.name), theme::PANEL, 0.55), 1),
@@ -182,7 +182,7 @@ fn solar(app: &App, c: &mut Braille, labels: &mut Labels) -> Option<(Frame2, f64
                         c.line(a.0, a.1, z.0, z.1, color, 1, dash);
                     }
                 }
-                c.disc(px, py, 1.8, body_color(&b.name), 7, |_, _| true);
+                c.disk(px, py, 1.8, body_color(&b.name), 7, |_, _| true);
                 let name = match s.bodies[s.target.center].name == b.name {
                     true => format!("{} + {}", b.name, s.target.code),
                     false => b.name.clone(),
@@ -225,7 +225,7 @@ fn system(app: &App, c: &mut Braille, labels: &mut Labels) -> Option<(Frame2, f6
     let (ox, oy) = fr.to(0.0, 0.0);
     let tint = body_color(&center.name);
 
-    // The disc, dithered to the sunlight it gets, so that it shows its phase and reads as a sphere.
+    // The disk, dithered to the sunlight it gets, so that it shows its phase and reads as a sphere.
     let sun = proj(unit(scale(cpos, -1.0)));
     c.shade(ox, oy, r * fr.scale, 3, |dx, dy| {
         let (wx, wy) = (dx / fr.scale / r, -dy / fr.scale / r);
@@ -265,7 +265,7 @@ fn system(app: &App, c: &mut Braille, labels: &mut Labels) -> Option<(Frame2, f6
         let p = proj(sub(sample3(&b.pos, x), cpos));
         if !hidden(p) {
             let (px, py) = fr.to(p.0, p.1);
-            c.disc(px, py, 1.6, theme::CREMA, 6, |_, _| true);
+            c.disk(px, py, 1.6, theme::CREMA, 6, |_, _| true);
             let (lx, ly) = fr.cell(p.0, p.1);
             labels.push((lx + 2, ly, b.name.clone(), theme::fg(theme::CREMA)));
         }
@@ -286,15 +286,15 @@ fn system(app: &App, c: &mut Braille, labels: &mut Labels) -> Option<(Frame2, f6
     } else {
         // A ripple leaves the spacecraft whenever a pulse of the train arrives.
         c.circle(px, py, pulse_phase(app) * 0.13 * reach * fr.scale, theme::SIGNAL_DIM, 4, 3);
-        c.disc(px, py, 2.0, theme::FOAM, 8, |_, _| true);
-        // During the fly-by the two dots merge; say so.
+        c.disk(px, py, 2.0, theme::FOAM, 8, |_, _| true);
+        // During the flyby the two dots merge; say so.
         let near = s
             .bodies
             .iter()
             .filter(|b| b.parent == Some(tg.center))
             .find(|b| norm(sub(sub(sample3(&b.pos, x), cpos), sample3(&tg.pos_centric, x))) < 1.5e6);
         let (text, color) = match near {
-            Some(b) => (format!("{code} × {} fly-by", b.name), theme::HOT),
+            Some(b) => (format!("{code} × {} flyby", b.name), theme::HOT),
             None => (code.clone(), theme::FOAM),
         };
         labels.push((lx + 2, ly, text, theme::fg(color).add_modifier(Modifier::BOLD)));
@@ -321,7 +321,7 @@ fn earth_moon(app: &App, c: &mut Braille, labels: &mut Labels) -> Option<(Frame2
         }
         let p = sub(sample3(&moon.pos, x), e);
         let (px, py) = fr.to(p[0], p[1]);
-        c.disc(px, py, 1.6, theme::FOAM, 6, |_, _| true);
+        c.disk(px, py, 1.6, theme::FOAM, 6, |_, _| true);
         let (lx, ly) = fr.cell(p[0], p[1]);
         labels.push((lx + 2, ly, "Moon".into(), theme::fg(theme::FOAM)));
     }
@@ -351,7 +351,7 @@ fn earth_moon(app: &App, c: &mut Braille, labels: &mut Labels) -> Option<(Frame2
             pulse(c, far, (ox, oy), f, 1.6, theme::CREMA);
         }
     }
-    c.disc(ox, oy, 2.4, theme::SIGNAL, 7, |_, _| true);
+    c.disk(ox, oy, 2.4, theme::SIGNAL, 7, |_, _| true);
     labels.push((
         fr.cell(0.0, 0.0).0 + 2,
         fr.cell(0.0, 0.0).1 - 1,

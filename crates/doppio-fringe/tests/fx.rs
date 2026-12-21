@@ -171,7 +171,7 @@ fn gaps_cross_batch_boundary_and_only_mask_affected_baselines() {
 #[test]
 fn partial_hop_leaves_equal_margins() {
     let mut sky = noise(1, &[[0., 0.]; 2], &[0.; 2], 88);
-    // Only a centred 64-sample transform avoids both flagged edges.
+    // Only a centered 64-sample transform avoids both flagged edges.
     sky.gaps = vec![(0, 11), (1, 76)];
     let data = run(&mut sky, setup(64, 1), 88).unwrap();
     assert_eq!(data[0].windows, 1);

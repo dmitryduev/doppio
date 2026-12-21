@@ -14,7 +14,7 @@ Sources (all public, copies under .notes/downloads/mex_mars_phobos_2013_363/spic
     no velocity, frame alias EARTH_FIXED).
   * New Norcia, NAIF new_norcia.bsp (2003, Folkner draft IOM of 2003-01-06, ITRF93, epoch 1993.0).
 
-Bringing them to ITRF2020 (the frame of the doppio catalogue):
+Bringing them to ITRF2020 (the frame of the doppio catalog):
   * The 14-parameter transformation ITRF2020 -> ITRF93 (epoch 2015.0) of the ITRF2020 web page,
     inverted to first order. The page was down when this was written; the values are those of
     Altamimi et al. (2023) as I remember them, and they equal the sum of the ITRF2020->ITRF2014
@@ -25,7 +25,7 @@ Bringing them to ITRF2020 (the frame of the doppio catalogue):
     worse again (69 mm).
   * Therefore: DSS-63 and DSS-14 are tied LOCALLY: 810-005 vector to the sibling antennas of the
     same complex that ITRF2020 has (Madrid: DSS-56, DSS-65A; Goldstone: DSS-13, DSS-15, DSS-26),
-    ITRF2020 position and velocity of those. New Norcia has no ITRF2020 neighbour: rotation only,
+    ITRF2020 position and velocity of those. New Norcia has no ITRF2020 neighbor: rotation only,
     with the full transformation and the fitted rotation as alternatives.
 
 Run: .venv/bin/python -I tools/oracle/gr035_uplink_stations.py
@@ -187,20 +187,20 @@ others = {
         ("DSS63", helmert(triple(dsn, "DSS-63_XYZ") * 1e3 + triple(dsn, "DSS-63_DXYZ") * (EPOCH - 2003.0), EPOCH)),
     "DSS63 rotation-only transformation of the 810-005 row":
         ("DSS63", helmert(triple(dsn, "DSS-63_XYZ") * 1e3 + triple(dsn, "DSS-63_DXYZ") * (EPOCH - 2003.0), EPOCH, 0, 0, 1)),
-    # doppio catalogue: RFC 2026c aligned to ITRF2020 (rfc_fallback.sta/.vel, epoch 2000.0): an
+    # doppio catalog: RFC 2026c aligned to ITRF2020 (rfc_fallback.sta/.vel, epoch 2000.0): an
     # independent VLBI determination of the 70-m antenna itself
-    "DSS63 doppio catalogue (RFC 2026c, VLBI, aligned to ITRF2020)":
+    "DSS63 doppio catalog (RFC 2026c, VLBI, aligned to ITRF2020)":
         ("DSS63", np.array([4849092.53874, -360180.46231, 4115109.16792]) + yr * 1e-3 * np.array([-8.63, 19.36, 13.50])),
     "DSS63 pypride glo.sit + glo.vel (epoch 2000.0)":
         ("DSS63", np.array([4849092.611, -360180.531, 4115109.189]) + yr * 1e-3 * np.array([-7.60, 19.60, 12.90])),
     "DSS14 rotation-only transformation of the 810-005 row":
         ("DSS14", helmert(triple(dsn, "DSS-14_XYZ") * 1e3 + triple(dsn, "DSS-14_DXYZ") * (EPOCH - 2003.0), EPOCH, 0, 0, 1)),
-    "DSS14 pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalogue":
+    "DSS14 pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalog":
         ("DSS14", np.array([-2353621.336, -4641341.464, 3677052.278]) + yr * 1e-3 * np.array([-17.50, 6.44, -4.42])),
     "NWNORCIA full 14-parameter transformation": ("NWNORCIA", helmert(n93 + nv93 * (EPOCH - 2003.0), EPOCH)),
     "NWNORCIA rotation only, Yarragadee ITRF2020 velocity instead of the IOM's":
         ("NWNORCIA", helmert(n93, 2003.0, 0, 0, 1) + yarragadee_v * (EPOCH - 2003.0)),
-    "NWNORCIA pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalogue":
+    "NWNORCIA pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalog":
         ("NWNORCIA", np.array([-2414066.959, 4907869.392, -3270605.378]) + yr * 1e-3 * np.array([-45.0, 10.0, 47.0])),
     "NWNORCIA pypride glo.sit without velocity":
         ("NWNORCIA", np.array([-2414066.959, 4907869.392, -3270605.378])),

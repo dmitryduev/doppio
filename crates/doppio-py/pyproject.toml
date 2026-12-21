@@ -11,7 +11,7 @@ description = "VLBI delays, Doppler, pointings and uvw for spacecraft tracking: 
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-# links to the files of the repository (a licence file may not be named with `..`)
+# links to the files of the repository (a license file may not be named with `..`)
 license-files = ["LICENSE", "REFERENCES.md", "LICENSE-IERS-CONVENTIONS", "LICENSE-ERFA.txt"]
 authors = [{ name = "Dmitry Duev" }]
 keywords = ["VLBI", "Doppler", "spacecraft", "astrometry", "geodesy"]
@@ -41,7 +41,7 @@ module-name = "doppio"
 # wheel's scripts, which an installer puts on PATH. tools/build_wheel.sh compiles `doppio` and `crema`
 # into that directory first. Without it (maturin develop, a build from the sdist) the wheel is the
 # Python package alone.
-# the sdist carries sources and the bundled catalogues, not the test data (third-party files)
+# the sdist carries sources and the bundled catalogs, not the test data (third-party files)
 exclude = [{ path = "**/tests/**/*", format = "sdist" }]
 # ... and the type stubs, which maturin otherwise leaves out of the sdist
 include = [{ path = "doppio.pyi", format = "sdist" }]

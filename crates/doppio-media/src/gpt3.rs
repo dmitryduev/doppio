@@ -51,15 +51,15 @@ pub struct Gpt3 {
     pub temperature: f64,
     /// Temperature lapse rate [K/m] (negative when temperature falls with height).
     pub lapse_rate: f64,
-    /// Mean temperature weighted with the water vapour pressure [K].
+    /// Mean temperature weighted with the water vapor pressure [K].
     pub tm: f64,
-    /// Water vapour pressure [Pa].
+    /// Water vapor pressure [Pa].
     pub wvp: f64,
     /// Hydrostatic VMF3 `a` coefficient.
     pub ah: f64,
     /// Wet VMF3 `a` coefficient.
     pub aw: f64,
-    /// Water vapour decrease factor.
+    /// Water vapor decrease factor.
     pub lambda: f64,
     /// Geoid undulation [m].
     pub undulation: f64,
@@ -172,7 +172,7 @@ impl Gpt3Grid {
             let lambda = at(&self.lambda[ix]);
             // barometric reduction with the virtual temperature of the node
             let p = p0 * (-G_MEAN * M_DRY / (R_GAS * t0 * (1.0 + 0.6077 * q)) * dh).exp();
-            // vapour pressure at the node, reduced with the decrease factor (Askne & Nordius 1987, eq. 14)
+            // vapor pressure at the node, reduced with the decrease factor (Askne & Nordius 1987, eq. 14)
             let e = q * p0 / (0.622 + 0.378 * q) * (p / p0).powf(lambda + 1.0);
             out.pressure += weight * p;
             out.temperature += weight * (t0 + lapse * dh);

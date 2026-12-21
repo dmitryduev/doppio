@@ -64,7 +64,7 @@ fn real_files_parse_like_independent_readers() {
         }
         eprintln!("{name}: {} records, MJD {}..{}", eop.len(), eop.mjd()[0], eop.mjd()[eop.len() - 1]);
     }
-    // pypride's bundled catalogue ends with 18 rapid days without dX, dY and 181 days of predictions
+    // pypride's bundled catalog ends with 18 rapid days without dX, dY and 181 days of predictions
     let legacy = parse("eopc04_14.tail.cat");
     assert_eq!(legacy.row(58_098 - 57_700).kind, EopKind::Final);
     assert_eq!(legacy.row(58_099 - 57_700).kind, EopKind::Rapid);
@@ -192,7 +192,7 @@ fn interpolation_matches_independent_implementation() {
         let eop = EopSeries::from_rows(&rows).unwrap();
         let (mut worst, mut worst_astropy) = (0.0f64, 0.0f64);
         for c in set["cases"].as_array().unwrap() {
-            // epochs inside a leap second are labelled 86400.x of that day: reach them through TAI
+            // epochs inside a leap second are labeled 86400.x of that day: reach them through TAI
             // (Epoch::new would fold them into the next day)
             let (day, sec) = (c["utc"][0].as_i64().unwrap() as i32, f(&c["utc"][1]));
             let utc = if sec >= 86_400.0 { Epoch::<Utc>::new(day, 0.0).shift(sec) } else { epoch::<Utc>(&c["utc"]) };
@@ -225,7 +225,7 @@ fn interpolation_matches_independent_implementation() {
 ///
 /// `at_legacy_ut1_utc` (pypride): interpolating UT1 - UTC through the 1 s step gives an error that
 /// grows over the leap-second day - 0.234 s at 06h, 0.5 s at 12h, 0.766 s at 18h (the documented
-/// "0.77 s" case) and 1 s just before midnight - plus -/+0.0625 s on the neighbouring days:
+/// "0.77 s" case) and 1 s just before midnight - plus -/+0.0625 s on the neighboring days:
 /// 0.766 s of UT1 is 11.5 arcsec, or 356 m at the equator.
 #[test]
 fn leap_second_boundary() {
@@ -283,9 +283,9 @@ fn leap_second_boundary() {
 }
 
 /// Away from leap seconds the legacy interpolation differs from the default only by the missing
-/// zonal-tide regularisation. Measured over 2013-12 (14 C04): up to ~1.5 us of UT1 (0.7 mm).
+/// zonal-tide regularization. Measured over 2013-12 (14 C04): up to ~1.5 us of UT1 (0.7 mm).
 #[test]
-fn legacy_interpolation_without_zonal_regularisation() {
+fn legacy_interpolation_without_zonal_regularization() {
     let eop = parse("eopc04_14.2013-12.cat");
     let (mut worst, mut worst_rate) = (0.0f64, 0.0f64);
     for i in 0..(49 * 24) {
@@ -296,7 +296,7 @@ fn legacy_interpolation_without_zonal_regularisation() {
         assert_eq!((e.xp, e.yp, e.dx, e.dy), (legacy.xp, legacy.yp, legacy.dx, legacy.dy));
     }
     eprintln!(
-        "no zonal regularisation: UT1 off by up to {:.2} us = {:.2} mm at the equator; rate {worst_rate:.1e} s/s",
+        "no zonal regularization: UT1 off by up to {:.2} us = {:.2} mm at the equator; rate {worst_rate:.1e} s/s",
         worst * 1e6,
         worst * OMEGA_EARTH * R_EARTH * 1e3
     );
@@ -357,7 +357,7 @@ fn full_iers_files_if_present() {
     assert!(worst < 5e-3, "{worst}");
 }
 
-/// The planning-grade series: UT1 = UTC and a pole at the origin on every day, labelled as a
+/// The planning-grade series: UT1 = UTC and a pole at the origin on every day, labeled as a
 /// prediction, with the same interpolator and range checks as a real series. Its distance from
 /// the last 20 C04 record of the store on 2026-11-22 (2026-10-21: x 0.150146, y 0.318021 arcsec,
 /// UT1 - UTC -0.0413560 s) is the cost quoted in the documentation.

@@ -1,5 +1,5 @@
 //! Bug museum: the legacy-defect registry and what every defect does to the loaded experiment. For each one the
-//! scene holds legacy minus modern for the delay of every station against the geocentre and for its Doppler; the
+//! scene holds legacy minus modern for the delay of every station against the geocenter and for its Doppler; the
 //! list quotes the peaks, the matrix shows which stations are hit, the curves the selected baseline and station
 //! against time. Switching a defect on (enter) recomputes the observables; the other screens then show legacy
 //! against modern.
@@ -169,7 +169,7 @@ fn list(app: &App, buf: &mut Buffer, area: Rect, shown: std::ops::Range<usize>) 
     // With rows to spare: what the two columns are.
     let used = 1 + s.defects.len() as u16;
     if inner.height >= used + FOOT + 6 {
-        let legend = "|Δτ|, |Δf|: largest change of the delay geocentre → station and of the Doppler shift, \
+        let legend = "|Δτ|, |Δf|: largest change of the delay geocenter → station and of the Doppler shift, \
                       over the array, while a station observes the target. Each defect is switched on alone.";
         let rect = Rect { x: inner.x + 1, y: inner.y + used + 1, width: inner.width.saturating_sub(2), height: 5 };
         Paragraph::new(legend).style(theme::muted()).wrap(Wrap { trim: true }).render(rect, buf);
@@ -195,7 +195,7 @@ fn heat(v: f64, lo: f64, hi: f64, doppler: bool) -> Color {
 fn matrix(app: &App, buf: &mut Buffer, area: Rect, shown: std::ops::Range<usize>) {
     let s = &app.scene;
     let doppler = app.mode() == 1;
-    // decades of the colour scale: 0.01 ps to 1 ns, 1 µHz to 10 mHz
+    // decades of the color scale: 0.01 ps to 1 ns, 1 µHz to 10 mHz
     let (what, unit, scale, lo, hi) =
         if doppler { ("|Δf|", "mHz", 1e3, -3.0, 1.0) } else { ("|Δτ|", "ps", 1e12, -2.0, 3.0) };
     let inner = panel(buf, area, format!(" stations · peak {what} · t "));

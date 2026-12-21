@@ -93,11 +93,11 @@ fn interp_states(states: &[f64], xs: &[f64], x: f64, hermite: bool) -> Result<[f
     Ok(out)
 }
 
-/// First node (0-based) of the full-size window of `w` nodes "centred" on the request, shifted (not
+/// First node (0-based) of the full-size window of `w` nodes "centered" on the request, shifted (not
 /// truncated) at the segment ends (types 8, 9, 12, 13). `low` is the last node at or before the
 /// request; for odd `w` the caller passes the node nearest to the request instead.
-fn shifted_window(centre: usize, w: usize, n: usize) -> usize {
-    centre.saturating_sub((w - 1) / 2).min(n - w)
+fn shifted_window(center: usize, w: usize, n: usize) -> usize {
+    center.saturating_sub((w - 1) / 2).min(n - w)
 }
 
 /// Types 8 (Lagrange) and 12 (Hermite): N equally spaced states; trailer
@@ -114,8 +114,8 @@ pub(crate) fn equal_step(seg: &[f64], et: Et, hermite: bool) -> Result<[f64; 6]>
     }
     let x = et.since(t0);
     let u = x / step;
-    let centre = if w % 2 == 0 { u.floor() } else { u.round() }.clamp(0.0, (n - 1) as f64) as usize;
-    let first = shifted_window(centre, w, n);
+    let center = if w % 2 == 0 { u.floor() } else { u.round() }.clamp(0.0, (n - 1) as f64) as usize;
+    let first = shifted_window(center, w, n);
     let mut xs = [0.0; MAX_NODES];
     for (k, node) in xs[..w].iter_mut().enumerate() {
         *node = (first + k) as f64 * step;
@@ -138,8 +138,8 @@ pub(crate) fn unequal_step(seg: &[f64], et: Et, hermite: bool) -> Result<[f64; 6
     let t = et.approx();
     let low = epochs.partition_point(|&e| e < t).max(1) - 1;
     let nearer_high = low + 1 < n && t - epochs[low] >= epochs[low + 1] - t;
-    let centre = if w % 2 == 1 && nearer_high { low + 1 } else { low };
-    let first = shifted_window(centre, w, n);
+    let center = if w % 2 == 1 && nearer_high { low + 1 } else { low };
+    let first = shifted_window(center, w, n);
     let t_ref = epochs[first];
     let mut xs = [0.0; MAX_NODES];
     for (k, node) in xs[..w].iter_mut().enumerate() {

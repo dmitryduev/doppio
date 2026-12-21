@@ -7,8 +7,8 @@
 //! gzipped. Who made it, where it was taken from and under which terms: `REFERENCES.md`, and the
 //! documentation of the resource constructor ([`crate::catalogs::rfc`], [`crate::media::gpt3_grid`]).
 //!
-//! Catalogues without a licence ship with attribution. A file under a licence that does not fit
-//! MIT does not belong here: the station catalogue of the EVN Observation Planner (GPL-3.0) stays
+//! Catalogs without a license ship with attribution. A file under a license that does not fit
+//! MIT does not belong here: the station catalog of the EVN Observation Planner (GPL-3.0) stays
 //! a download ([`crate::catalogs::planner_stations`]).
 // ponytail: compiled into every program (the extension module, doppio and crema), so a wheel
 // carries three copies, 4.7 MB in all; ship one copy as a wheel data file if that ever matters.
@@ -26,10 +26,10 @@ pub struct Bundled {
 }
 
 pub const BUNDLED: [Bundled; 2] = [
-    // The source catalogue of the Radio Fundamental Catalogue, data release rfc_2026c (L. Petrov;
+    // The source catalog of the Radio Fundamental Catalogue, data release rfc_2026c (L. Petrov;
     // Petrov and Kovalev 2025, ApJS 276, 38, doi:10.3847/1538-4365/ad8c36; dataset
     // doi:10.25966/dhrk-zh08), https://astrogeo.org/sol/rfc/rfc_2026c/rfc_2026c_cat.txt, taken
-    // 2026-11-23. No licence; the citation that https://astrogeo.org/rfc/ asks for: REFERENCES.md.
+    // 2026-11-23. No license; the citation that https://astrogeo.org/rfc/ asks for: REFERENCES.md.
     Bundled {
         path: "catalogs/rfc_2026c_cat.txt",
         gz: include_bytes!("../bundled/rfc_2026c_cat.txt.gz"),

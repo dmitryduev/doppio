@@ -1,7 +1,7 @@
 """Oracle for doppio-io `del` (SFXC delay tables).
 
 1. An independent `struct` decode of the real file EC094A_Ef.del (written by the `pride` package).
-2. Two synthetic tables serialised here exactly the way the two other writers do it, so that the
+2. Two synthetic tables serialized here exactly the way the two other writers do it, so that the
    Rust writer must reproduce their bytes from the same content:
    * legacy pypride (`classes.py` bindel.dump: struct '<i2sx', '<80sxi', '<7d', blank-padded source);
    * SFXC version 1 (`generate_delay_model_calc.c`: header 11 / version 1 / n_padding 1 / 3-char

@@ -2,7 +2,7 @@
 source: crates/doppio-tui/tests/snapshots.rs
 expression: "export::text(&export::frame(&app, w, h))"
 ---
- crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wavefront  5 Observables  6 uv-plane  7 Museum  8 Data  9 Papers                                           GR035 · Mars Express Phobos fly-by
+ crema   DEMO synthetic   1 Mission  2 Orrery  3 Globe  4 Wavefront  5 Observables  6 uv-plane  7 Museum  8 Data  9 Papers                                            GR035 · Mars Express Phobos flyby
 ╭ orrery · Mars system, as seen from Earth ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮╭ light ─────────────────────────────╮
 │  N ↑  E ←   ⊙ Earth is behind you                                                    .                 ·                 .                 ·                 . ││ Earth–MEX  1.39164 au              │
 │                                             ∙·· .     ·. ∙        ·                                              ·         .              ·                    ││ one-way    694.4 s = 11.57 min     │
