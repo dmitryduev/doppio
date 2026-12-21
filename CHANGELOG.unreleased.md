@@ -18,3 +18,4 @@
 - Verify that paired SFXC comparisons use the same schedules, station clocks, recording metadata and products even when both file hashes match. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/57)
 - `doppio fringe` no longer reports noise as fringes. A new `detection` column measures each lag peak against its background, and fringes below `--detection` (7 by default) are flagged and left out of the phase connection. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/60)
 - Delay and Doppler tables now honor VEX clock changes within a scan and during a two-way signal's round trip. Counts that straddle a clock change report an error. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/48)
+- The hint after a file missing from the data store names the options `doppio data fetch` takes. It said 'the same options', and `data fetch` refuses a product command's own, such as `--near-field`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/61)

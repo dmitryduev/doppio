@@ -169,7 +169,7 @@ A product command fetches on demand too; `data fetch` is for doing it ahead of t
 ```
 $ doppio delay $VEX/n08c1.vix
 error: missing troposphere site product: vmf3/site/2008/2008070.vmf3_r is not available in the data store data (missing vmf3/site/2008/2008070.vmf3_r in data (offline: DOPPIO_OFFLINE is set; source https://vmf.geo.tuwien.ac.at/trop_products/VLBI/VMF3/VMF3_OP/daily/2008/2008070.vmf3_r)). Download https://vmf.geo.tuwien.ac.at/trop_products/VLBI/VMF3/VMF3_OP/daily/2008/2008070.vmf3_r to that path, or run once online (no DOPPIO_OFFLINE, [data] offline = false) so that doppio fetches it
-hint: `doppio data fetch <VEX>` with the same options (and network) fetches what a run needs; `doppio data ls` shows what the store holds
+hint: `doppio data fetch <VEX>` with the same --config, --spacecraft and --legacy, and none of the command's own options, fetches what a run needs (over the network); `doppio data ls` shows what the store holds
 [exit 3]
 ```
 
