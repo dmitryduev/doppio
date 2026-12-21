@@ -2,32 +2,34 @@
 
 *DOPPler + Interferometric Observables. Also a double espresso.*
 
-doppio computes what it takes to observe a spacecraft with radio telescopes: VLBI delays in the far and
-the near field, Doppler, pointings, uvw, the delay tables of the SFXC correlator, and the observation
-plan that comes before all of that. It started as a delay model and is turning into a Swiss army
-knife for spacecraft VLBI: it now also correlates the recordings, searches for clock offsets, tracks
-the carrier, fits the fringes and checks itself against SFXC. On 6344 observations of quasars its
-delay agrees with Calc/Solve, the reference software of geodetic VLBI, to 0.035-0.060 ps rms (geometry
-and gravitation, on the same Earth-rotation matrices). Light travels 15 micrometres in 0.05 ps; a
-human hair is about 70 micrometres thick.
+doppio is a Swiss army knife for spacecraft VLBI. Point radio telescopes at a spacecraft and it has a
+blade for every step: the plan before a schedule exists, delays in the far and the near field,
+Doppler, pointings, uvw and the delay tables the SFXC correlator reads. Then it takes the recordings
+and correlates them, finds the clock offsets, tracks the carrier and fits the fringes. If somebody
+else's correlator got the spacecraft wrong, it re-models their output and finds the fringes anyway.
 
-![crema, the terminal UI of doppio: mission control for the Mars Express fly-by of Phobos](crates/doppio-tui/docs/mission.svg)
+The delay model is the heart of it. On 6,344 observations of quasars it agrees with Calc/Solve, the
+reference software of geodetic VLBI, to 0.035-0.060 ps rms (geometry and gravitation, on the same
+Earth-rotation matrices). Light travels 15 micrometers in 0.05 ps. A human hair is about 70.
 
-*`crema` on experiment GR035, the Mars Express fly-by of Phobos of 2013-12-28/29: 29 telescopes, the
-spacecraft 1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes, it is a terminal.*
+![crema, the terminal UI of doppio: mission control for the Mars Express flyby of Phobos](crates/doppio-tui/docs/mission.svg)
 
-| ![crema, the globe: the Earth as Mars Express sees it, with the telescopes of GR035](crates/doppio-tui/docs/globe.svg) | ![crema, the orrery: the Mars system as seen from Earth at the fly-by of Phobos](crates/doppio-tui/docs/orrery-mars.svg) |
+*`crema` on GR035, the Mars Express flyby of Phobos of 2013-12-28/29: 29 telescopes, the spacecraft
+1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes, it is a terminal.*
+
+| ![crema, the globe: the Earth as Mars Express sees it, with the telescopes of GR035](crates/doppio-tui/docs/globe.svg) | ![crema, the orrery: the Mars system as seen from Earth at the flyby of Phobos](crates/doppio-tui/docs/orrery-mars.svg) |
 |---|---|
 | The Earth as Mars Express saw it at 06:05 UTC, and who had the spacecraft in the sky | 07:09:49 UTC: Mars Express meets Phobos, seen from Earth, to scale |
-| ![crema, the spacecraft library: JUICE in the solar system on 2027-03-01, with its card](crates/doppio-tui/docs/explore-juice.svg) | ![crema, the station catalogue: the European VLBI Network on the globe, Effelsberg selected](crates/doppio-tui/docs/explore-juice-evn.svg) |
-| JUICE on 2027-03-01, 0.56 au away: one of 31 spacecraft in the library | The EVN: 24 of the 238 stations in the catalogue |
+| ![crema, the spacecraft library: JUICE in the solar system on 2027-03-01, with its card](crates/doppio-tui/docs/explore-juice.svg) | ![crema, the station catalog: the European VLBI Network on the globe, Effelsberg selected](crates/doppio-tui/docs/explore-juice-evn.svg) |
+| JUICE on 2027-03-01, 0.56 au away: one of 31 spacecraft in the library | The EVN: 24 of the 238 stations in the catalog |
 
-*Still a terminal. The positions in it come from the code that computes the delays; click a picture to read it.*
+*Still a terminal. Every position in it comes from the code that computes the delays. Click a picture to read it.*
 
-One install gives three ways in: `doppio` on the command line, `doppio` in Python, and `crema`, the
-terminal UI on top. It is a rewrite, in Rust, of [pypride](https://github.com/dmitryduev/pypride), my
-PhD-era Python 2 and Fortran code; [why](#why-it-exists) is below. Version 0.4, MIT, written with an AI coding
-assistant: the fine print is [further down](#before-you-rely-on-it), at full size.
+One install, three ways in: `doppio` on the command line, `import doppio` in Python, and `crema`, the
+terminal UI on top. It is the Rust rewrite of [pypride](https://github.com/dmitryduev/pypride), the
+Python 2 and Fortran code I wrote during my PhD; [why I rewrote it](#why-it-exists) is below. Version
+0.4, MIT, built with AI coding assistants under my direction:
+[read this before you rely on it](#before-you-rely-on-it).
 
 ## Try it
 
@@ -38,17 +40,42 @@ doppio museum                                            # needs no data either
 doppio plan juice --stations Ef,Mc,On,Ys,Hh --from 2027-03-01 --to 2027-03-02 --duration 6 -o juice.vex
 ```
 
-No Rust needed: one 20 MB wheel carries the Python package (3.11 or later) and both programs, for Linux
-(x86_64 and aarch64, glibc 2.28 or later) and macOS (arm64 and x86_64). Windows has never been tried.
-No Python needed either: the two programs alone are in the archives of a
-[release](https://github.com/dmitryduev/doppio/releases). It is called `vlbi` on PyPI because `doppio`
-and `crema` were taken: coffee is a crowded namespace. Radio astronomy, it turns out, is not: `vlbi`
-was free. In 2026. I checked twice and took it before anybody noticed. Now it has to live up to the name.
-
 The last line plans six hours on JUICE from five stations and writes a draft VEX file
 ([what it prints](docs/USE-CASES.md#plan-an-observation)). It fetches what it needs, once, into
 `~/.doppio`: 65 MB in 17 s when I ran it from an empty store. `doppio data update` refreshes what went
-stale, and with `DOPPIO_OFFLINE=1` nothing touches the network.
+stale, and `DOPPIO_OFFLINE=1` keeps it off the network.
+
+No Rust needed: one wheel of about 23 MB carries the Python package (3.11 or later) and both programs,
+for Linux (x86_64 and aarch64, glibc 2.28 or later) and macOS (arm64 and x86_64). Nobody has tried
+Windows. No Python needed either: a [release](https://github.com/dmitryduev/doppio/releases) has the
+two programs on their own. It is `vlbi` on PyPI because `doppio` and `crema` were taken: coffee is a
+crowded namespace. Radio astronomy, it turns out, is not. `vlbi` was free. In 2026! I checked twice
+and grabbed it. Now the tool has to live up to the name.
+
+## The core in one command
+
+A schedule goes in, a table comes out. Here a quasar in the far field and Mars Express in the near
+field, seen from Hartebeesthoek, with every contribution in its own column:
+
+```
+$ doppio delay GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spacecraft mex --near-field @target
+                    utc  scan    station  source                delay[s]  tropo[ps]  iono[ps]  axis[ps]  thermal[ps]  el[deg]
+2013-12-28T22:49:30.000  No0122  Hh       J1232-0224  -0.003539591500108    42163.8     974.2  -22309.5         0.97    9.576
+...
+2013-12-28T22:52:00.000  No0123  Hh       M362-2250   -0.002991793643916    49198.0     974.0  -22315.5         1.03    8.082
+...
+GR035: 6 delays (3 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+```
+
+Tables for people, `--json` or Parquet for machines, and the same model in Python:
+
+```python
+import doppio
+ctx = doppio.Context({"spacecraft": [{"name": "mex", "mission": "mex"}]},
+                     start="2013-12-28T17:40:00", stop="2013-12-29T18:30:00")
+d = ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
+d.total, d.troposphere        # -0.0160315931449569 s, of which 9687.9 ps of troposphere
+```
 
 ## What you can do with it
 
@@ -64,16 +91,17 @@ Each row is a worked example with real output in [docs/USE-CASES.md](docs/USE-CA
 | [fringes from raw data](docs/USE-CASES.md#correlate-and-watch-the-fringe) | `doppio fx --live` | FX visibilities, watched as they form, on a CPU or an NVIDIA GPU |
 | [a station clock offset](docs/USE-CASES.md#find-a-station-clock-offset) | `doppio correlate clock` | a candidate delay per station, withheld when the evidence disagrees |
 | [a spacecraft carrier](docs/USE-CASES.md#track-a-spacecraft-carrier) | `doppio correlate tone` | residual line, phase and rate against the orbit, with controls |
-| [fringe fits](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe` | residual delays and connected phases from the spectra (frifit's successor) |
+| [fringe fits](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe` | residual delays, rates and connected phases (frifit's successor), with noise flagged as noise |
+| [fringes somebody else's correlator smeared](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe exp.FITS --model doppio` | a DiFX FITS-IDI file re-referenced to doppio's delay model, then fitted |
 | [a second opinion](docs/USE-CASES.md#compare-with-sfxc) | `doppio correlate reference` | your visibilities against SFXC's, bin for bin |
-| [the old answers](docs/USE-CASES.md#bring-back-an-old-answer) | `doppio museum`, `--legacy` | pypride's behaviour back, one defect at a time |
+| [the old answers](docs/USE-CASES.md#bring-back-an-old-answer) | `doppio museum`, `--legacy` | pypride's behavior back, one defect at a time |
 
-`doppio fx` and `doppio correlate` are experimental; they arrived in 0.4.0.
+`doppio fx` and `doppio correlate` are new in 0.4 and experimental.
 
 ![Affogato in a terminal: two seconds of J0442-0017 on Cambridge and Defford, a fringe at lag +1](docs/shots/fx-live.svg)
 
 *Affogato, the FX correlator, on two seconds of [JIVE's N24L2](docs/CORRELATOR.md): two telescopes, one
-quasar, and the fringe one sample off centre. 4.2 s on a laptop CPU, start-up and report
+quasar, and the fringe one sample off center. 4.2 s on a laptop CPU, start-up and report
 included; [1.14 s on a GPU](docs/CUDA.md#live-display).*
 
 ![Affogato showing one second of telemetry from lunar orbiter DSLWP-B received at Dwingeloo and Shahe](docs/benchmarks/affogato-lunar-ui.png)
@@ -82,14 +110,14 @@ included; [1.14 s on a GPU](docs/CUDA.md#live-display).*
 shows the last second of a 15 s recording; tracking the orbit gave a coherent peak 19.1 times the
 stronger of two controls. [Replay it from the original IQ](docs/DSLWP.md).*
 
-## What it computes
+## Why the near field matters
 
 The technique is PRIDE (Planetary Radio Interferometry and Doppler Experiment): radio telescopes across
 the Earth listen to a spacecraft, and the delays between them and the Doppler shift of its carrier say
 where it is and how it moves. A quasar's radio waves arrive flat. A spacecraft is close enough that its
 waves arrive curved (the near field), and it moves. From 1.39 au the wavefront still bulges by up to
 97 m across the Earth, 325 ns of delay. Treat Mars Express as a quasar and you can be off by nearly a
-football pitch.
+football field.
 
 ![crema, the wavefront screen: the curved front of Mars Express against the plane wave of a quasar](crates/doppio-tui/docs/wavefront.svg)
 
@@ -97,24 +125,12 @@ football pitch.
 to see. At 06:05 UTC the curved front and the plane wave disagree by 44 ns between Yebes and
 Hartebeesthoek: 13 m of path, 371 turns of phase.*
 
-## Is it for you
-
-Yes, if you schedule, correlate or analyse PRIDE-style observations and need near-field delays, SFXC
-delay tables or Doppler predictions; if you want to know when an array sees a spacecraft before a
-schedule exists; if you have two recordings and want to see a fringe tonight; or if you have pypride
-results and wonder what each of its defects was worth.
-
-No, if you need a geodetic analysis package (doppio is measured against Calc/Solve and does not
-replace it), orbit determination (doppio takes orbits as given), delay tables for a correlator other
-than SFXC, a production correlator (Affogato is experimental, and SFXC is what it is checked
-against), space-borne stations or GNSS targets.
-
 ## How good it is
 
-- **Delay, against Calc/Solve on quasars: 0.035-0.060 ps rms** for geometry and gravitation, on 6344
+- **Delay, against Calc/Solve on quasars: 0.035-0.060 ps rms** for geometry and gravitation, on 6,344
   observations in five IVS sessions. The complete model on Calc's own a priori differs by 1.4-11.9 ps
-  rms, attributed term by term to conventions. A comparison on quasars, not a claim about where a
-  spacecraft is.
+  rms, attributed term by term to conventions. That is a comparison on quasars; it says nothing about
+  where a spacecraft is.
 - **Doppler, between two stations: -0.14 mHz** on real two- and three-way Doppler of Mars Express at
   8.4 GHz, where the orbit cancels: 1.7 parts in 10^14. Absolute residuals are limited by the orbit.
 - **The near field** is checked by that Doppler, by independent re-implementations that share no code,
@@ -122,10 +138,24 @@ against), space-borne stations or GNSS targets.
 - **The correlator, against SFXC**: on [N24L2](docs/N24L2-REFERENCE.md), with shared delay tables and
   SFXC's delay correction, all four lags match a fresh SFXC run and the complex spectra differ by less
   than 3 ppm. With doppio's own delays two of four SNRs miss the published ones by more than 10%.
+- **The fringe fit, against frifit**: `--frifit all` reproduces frifit as it stood in 2015 to rounding,
+  on the one GR035 baseline whose visibilities survive. Without it, frifit's seven defects are fixed.
 - **Speed: 5.3 s on a 16-core laptop** for the complete delay tables of GR035: 29 telescopes, 796,404
   delays, 301,911 of them near field. The signal itself needed 11 min 35 s.
 
 Budgets, what was refuted and what cannot be known: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+## Is it for you
+
+Yes, if you schedule, correlate or analyze PRIDE-style observations and need near-field delays, SFXC
+delay tables or Doppler predictions. Yes, if you want to know when an array sees a spacecraft before a
+schedule exists, if you have two recordings and want a fringe tonight, or if DiFX left your
+spacecraft fringes turning. And yes, if you wonder what each of pypride's defects was worth.
+
+No, if you need a geodetic analysis package (doppio is measured against Calc/Solve and does not
+replace it), orbit determination (orbits are taken as given), delay tables for a correlator other
+than SFXC, a production correlator (Affogato is checked against SFXC, not a substitute for it),
+space-borne stations or GNSS targets.
 
 ## Why it exists
 
@@ -139,29 +169,25 @@ file. It was a long PhD. [The long version](docs/GROUNDS.md#why-it-exists).
 
 ## Before you rely on it
 
-- The first release was on 2026-11-30. Developed on macOS with CI on Linux.
-- Coming from 0.3: `doppio fringe` flags fringes it does not detect, and delay tables follow clock
-  changes within a scan ([upgrade note](docs/GROUNDS.md#upgrading-to-040)). Coming from 0.2: the
-  sign of u, v and w in SFXC `.del` files changed in 0.3.0
-  ([upgrade note](docs/GROUNDS.md#upgrading-to-030)).
-- The SFXC tables were read back by two independent readers, and their u, v, w agree with a table of
-  SFXC's own generator.
+- doppio is young: first release on 2026-11-30, developed on macOS with CI on Linux.
+- doppio and its [verification reports](docs/VERIFICATION.md) were written with AI coding assistants
+  (Claude Code and Codex) under my direction. A "referee" in those reports is an independent automated
+  pass that re-derived the numbers with separate code. It is not a human reviewer.
 - The correlator is experimental. Its evidence is one public two-station scan, one lunar packet and
   archived spectra; [what each does and does not establish](docs/CORRELATOR.md).
-- doppio and its [verification reports](docs/VERIFICATION.md) were written with AI coding assistants
-  (Claude Code and Codex) under my direction. A "referee" in those reports is an independent automated pass that
-  re-derived the numbers with separate code or checked the provenance; it is not a human reviewer.
+- Upgrading changes numbers: read the notes [for 0.4](docs/GROUNDS.md#upgrading-to-040) (fringe
+  detection, clock changes within a scan) and [for 0.3](docs/GROUNDS.md#upgrading-to-030) (uvw signs
+  in SFXC tables).
 - Everything else is in [docs/GROUNDS.md](docs/GROUNDS.md), the grounds at the bottom of the cup: what
   changed since pypride, the long list of known gaps, the data store, the crates, building from source.
 
 ## Documents
 
-- **To compute**: [`doppio`, the command line](docs/CLI.md), every command with its real output. It
-  takes a schedule (a VEX file) and prints tables for people, `--json` or Parquet for machines.
+- **To compute**: [`doppio`, the command line](docs/CLI.md), every command with its real output.
 - **To look**: [`crema`](crates/doppio-tui/README.md), nine screens, mission control and the bug museum
   among them. `?` explains a screen, `q` quits.
 - **To script**: [`import doppio`](docs/PYTHON.md): single observations, whole experiments as Arrow
-  tables, the planner, the correlator.
+  tables, the planner, the correlator, the fringe fit.
 - **For agents**: [the toolbox](docs/AGENT.md), written for an LLM with a shell: which command answers
   which question, what to read in the JSON, what to leave to the scientist. Then
   [planning with a scientist](docs/AGENT-PLANNING.md) and [checking a fringe](docs/CORRELATION-CHECKS.md).
@@ -185,7 +211,7 @@ If doppio ends up in a paper, please cite the two it descends from (`CITATION.cf
 doppio corrects defects of pypride, so its results are not interchangeable with pypride results at the
 level of those defects.
 
-## Licence
+## License
 
 MIT (`LICENSE`). Third-party material keeps its own terms and is credited where it is used and in
 [REFERENCES.md](REFERENCES.md).
