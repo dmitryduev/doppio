@@ -14,9 +14,8 @@ python3 tools/n24l2.py raw && doppio data fetch sched-locations   # the rest is 
 ln -s raw/n24l2.vix n24l2.vix; ln -s raw/n24l2_cm_no0004.vdif cm.vdif; ln -s raw/n24l2_de_no0004.vdif de.vdif
 ```
 
-`doppio fx`, `doppio correlate` and DE432s by name are newer than the 0.3.0 release. Until the next
-release is published they need a [build from source](GROUNDS.md#building-from-source); the rest is in
-`pip install vlbi`.
+`doppio fx`, `doppio correlate`, `doppio fringe` on FITS-IDI files and DE432s by name arrived in
+0.4.0: `pip install -U vlbi` if `doppio --version` says less.
 
 | before the observation | with a schedule | with recordings | with correlator output |
 |---|---|---|---|
