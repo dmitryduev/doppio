@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use doppio::doppio_image::MAS;
 use doppio::image::{
-    self as pipeline, DirtyImage, FitOptions, ImageOptions, ImageProvenance, Method, Model, Plane, Polarisation,
+    self as pipeline, DirtyImage, FitOptions, ImageOptions, ImageProvenance, Method, Model, Plane, Polarization,
     PositionFit, Precision, Selection, VisInfo, VisSet, Weighting,
 };
 use numpy::{AllowTypeChange, Complex64, PyArray1, PyArray2, PyArrayLike1, PyArrayMethods, PyReadonlyArray1};
@@ -32,12 +32,12 @@ pub struct Image {
 #[pymethods]
 impl Image {
     /// The image [Jy/beam], `npix x npix`: `image[iy, ix]` with north up (`iy`) and east to the
-    /// left (`ix`), the phase centre at `[npix // 2, npix // 2]`.
+    /// left (`ix`), the phase center at `[npix // 2, npix // 2]`.
     #[getter]
     fn image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
         PyArray1::from_slice(py, &self.dirty.image).reshape([self.dirty.n, self.dirty.n])
     }
-    /// The dirty beam, 1 at its centre.
+    /// The dirty beam, 1 at its center.
     #[getter]
     fn beam<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
         PyArray1::from_slice(py, &self.dirty.beam).reshape([self.dirty.n, self.dirty.n])
@@ -56,7 +56,7 @@ impl Image {
     fn peak(&self) -> f64 {
         self.dirty.peak.value
     }
-    /// Offset of the peak from the phase centre [mas]: (east, north).
+    /// Offset of the peak from the phase center [mas]: (east, north).
     #[getter]
     fn peak_offset_mas(&self) -> (f64, f64) {
         (self.dirty.peak.l / MAS, self.dirty.peak.m / MAS)
@@ -83,7 +83,7 @@ impl Image {
         dict(py, &self.report)
     }
     /// Write the image (`plane="image"`) or the beam (`"beam"`) as a FITS file with a tangent-plane
-    /// WCS about the phase centre. Needs the phase centre: an image made from a file.
+    /// WCS about the phase center. Needs the phase center: an image made from a file.
     #[pyo3(signature = (path, plane="image"))]
     fn write_fits(&self, py: Python, path: PathBuf, plane: &str) -> PyResult<()> {
         let plane = match plane {
@@ -93,7 +93,7 @@ impl Image {
         };
         let info = self.info.as_ref().ok_or_else(|| {
             PyValueError::new_err(
-                "an image made from arrays has no phase centre to write: use .image with your own WCS",
+                "an image made from arrays has no phase center to write: use .image with your own WCS",
             )
         })?;
         py.detach(|| {
@@ -124,7 +124,7 @@ pub struct Position {
 
 #[pymethods]
 impl Position {
-    /// Offset from the phase centre [mas]: (east = d RA cos Dec, north = d Dec).
+    /// Offset from the phase center [mas]: (east = d RA cos Dec, north = d Dec).
     #[getter]
     fn offset_mas(&self) -> (f64, f64) {
         (self.fit.offset[0] / MAS, self.fit.offset[1] / MAS)
@@ -186,7 +186,7 @@ impl Position {
 /// What both functions take, beyond the visibilities.
 struct Common<'a> {
     source: Option<String>,
-    polarisation: &'a str,
+    polarization: &'a str,
     bands: Option<Vec<usize>>,
     scan_gap: Option<f64>,
     npix: usize,
@@ -234,12 +234,12 @@ impl Common<'_> {
         let [u, v, vis, weight, time] = arrays;
         match (file, u, v, vis) {
             (Some(file), None, None, None) => {
-                let polarisation = Polarisation::parse(self.polarisation).ok_or_else(|| {
-                    let given = self.polarisation;
-                    PyValueError::new_err(format!("polarisation {given:?}: I, RR, LL, RL, LR, XX, YY, XY or YX"))
+                let polarization = Polarization::parse(self.polarization).ok_or_else(|| {
+                    let given = self.polarization;
+                    PyValueError::new_err(format!("polarization {given:?}: I, RR, LL, RL, LR, XX, YY, XY or YX"))
                 })?;
                 let select = Selection {
-                    polarisation,
+                    polarization,
                     source: self.source.clone(),
                     bands: self.bands.clone().unwrap_or_default(),
                     scan_gap: self.scan_gap,
@@ -273,11 +273,11 @@ impl Common<'_> {
 
 /// The dirty image and beam of calibrated visibilities: `file` (UVFITS of one source, or
 /// FITS-IDI), or arrays `u`, `v` [wavelengths], `vis` [Jy, complex] with optional `weight` and
-/// `time` [s]. With arrays a source `(l, m)` east and north of the phase centre has the phase
+/// `time` [s]. With arrays a source `(l, m)` east and north of the phase center has the phase
 /// `-2 pi (u l + v m)`.
 #[pyfunction]
 #[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, source=None,
-    polarisation="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
+    polarization="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
     robust=0.0, method="auto", precision="f64", output=None, beam_output=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn image<'py>(
@@ -289,7 +289,7 @@ pub fn image<'py>(
     weight: Option<Bound<'py, PyAny>>,
     time: Option<Bound<'py, PyAny>>,
     source: Option<String>,
-    polarisation: &str,
+    polarization: &str,
     bands: Option<Vec<usize>>,
     scan_gap: Option<f64>,
     npix: usize,
@@ -301,7 +301,7 @@ pub fn image<'py>(
     output: Option<PathBuf>,
     beam_output: Option<PathBuf>,
 ) -> PyResult<Image> {
-    let common = Common { source, polarisation, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
+    let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
     let opt = common.options()?;
     let (set, info) = common.visibilities(py, file, [u, v, vis, weight, time])?;
     let dirty = py.detach(|| pipeline::dirty_image(&set, &opt)).map_err(err)?;
@@ -321,7 +321,7 @@ pub fn image<'py>(
 /// and, over `bootstrap` resamplings of the scans, bootstrap errors. Input as for `image()`.
 #[pyfunction]
 #[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, source=None,
-    polarisation="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
+    polarization="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
     robust=0.0, method="auto", precision="f64", model="point", bootstrap=200, seed=1))]
 #[allow(clippy::too_many_arguments)]
 pub fn position<'py>(
@@ -333,7 +333,7 @@ pub fn position<'py>(
     weight: Option<Bound<'py, PyAny>>,
     time: Option<Bound<'py, PyAny>>,
     source: Option<String>,
-    polarisation: &str,
+    polarization: &str,
     bands: Option<Vec<usize>>,
     scan_gap: Option<f64>,
     npix: usize,
@@ -346,7 +346,7 @@ pub fn position<'py>(
     bootstrap: usize,
     seed: u64,
 ) -> PyResult<Position> {
-    let common = Common { source, polarisation, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
+    let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
     let opt = common.options()?;
     let fit_options = FitOptions {
         model: match model {

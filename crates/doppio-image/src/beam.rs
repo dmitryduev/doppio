@@ -38,24 +38,24 @@ pub fn ellipse(a: f64, b: f64, c: f64) -> Option<(f64, f64, f64)> {
 /// are above half the peak and connected to it, each weighted by its square (which makes it close
 /// to a fit of the beam itself).
 pub fn fit_beam(beam: &[f64], n: usize, cell: f64) -> Result<Beam> {
-    let centre = n / 2;
-    let top = beam[centre * n + centre];
+    let center = n / 2;
+    let top = beam[center * n + center];
     let no_lobe = || {
         Error::Convergence("restoring beam: the dirty beam has no main lobe to fit (is the cell too coarse?)".into())
     };
     if top.is_nan() || top <= 0.0 {
         return Err(no_lobe());
     }
-    // the lobe: flood fill from the centre over pixels above half the peak
+    // the lobe: flood fill from the center over pixels above half the peak
     let mut seen = vec![false; n * n];
-    let mut stack = vec![(centre, centre)];
-    seen[centre * n + centre] = true;
+    let mut stack = vec![(center, center)];
+    seen[center * n + center] = true;
     let (mut s, mut rhs) = ([[0.0; 3]; 3], [0.0; 3]);
     let mut pixels = 0;
     while let Some((ix, iy)) = stack.pop() {
         let value = beam[iy * n + ix] / top;
         // l east is to the left
-        let (l, m) = (-(ix as f64 - centre as f64), iy as f64 - centre as f64);
+        let (l, m) = (-(ix as f64 - center as f64), iy as f64 - center as f64);
         let basis = [l * l, 2.0 * l * m, m * m];
         let weight = value * value;
         for i in 0..3 {
@@ -112,7 +112,7 @@ mod tests {
         assert!((major - 2.0).abs() < 1e-15 && (minor - 1.0).abs() < 1e-15 && (pa.to_degrees() - 90.0).abs() < 1e-12);
         let (_, _, pa) = ellipse(1.0, 0.0, 0.25).unwrap();
         assert_eq!(pa, 0.0);
-        // major axis towards north-east: along (1, 1) / sqrt 2
+        // major axis toward north-east: along (1, 1) / sqrt 2
         let (major, minor, pa) = ellipse(0.625, -0.375, 0.625).unwrap();
         assert!((major - 2.0).abs() < 1e-12 && (minor - 1.0).abs() < 1e-12 && (pa.to_degrees() - 45.0).abs() < 1e-12);
         let (_, _, pa) = ellipse(1.0, 0.0, 1.0).unwrap();

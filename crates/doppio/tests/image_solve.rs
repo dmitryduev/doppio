@@ -7,8 +7,8 @@ use std::f64::consts::PI;
 use doppio::doppio_fringe::solve::{EpochPhases, SolveOptions, dirty_image as phase_image, solve_epoch};
 use doppio::doppio_image::{Complex, FitOptions, ImageOptions, MAS, Method, VisSet, dirty_image, fit_source};
 
-/// `nb` baselines on a spiral out to `max_m` metres at `freq` Hz with the phases of a source `off`
-/// [rad] from the phase centre plus `noise` [rad] of a fixed pattern: the epoch of the tests of
+/// `nb` baselines on a spiral out to `max_m` meters at `freq` Hz with the phases of a source `off`
+/// [rad] from the phase center plus `noise` [rad] of a fixed pattern: the epoch of the tests of
 /// `doppio_fringe::solve`.
 fn epoch(nb: usize, max_m: f64, freq: f64, off: [f64; 2], noise: f64) -> EpochPhases {
     let mut e = EpochPhases::default();

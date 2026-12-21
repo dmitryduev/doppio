@@ -10,7 +10,7 @@ use doppio::doppio_core::Error;
 use doppio::doppio_image::{DirtyImage, ImageOptions, MAS, VisSet};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::image::{
-    self, FitOptions, ImageProvenance, Method, Model, Plane, Polarisation, Precision, Selection, VisInfo, Weighting,
+    self, FitOptions, ImageProvenance, Method, Model, Plane, Polarization, Precision, Selection, VisInfo, Weighting,
 };
 
 use crate::output::{self, Progress};
@@ -60,8 +60,9 @@ struct Common {
     #[arg(long, value_name = "NAME")]
     source: Option<String>,
     /// I (the mean of the parallel hands), or one product: RR, LL, XX, YY, ...
-    #[arg(long, default_value = "I", value_name = "PRODUCT", value_parser = polarisation)]
-    polarisation: Polarisation,
+    // `doppio fringe` spells its option --polarisation: both are taken here
+    #[arg(long, alias = "polarisation", default_value = "I", value_name = "PRODUCT", value_parser = polarization)]
+    polarization: Polarization,
     /// Bands (IFs) to read, counted from 0 [default: all]
     #[arg(long, value_delimiter = ',', value_name = "N")]
     band: Vec<usize>,
@@ -88,8 +89,8 @@ struct Common {
     precision: PrecisionArg,
 }
 
-fn polarisation(text: &str) -> Result<Polarisation, String> {
-    Polarisation::parse(text).ok_or_else(|| "one of I, RR, LL, RL, LR, XX, YY, XY, YX expected".to_string())
+fn polarization(text: &str) -> Result<Polarization, String> {
+    Polarization::parse(text).ok_or_else(|| "one of I, RR, LL, RL, LR, XX, YY, XY, YX expected".to_string())
 }
 
 #[derive(Args)]
@@ -98,7 +99,7 @@ Examples:
   doppio image 2200+420.u.2019_06_13.uvf                  beam, peak and rms of the dirty image
   doppio image cal.uvf -o cal.fits --beam-output beam.fits --npix 1024 --cell 0.1
   doppio image cal.uvf --weighting robust --robust 0 --json
-  doppio image exp.FITS --source J2202+4216 --polarisation RR --band 0,1
+  doppio image exp.FITS --source J2202+4216 --polarization RR --band 0,1
 
 The image is the dirty one: the Fourier transform of the weighted visibilities, with the
 sidelobes of the array in it. Its peak is in Jy per beam; the beam is the elliptical Gaussian
@@ -111,7 +112,7 @@ a FITS-IDI file. A FITS-IDI file straight from a correlator is not calibrated.")
 pub struct Image {
     #[command(flatten)]
     common: Common,
-    /// Write the dirty image as a FITS file (tangent-plane WCS about the phase centre)
+    /// Write the dirty image as a FITS file (tangent-plane WCS about the phase center)
     #[arg(short, long, value_name = "FITS")]
     output: Option<PathBuf>,
     /// Write the dirty beam as a FITS file
@@ -122,12 +123,12 @@ pub struct Image {
 #[derive(Args)]
 #[command(after_help = "\
 Examples:
-  doppio position target.uvf                              offset from the phase centre, errors
+  doppio position target.uvf                              offset from the phase center, errors
   doppio position target.uvf --model gaussian --bootstrap 1000 --json
   doppio position exp.FITS --source SC0100 --cell 0.05 --npix 1024
 
 A point source (or a circular Gaussian) is fitted to the visibilities themselves, in double
-precision, from the peak of the dirty image. Offsets are from the phase centre of the file:
+precision, from the peak of the dirty image. Offsets are from the phase center of the file:
 east is d(RA) cos(Dec), north is d(Dec).
 
 Two one-sigma errors are given. Fisher: from the fit's normal matrix, with the weights scaled
@@ -176,7 +177,7 @@ impl Common {
     /// Read the file and make the dirty image.
     fn image(&self, global: &Global) -> anyhow::Result<(VisSet, VisInfo, DirtyImage, ImageOptions)> {
         let select = Selection {
-            polarisation: self.polarisation,
+            polarization: self.polarization,
             source: self.source.clone(),
             bands: self.band.clone(),
             scan_gap: self.scan_gap,
@@ -205,7 +206,7 @@ fn describe(out: &mut impl Write, vis: &VisSet, info: &VisInfo, dirty: &DirtyIma
         out,
         "data          {}, {}, {} antennas, {:.4} to {:.4} GHz, {} to {}",
         info.format,
-        info.polarisation.name(),
+        info.polarization.name(),
         info.antennas.len(),
         ghz(info.frequency[0]),
         ghz(info.frequency[1]),

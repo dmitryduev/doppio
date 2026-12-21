@@ -7,7 +7,7 @@
 //! * **UVFITS** (random groups): what surveys and AIPS, Difmap and CASA write for one calibrated
 //!   source. Every channel of every IF is a visibility at its own frequency.
 //! * **FITS-IDI**: a correlator's output, or what AIPS writes with calibration applied. The
-//!   channels of a band are averaged into one visibility at the band's centre. A file straight
+//!   channels of a band are averaged into one visibility at the band's center. A file straight
 //!   from a correlator is not calibrated: its image is of the phases the correlator's model left.
 //!
 //! Total intensity is `(RR + LL) / 2` (or `(XX + YY) / 2`) where both hands are there, and the one
@@ -15,7 +15,7 @@
 //! the frequency; nothing is computed from a station catalogue.
 //!
 //! Sign. Both formats follow AIPS: with the `(u, v)` of the file, a source `(l, m)` east and north
-//! of the phase centre has the phase `+2 pi (u l + v m)`. [`doppio_image`] and
+//! of the phase center has the phase `+2 pi (u l + v m)`. [`doppio_image`] and
 //! `doppio_fringe::solve` count the baseline the other way round (`-2 pi (u l + v m)`), so the
 //! projections are negated on reading. Checked on a public survey file: its visibilities fit the
 //! survey's own CLEAN model with a reduced chi^2 of 1.25 this way and of 27 the other way
@@ -41,9 +41,9 @@ pub use doppio_image::{
     dirty_image, fit_position, fit_source,
 };
 
-/// Which polarisation is imaged.
+/// Which polarization is imaged.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Polarisation {
+pub enum Polarization {
     /// Total intensity: Stokes I of the file, or the mean of its parallel hands.
     #[default]
     I,
@@ -51,21 +51,21 @@ pub enum Polarisation {
     Product(i32),
 }
 
-impl Polarisation {
+impl Polarization {
     /// `I`, `RR`, `LL`, `XX`, `YY` and the cross hands, whatever the case.
-    pub fn parse(text: &str) -> Option<Polarisation> {
+    pub fn parse(text: &str) -> Option<Polarization> {
         const NAMES: [&str; 8] = ["RR", "LL", "RL", "LR", "XX", "YY", "XY", "YX"];
         let text = text.trim();
         if text.eq_ignore_ascii_case("I") {
-            return Some(Polarisation::I);
+            return Some(Polarization::I);
         }
-        NAMES.iter().position(|n| n.eq_ignore_ascii_case(text)).map(|i| Polarisation::Product(-(i as i32) - 1))
+        NAMES.iter().position(|n| n.eq_ignore_ascii_case(text)).map(|i| Polarization::Product(-(i as i32) - 1))
     }
 
     pub fn name(self) -> &'static str {
         match self {
-            Polarisation::I => "I",
-            Polarisation::Product(code) => {
+            Polarization::I => "I",
+            Polarization::Product(code) => {
                 ["RR", "LL", "RL", "LR", "XX", "YY", "XY", "YX"].get((-code - 1) as usize).copied().unwrap_or("?")
             }
         }
@@ -75,7 +75,7 @@ impl Polarisation {
 /// What to read of a file.
 #[derive(Clone, Debug, Default)]
 pub struct Selection {
-    pub polarisation: Polarisation,
+    pub polarization: Polarization,
     /// The source of a FITS-IDI file with several; `None`: the only one.
     pub source: Option<String>,
     /// Bands (IFs) to read, counted from 0; empty: all.
@@ -90,10 +90,10 @@ pub struct VisInfo {
     /// `"UVFITS"` or `"FITS-IDI"`.
     pub format: &'static str,
     pub source: String,
-    /// The phase centre [rad].
+    /// The phase center [rad].
     pub ra: f64,
     pub dec: f64,
-    pub polarisation: Polarisation,
+    pub polarization: Polarization,
     /// Names of the antennas with data (numbers where the file has no names).
     pub antennas: Vec<String>,
     /// Lowest and highest frequency of the visibilities [Hz].
@@ -107,19 +107,19 @@ pub struct VisInfo {
     pub input: InputFile,
 }
 
-/// The polarisation products of a file that make the selected one: one index, or the two hands.
-fn products(stokes: &[i32], want: Polarisation, path: &Path) -> Result<Vec<usize>> {
+/// The polarization products of a file that make the selected one: one index, or the two hands.
+fn products(stokes: &[i32], want: Polarization, path: &Path) -> Result<Vec<usize>> {
     let at = |code: i32| stokes.iter().position(|s| *s == code);
     let found = match want {
-        Polarisation::Product(code) => at(code).map(|i| vec![i]),
-        Polarisation::I => at(1).map(|i| vec![i]).or_else(|| {
+        Polarization::Product(code) => at(code).map(|i| vec![i]),
+        Polarization::I => at(1).map(|i| vec![i]).or_else(|| {
             let hands: Vec<usize> =
                 [[-1, -2], [-5, -6]].iter().flat_map(|pair| pair.iter().filter_map(|c| at(*c))).collect();
             (!hands.is_empty()).then(|| hands.into_iter().take(2).collect())
         }),
     };
     found.ok_or_else(|| {
-        Error::Missing(format!("polarisation {} in {}: its Stokes codes are {stokes:?}", want.name(), path.display()))
+        Error::Missing(format!("polarization {} in {}: its Stokes codes are {stokes:?}", want.name(), path.display()))
     })
 }
 
@@ -176,7 +176,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                 format!("a multi-source UVFITS file ({} sources): split one source out first", sources.len()),
             ));
         }
-        let picked = products(&uv.stokes, select.polarisation, path)?;
+        let picked = products(&uv.stokes, select.polarization, path)?;
         let bands = bands_of(&select.bands, uv.bands.len(), path)?;
         day0 = uv.time.first().map_or(0, |t| t.day());
         for row in 0..uv.rows() {
@@ -215,7 +215,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                     }
                 },
             };
-        let picked = products(&idi.stokes, select.polarisation, path)?;
+        let picked = products(&idi.stokes, select.polarization, path)?;
         let bands = bands_of(&select.bands, idi.bands.len(), path)?;
         let keep = |a: i32, b: i32, source: i32| a != b && source == chosen.id;
         let hands = picked.iter().map(|p| idi.visibilities(&mut file, *p, keep).map_err(named));
@@ -231,8 +231,8 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         for row in 0..first.rows() {
             let time = first.time[row].since(Epoch::new(day0, 0.0));
             for &band in &bands {
-                // the mean of the channels that hold data, at the centre of the band
-                let centre = idi.bands[band].freq
+                // the mean of the channels that hold data, at the center of the band
+                let center = idi.bands[band].freq
                     + f64::from(idi.bands[band].sideband) * idi.bands[band].ch_width * (idi.n_chan as f64 - 1.0) / 2.0;
                 let part = |hand: &doppio_io::idi::Visibilities| {
                     let (mut sum, mut n) = (Complex::new(0.0, 0.0), 0.0);
@@ -244,7 +244,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                     if n > 0.0 { [sum.re / n, sum.im / n, weight] } else { [0.0; 3] }
                 };
                 match combine(hands.iter().map(part)) {
-                    Some(vis) => note(&mut set, first.uvw[row], centre, vis, time, first.baseline[row], band),
+                    Some(vis) => note(&mut set, first.uvw[row], center, vis, time, first.baseline[row], band),
                     None => flagged += 1,
                 }
             }
@@ -270,7 +270,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         source,
         ra,
         dec,
-        polarisation: select.polarisation,
+        polarization: select.polarization,
         antennas,
         frequency,
         start: Epoch::new(day0, 0.0).shift(first),
@@ -282,7 +282,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
     Ok((set, info))
 }
 
-/// The sky position [rad] of an offset `(l, m)` [rad] (east, north) from the phase centre: the
+/// The sky position [rad] of an offset `(l, m)` [rad] (east, north) from the phase center: the
 /// tangent-plane (SIN) projection undone.
 pub fn sky_position(ra0: f64, dec0: f64, l: f64, m: f64) -> (f64, f64) {
     let n = (1.0 - l * l - m * m).max(0.0).sqrt();
@@ -316,7 +316,7 @@ pub enum Plane {
     Beam,
 }
 
-/// The dirty image or its beam as a FITS image about the phase centre.
+/// The dirty image or its beam as a FITS image about the phase center.
 pub fn fits(image: &DirtyImage, info: &VisInfo, plane: Plane, provenance: &ImageProvenance) -> FitsImage {
     let n = image.n;
     let data = match plane {
@@ -341,8 +341,8 @@ pub fn fits(image: &DirtyImage, info: &VisInfo, plane: Plane, provenance: &Image
         ),
         format!("sha256 {}", input.sha256),
         format!(
-            "polarisation {}, {:.6} to {:.6} GHz",
-            info.polarisation.name(),
+            "polarization {}, {:.6} to {:.6} GHz",
+            info.polarization.name(),
             info.frequency[0] / 1e9,
             info.frequency[1] / 1e9
         ),
@@ -378,7 +378,7 @@ fn input_json(info: Option<&VisInfo>, vis: &VisSet) -> Value {
             "dec": format_dec_vex(info.dec, 6),
             "ra_deg": info.ra.to_degrees(),
             "dec_deg": info.dec.to_degrees(),
-            "polarisation": info.polarisation.name(),
+            "polarization": info.polarization.name(),
             "antennas": info.antennas,
             "frequency_hz": info.frequency,
             "start": info.start.to_string(),
@@ -432,7 +432,7 @@ fn errors_json(e: &Errors) -> Value {
     })
 }
 
-/// The report of `doppio position`. `offset` is from the phase centre, east (`d RA cos Dec`) and
+/// The report of `doppio position`. `offset` is from the phase center, east (`d RA cos Dec`) and
 /// north; `fisher` and `bootstrap` are one-sigma statistical errors (see [`doppio_image::fit`]).
 pub fn position_report(
     info: Option<&VisInfo>,
@@ -441,7 +441,7 @@ pub fn position_report(
     fit: &PositionFit,
     provenance: &ImageProvenance,
 ) -> Value {
-    // on the sky, where the phase centre is known
+    // on the sky, where the phase center is known
     let position = info.map(|info| {
         let (ra, dec) = sky_position(info.ra, info.dec, fit.offset[0], fit.offset[1]);
         json!({
@@ -509,17 +509,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn polarisation_names() {
-        assert_eq!(Polarisation::parse(" i "), Some(Polarisation::I));
-        assert_eq!(Polarisation::parse("ll"), Some(Polarisation::Product(-2)));
-        assert_eq!(Polarisation::parse("YX").map(Polarisation::name), Some("YX"));
-        assert_eq!(Polarisation::parse("Q"), None);
+    fn polarization_names() {
+        assert_eq!(Polarization::parse(" i "), Some(Polarization::I));
+        assert_eq!(Polarization::parse("ll"), Some(Polarization::Product(-2)));
+        assert_eq!(Polarization::parse("YX").map(Polarization::name), Some("YX"));
+        assert_eq!(Polarization::parse("Q"), None);
         let path = Path::new("x.uvf");
-        assert_eq!(products(&[-1, -2, -3, -4], Polarisation::I, path).unwrap(), [0, 1]);
-        assert_eq!(products(&[-2], Polarisation::I, path).unwrap(), [0]);
-        assert_eq!(products(&[1], Polarisation::I, path).unwrap(), [0]);
-        assert_eq!(products(&[-5, -6, -7], Polarisation::Product(-6), path).unwrap(), [1]);
-        assert!(products(&[-3, -4], Polarisation::I, path).is_err());
+        assert_eq!(products(&[-1, -2, -3, -4], Polarization::I, path).unwrap(), [0, 1]);
+        assert_eq!(products(&[-2], Polarization::I, path).unwrap(), [0]);
+        assert_eq!(products(&[1], Polarization::I, path).unwrap(), [0]);
+        assert_eq!(products(&[-5, -6, -7], Polarization::Product(-6), path).unwrap(), [1]);
+        assert!(products(&[-3, -4], Polarization::I, path).is_err());
     }
 
     /// Two hands of equal weight halve the variance; a flagged hand leaves the other as it is.

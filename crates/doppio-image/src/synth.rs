@@ -14,7 +14,7 @@ pub struct Coverage {
     pub max_baseline: f64,
     /// Declination of the source [rad].
     pub dec: f64,
-    /// The scans are spread evenly over this range of hour angle [h], centred on transit.
+    /// The scans are spread evenly over this range of hour angle [h], centered on transit.
     pub hours: f64,
     pub scans: usize,
     /// Integrations per scan, `integration` seconds apart.
@@ -41,7 +41,7 @@ impl Default for Coverage {
 /// integration, scans numbered.
 pub fn observe(c: &Coverage, seed: u64) -> VisSet {
     let mut rng = Rng::new(seed);
-    // antennas in an equatorial frame (X towards the meridian of the array, Z north), flattened
+    // antennas in an equatorial frame (X toward the meridian of the array, Z north), flattened
     // like a patch of the Earth
     let mut xyz: Vec<[f64; 3]> = (0..c.antennas)
         .map(|_| [0.4 * (rng.uniform() - 0.5), rng.uniform() - 0.5, 0.7 * (rng.uniform() - 0.5)])
@@ -93,7 +93,7 @@ pub fn add_noise(set: &mut VisSet, sigma: f64, seed: u64) {
 }
 
 /// `n` visibilities scattered over the uv disc of radius `max_baseline` [wavelengths], denser
-/// towards the centre, with unit visibilities and weights: a coverage of any size for benchmarks.
+/// toward the center, with unit visibilities and weights: a coverage of any size for benchmarks.
 pub fn scatter(n: usize, max_baseline: f64, seed: u64) -> VisSet {
     let mut rng = Rng::new(seed);
     let mut set = VisSet::default();

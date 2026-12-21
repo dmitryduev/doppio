@@ -1173,17 +1173,17 @@ wrote bllac.fits
 2200+420.u.2019_06_13.uvf: imaged in 0.05 s
 ```
 
-* **The image is dirty**: the Fourier transform of the weighted visibilities, normalised so that
+* **The image is dirty**: the Fourier transform of the weighted visibilities, normalized so that
   a point source of S Jy peaks at S, with the sidelobes of the array in it. There is no
   deconvolution yet. North is up and east to the left; `-o` and `--beam-output` write FITS images
-  (32-bit, `RA---SIN`/`DEC--SIN` about the phase centre, `BMAJ`/`BMIN`/`BPA`, the input's SHA-256
+  (32-bit, `RA---SIN`/`DEC--SIN` about the phase center, `BMAJ`/`BMIN`/`BPA`, the input's SHA-256
   in `HISTORY`).
 * **Beam**: the elliptical Gaussian fitted to the main lobe of the dirty beam down to half its
   maximum (FWHM; angle from north through east). Where the lobe has shoulders that is wider than
   a fit to its top: the survey's beam for this file (Difmap) has a minor axis of 0.645 mas against
   0.679 here, and a fit to the pixels above 0.9 gives 0.647.
 * **Weighting**: `natural` (the weights of the file), `uniform`, or `robust` with `--robust R`
-  (Briggs: -2 is close to uniform, 2 to natural). **Polarisation**: `I` is the mean of the two
+  (Briggs: -2 is close to uniform, 2 to natural). **Polarization**: `I` is the mean of the two
   parallel hands where both are valid, else the one that is; or one product (`RR`, `LL`, ...).
 * **How**: every visibility at every pixel for small sets (`--method direct`), else a non-uniform
   FFT with the kernel of FINUFFT (`nufft`: tolerance 1e-9 in `f64`, 1e-5 with `--precision f32`).
@@ -1194,7 +1194,7 @@ wrote bllac.fits
   straight from a correlator is not calibrated, and its image shows that. `--source` picks one of
   several sources, `--band 0,1` some of the bands. Scans (for the bootstrap of `position`) end
   where the data stop for three integrations (`--scan-gap S`).
-* **Signs.** A source `(l, m)` east and north of the phase centre has the visibility phase
+* **Signs.** A source `(l, m)` east and north of the phase center has the visibility phase
   `-2 pi (u l + v m)`, as in `doppio_fringe::solve`. AIPS-style files store `(u, v)` with the
   other sign, so the reader negates them; with the wrong sign the jet of this source would point
   north.
@@ -1202,7 +1202,7 @@ wrote bllac.fits
   `noise_jy_per_beam` (thermal), `provenance`.
 
 The survey's own CLEAN image of this file has a beam of 1.163 x 0.645 mas at -33.8 deg, a peak of
-1.441 Jy/beam at the phase centre and a noise of 0.131 mJy/beam.
+1.441 Jy/beam at the phase center and a noise of 0.131 mJy/beam.
 
 Speed of the two inner steps (spreading the visibilities on the grid and reading them back), on
 an Apple M5 Pro with 18 threads, `cargo run --release -p doppio-image --example bench`:
@@ -1237,7 +1237,7 @@ one-sigma statistical errors; not in them: delay error times the separation from
 2200+420.u.2019_06_13.uvf: fitted in 0.11 s
 ```
 
-* **Offsets** are `d RA cos Dec` and `d Dec` from the phase centre; `position` adds them to it.
+* **Offsets** are `d RA cos Dec` and `d Dec` from the phase center; `position` adds them to it.
 * **Two errors.** Fisher: the covariance of the fit with the weights scaled to a reduced chi^2 of
   1, which is right for a point source in white noise. Bootstrap: the spread of the fit over
   `--bootstrap N` resamplings of whole scans (`--seed`), which also sees what a scan has in
@@ -1247,7 +1247,7 @@ one-sigma statistical errors; not in them: delay error times the separation from
   reference: delay-model error times the separation from the calibrator, the ionosphere, the
   calibrator's position and structure. None of it is in these numbers, and nothing here
   self-calibrates. (This file was self-calibrated by the survey, which puts the source at the
-  phase centre by construction: the offset above is a check, not a measurement.)
+  phase center by construction: the offset above is a check, not a measurement.)
 * The options of [`image`](#image) apply to the starting image. `--json` has `offset`, `fisher`,
   `bootstrap` (each with `east_mas`, `north_mas`, `correlation`, `ellipse`), `position`,
   `flux_jy`, `fwhm_mas`, `chi2_reduced`, `systematics`.

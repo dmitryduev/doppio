@@ -27,10 +27,10 @@ pub struct Uvfits {
     /// `OBJECT`, `TELESCOP` of the header; empty when the file does not say.
     pub object: String,
     pub telescope: String,
-    /// The phase centre [rad]: the reference values of the `RA` and `DEC` axes.
+    /// The phase center [rad]: the reference values of the `RA` and `DEC` axes.
     pub ra: f64,
     pub dec: f64,
-    /// Stokes codes of the polarisation products, in file order (1 to 4: I, Q, U, V; -1 RR, -2 LL,
+    /// Stokes codes of the polarization products, in file order (1 to 4: I, Q, U, V; -1 RR, -2 LL,
     /// -3 RL, -4 LR; -5 to -8: XX, YY, XY, YX).
     pub stokes: Vec<i32>,
     /// Channels per band.

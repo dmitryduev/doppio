@@ -12,8 +12,8 @@
 //! | [`fit`] | point source or circular Gaussian fitted to the visibilities: offset, flux, Fisher and bootstrap errors |
 //! | [`synth`] | synthetic observations for tests and benchmarks |
 //!
-//! Conventions. A source `(l, m)` [rad] from the phase centre, `l` towards east (`d RA cos Dec`), `m`
-//! towards north, has the visibility `S exp(-2 pi i (u l + v m))`: the sign of
+//! Conventions. A source `(l, m)` [rad] from the phase center, `l` toward east (`d RA cos Dec`), `m`
+//! toward north, has the visibility `S exp(-2 pi i (u l + v m))`: the sign of
 //! `doppio_fringe::solve`. UVFITS and FITS-IDI files carry `(u, v)` of the opposite sign; the
 //! reader (`doppio::image`) turns them. An image is row-major with rows along `m`
 //! (north up) and columns along `-l` (east to the left), as a FITS image stores it: pixel

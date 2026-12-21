@@ -182,7 +182,7 @@ pub trait Backend<T: Real>: Sync {
     fn grid(&self, points: &Points<T>, values: &[Complex<T>], grid: &mut Self::Grid);
     /// The grid read through the kernel at every point.
     fn degrid(&self, points: &Points<T>, grid: &Self::Grid) -> Vec<Complex<T>>;
-    /// The unnormalised 2-D FFT of the grid in place, with `exp(-2 pi i ...)` when `forward` and
+    /// The unnormalized 2-D FFT of the grid in place, with `exp(-2 pi i ...)` when `forward` and
     /// `exp(+2 pi i ...)` otherwise.
     fn fft2(&self, grid: &mut Self::Grid, nf: usize, forward: bool);
 }

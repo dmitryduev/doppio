@@ -330,7 +330,7 @@ chi2          reduced 42.605 with the weights of the file; the Fisher errors are
 ![BL Lac at 15 GHz: the dirty beam, the dirty image, and the image with the fitted point source taken out, which leaves the jet to the south](verification/bllac_dirty.png)
 
 The survey's CLEAN image of the same file has a beam of 1.163 x 0.645 mas at -33.8 deg, a peak of
-1.441 Jy/beam at the phase centre and a noise of 0.131 mJy/beam. The image here is the dirty one,
+1.441 Jy/beam at the phase center and a noise of 0.131 mJy/beam. The image here is the dirty one,
 sidelobes and all: there is no deconvolution yet. The position is fitted to the visibilities, not
 read off the image, and its two errors answer different questions. Fisher assumes a point source in
 white noise; the scan bootstrap does not, and with a jet in the data (third panel, chi^2 of 43) it

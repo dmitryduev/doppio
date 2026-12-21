@@ -512,10 +512,10 @@ class Image:
     @property
     def image(self) -> npt.NDArray[np.float64]:
         """The image [Jy/beam], ``npix x npix``: ``image[iy, ix]`` with north up (``iy``) and east
-        to the left (``ix``), the phase centre at ``[npix // 2, npix // 2]``."""
+        to the left (``ix``), the phase center at ``[npix // 2, npix // 2]``."""
     @property
     def beam(self) -> npt.NDArray[np.float64]:
-        """The dirty beam, 1 at its centre."""
+        """The dirty beam, 1 at its center."""
     @property
     def npix(self) -> int: ...
     @property
@@ -526,7 +526,7 @@ class Image:
         """Brightness of the peak [Jy/beam], refined between pixels."""
     @property
     def peak_offset_mas(self) -> tuple[float, float]:
-        """Offset of the peak from the phase centre [mas]: (east, north)."""
+        """Offset of the peak from the phase center [mas]: (east, north)."""
     @property
     def rms(self) -> float:
         """Robust rms of the whole dirty image [Jy/beam], sidelobes included."""
@@ -542,7 +542,7 @@ class Image:
         """The report of ``doppio image --json``."""
     def write_fits(self, path: str | os.PathLike[str], plane: Literal["image", "beam"] = "image") -> None:
         """Write the image or the beam as a FITS file with a tangent-plane WCS about the phase
-        centre. Needs an image made from a file."""
+        center. Needs an image made from a file."""
 
 @final
 class Position:
@@ -550,7 +550,7 @@ class Position:
 
     @property
     def offset_mas(self) -> tuple[float, float]:
-        """Offset from the phase centre [mas]: (east = d RA cos Dec, north = d Dec)."""
+        """Offset from the phase center [mas]: (east = d RA cos Dec, north = d Dec)."""
     @property
     def sigma_mas(self) -> tuple[float, float]:
         """One-sigma Fisher errors of the offset [mas], the weights scaled to a reduced chi^2 of 1."""
@@ -584,7 +584,7 @@ def image(
     weight: npt.ArrayLike | None = None,
     time: npt.ArrayLike | None = None,
     source: str | None = None,
-    polarisation: str = "I",
+    polarization: str = "I",
     bands: Sequence[int] | None = None,
     scan_gap: float | None = None,
     npix: int = 512,
@@ -598,7 +598,7 @@ def image(
 ) -> Image:
     """The dirty image and beam of calibrated visibilities: ``file`` (UVFITS of one source, or
     FITS-IDI), or arrays ``u``, ``v`` [wavelengths], ``vis`` [Jy, complex] with optional ``weight``
-    and ``time`` [s]. With arrays a source ``(l, m)`` east and north of the phase centre has the
+    and ``time`` [s]. With arrays a source ``(l, m)`` east and north of the phase center has the
     phase ``-2 pi (u l + v m)``."""
 
 def position(
@@ -610,7 +610,7 @@ def position(
     weight: npt.ArrayLike | None = None,
     time: npt.ArrayLike | None = None,
     source: str | None = None,
-    polarisation: str = "I",
+    polarization: str = "I",
     bands: Sequence[int] | None = None,
     scan_gap: float | None = None,
     npix: int = 512,

@@ -5,7 +5,7 @@
 //! the size of the image; the error is set by the width of the kernel ([`Kernel::for_tolerance`]).
 //!
 //! With `x`, `y` the position of a visibility in cycles per image pixel and `kx`, `ky` the pixel
-//! counted from the centre `n / 2`:
+//! counted from the center `n / 2`:
 //!
 //! * [`Nufft::adjoint`]: `image[ky][kx] = sum_j c_j exp(+2 pi i (kx x_j + ky y_j))` (type 1);
 //! * [`Nufft::forward`]: `c_j = sum image[ky][kx] exp(-2 pi i (kx x_j + ky y_j))` (type 2).

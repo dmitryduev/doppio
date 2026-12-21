@@ -8,7 +8,7 @@ use crate::Complex;
 /// Calibrated visibilities of one source.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct VisSet {
-    /// Baseline projection [wavelengths], counted so that a source `(l, m)` from the phase centre
+    /// Baseline projection [wavelengths], counted so that a source `(l, m)` from the phase center
     /// has the phase `-2 pi (u l + v m)`: the negative of the `UU`, `VV`, `WW` of a UVFITS or
     /// FITS-IDI file.
     pub u: Vec<f64>,
@@ -117,7 +117,7 @@ impl VisSet {
         self.scan.iter().max().map_or(0, |s| *s as usize + 1)
     }
 
-    /// Add the visibility of a point source of `flux` [Jy] at `(l, m)` [rad] from the phase centre.
+    /// Add the visibility of a point source of `flux` [Jy] at `(l, m)` [rad] from the phase center.
     pub fn add_point(&mut self, flux: f64, l: f64, m: f64) {
         for i in 0..self.len() {
             let phase = -std::f64::consts::TAU * (self.u[i] * l + self.v[i] * m);

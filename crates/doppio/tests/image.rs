@@ -9,7 +9,7 @@ use doppio::doppio_image::{ImageOptions, MAS, VisSet};
 use doppio::doppio_io::FitsImage;
 use doppio::doppio_io::idi::{self, Antenna, Band, Idi, Source};
 use doppio::doppio_io::uvfits::{self, Uvfits};
-use doppio::image::{self, FitOptions, ImageProvenance, Plane, Polarisation, Selection};
+use doppio::image::{self, FitOptions, ImageProvenance, Plane, Polarization, Selection};
 
 const FREQ: f64 = 15.3e9;
 
@@ -30,7 +30,7 @@ impl Drop for Scratch {
     }
 }
 
-/// A 1.5 Jy source 0.2 mas east and 0.1 mas south of the phase centre, seen by ten antennas.
+/// A 1.5 Jy source 0.2 mas east and 0.1 mas south of the phase center, seen by ten antennas.
 fn observation() -> (VisSet, [f64; 2]) {
     let mut vis = observe(&Coverage::default(), 31);
     let truth = [0.2 * MAS, -0.1 * MAS];
@@ -114,12 +114,12 @@ fn uvfits_to_an_image_and_a_position() {
 
     // one hand alone: the same source, half the weight
     let (hand, info) =
-        image::read_visibilities(&path, &Selection { polarisation: Polarisation::Product(-2), ..select.clone() })
+        image::read_visibilities(&path, &Selection { polarization: Polarization::Product(-2), ..select.clone() })
             .unwrap();
-    assert_eq!((hand.len(), info.flagged, info.polarisation.name()), (vis.len() - 2, 2, "LL"));
+    assert_eq!((hand.len(), info.flagged, info.polarization.name()), (vis.len() - 2, 2, "LL"));
     assert!((hand.weight[5] / vis.weight[7] - 0.5).abs() < 1e-6);
 
-    // the image as a FITS file: the phase centre at the pixel of the beam's peak, east to the left
+    // the image as a FITS file: the phase center at the pixel of the beam's peak, east to the left
     let provenance = ImageProvenance::new(Some(&info), format!("{opt:?}"));
     let (_, info) = image::read_visibilities(&path, &select).unwrap();
     let fits = image::fits(&dirty, &info, Plane::Image, &provenance);
@@ -139,7 +139,7 @@ fn uvfits_to_an_image_and_a_position() {
 
     // what the file has not
     let message = |select: Selection| image::read_visibilities(&path, &select).unwrap_err().to_string();
-    assert!(message(Selection { polarisation: Polarisation::Product(-3), ..Default::default() }).contains("[-1, -2]"));
+    assert!(message(Selection { polarization: Polarization::Product(-3), ..Default::default() }).contains("[-1, -2]"));
     assert!(message(Selection { bands: vec![1], ..Default::default() }).contains("bands 0 to 0"));
     assert!(image::read_visibilities(scratch.0.join("none.uvf"), &select).is_err());
 }
@@ -154,7 +154,7 @@ fn fits_idi_to_an_image() {
     let mut file = Idi::new("DIFX", "SYNTH", rdate);
     file.stokes = vec![-1];
     file.n_chan = 8;
-    // the first band is centred on the frequency the set was made for
+    // the first band is centered on the frequency the set was made for
     file.bands = vec![
         Band { freq: FREQ - 3.5 * 4e6, ch_width: 4e6, bandwidth: 32e6, sideband: 1 },
         Band { freq: FREQ + 100e6 + 3.5 * 4e6, ch_width: 4e6, bandwidth: 32e6, sideband: -1 },
@@ -198,8 +198,8 @@ fn fits_idi_to_an_image() {
         table.weight.extend([1.0, 1.0]);
         for band in 0..2 {
             // the second band is 100 MHz up: the source's phase scales with the frequency
-            let centre = FREQ + 100e6 * f64::from(band);
-            let phase = std::f64::consts::TAU * centre * (uvw[0] * truth[0] + uvw[1] * truth[1]);
+            let center = FREQ + 100e6 * f64::from(band);
+            let phase = std::f64::consts::TAU * center * (uvw[0] * truth[0] + uvw[1] * truth[1]);
             let (sin, cos) = phase.sin_cos();
             let cell = if other { [9.0, 9.0] } else { [(1.5 * cos) as f32, (1.5 * sin) as f32] };
             table.data.extend([cell; 8]);
@@ -223,17 +223,17 @@ fn fits_idi_to_an_image() {
             .unwrap();
     assert!((fit.offset[0] - truth[0]).hypot(fit.offset[1] - truth[1]) < 1e-6 * MAS, "{:?}", fit.offset);
 
-    // one band; a file of two sources wants one named; a polarisation it has not
+    // one band; a file of two sources wants one named; a polarization it has not
     let (one, _) = image::read_visibilities(&path, &Selection { bands: vec![1], ..target.clone() }).unwrap();
     assert!(one.len() == kept && one.band.iter().all(|b| *b == 1));
     let message = |select: Selection| image::read_visibilities(&path, &select).unwrap_err().to_string();
     assert!(message(Selection::default()).contains("OTHER, TARGET"));
     assert!(message(Selection { source: Some("NONE".into()), ..Default::default() }).contains("has OTHER, TARGET"));
-    assert!(message(Selection { polarisation: Polarisation::Product(-2), ..target }).contains("[-1]"));
+    assert!(message(Selection { polarization: Polarization::Product(-2), ..target }).contains("[-1]"));
 }
 
 /// The file the Python tests read (`crates/doppio-py/tests/fixtures/synth.uvf`): six antennas, 360
-/// visibilities of a 1.5 Jy source 0.2 mas east and 0.1 mas south of the phase centre. Written
+/// visibilities of a 1.5 Jy source 0.2 mas east and 0.1 mas south of the phase center. Written
 /// anew with `DOPPIO_WRITE_FIXTURES=1`.
 #[test]
 fn the_fixture_of_the_python_tests() {

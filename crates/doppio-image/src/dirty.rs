@@ -1,15 +1,15 @@
 //! The dirty image and the dirty beam of a visibility set.
 //!
 //! `image(l, m) = sum_j w_j Re(V_j exp(2 pi i (u_j l + v_j m))) / sum_j w_j`: with this
-//! normalisation a point source of `S` Jy shows a peak of `S` (Jy per beam), and the beam (the
-//! image of unit visibilities) is 1 at its centre. Two ways to the same numbers:
+//! normalization a point source of `S` Jy shows a peak of `S` (Jy per beam), and the beam (the
+//! image of unit visibilities) is 1 at its center. Two ways to the same numbers:
 //!
 //! * the **direct transform** ([`direct_adjoint`]): every visibility at every pixel, exact, in
 //!   `f64`; the reference, and the faster way for small sets;
 //! * the **NUFFT** ([`crate::nufft`]): gridding and one FFT, for large ones.
 //!
 //! The `w` term is left out. Its phase is `2 pi w (sqrt(1 - l^2 - m^2) - 1)`: 5e-4 rad at 100 mas
-//! from the phase centre on a 10000 km baseline at 22 GHz.
+//! from the phase center on a 10000 km baseline at 22 GHz.
 // ponytail: no w term. It reaches 0.05 rad at one arcsecond on those baselines: stack w planes
 // in the gridder when a field that wide is wanted.
 
@@ -108,7 +108,7 @@ impl Default for ImageOptions {
 pub struct Peak {
     /// Brightness at the refined maximum [Jy/beam].
     pub value: f64,
-    /// Its offset from the phase centre [rad]: `l` east, `m` north.
+    /// Its offset from the phase center [rad]: `l` east, `m` north.
     pub l: f64,
     pub m: f64,
     /// The brightest pixel.
@@ -152,7 +152,7 @@ pub fn default_cell(vis: &VisSet) -> f64 {
     1.0 / (6.0 * vis.uv_max())
 }
 
-/// The maximum of an `n x n` image, refined by a parabola through it and its neighbours on each axis.
+/// The maximum of an `n x n` image, refined by a parabola through it and its neighbors on each axis.
 pub fn peak(image: &[f64], n: usize, cell: f64) -> Peak {
     let at = image.iter().enumerate().fold(0, |best, (i, v)| if *v > image[best] { i } else { best });
     let (ix, iy) = (at % n, at / n);
@@ -273,7 +273,7 @@ mod tests {
     use crate::MAS;
     use crate::synth::{Coverage, add_noise, observe};
 
-    /// A point source: the beam is 1 at the centre, the image peaks at the source with its flux,
+    /// A point source: the beam is 1 at the center, the image peaks at the source with its flux,
     /// east to the left; the direct transform and the NUFFT (f64 and f32) give the same image.
     #[test]
     fn a_point_source_peaks_where_it_is() {
@@ -286,7 +286,7 @@ mod tests {
         assert!((direct.beam[64 * 128 + 64] - 1.0).abs() < 1e-12);
         assert!((direct.peak.value / flux - 1.0).abs() < 1e-3, "{}", direct.peak.value);
         assert!((direct.peak.l - l).hypot(direct.peak.m - m) < 0.05 * direct.cell, "{:?}", direct.peak);
-        // l > 0 is left of the centre, m < 0 below it
+        // l > 0 is left of the center, m < 0 below it
         assert!(direct.peak.ix < 64 && direct.peak.iy < 64);
         assert_eq!(direct.offset(direct.peak.ix as f64, 64.0).1, 0.0);
         // unit weights: the noise the weights predict is 1 / sqrt(N)

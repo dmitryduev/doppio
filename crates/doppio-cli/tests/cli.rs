@@ -374,7 +374,7 @@ fn fringe_reads_fits_idi() {
 }
 
 /// `doppio image` and `doppio position` on a UVFITS file made here: a 1.5 Jy source 0.2 mas east
-/// and 0.1 mas south of the phase centre, ten antennas, noise.
+/// and 0.1 mas south of the phase center, ten antennas, noise.
 #[test]
 fn image_and_position_of_a_uvfits_file() {
     use doppio::doppio_image::synth::{Coverage, add_noise, observe};
@@ -451,7 +451,7 @@ fn image_and_position_of_a_uvfits_file() {
     assert!(near(&report["beam"]["major_mas"], major, 1e-9) && (0.2..1.0).contains(&major), "{major}");
     let lobe = FitsImage::read(&mut &std::fs::read(&beam).unwrap()[..]).unwrap();
     assert_eq!(lobe.data[128 * 256 + 128], 1.0);
-    // the source is east of the centre: left of it in the image, and below
+    // the source is east of the center: left of it in the image, and below
     let brightest = (0..256 * 256).max_by(|a, b| dirty.data[*a].total_cmp(&dirty.data[*b])).unwrap();
     assert_eq!((brightest % 256, brightest / 256), (124, 126));
 
@@ -491,8 +491,9 @@ fn image_and_position_of_a_uvfits_file() {
     assert!(expect(2, &["image", file, "--cell", "5"]).err.contains("aliased"));
     assert!(expect(2, &["image", file, "--npix", "2"]).err.contains("8 to 16384"));
     assert!(expect(2, &["image", file, "--band", "3"]).err.contains("bands 0 to 0"));
+    assert!(expect(3, &["image", file, "--polarization", "RR"]).err.contains("[-2]"));
+    expect(2, &["image", file, "--polarization", "Q"]);
     assert!(expect(3, &["image", file, "--polarisation", "RR"]).err.contains("[-2]"));
-    expect(2, &["image", file, "--polarisation", "Q"]);
     assert!(expect(3, &["position", path(&out.join("none.uvf"))]).err.contains("none.uvf"));
     let other = out.join("not.uvf");
     std::fs::write(&other, "SIMPLE").unwrap();

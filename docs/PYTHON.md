@@ -611,7 +611,7 @@ pyarrow.table(t).select(["scan", "delay", "phase_connected", "snr"])
 
 ```python
 im = doppio.image("2200+420.u.2019_06_13.uvf", npix=1024, cell_mas=0.1)
-im.image, im.beam                   # numpy, [iy, ix]: north up, east to the left, centre at [512, 512]
+im.image, im.beam                   # numpy, [iy, ix]: north up, east to the left, center at [512, 512]
 im.peak, im.peak_offset_mas         # 1.4648 Jy/beam at (-0.0021, -0.0060) mas east, north
 im.restoring_beam                   # (1.1655, 0.6794, -33.3): major, minor [mas], angle [deg]
 im.write_fits("bllac.fits")         # or output=..., beam_output=... in the call
@@ -623,12 +623,12 @@ fit.offset_mas, fit.sigma_mas, fit.bootstrap_sigma_mas, fit.ellipse_mas, fit.flu
 fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time)
 ```
 
-`weighting`, `robust`, `method`, `precision`, `polarisation`, `source`, `bands` and `scan_gap` are
+`weighting`, `robust`, `method`, `precision`, `polarization`, `source`, `bands` and `scan_gap` are
 the options of the command line; `model="gaussian"` fits a circular Gaussian and fills `fwhm_mas`.
 `weight` is `1 / sigma^2` (all 1 without it); `time` [s] only splits the visibilities into scans
 for the bootstrap (one scan without it, and then no bootstrap worth the name). `summary` is the
 report of `--json`. The errors are statistical: see the command. An image made from arrays has no
-phase centre, so `write_fits` refuses it.
+phase center, so `write_fits` refuses it.
 
 ## Configuration
 

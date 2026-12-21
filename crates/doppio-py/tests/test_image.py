@@ -14,7 +14,7 @@ TRUTH = (0.2, -0.1)  # the source of the file: east, north [mas]
 
 
 def observe(east, north, flux=2.0, noise=0.05, n=3000, scans=30):
-    """Visibilities of a point source `east`, `north` [mas] of the phase centre."""
+    """Visibilities of a point source `east`, `north` [mas] of the phase center."""
     rng = np.random.default_rng(5)
     u, v = rng.normal(0, 1.5e8, (2, n))
     vis = flux * np.exp(-2j * np.pi * (u * east + v * north) * MAS)
@@ -37,7 +37,7 @@ def test_arrays():
     assert 0.2 < minor <= major < 1.0
     assert image.summary["input"]["visibilities"] == 3000 and image.summary["input"]["scans"] == 30
     assert image.noise == pytest.approx(0.05 / np.sqrt(3000), rel=1e-6)
-    with pytest.raises(ValueError, match="phase centre"):
+    with pytest.raises(ValueError, match="phase center"):
         image.write_fits("never.fits")
 
     fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time)
@@ -87,9 +87,9 @@ def test_mistakes(tmp_path):
         doppio.position(u=u, v=v, vis=vis, model="disc")
     with pytest.raises(ValueError, match="aliased"):
         doppio.image(u=u, v=v, vis=vis, cell_mas=5)
-    with pytest.raises(ValueError, match="polarisation"):
-        doppio.image(SYNTH, polarisation="Q")
+    with pytest.raises(ValueError, match="polarization"):
+        doppio.image(SYNTH, polarization="Q")
     with pytest.raises(doppio.MissingError):
-        doppio.image(SYNTH, polarisation="XX")
+        doppio.image(SYNTH, polarization="XX")
     with pytest.raises(doppio.MissingError):
         doppio.image(tmp_path / "none.uvf")

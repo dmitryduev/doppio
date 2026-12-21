@@ -92,7 +92,7 @@ impl Errors {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PositionFit {
     pub model: Model,
-    /// Offset from the phase centre [rad]: east (`d RA cos Dec`), north.
+    /// Offset from the phase center [rad]: east (`d RA cos Dec`), north.
     pub offset: [f64; 2],
     /// Flux density [Jy].
     pub flux: f64,
@@ -295,7 +295,7 @@ fn singular() -> Error {
 }
 
 /// Minimise from `start`; `eval` gives the statistics at a set of parameters.
-fn minimise(
+fn minimize(
     eval: impl Fn(&[f64; P]) -> Stats,
     start: [f64; P],
     np: usize,
@@ -343,7 +343,7 @@ pub fn fit_source(vis: &VisSet, start: [f64; 2], flux: f64, opt: &FitOptions) ->
     }
     let data = Data::new(vis);
     let first = [start[0], start[1], if flux > 0.0 { flux } else { 1.0 }, 0.0];
-    let (p, s, iterations) = minimise(|p| data.all(p, gaussian), first, np, dof, opt.max_iterations)?;
+    let (p, s, iterations) = minimize(|p| data.all(p, gaussian), first, np, dof, opt.max_iterations)?;
     let chi2_reduced = s.chi2 / dof;
     let cov = covariance(&s, np).ok_or_else(singular)?;
     let fisher = Errors::new(
@@ -365,7 +365,7 @@ pub fn fit_source(vis: &VisSet, start: [f64; 2], flux: f64, opt: &FitOptions) ->
                 let mut rng = Rng::new(opt.seed.wrapping_mul(0x9E37_79B9).wrapping_add(r as u64));
                 let mut counts = vec![0u32; n_scans];
                 (0..n_scans).for_each(|_| counts[rng.below(n_scans)] += 1);
-                minimise(|q| data.resampled(&counts, q, gaussian), p, np, dof, opt.max_iterations).ok().map(|f| f.0)
+                minimize(|q| data.resampled(&counts, q, gaussian), p, np, dof, opt.max_iterations).ok().map(|f| f.0)
             })
             .collect();
         replicates = fits.len();
@@ -411,7 +411,7 @@ mod tests {
         ImageOptions { n: 64, ..Default::default() }
     }
 
-    /// A source a thousandth of the beam from the phase centre, each visibility at a signal-to-noise
+    /// A source a thousandth of the beam from the phase center, each visibility at a signal-to-noise
     /// ratio of 200: the offset is measured at ten sigma and found within its reported error; without
     /// noise it is found to a billionth of the beam.
     #[test]
