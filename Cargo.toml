@@ -10,6 +10,7 @@ members = [
     "crates/doppio-data",
     "crates/doppio-model",
     "crates/doppio-fringe",
+    "crates/doppio-image",
     "crates/doppio-validate",
     "crates/doppio",
     "crates/doppio-cli",
@@ -42,6 +43,7 @@ doppio-io = { path = "crates/doppio-io" }
 doppio-data = { path = "crates/doppio-data" }
 doppio-model = { path = "crates/doppio-model" }
 doppio-fringe = { path = "crates/doppio-fringe" }
+doppio-image = { path = "crates/doppio-image" }
 doppio-validate = { path = "crates/doppio-validate" }
 doppio = { path = "crates/doppio" }
 

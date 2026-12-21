@@ -1,0 +1,546 @@
+//! Calibrated visibilities to a dirty image and to the position of a compact source
+//! (`doppio image`, `doppio position`): the files of [`doppio_io`] into the visibility set of
+//! [`doppio_image`], and its results into a FITS image and a report.
+//!
+//! Two kinds of file are read ([`read_visibilities`]):
+//!
+//! * **UVFITS** (random groups): what surveys and AIPS, Difmap and CASA write for one calibrated
+//!   source. Every channel of every IF is a visibility at its own frequency.
+//! * **FITS-IDI**: a correlator's output, or what AIPS writes with calibration applied. The
+//!   channels of a band are averaged into one visibility at the band's centre. A file straight
+//!   from a correlator is not calibrated: its image is of the phases the correlator's model left.
+//!
+//! Total intensity is `(RR + LL) / 2` (or `(XX + YY) / 2`) where both hands are there, and the one
+//! hand that is where the other is flagged. Baseline projections are taken from the file, times
+//! the frequency; nothing is computed from a station catalogue.
+//!
+//! Sign. Both formats follow AIPS: with the `(u, v)` of the file, a source `(l, m)` east and north
+//! of the phase centre has the phase `+2 pi (u l + v m)`. [`doppio_image`] and
+//! `doppio_fringe::solve` count the baseline the other way round (`-2 pi (u l + v m)`), so the
+//! projections are negated on reading. Checked on a public survey file: its visibilities fit the
+//! survey's own CLEAN model with a reduced chi^2 of 1.25 this way and of 27 the other way
+//! (`docs/USE-CASES.md`).
+
+use std::collections::BTreeSet;
+use std::fs::File;
+use std::path::Path;
+
+use doppio_core::{Epoch, Error, Result, Utc};
+use doppio_image::{Complex, MAS};
+use doppio_io::idi::Idi;
+use doppio_io::text::{format_dec_vex, format_ra_vex};
+use doppio_io::uvfits::{Uvfits, is_uvfits};
+use doppio_io::{FitsImage, fits_image};
+use serde_json::{Value, json};
+
+use crate::fringe::InputFile;
+use crate::idi::input_file;
+
+pub use doppio_image::{
+    Beam, DirtyImage, Errors, FitOptions, ImageOptions, Method, Model, Peak, PositionFit, Precision, VisSet, Weighting,
+    dirty_image, fit_position, fit_source,
+};
+
+/// Which polarisation is imaged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Polarisation {
+    /// Total intensity: Stokes I of the file, or the mean of its parallel hands.
+    #[default]
+    I,
+    /// One product by its Stokes code (-1 RR, -2 LL, -5 XX, -6 YY, ...).
+    Product(i32),
+}
+
+impl Polarisation {
+    /// `I`, `RR`, `LL`, `XX`, `YY` and the cross hands, whatever the case.
+    pub fn parse(text: &str) -> Option<Polarisation> {
+        const NAMES: [&str; 8] = ["RR", "LL", "RL", "LR", "XX", "YY", "XY", "YX"];
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("I") {
+            return Some(Polarisation::I);
+        }
+        NAMES.iter().position(|n| n.eq_ignore_ascii_case(text)).map(|i| Polarisation::Product(-(i as i32) - 1))
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Polarisation::I => "I",
+            Polarisation::Product(code) => {
+                ["RR", "LL", "RL", "LR", "XX", "YY", "XY", "YX"].get((-code - 1) as usize).copied().unwrap_or("?")
+            }
+        }
+    }
+}
+
+/// What to read of a file.
+#[derive(Clone, Debug, Default)]
+pub struct Selection {
+    pub polarisation: Polarisation,
+    /// The source of a FITS-IDI file with several; `None`: the only one.
+    pub source: Option<String>,
+    /// Bands (IFs) to read, counted from 0; empty: all.
+    pub bands: Vec<usize>,
+    /// Seconds without data that end a scan; `None`: see [`VisSet::assign_scans`].
+    pub scan_gap: Option<f64>,
+}
+
+/// What a visibility set was read from.
+#[derive(Clone, Debug)]
+pub struct VisInfo {
+    /// `"UVFITS"` or `"FITS-IDI"`.
+    pub format: &'static str,
+    pub source: String,
+    /// The phase centre [rad].
+    pub ra: f64,
+    pub dec: f64,
+    pub polarisation: Polarisation,
+    /// Names of the antennas with data (numbers where the file has no names).
+    pub antennas: Vec<String>,
+    /// Lowest and highest frequency of the visibilities [Hz].
+    pub frequency: [f64; 2],
+    /// First and last time, in the time system of the file.
+    pub start: Epoch<Utc>,
+    pub stop: Epoch<Utc>,
+    /// Visibilities of the selection that were flagged in the file and left out.
+    pub flagged: usize,
+    pub scans: usize,
+    pub input: InputFile,
+}
+
+/// The polarisation products of a file that make the selected one: one index, or the two hands.
+fn products(stokes: &[i32], want: Polarisation, path: &Path) -> Result<Vec<usize>> {
+    let at = |code: i32| stokes.iter().position(|s| *s == code);
+    let found = match want {
+        Polarisation::Product(code) => at(code).map(|i| vec![i]),
+        Polarisation::I => at(1).map(|i| vec![i]).or_else(|| {
+            let hands: Vec<usize> =
+                [[-1, -2], [-5, -6]].iter().flat_map(|pair| pair.iter().filter_map(|c| at(*c))).collect();
+            (!hands.is_empty()).then(|| hands.into_iter().take(2).collect())
+        }),
+    };
+    found.ok_or_else(|| {
+        Error::Missing(format!("polarisation {} in {}: its Stokes codes are {stokes:?}", want.name(), path.display()))
+    })
+}
+
+/// One visibility from the selected products, each (re, im, weight): the mean of those that are
+/// not flagged, with the weight of a mean.
+fn combine(parts: impl Iterator<Item = [f64; 3]>) -> Option<(Complex<f64>, f64)> {
+    let (mut sum, mut variance, mut n) = (Complex::new(0.0, 0.0), 0.0, 0.0);
+    for [re, im, weight] in parts {
+        if weight > 0.0 && weight.is_finite() {
+            sum += Complex::new(re, im);
+            variance += 1.0 / weight;
+            n += 1.0;
+        }
+    }
+    (n > 0.0).then(|| (sum / n, n * n / variance))
+}
+
+fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
+    if let Some(bad) = selected.iter().find(|b| **b >= n) {
+        let detail = format!("band {bad}: the file has bands 0 to {}", n.saturating_sub(1));
+        return Err(Error::parse(path.display().to_string(), detail));
+    }
+    Ok(if selected.is_empty() { (0..n).collect() } else { selected.to_vec() })
+}
+
+/// Read the calibrated visibilities of one source from a UVFITS or FITS-IDI file.
+pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(VisSet, VisInfo)> {
+    let path = path.as_ref();
+    let named = |e: Error| match e {
+        Error::Parse { detail, .. } => Error::parse(path.display().to_string(), detail),
+        other => other,
+    };
+    let mut file = File::open(path).map_err(|e| Error::Missing(format!("{}: {e}", path.display())))?;
+    let mut set = VisSet::default();
+    let mut flagged = 0;
+    let mut frequency = [f64::INFINITY, 0.0f64];
+    let mut seen = BTreeSet::new();
+    let mut note =
+        |set: &mut VisSet, uvw: [f64; 3], freq: f64, vis: (Complex<f64>, f64), time: f64, pair: (i32, i32), band| {
+            frequency = [frequency[0].min(freq), frequency[1].max(freq)];
+            seen.extend([pair.0, pair.1]);
+            // seconds to wavelengths, and the sign of the module documentation
+            set.push(uvw.map(|x| -x * freq), vis.0, vis.1, time, (pair.0 as u16, pair.1 as u16), band as u16);
+        };
+    let (format, source, ra, dec, names, day0);
+    if is_uvfits(&mut file).map_err(named)? {
+        let uv = Uvfits::read(&mut file).map_err(named)?;
+        let mut sources: Vec<i32> = uv.source.clone();
+        sources.sort_unstable();
+        sources.dedup();
+        if sources.len() > 1 {
+            return Err(Error::parse(
+                path.display().to_string(),
+                format!("a multi-source UVFITS file ({} sources): split one source out first", sources.len()),
+            ));
+        }
+        let picked = products(&uv.stokes, select.polarisation, path)?;
+        let bands = bands_of(&select.bands, uv.bands.len(), path)?;
+        day0 = uv.time.first().map_or(0, |t| t.day());
+        for row in 0..uv.rows() {
+            let (a, b) = uv.baseline[row];
+            if a == b {
+                continue;
+            }
+            let time = uv.time[row].since(Epoch::new(day0, 0.0));
+            for &band in &bands {
+                for chan in 0..uv.n_chan {
+                    let cell = |p: &usize| uv.cell(row, band, chan, *p).map(f64::from);
+                    match combine(picked.iter().map(cell)) {
+                        Some(vis) => note(&mut set, uv.uvw[row], uv.bands[band].channel(chan), vis, time, (a, b), band),
+                        None => flagged += 1,
+                    }
+                }
+            }
+        }
+        (format, source, ra, dec) = ("UVFITS", uv.object.clone(), uv.ra, uv.dec);
+        names = uv.antennas.clone();
+    } else {
+        let idi = Idi::read(&mut file).map_err(named)?;
+        let known = || idi.sources.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ");
+        let chosen =
+            match &select.source {
+                Some(name) => idi.sources.iter().find(|s| s.name.eq_ignore_ascii_case(name)).ok_or_else(|| {
+                    Error::Missing(format!("FITS-IDI source {name}: {} has {}", path.display(), known()))
+                })?,
+                None => match idi.sources.as_slice() {
+                    [only] => only,
+                    _ => {
+                        return Err(Error::parse(
+                            path.display().to_string(),
+                            format!("the file has several sources ({}): name the one to image", known()),
+                        ));
+                    }
+                },
+            };
+        let picked = products(&idi.stokes, select.polarisation, path)?;
+        let bands = bands_of(&select.bands, idi.bands.len(), path)?;
+        let keep = |a: i32, b: i32, source: i32| a != b && source == chosen.id;
+        let hands = picked.iter().map(|p| idi.visibilities(&mut file, *p, keep).map_err(named));
+        let hands = hands.collect::<Result<Vec<_>>>()?;
+        let first = &hands[0];
+        if first.rows() > 0 && first.uvw.len() != first.rows() {
+            return Err(Error::Missing(format!(
+                "UU, VV and WW columns in the UV_DATA table of {}: the baseline projections",
+                path.display()
+            )));
+        }
+        day0 = first.time.first().map_or(0, |t| t.day());
+        for row in 0..first.rows() {
+            let time = first.time[row].since(Epoch::new(day0, 0.0));
+            for &band in &bands {
+                // the mean of the channels that hold data, at the centre of the band
+                let centre = idi.bands[band].freq
+                    + f64::from(idi.bands[band].sideband) * idi.bands[band].ch_width * (idi.n_chan as f64 - 1.0) / 2.0;
+                let part = |hand: &doppio_io::idi::Visibilities| {
+                    let (mut sum, mut n) = (Complex::new(0.0, 0.0), 0.0);
+                    for c in hand.spectrum(row, band).iter().filter(|c| c[0] != 0.0 || c[1] != 0.0) {
+                        sum += Complex::new(f64::from(c[0]), f64::from(c[1]));
+                        n += 1.0;
+                    }
+                    let weight = f64::from(hand.weight[row * hand.n_band + band]) * n / idi.n_chan as f64;
+                    if n > 0.0 { [sum.re / n, sum.im / n, weight] } else { [0.0; 3] }
+                };
+                match combine(hands.iter().map(part)) {
+                    Some(vis) => note(&mut set, first.uvw[row], centre, vis, time, first.baseline[row], band),
+                    None => flagged += 1,
+                }
+            }
+        }
+        (format, source, ra, dec) = ("FITS-IDI", chosen.name.clone(), chosen.ra, chosen.dec);
+        names = idi.antennas.iter().map(|a| (a.no, a.name.clone())).collect();
+    }
+    if set.is_empty() {
+        return Err(Error::Missing(format!(
+            "visibilities of the selection in {}: {flagged} were flagged, none is left",
+            path.display()
+        )));
+    }
+    set.mjd0 = day0;
+    let scans = set.assign_scans(select.scan_gap);
+    let (first, last) = set.time.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| (a.min(*t), b.max(*t)));
+    let antennas = seen
+        .iter()
+        .map(|no| names.iter().find(|(n, _)| n == no).map_or_else(|| no.to_string(), |(_, name)| name.clone()))
+        .collect();
+    let info = VisInfo {
+        format,
+        source,
+        ra,
+        dec,
+        polarisation: select.polarisation,
+        antennas,
+        frequency,
+        start: Epoch::new(day0, 0.0).shift(first),
+        stop: Epoch::new(day0, 0.0).shift(last),
+        flagged,
+        scans,
+        input: input_file(path)?,
+    };
+    Ok((set, info))
+}
+
+/// The sky position [rad] of an offset `(l, m)` [rad] (east, north) from the phase centre: the
+/// tangent-plane (SIN) projection undone.
+pub fn sky_position(ra0: f64, dec0: f64, l: f64, m: f64) -> (f64, f64) {
+    let n = (1.0 - l * l - m * m).max(0.0).sqrt();
+    let (sin, cos) = dec0.sin_cos();
+    ((ra0 + l.atan2(n * cos - m * sin)).rem_euclid(std::f64::consts::TAU), (m * cos + n * sin).asin())
+}
+
+/// What an image or a fit was made from and with: goes into the report and the FITS header.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ImageProvenance {
+    pub doppio_version: String,
+    pub options: String,
+    pub inputs: Vec<InputFile>,
+}
+
+impl ImageProvenance {
+    /// `info`: the file the visibilities came from; `None` for visibilities given as arrays.
+    pub fn new(info: Option<&VisInfo>, options: String) -> ImageProvenance {
+        ImageProvenance {
+            doppio_version: env!("CARGO_PKG_VERSION").into(),
+            options,
+            inputs: info.map(|i| i.input.clone()).into_iter().collect(),
+        }
+    }
+}
+
+/// Which plane of a [`DirtyImage`] to write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plane {
+    Image,
+    Beam,
+}
+
+/// The dirty image or its beam as a FITS image about the phase centre.
+pub fn fits(image: &DirtyImage, info: &VisInfo, plane: Plane, provenance: &ImageProvenance) -> FitsImage {
+    let n = image.n;
+    let data = match plane {
+        Plane::Image => &image.image,
+        Plane::Beam => &image.beam,
+    };
+    let input = &info.input;
+    let mut history = vec![
+        format!(
+            "doppio {}: dirty {} ({} weighting, {})",
+            provenance.doppio_version,
+            match plane {
+                Plane::Image => "image",
+                Plane::Beam => "beam",
+            },
+            image.weighting,
+            image.method
+        ),
+        format!(
+            "input {}",
+            Path::new(&input.path).file_name().map_or(input.path.clone(), |n| n.to_string_lossy().into_owned())
+        ),
+        format!("sha256 {}", input.sha256),
+        format!(
+            "polarisation {}, {:.6} to {:.6} GHz",
+            info.polarisation.name(),
+            info.frequency[0] / 1e9,
+            info.frequency[1] / 1e9
+        ),
+    ];
+    history.extend(provenance.options.as_bytes().chunks(72).map(|c| String::from_utf8_lossy(c).into_owned()));
+    fits_image::FitsImage {
+        nx: n,
+        ny: n,
+        data: data.iter().map(|x| *x as f32).collect(),
+        ra: info.ra,
+        dec: info.dec,
+        crpix: [(n / 2 + 1) as f64; 2],
+        cdelt: [-image.cell, image.cell],
+        unit: "JY/BEAM".into(),
+        object: info.source.clone(),
+        beam: image.restoring.map(|b| (b.major, b.minor, b.pa)),
+        history,
+    }
+}
+
+fn input_json(info: Option<&VisInfo>, vis: &VisSet) -> Value {
+    let mut input = json!({
+        "visibilities": vis.len(),
+        "scans": vis.n_scans(),
+        "uv_max_wavelengths": vis.uv_max(),
+    });
+    if let Some(info) = info {
+        let file = json!({
+            "file": info.input.path,
+            "format": info.format,
+            "source": info.source,
+            "ra": format_ra_vex(info.ra, 7),
+            "dec": format_dec_vex(info.dec, 6),
+            "ra_deg": info.ra.to_degrees(),
+            "dec_deg": info.dec.to_degrees(),
+            "polarisation": info.polarisation.name(),
+            "antennas": info.antennas,
+            "frequency_hz": info.frequency,
+            "start": info.start.to_string(),
+            "stop": info.stop.to_string(),
+            "flagged": info.flagged,
+        });
+        for (key, value) in file.as_object().into_iter().flatten() {
+            input[key] = value.clone();
+        }
+    }
+    input
+}
+
+fn beam_json(beam: Option<Beam>) -> Value {
+    beam.map_or(
+        Value::Null,
+        |b| json!({"major_mas": b.major / MAS, "minor_mas": b.minor / MAS, "pa_deg": b.pa.to_degrees()}),
+    )
+}
+
+/// The report of `doppio image`: one JSON object, angles in mas and degrees as their keys say.
+/// `info`: the file the visibilities came from, `None` for arrays.
+pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, provenance: &ImageProvenance) -> Value {
+    json!({
+        "input": input_json(info, vis),
+        "image": {
+            "pixels": image.n,
+            "cell_mas": image.cell / MAS,
+            "weighting": image.weighting.to_string(),
+            "method": image.method,
+        },
+        "beam": beam_json(image.restoring),
+        "peak": {
+            "jy_per_beam": image.peak.value,
+            "east_mas": image.peak.l / MAS,
+            "north_mas": image.peak.m / MAS,
+        },
+        "rms_jy_per_beam": image.rms,
+        "noise_jy_per_beam": image.noise,
+        "provenance": provenance,
+    })
+}
+
+fn errors_json(e: &Errors) -> Value {
+    json!({
+        "east_mas": e.sigma[0] / MAS,
+        "north_mas": e.sigma[1] / MAS,
+        "correlation": e.correlation,
+        "ellipse": {"major_mas": e.major / MAS, "minor_mas": e.minor / MAS, "pa_deg": e.pa.to_degrees()},
+        "flux_jy": e.flux,
+    })
+}
+
+/// The report of `doppio position`. `offset` is from the phase centre, east (`d RA cos Dec`) and
+/// north; `fisher` and `bootstrap` are one-sigma statistical errors (see [`doppio_image::fit`]).
+pub fn position_report(
+    info: Option<&VisInfo>,
+    vis: &VisSet,
+    image: &DirtyImage,
+    fit: &PositionFit,
+    provenance: &ImageProvenance,
+) -> Value {
+    // on the sky, where the phase centre is known
+    let position = info.map(|info| {
+        let (ra, dec) = sky_position(info.ra, info.dec, fit.offset[0], fit.offset[1]);
+        json!({
+            "ra": format_ra_vex(ra, 8),
+            "dec": format_dec_vex(dec, 7),
+            "ra_deg": ra.to_degrees(),
+            "dec_deg": dec.to_degrees(),
+        })
+    });
+    json!({
+        "input": input_json(info, vis),
+        "model": match fit.model { Model::Point => "point", Model::Gaussian => "gaussian" },
+        "offset": {"east_mas": fit.offset[0] / MAS, "north_mas": fit.offset[1] / MAS},
+        "position": position,
+        "flux_jy": fit.flux,
+        "fwhm_mas": fit.fwhm.map(|w| w / MAS),
+        "fwhm_sigma_mas": fit.fwhm_sigma.map(|w| w / MAS),
+        "fisher": errors_json(&fit.fisher),
+        "bootstrap": fit.bootstrap.as_ref().map(errors_json),
+        "bootstrap_replicates": fit.replicates,
+        "chi2_reduced": fit.chi2_reduced,
+        "iterations": fit.iterations,
+        "beam": beam_json(image.restoring),
+        "dirty_peak": {
+            "jy_per_beam": image.peak.value,
+            "east_mas": image.peak.l / MAS,
+            "north_mas": image.peak.m / MAS,
+        },
+        "systematics": "not included: delay error times the separation from the calibrator, ionosphere, calibrator position and structure",
+        "provenance": provenance,
+    })
+}
+
+/// A visibility set from arrays: `u`, `v` [wavelengths] counted as [`VisSet`] counts them (a
+/// source at `(l, m)` has the phase `-2 pi (u l + v m)`), visibilities [Jy], weights (`None`: all
+/// 1) and times [s] (`None`: all 0, one scan).
+pub fn visibilities_from_arrays(
+    u: &[f64],
+    v: &[f64],
+    vis: &[Complex<f64>],
+    weight: Option<&[f64]>,
+    time: Option<&[f64]>,
+    scan_gap: Option<f64>,
+) -> Result<VisSet> {
+    let n = vis.len();
+    let lengths = [Some(u.len()), Some(v.len()), weight.map(<[f64]>::len), time.map(<[f64]>::len)];
+    if lengths.iter().flatten().any(|l| *l != n) {
+        return Err(Error::out_of_range(
+            "visibilities",
+            format!("u, v, vis, weight and time of different lengths ({n} visibilities)"),
+        ));
+    }
+    let mut set = VisSet::default();
+    for i in 0..n {
+        let (weight, time) = (weight.map_or(1.0, |w| w[i]), time.map_or(0.0, |t| t[i]));
+        set.push([u[i], v[i], 0.0], vis[i], weight, time, (0, 0), 0);
+    }
+    set.check()?;
+    set.assign_scans(scan_gap);
+    Ok(set)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn polarisation_names() {
+        assert_eq!(Polarisation::parse(" i "), Some(Polarisation::I));
+        assert_eq!(Polarisation::parse("ll"), Some(Polarisation::Product(-2)));
+        assert_eq!(Polarisation::parse("YX").map(Polarisation::name), Some("YX"));
+        assert_eq!(Polarisation::parse("Q"), None);
+        let path = Path::new("x.uvf");
+        assert_eq!(products(&[-1, -2, -3, -4], Polarisation::I, path).unwrap(), [0, 1]);
+        assert_eq!(products(&[-2], Polarisation::I, path).unwrap(), [0]);
+        assert_eq!(products(&[1], Polarisation::I, path).unwrap(), [0]);
+        assert_eq!(products(&[-5, -6, -7], Polarisation::Product(-6), path).unwrap(), [1]);
+        assert!(products(&[-3, -4], Polarisation::I, path).is_err());
+    }
+
+    /// Two hands of equal weight halve the variance; a flagged hand leaves the other as it is.
+    #[test]
+    fn hands_combine_into_total_intensity() {
+        let (vis, weight) = combine([[1.0, 2.0, 4.0], [3.0, 0.0, 4.0]].into_iter()).unwrap();
+        assert_eq!((vis, weight), (Complex::new(2.0, 1.0), 8.0));
+        let (vis, weight) = combine([[1.0, 2.0, 4.0], [3.0, 0.0, 0.0]].into_iter()).unwrap();
+        assert_eq!((vis, weight), (Complex::new(1.0, 2.0), 4.0));
+        assert!(combine([[1.0, 2.0, -1.0], [3.0, 0.0, f64::NAN]].into_iter()).is_none());
+    }
+
+    /// An offset on the sky and back: at the pole of the projection and far from it.
+    #[test]
+    fn offsets_become_sky_positions() {
+        let (ra0, dec0) = (1.0, 0.7);
+        let (ra, dec) = sky_position(ra0, dec0, 0.0, 0.0);
+        assert!(ra == ra0 && (dec - dec0).abs() < 1e-15);
+        let (ra, dec) = sky_position(ra0, dec0, 3.0 * MAS, -2.0 * MAS);
+        assert!(((ra - ra0) * dec0.cos() / MAS - 3.0).abs() < 1e-6 && ((dec - dec0) / MAS + 2.0).abs() < 1e-6);
+        let (ra, _) = sky_position(0.0, 0.2, -1e-6, 0.0);
+        assert!(ra > 6.2);
+    }
+}

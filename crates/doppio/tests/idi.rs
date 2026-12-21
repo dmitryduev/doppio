@@ -60,6 +60,7 @@ fn synthetic() -> (Idi, Visibilities) {
         baseline: Vec::new(),
         source: Vec::new(),
         inttim: Vec::new(),
+        uvw: Vec::new(),
         weight: Vec::new(),
         data: Vec::new(),
     };

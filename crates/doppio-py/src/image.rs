@@ -1,0 +1,372 @@
+//! `doppio.image` and `doppio.position`: calibrated visibilities (a UVFITS or FITS-IDI file, or
+//! arrays) to a dirty image and to the position of a compact source, as `doppio image` and
+//! `doppio position` do it.
+
+use std::path::PathBuf;
+
+use doppio::doppio_image::MAS;
+use doppio::image::{
+    self as pipeline, DirtyImage, FitOptions, ImageOptions, ImageProvenance, Method, Model, Plane, Polarisation,
+    PositionFit, Precision, Selection, VisInfo, VisSet, Weighting,
+};
+use numpy::{AllowTypeChange, Complex64, PyArray1, PyArray2, PyArrayLike1, PyArrayMethods, PyReadonlyArray1};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+
+use crate::err;
+
+/// A report as a Python dict.
+fn dict<'py>(py: Python<'py>, report: &serde_json::Value) -> PyResult<Bound<'py, PyAny>> {
+    py.import("json")?.call_method1("loads", (report.to_string(),))
+}
+
+/// A dirty image with its beam (`image()`).
+#[pyclass(frozen, module = "doppio")]
+pub struct Image {
+    dirty: DirtyImage,
+    info: Option<VisInfo>,
+    provenance: ImageProvenance,
+    report: serde_json::Value,
+}
+
+#[pymethods]
+impl Image {
+    /// The image [Jy/beam], `npix x npix`: `image[iy, ix]` with north up (`iy`) and east to the
+    /// left (`ix`), the phase centre at `[npix // 2, npix // 2]`.
+    #[getter]
+    fn image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        PyArray1::from_slice(py, &self.dirty.image).reshape([self.dirty.n, self.dirty.n])
+    }
+    /// The dirty beam, 1 at its centre.
+    #[getter]
+    fn beam<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        PyArray1::from_slice(py, &self.dirty.beam).reshape([self.dirty.n, self.dirty.n])
+    }
+    #[getter]
+    fn npix(&self) -> usize {
+        self.dirty.n
+    }
+    /// Pixel size [mas].
+    #[getter]
+    fn cell_mas(&self) -> f64 {
+        self.dirty.cell / MAS
+    }
+    /// Brightness of the peak [Jy/beam], refined between pixels.
+    #[getter]
+    fn peak(&self) -> f64 {
+        self.dirty.peak.value
+    }
+    /// Offset of the peak from the phase centre [mas]: (east, north).
+    #[getter]
+    fn peak_offset_mas(&self) -> (f64, f64) {
+        (self.dirty.peak.l / MAS, self.dirty.peak.m / MAS)
+    }
+    /// Robust rms of the whole dirty image [Jy/beam], sidelobes included.
+    #[getter]
+    fn rms(&self) -> f64 {
+        self.dirty.rms
+    }
+    /// The thermal noise the weights predict [Jy/beam].
+    #[getter]
+    fn noise(&self) -> f64 {
+        self.dirty.noise
+    }
+    /// The Gaussian fitted to the main lobe of the beam: (major [mas], minor [mas], position angle
+    /// [deg, north through east]); None if the beam has no lobe to fit.
+    #[getter]
+    fn restoring_beam(&self) -> Option<(f64, f64, f64)> {
+        self.dirty.restoring.map(|b| (b.major / MAS, b.minor / MAS, b.pa.to_degrees()))
+    }
+    /// The report of `doppio image --json`.
+    #[getter]
+    fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &self.report)
+    }
+    /// Write the image (`plane="image"`) or the beam (`"beam"`) as a FITS file with a tangent-plane
+    /// WCS about the phase centre. Needs the phase centre: an image made from a file.
+    #[pyo3(signature = (path, plane="image"))]
+    fn write_fits(&self, py: Python, path: PathBuf, plane: &str) -> PyResult<()> {
+        let plane = match plane {
+            "image" => Plane::Image,
+            "beam" => Plane::Beam,
+            other => return Err(PyValueError::new_err(format!("plane {other:?}: \"image\" or \"beam\""))),
+        };
+        let info = self.info.as_ref().ok_or_else(|| {
+            PyValueError::new_err(
+                "an image made from arrays has no phase centre to write: use .image with your own WCS",
+            )
+        })?;
+        py.detach(|| {
+            let bytes = pipeline::fits(&self.dirty, info, plane, &self.provenance)
+                .write(&format!("doppio {}", env!("CARGO_PKG_VERSION")));
+            std::fs::write(&path, bytes)
+        })?;
+        Ok(())
+    }
+    fn __repr__(&self) -> String {
+        format!(
+            "Image({} x {} pixels of {:.4} mas, peak {:.4} Jy/beam, {})",
+            self.dirty.n,
+            self.dirty.n,
+            self.dirty.cell / MAS,
+            self.dirty.peak.value,
+            self.dirty.method
+        )
+    }
+}
+
+/// The fitted position of a compact source (`position()`).
+#[pyclass(frozen, module = "doppio")]
+pub struct Position {
+    fit: PositionFit,
+    report: serde_json::Value,
+}
+
+#[pymethods]
+impl Position {
+    /// Offset from the phase centre [mas]: (east = d RA cos Dec, north = d Dec).
+    #[getter]
+    fn offset_mas(&self) -> (f64, f64) {
+        (self.fit.offset[0] / MAS, self.fit.offset[1] / MAS)
+    }
+    /// One-sigma Fisher errors of the offset [mas], the weights scaled to a reduced chi^2 of 1.
+    #[getter]
+    fn sigma_mas(&self) -> (f64, f64) {
+        (self.fit.fisher.sigma[0] / MAS, self.fit.fisher.sigma[1] / MAS)
+    }
+    /// One-sigma errors from the scan bootstrap [mas]; None without one.
+    #[getter]
+    fn bootstrap_sigma_mas(&self) -> Option<(f64, f64)> {
+        self.fit.bootstrap.map(|b| (b.sigma[0] / MAS, b.sigma[1] / MAS))
+    }
+    /// The Fisher error ellipse: (semi-major [mas], semi-minor [mas], position angle [deg]).
+    #[getter]
+    fn ellipse_mas(&self) -> (f64, f64, f64) {
+        let e = &self.fit.fisher;
+        (e.major / MAS, e.minor / MAS, e.pa.to_degrees())
+    }
+    /// Flux density [Jy] and its Fisher error.
+    #[getter]
+    fn flux(&self) -> f64 {
+        self.fit.flux
+    }
+    #[getter]
+    fn flux_sigma(&self) -> f64 {
+        self.fit.fisher.flux
+    }
+    /// Gaussian model: full width at half maximum [mas]; None for a point, or when not resolved.
+    #[getter]
+    fn fwhm_mas(&self) -> Option<f64> {
+        self.fit.fwhm.map(|w| w / MAS)
+    }
+    /// Reduced chi^2 with the weights as given.
+    #[getter]
+    fn chi2_reduced(&self) -> f64 {
+        self.fit.chi2_reduced
+    }
+    /// The report of `doppio position --json`.
+    #[getter]
+    fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &self.report)
+    }
+    fn __repr__(&self) -> String {
+        let (f, s) = (&self.fit, &self.fit.fisher.sigma);
+        format!(
+            "Position(east {:+.6} +- {:.6} mas, north {:+.6} +- {:.6} mas, {:.4} Jy, reduced chi2 {:.3})",
+            f.offset[0] / MAS,
+            s[0] / MAS,
+            f.offset[1] / MAS,
+            s[1] / MAS,
+            f.flux,
+            f.chi2_reduced
+        )
+    }
+}
+
+/// What both functions take, beyond the visibilities.
+struct Common<'a> {
+    source: Option<String>,
+    polarisation: &'a str,
+    bands: Option<Vec<usize>>,
+    scan_gap: Option<f64>,
+    npix: usize,
+    cell_mas: Option<f64>,
+    weighting: &'a str,
+    robust: f64,
+    method: &'a str,
+    precision: &'a str,
+}
+
+/// The arrays of visibilities given in place of a file: `[u, v, vis, weight, time]`.
+type Arrays<'py> = [Option<Bound<'py, PyAny>>; 5];
+
+impl Common<'_> {
+    fn options(&self) -> PyResult<ImageOptions> {
+        let choice = |what: &str, given: &str, allowed: &str| {
+            PyValueError::new_err(format!("{what} {given:?}: one of {allowed}"))
+        };
+        Ok(ImageOptions {
+            n: self.npix,
+            cell: self.cell_mas.map(|c| c * MAS),
+            weighting: match self.weighting {
+                "natural" => Weighting::Natural,
+                "uniform" => Weighting::Uniform,
+                "robust" => Weighting::Robust(self.robust),
+                other => return Err(choice("weighting", other, "\"natural\", \"uniform\", \"robust\"")),
+            },
+            method: match self.method {
+                "auto" => Method::Auto,
+                "direct" => Method::Direct,
+                "nufft" => Method::Nufft,
+                other => return Err(choice("method", other, "\"auto\", \"direct\", \"nufft\"")),
+            },
+            precision: match self.precision {
+                "f64" => Precision::F64,
+                "f32" => Precision::F32,
+                other => return Err(choice("precision", other, "\"f64\", \"f32\"")),
+            },
+            tolerance: None,
+        })
+    }
+
+    /// The visibilities: of the file, or the arrays.
+    fn visibilities(&self, py: Python, file: Option<PathBuf>, arrays: Arrays) -> PyResult<(VisSet, Option<VisInfo>)> {
+        let [u, v, vis, weight, time] = arrays;
+        match (file, u, v, vis) {
+            (Some(file), None, None, None) => {
+                let polarisation = Polarisation::parse(self.polarisation).ok_or_else(|| {
+                    let given = self.polarisation;
+                    PyValueError::new_err(format!("polarisation {given:?}: I, RR, LL, RL, LR, XX, YY, XY or YX"))
+                })?;
+                let select = Selection {
+                    polarisation,
+                    source: self.source.clone(),
+                    bands: self.bands.clone().unwrap_or_default(),
+                    scan_gap: self.scan_gap,
+                };
+                let (vis, info) = py.detach(|| pipeline::read_visibilities(&file, &select)).map_err(err)?;
+                Ok((vis, Some(info)))
+            }
+            (None, Some(u), Some(v), Some(vis)) => {
+                let real =
+                    |a: &Bound<PyAny>| Ok::<_, PyErr>(a.extract::<PyArrayLike1<f64, AllowTypeChange>>()?.to_vec()?);
+                // numpy makes the complex array: of a list, of 64-bit complex numbers, of reals
+                let complex = py.import("numpy")?.call_method1("ascontiguousarray", (vis, "complex128"))?;
+                let complex = complex.extract::<PyReadonlyArray1<Complex64>>()?.to_vec()?;
+                let (u, v) = (real(&u)?, real(&v)?);
+                let weight = weight.as_ref().map(real).transpose()?;
+                let time = time.as_ref().map(real).transpose()?;
+                let set = pipeline::visibilities_from_arrays(
+                    &u,
+                    &v,
+                    &complex,
+                    weight.as_deref(),
+                    time.as_deref(),
+                    self.scan_gap,
+                );
+                Ok((set.map_err(err)?, None))
+            }
+            _ => Err(PyValueError::new_err("give a file, or the arrays u, v and vis (and not both)")),
+        }
+    }
+}
+
+/// The dirty image and beam of calibrated visibilities: `file` (UVFITS of one source, or
+/// FITS-IDI), or arrays `u`, `v` [wavelengths], `vis` [Jy, complex] with optional `weight` and
+/// `time` [s]. With arrays a source `(l, m)` east and north of the phase centre has the phase
+/// `-2 pi (u l + v m)`.
+#[pyfunction]
+#[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, source=None,
+    polarisation="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
+    robust=0.0, method="auto", precision="f64", output=None, beam_output=None))]
+#[allow(clippy::too_many_arguments)]
+pub fn image<'py>(
+    py: Python<'py>,
+    file: Option<PathBuf>,
+    u: Option<Bound<'py, PyAny>>,
+    v: Option<Bound<'py, PyAny>>,
+    vis: Option<Bound<'py, PyAny>>,
+    weight: Option<Bound<'py, PyAny>>,
+    time: Option<Bound<'py, PyAny>>,
+    source: Option<String>,
+    polarisation: &str,
+    bands: Option<Vec<usize>>,
+    scan_gap: Option<f64>,
+    npix: usize,
+    cell_mas: Option<f64>,
+    weighting: &str,
+    robust: f64,
+    method: &str,
+    precision: &str,
+    output: Option<PathBuf>,
+    beam_output: Option<PathBuf>,
+) -> PyResult<Image> {
+    let common = Common { source, polarisation, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
+    let opt = common.options()?;
+    let (set, info) = common.visibilities(py, file, [u, v, vis, weight, time])?;
+    let dirty = py.detach(|| pipeline::dirty_image(&set, &opt)).map_err(err)?;
+    let provenance = ImageProvenance::new(info.as_ref(), format!("{opt:?}"));
+    let report = pipeline::image_report(info.as_ref(), &set, &dirty, &provenance);
+    let made = Image { dirty, info, provenance, report };
+    for (path, plane) in [(output, "image"), (beam_output, "beam")] {
+        if let Some(path) = path {
+            made.write_fits(py, path, plane)?;
+        }
+    }
+    Ok(made)
+}
+
+/// The position of a compact source from its visibilities: a point source (`model="point"`) or
+/// a circular Gaussian (`"gaussian"`) fitted from the peak of the dirty image, with Fisher errors
+/// and, over `bootstrap` resamplings of the scans, bootstrap errors. Input as for `image()`.
+#[pyfunction]
+#[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, source=None,
+    polarisation="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
+    robust=0.0, method="auto", precision="f64", model="point", bootstrap=200, seed=1))]
+#[allow(clippy::too_many_arguments)]
+pub fn position<'py>(
+    py: Python<'py>,
+    file: Option<PathBuf>,
+    u: Option<Bound<'py, PyAny>>,
+    v: Option<Bound<'py, PyAny>>,
+    vis: Option<Bound<'py, PyAny>>,
+    weight: Option<Bound<'py, PyAny>>,
+    time: Option<Bound<'py, PyAny>>,
+    source: Option<String>,
+    polarisation: &str,
+    bands: Option<Vec<usize>>,
+    scan_gap: Option<f64>,
+    npix: usize,
+    cell_mas: Option<f64>,
+    weighting: &str,
+    robust: f64,
+    method: &str,
+    precision: &str,
+    model: &str,
+    bootstrap: usize,
+    seed: u64,
+) -> PyResult<Position> {
+    let common = Common { source, polarisation, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
+    let opt = common.options()?;
+    let fit_options = FitOptions {
+        model: match model {
+            "point" => Model::Point,
+            "gaussian" => Model::Gaussian,
+            other => return Err(PyValueError::new_err(format!("model {other:?}: \"point\" or \"gaussian\""))),
+        },
+        bootstrap,
+        seed,
+        ..Default::default()
+    };
+    let (set, info) = common.visibilities(py, file, [u, v, vis, weight, time])?;
+    let (dirty, fit) = py
+        .detach(|| {
+            let dirty = pipeline::dirty_image(&set, &opt)?;
+            let fit = pipeline::fit_source(&set, [dirty.peak.l, dirty.peak.m], dirty.peak.value, &fit_options)?;
+            Ok((dirty, fit))
+        })
+        .map_err(err)?;
+    let provenance = ImageProvenance::new(info.as_ref(), format!("{opt:?} {fit_options:?}"));
+    let report = pipeline::position_report(info.as_ref(), &set, &dirty, &fit, &provenance);
+    Ok(Position { fit, report })
+}

@@ -504,3 +504,125 @@ def fringe(
     before averaging: ``"auto"`` (the default) where an interval is not detected, ``"always"``,
     ``"never"``. ``frifit`` switches frifit defects back on (ids, or ``["all"]``:
     frifit 2015 as it was)."""
+
+@final
+class Image:
+    """A dirty image with its beam (`image()`)."""
+
+    @property
+    def image(self) -> npt.NDArray[np.float64]:
+        """The image [Jy/beam], ``npix x npix``: ``image[iy, ix]`` with north up (``iy``) and east
+        to the left (``ix``), the phase centre at ``[npix // 2, npix // 2]``."""
+    @property
+    def beam(self) -> npt.NDArray[np.float64]:
+        """The dirty beam, 1 at its centre."""
+    @property
+    def npix(self) -> int: ...
+    @property
+    def cell_mas(self) -> float:
+        """Pixel size [mas]."""
+    @property
+    def peak(self) -> float:
+        """Brightness of the peak [Jy/beam], refined between pixels."""
+    @property
+    def peak_offset_mas(self) -> tuple[float, float]:
+        """Offset of the peak from the phase centre [mas]: (east, north)."""
+    @property
+    def rms(self) -> float:
+        """Robust rms of the whole dirty image [Jy/beam], sidelobes included."""
+    @property
+    def noise(self) -> float:
+        """The thermal noise the weights predict [Jy/beam]."""
+    @property
+    def restoring_beam(self) -> tuple[float, float, float] | None:
+        """The Gaussian fitted to the main lobe of the beam down to half its maximum: (major [mas],
+        minor [mas], position angle [deg, north through east])."""
+    @property
+    def summary(self) -> dict[str, Any]:
+        """The report of ``doppio image --json``."""
+    def write_fits(self, path: str | os.PathLike[str], plane: Literal["image", "beam"] = "image") -> None:
+        """Write the image or the beam as a FITS file with a tangent-plane WCS about the phase
+        centre. Needs an image made from a file."""
+
+@final
+class Position:
+    """The fitted position of a compact source (`position()`)."""
+
+    @property
+    def offset_mas(self) -> tuple[float, float]:
+        """Offset from the phase centre [mas]: (east = d RA cos Dec, north = d Dec)."""
+    @property
+    def sigma_mas(self) -> tuple[float, float]:
+        """One-sigma Fisher errors of the offset [mas], the weights scaled to a reduced chi^2 of 1."""
+    @property
+    def bootstrap_sigma_mas(self) -> tuple[float, float] | None:
+        """One-sigma errors from the scan bootstrap [mas]; None without one."""
+    @property
+    def ellipse_mas(self) -> tuple[float, float, float]:
+        """The Fisher error ellipse: (semi-major [mas], semi-minor [mas], position angle [deg])."""
+    @property
+    def flux(self) -> float:
+        """Flux density [Jy]."""
+    @property
+    def flux_sigma(self) -> float: ...
+    @property
+    def fwhm_mas(self) -> float | None:
+        """Gaussian model: full width at half maximum [mas]; None for a point, or when not resolved."""
+    @property
+    def chi2_reduced(self) -> float:
+        """Reduced chi^2 with the weights as given."""
+    @property
+    def summary(self) -> dict[str, Any]:
+        """The report of ``doppio position --json``."""
+
+def image(
+    file: str | os.PathLike[str] | None = None,
+    *,
+    u: npt.ArrayLike | None = None,
+    v: npt.ArrayLike | None = None,
+    vis: npt.ArrayLike | None = None,
+    weight: npt.ArrayLike | None = None,
+    time: npt.ArrayLike | None = None,
+    source: str | None = None,
+    polarisation: str = "I",
+    bands: Sequence[int] | None = None,
+    scan_gap: float | None = None,
+    npix: int = 512,
+    cell_mas: float | None = None,
+    weighting: Literal["natural", "uniform", "robust"] = "natural",
+    robust: float = 0.0,
+    method: Literal["auto", "direct", "nufft"] = "auto",
+    precision: Literal["f64", "f32"] = "f64",
+    output: str | os.PathLike[str] | None = None,
+    beam_output: str | os.PathLike[str] | None = None,
+) -> Image:
+    """The dirty image and beam of calibrated visibilities: ``file`` (UVFITS of one source, or
+    FITS-IDI), or arrays ``u``, ``v`` [wavelengths], ``vis`` [Jy, complex] with optional ``weight``
+    and ``time`` [s]. With arrays a source ``(l, m)`` east and north of the phase centre has the
+    phase ``-2 pi (u l + v m)``."""
+
+def position(
+    file: str | os.PathLike[str] | None = None,
+    *,
+    u: npt.ArrayLike | None = None,
+    v: npt.ArrayLike | None = None,
+    vis: npt.ArrayLike | None = None,
+    weight: npt.ArrayLike | None = None,
+    time: npt.ArrayLike | None = None,
+    source: str | None = None,
+    polarisation: str = "I",
+    bands: Sequence[int] | None = None,
+    scan_gap: float | None = None,
+    npix: int = 512,
+    cell_mas: float | None = None,
+    weighting: Literal["natural", "uniform", "robust"] = "natural",
+    robust: float = 0.0,
+    method: Literal["auto", "direct", "nufft"] = "auto",
+    precision: Literal["f64", "f32"] = "f64",
+    model: Literal["point", "gaussian"] = "point",
+    bootstrap: int = 200,
+    seed: int = 1,
+) -> Position:
+    """The position of a compact source from its visibilities: a point source or a circular
+    Gaussian fitted from the peak of the dirty image, with Fisher errors and, over ``bootstrap``
+    resamplings of the scans, bootstrap errors. Statistical errors only. Input as for `image()`."""

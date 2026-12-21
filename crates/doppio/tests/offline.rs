@@ -1415,6 +1415,7 @@ fn fits_idi_rereferenced_to_doppios_model() {
         baseline: Vec::new(),
         source: Vec::new(),
         inttim: Vec::new(),
+        uvw: Vec::new(),
         weight: Vec::new(),
         data: Vec::new(),
     };

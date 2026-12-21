@@ -82,6 +82,7 @@ pub mod config;
 pub mod correlate;
 pub mod fringe;
 pub mod idi;
+pub mod image;
 pub mod legacy;
 pub mod library;
 pub mod plan;
@@ -93,8 +94,8 @@ mod products;
 
 // the library crates, so that a user of the pipeline needs one dependency
 pub use {
-    doppio_core, doppio_data, doppio_earth, doppio_ephem, doppio_fringe, doppio_io, doppio_media, doppio_model,
-    doppio_station,
+    doppio_core, doppio_data, doppio_earth, doppio_ephem, doppio_fringe, doppio_image, doppio_io, doppio_media,
+    doppio_model, doppio_station,
 };
 
 pub use arrow_array::RecordBatch;

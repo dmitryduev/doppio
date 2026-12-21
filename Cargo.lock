@@ -934,6 +934,7 @@ dependencies = [
  "doppio-earth",
  "doppio-ephem",
  "doppio-fringe",
+ "doppio-image",
  "doppio-io",
  "doppio-media",
  "doppio-model",
@@ -1012,6 +1013,15 @@ dependencies = [
  "rustfft",
  "serde_json",
  "wgpu",
+]
+
+[[package]]
+name = "doppio-image"
+version = "0.4.0"
+dependencies = [
+ "doppio-core",
+ "rayon",
+ "rustfft",
 ]
 
 [[package]]
