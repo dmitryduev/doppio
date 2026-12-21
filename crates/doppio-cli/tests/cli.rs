@@ -373,29 +373,22 @@ fn fringe_reads_fits_idi() {
     assert!(expect(2, &["fringe", path(&other)]).err.contains("not.FITS"));
 }
 
-/// `doppio image` and `doppio position` on a UVFITS file made here: a 1.5 Jy source 0.2 mas east
-/// and 0.1 mas south of the phase center, ten antennas, noise.
-#[test]
-fn image_and_position_of_a_uvfits_file() {
-    use doppio::doppio_image::synth::{Coverage, add_noise, observe};
-    use doppio::doppio_io::FitsImage;
+/// A visibility set of one band at `freq` as a UVFITS file of one hand (LL).
+fn uvfits_of(vis: &doppio::doppio_image::VisSet, freq: f64) -> Vec<u8> {
     use doppio::doppio_io::idi::Band;
     use doppio::doppio_io::uvfits::{Uvfits, write};
-    let mas = std::f64::consts::PI / 180.0 / 3600e3;
-    let (freq, truth) = (15.3e9, [0.2, -0.1]);
-    let mut vis = observe(&Coverage::default(), 31);
-    vis.add_point(1.5, truth[0] * mas, truth[1] * mas);
-    add_noise(&mut vis, 0.05, 32);
     let day = Epoch::<Utc>::from_ymd(2019, 6, 13, 0.0);
-    let uv = Uvfits {
+    let stations = vis.baseline.iter().map(|b| i32::from(b.1)).max().unwrap_or(0);
+    write(&Uvfits {
         object: "SYNTH".into(),
         telescope: "TEST".into(),
+        equinox: Some(2000.0),
         ra: 5.0,
         dec: 0.6,
         stokes: vec![-2],
         n_chan: 1,
         bands: vec![Band { freq, ch_width: 32e6, bandwidth: 32e6, sideband: 1 }],
-        antennas: (1..=10).map(|no| (no, format!("A{no:02}"))).collect(),
+        antennas: (1..=stations).map(|no| (no, format!("A{no:02}"))).collect(),
         time: vis.time.iter().map(|t| day.shift(*t)).collect(),
         baseline: vis.baseline.iter().map(|b| (i32::from(b.0), i32::from(b.1))).collect(),
         // seconds, with the sign of the format
@@ -403,10 +396,23 @@ fn image_and_position_of_a_uvfits_file() {
         inttim: vec![30.0; vis.len()],
         source: vec![0; vis.len()],
         data: (0..vis.len()).map(|i| [vis.vis[i].re as f32, vis.vis[i].im as f32, vis.weight[i] as f32]).collect(),
-    };
+    })
+}
+
+/// `doppio image` and `doppio position` on a UVFITS file made here: a 1.5 Jy source 0.2 mas east
+/// and 0.1 mas south of the phase center, ten antennas, noise.
+#[test]
+fn image_and_position_of_a_uvfits_file() {
+    use doppio::doppio_image::synth::{Coverage, add_noise, observe};
+    use doppio::doppio_io::FitsImage;
+    let mas = std::f64::consts::PI / 180.0 / 3600e3;
+    let (freq, truth) = (15.3e9, [0.2, -0.1]);
+    let mut vis = observe(&Coverage::default(), 31);
+    vis.add_point(1.5, truth[0] * mas, truth[1] * mas);
+    add_noise(&mut vis, 0.05, 32);
     let out = scratch("image");
     let file = out.join("synth.uvf");
-    std::fs::write(&file, write(&uv)).unwrap();
+    std::fs::write(&file, uvfits_of(&vis, freq)).unwrap();
     let file = path(&file);
 
     let run = expect(0, &["image", file]);
@@ -464,6 +470,11 @@ fn image_and_position_of_a_uvfits_file() {
         "(bootstrap)",
         "error ellipse ",
         "position      19h05m54.9354",
+        "reference     the phase center of the data, 19h05m54.9354157s 34d22'38.883748\" (J2000)",
+        "epoch         2019-06-13T04:0",
+        "lobes         ",
+        "fitted; the best stands alone",
+        "              the next, east ",
         "flux          1.",
         "chi2          reduced ",
     ] {
@@ -482,6 +493,26 @@ fn image_and_position_of_a_uvfits_file() {
         (&json("\"point\""), &json("300"), &Value::Null)
     );
     assert!(fit["systematics"].as_str().unwrap().contains("not included"));
+    // what the offset is from, when, and that no other lobe is in the running
+    assert_eq!(fit["reference"]["is"], json("\"the phase center of the data\""));
+    assert_eq!((&fit["reference"]["frame"], &fit["position"]["frame"]), (&json("\"J2000\""), &json("\"J2000\"")));
+    assert!(fit["reference"]["ra"].as_str().unwrap().starts_with("19h05m54.9354"));
+    assert!(fit["reference"]["meaning"].as_str().unwrap().contains("spacecraft"));
+    assert!(fit["epoch"]["mean"].as_str().unwrap().starts_with("2019-06-13T04:0"), "{}", fit["epoch"]);
+    assert!(fit["offset"]["is"].as_str().unwrap().contains("d RA cos Dec"));
+    let search = &fit["lobes"];
+    assert_eq!(
+        (&fit["ambiguous"], &search["ambiguous"], &search["competing"]),
+        (&json("false"), &json("false"), &json("0"))
+    );
+    assert!(search["maxima"].as_u64().unwrap() > 10 && search["fitted"].as_u64().unwrap() >= 2, "{search}");
+    assert!(near(&search["field_mas"], 512.0 * 0.0860, 0.05));
+    let lobes = &search["lobes"];
+    assert_eq!((&lobes[0]["east_mas"], &lobes[0]["bootstrap_share"]), (&fit["offset"]["east_mas"], &json("1.0")));
+    assert!(lobes[1]["delta_chi2"].as_f64().unwrap() > 1e4 && lobes[1]["likelihood_ratio"].as_f64().unwrap() < 1e-9);
+    let alone = json(&expect(0, &["--json", "position", file, "--lobes", "1", "--bootstrap", "0", "-q"]).out);
+    assert_eq!((&alone["lobes"], &alone["ambiguous"]), (&Value::Null, &Value::Null));
+    assert!(near(&alone["offset"]["east_mas"], fit["offset"]["east_mas"].as_f64().unwrap(), 1e-9));
     assert!(fit["position"]["ra"].as_str().unwrap().starts_with("19h05m54.9354"));
     let gaussian = json(&expect(0, &["--json", "position", file, "--model", "gaussian", "--bootstrap", "0", "-q"]).out);
     assert_eq!((&gaussian["model"], &gaussian["bootstrap"]), (&json("\"gaussian\""), &Value::Null));
@@ -498,6 +529,37 @@ fn image_and_position_of_a_uvfits_file() {
     let other = out.join("not.uvf");
     std::fs::write(&other, "SIMPLE").unwrap();
     assert!(expect(2, &["image", path(&other)]).err.contains("not.uvf"));
+}
+
+/// Three stations for five minutes: the sky is full of lobes that fit nearly as well, and
+/// `doppio position` says so.
+#[test]
+fn position_of_a_three_station_snapshot_is_flagged() {
+    use doppio::doppio_image::synth::{Array, Track, add_noise};
+    let mas = std::f64::consts::PI / 180.0 / 3600e3;
+    let track = Track { hour_angle: 106.2f64.to_radians(), scans: 1, per_scan: 10, ..Default::default() };
+    let mut seen = Array::at(&[(19.8, -155.5), (35.8, -106.2), (17.8, -64.6)]).track(&track);
+    seen.vis.add_point(1.0, 0.6 * mas, -0.4 * mas);
+    add_noise(&mut seen.vis, 0.2, 5);
+    let out = scratch("lobes");
+    let file = out.join("snapshot.uvf");
+    std::fs::write(&file, uvfits_of(&seen.vis, 8.4e9)).unwrap();
+    let file = path(&file);
+
+    let run = expect(0, &["position", file, "--npix", "64"]);
+    assert!(run.out.contains("fitted; AMBIGUOUS: ") && run.out.contains(" as likely as the best"), "{}", run.out);
+    assert!(run.err.contains("warning: the position is ambiguous") && run.err.contains("no bootstrap"), "{}", run.err);
+    let fit = json(&expect(0, &["--json", "position", file, "--npix", "64", "-q"]).out);
+    let search = &fit["lobes"];
+    assert_eq!((&fit["ambiguous"], &fit["bootstrap"]), (&json("true"), &Value::Null));
+    let lobes = search["lobes"].as_array().unwrap();
+    let competing = search["competing"].as_u64().unwrap() as usize;
+    assert!(competing >= 1 && lobes.len() > competing, "{search}");
+    // the source is among the lobes that compete, wherever the best fit landed
+    let at_the_source =
+        |l: &&Value| (l["east_mas"].as_f64().unwrap() - 0.6).hypot(l["north_mas"].as_f64().unwrap() + 0.4) < 0.1;
+    let right = lobes[..=competing].iter().find(at_the_source).expect("the true lobe competes");
+    assert!(right["likelihood_ratio"].as_f64().unwrap() > 0.01 && right["bootstrap_share"].is_null(), "{right}");
 }
 
 #[test]

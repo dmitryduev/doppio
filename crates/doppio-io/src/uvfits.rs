@@ -30,6 +30,9 @@ pub struct Uvfits {
     /// The phase center [rad]: the reference values of the `RA` and `DEC` axes.
     pub ra: f64,
     pub dec: f64,
+    /// Equinox of those coordinates [yr] (`EPOCH` or `EQUINOX`: 2000 for J2000); `None` when the
+    /// header does not say.
+    pub equinox: Option<f64>,
     /// Stokes codes of the polarization products, in file order (1 to 4: I, Q, U, V; -1 RR, -2 LL,
     /// -3 RL, -4 LR; -5 to -8: XX, YY, XY, YX).
     pub stokes: Vec<i32>,
@@ -186,6 +189,7 @@ impl Uvfits {
             telescope: h.get("TELESCOP").unwrap_or("").to_string(),
             ra: ra.or_else(|| h.float("OBSRA").ok().map(f64::to_radians)).ok_or_else(|| bad("no RA axis"))?,
             dec: dec.or_else(|| h.float("OBSDEC").ok().map(f64::to_radians)).ok_or_else(|| bad("no DEC axis"))?,
+            equinox: h.float("EPOCH").or_else(|_| h.float("EQUINOX")).ok().filter(|year| *year > 0.0),
             stokes,
             n_chan,
             bands: Vec::new(),
@@ -323,6 +327,9 @@ pub fn write(uv: &Uvfits) -> Vec<u8> {
         ("TELESCOP".into(), format!("'{}'", uv.telescope)),
         ("BUNIT".into(), "'JY'".into()),
     ];
+    if let Some(year) = uv.equinox {
+        cards.push(("EPOCH".into(), num(year)));
+    }
     let axes = [
         ("COMPLEX", 1.0, 1.0, 1.0),
         ("STOKES", f64::from(uv.stokes.first().copied().unwrap_or(1)), f64::from(step), 1.0),
@@ -400,6 +407,7 @@ mod tests {
         Uvfits {
             object: "0000+000".into(),
             telescope: "TEST".into(),
+            equinox: Some(2000.0),
             ra: 1.25,
             dec: -0.5,
             stokes: vec![-1, -2],

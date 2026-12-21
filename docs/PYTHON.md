@@ -618,6 +618,8 @@ im.write_fits("bllac.fits")         # or output=..., beam_output=... in the call
 
 fit = doppio.position("2200+420.u.2019_06_13.uvf", bootstrap=200)
 fit.offset_mas, fit.sigma_mas, fit.bootstrap_sigma_mas, fit.ellipse_mas, fit.flux, fit.chi2_reduced
+fit.ambiguous, fit.lobes            # False; the fitted maxima of the likelihood, the best first
+fit.summary["reference"], fit.summary["epoch"]   # what the offset is from, and when
 
 # arrays: u, v in wavelengths, vis in Jy; a source (l, m) east and north has the phase -2 pi (u l + v m)
 fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time)
@@ -627,7 +629,8 @@ fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time)
 the options of the command line; `model="gaussian"` fits a circular Gaussian and fills `fwhm_mas`.
 `weight` is `1 / sigma^2` (all 1 without it); `time` [s] only splits the visibilities into scans
 for the bootstrap (one scan without it, and then no bootstrap worth the name). `summary` is the
-report of `--json`. The errors are statistical: see the command. An image made from arrays has no
+report of `--json`. The errors are statistical: see the command. `lobes=N` is `--lobes`: check
+`ambiguous` before using an offset from a few stations. An image made from arrays has no
 phase center, so `write_fits` refuses it.
 
 ## Configuration
@@ -827,7 +830,8 @@ ssssssss................ssss                                             [100%]
   flagged, the same delays), and the Parquet file with its three inputs read back by pyarrow.
 
 * `tests/test_image.py` (always): `image` and `position` on arrays made in the test (the peak
-  pixel, the offset within three sigma, bootstrap against Fisher, lists and single precision) and
+  pixel, the offset within three sigma, bootstrap against Fisher, lists and single precision; three
+  stations for five minutes, flagged ambiguous with the source among the competing lobes) and
   on a UVFITS file the Rust tests wrote (`tests/fixtures/synth.uvf`), the FITS output, and the
   mistakes.
 

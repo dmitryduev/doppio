@@ -164,6 +164,23 @@ impl Position {
     fn chi2_reduced(&self) -> f64 {
         self.fit.chi2_reduced
     }
+    /// True when the data do not single out one lobe: another maximum of the likelihood in the
+    /// field is more than 1 % as likely as the best, or wins more than 5 % of the scan
+    /// resamplings. None when the lobes were not compared (`lobes=1`).
+    #[getter]
+    fn ambiguous(&self) -> Option<bool> {
+        self.fit.lobes.as_ref().map(|search| search.ambiguous)
+    }
+    /// The maxima of the likelihood that were fitted, the best first: dicts with `east_mas`,
+    /// `north_mas`, `flux_jy`, `delta_chi2`, `likelihood_ratio`, `bootstrap_share`. Empty when
+    /// they were not compared.
+    #[getter]
+    fn lobes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        match &self.report["lobes"]["lobes"] {
+            serde_json::Value::Null => dict(py, &serde_json::json!([])),
+            fitted => dict(py, fitted),
+        }
+    }
     /// The report of `doppio position --json`.
     #[getter]
     fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
@@ -318,11 +335,14 @@ pub fn image<'py>(
 
 /// The position of a compact source from its visibilities: a point source (`model="point"`) or
 /// a circular Gaussian (`"gaussian"`) fitted from the peak of the dirty image, with Fisher errors
-/// and, over `bootstrap` resamplings of the scans, bootstrap errors. Input as for `image()`.
+/// and, over `bootstrap` resamplings of the scans, bootstrap errors. The fit starts at the highest
+/// maximum of the likelihood in the field of the image; the `lobes` highest (and all that could
+/// compete) are fitted and compared: see `ambiguous` and `lobes`. Offsets are from the phase
+/// center of the data. Input as for `image()`.
 #[pyfunction]
 #[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, source=None,
     polarization="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
-    robust=0.0, method="auto", precision="f64", model="point", bootstrap=200, seed=1))]
+    robust=0.0, method="auto", precision="f64", model="point", bootstrap=200, seed=1, lobes=5))]
 #[allow(clippy::too_many_arguments)]
 pub fn position<'py>(
     py: Python<'py>,
@@ -345,6 +365,7 @@ pub fn position<'py>(
     model: &str,
     bootstrap: usize,
     seed: u64,
+    lobes: usize,
 ) -> PyResult<Position> {
     let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
     let opt = common.options()?;
@@ -356,16 +377,11 @@ pub fn position<'py>(
         },
         bootstrap,
         seed,
+        lobes,
         ..Default::default()
     };
     let (set, info) = common.visibilities(py, file, [u, v, vis, weight, time])?;
-    let (dirty, fit) = py
-        .detach(|| {
-            let dirty = pipeline::dirty_image(&set, &opt)?;
-            let fit = pipeline::fit_source(&set, [dirty.peak.l, dirty.peak.m], dirty.peak.value, &fit_options)?;
-            Ok((dirty, fit))
-        })
-        .map_err(err)?;
+    let (dirty, fit) = py.detach(|| pipeline::locate(&set, &opt, &fit_options)).map_err(err)?;
     let provenance = ImageProvenance::new(info.as_ref(), format!("{opt:?} {fit_options:?}"));
     let report = pipeline::position_report(info.as_ref(), &set, &dirty, &fit, &provenance);
     Ok(Position { fit, report })

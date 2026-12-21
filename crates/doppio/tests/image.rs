@@ -46,6 +46,7 @@ fn as_uvfits(vis: &VisSet) -> Uvfits {
     let mut uv = Uvfits {
         object: "SYNTH".into(),
         telescope: "TEST".into(),
+        equinox: Some(2000.0),
         ra: 5.0,
         dec: 0.6,
         stokes: vec![-1, -2],
@@ -90,6 +91,8 @@ fn uvfits_to_an_image_and_a_position() {
     assert_eq!((info.format, info.source.as_str(), info.flagged, info.scans), ("UVFITS", "SYNTH", 1, 24));
     assert_eq!((info.antennas.len(), info.antennas[0].as_str(), info.frequency), (10, "A01", [FREQ, FREQ]));
     assert_eq!(info.input.sha256.len(), 64);
+    assert_eq!(info.frame, "J2000");
+    assert!(info.start < info.epoch && info.epoch < info.stop);
     assert_eq!(read.len(), vis.len() - 1);
     // the set that was written, as 32-bit floats hold it; the first visibility has the weight of
     // its one hand
@@ -212,6 +215,7 @@ fn fits_idi_to_an_image() {
     let (read, info) = image::read_visibilities(&path, &target).unwrap();
     let kept = vis.len() - vis.len() / 10;
     assert_eq!((info.format, info.source.as_str(), read.len(), info.flagged), ("FITS-IDI", "TARGET", 2 * kept, 0));
+    assert_eq!(info.frame, "J2000");
     assert!((info.frequency[0] - FREQ).abs() < 1.0 && (info.frequency[1] - FREQ - 100e6).abs() < 1.0);
     assert!((read.u[0] / vis.u[0] - 1.0).abs() < 1e-12 && (read.u[1] / vis.u[0] - (FREQ + 100e6) / FREQ).abs() < 1e-12);
     assert_eq!((read.band[0], read.band[1], read.baseline[0]), (0, 1, vis.baseline[0]));

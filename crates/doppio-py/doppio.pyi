@@ -572,8 +572,18 @@ class Position:
     def chi2_reduced(self) -> float:
         """Reduced chi^2 with the weights as given."""
     @property
+    def ambiguous(self) -> bool | None:
+        """True when the data do not single out one lobe: another maximum of the likelihood in the
+        field is more than 1 % as likely as the best, or wins more than 5 % of the scan
+        resamplings. None when the lobes were not compared (``lobes=1``)."""
+    @property
+    def lobes(self) -> list[dict[str, Any]]:
+        """The maxima of the likelihood that were fitted, the best first: ``east_mas``,
+        ``north_mas``, ``flux_jy``, ``delta_chi2``, ``likelihood_ratio``, ``bootstrap_share``."""
+    @property
     def summary(self) -> dict[str, Any]:
-        """The report of ``doppio position --json``."""
+        """The report of ``doppio position --json``: with ``reference`` (what the offset is from),
+        ``epoch`` and ``lobes``."""
 
 def image(
     file: str | os.PathLike[str] | None = None,
@@ -622,7 +632,11 @@ def position(
     model: Literal["point", "gaussian"] = "point",
     bootstrap: int = 200,
     seed: int = 1,
+    lobes: int = 5,
 ) -> Position:
     """The position of a compact source from its visibilities: a point source or a circular
     Gaussian fitted from the peak of the dirty image, with Fisher errors and, over ``bootstrap``
-    resamplings of the scans, bootstrap errors. Statistical errors only. Input as for `image()`."""
+    resamplings of the scans, bootstrap errors. Statistical errors only. The offset is from the
+    phase center of the data. The ``lobes`` highest maxima of the likelihood in the field of the
+    image (and all that could compete) are fitted and compared: see ``ambiguous``. Input as for
+    `image()`."""

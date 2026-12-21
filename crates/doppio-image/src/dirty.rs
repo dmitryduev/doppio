@@ -155,6 +155,33 @@ pub fn default_cell(vis: &VisSet) -> f64 {
 /// The maximum of an `n x n` image, refined by a parabola through it and its neighbors on each axis.
 pub fn peak(image: &[f64], n: usize, cell: f64) -> Peak {
     let at = image.iter().enumerate().fold(0, |best, (i, v)| if *v > image[best] { i } else { best });
+    refine(image, n, cell, at)
+}
+
+/// Every local maximum above zero of an `n x n` image, the highest first, each refined as
+/// [`peak`] refines the highest. A maximum is a pixel no lower than its eight neighbors; the
+/// pixels of the border are none.
+pub fn maxima(image: &[f64], n: usize, cell: f64) -> Vec<Peak> {
+    let mut found: Vec<Peak> = (1..n.saturating_sub(1))
+        .into_par_iter()
+        .flat_map_iter(|iy| {
+            (1..n - 1).filter_map(move |ix| {
+                let at = iy * n + ix;
+                let here = image[at];
+                let around = [at - n - 1, at - n, at - n + 1, at - 1, at + 1, at + n - 1, at + n, at + n + 1];
+                // of two equal neighbors the first in the image is the maximum
+                let highest = around.iter().all(|o| image[*o] < here || (image[*o] == here && *o > at));
+                (here > 0.0 && highest).then(|| refine(image, n, cell, at))
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| b.value.total_cmp(&a.value).then(a.iy.cmp(&b.iy)).then(a.ix.cmp(&b.ix)));
+    found
+}
+
+/// The pixel `at` as a peak, moved to the vertex of the parabola through it and its neighbors on
+/// each axis where there is one.
+fn refine(image: &[f64], n: usize, cell: f64, at: usize) -> Peak {
     let (ix, iy) = (at % n, at / n);
     let (mut value, mut fx, mut fy) = (image[at], 0.0, 0.0);
     let vertex = |before: f64, here: f64, after: f64| {

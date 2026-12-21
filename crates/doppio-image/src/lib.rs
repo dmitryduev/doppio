@@ -44,7 +44,7 @@ pub use rustfft::num_complex::Complex;
 pub use backend::{Backend, Cpu};
 pub use beam::{Beam, fit_beam};
 pub use dirty::{DirtyImage, ImageOptions, Method, Peak, Precision, dirty_image};
-pub use fit::{Errors, FitOptions, Model, PositionFit, fit_position, fit_source};
+pub use fit::{Errors, FitOptions, Lobe, LobeSearch, Model, PositionFit, fit_position, fit_source, locate};
 pub use nufft::Nufft;
 pub use vis::VisSet;
 pub use weight::{Weighting, imaging_weights};

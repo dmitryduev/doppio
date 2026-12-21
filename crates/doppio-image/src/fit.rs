@@ -3,8 +3,14 @@
 //!
 //! The model is `V = S g exp(-2 pi i (u l + v m))`, with `g = 1` for a point and
 //! `g = exp(-pi^2 theta^2 (u^2 + v^2) / (4 ln 2))` for a Gaussian of full width `theta` at half
-//! maximum. The fit is Levenberg-Marquardt on `chi^2 = sum w |V - model|^2` from a starting point
-//! (the peak of the dirty image: [`fit_position`]).
+//! maximum. The fit is Levenberg-Marquardt on `chi^2 = sum w |V - model|^2` from a starting point.
+//!
+//! **Which lobe.** With few stations the likelihood has many maxima: three stations give two
+//! independent phases, and their fringes repeat across the sky. For a point source the `chi^2` at
+//! `(l, m)`, with the flux at its best, is `sum w |V|^2 - (sum w) D(l, m)^2`, where `D` is the
+//! dirty image with the weights of the data: the maxima of that image are the maxima of the
+//! likelihood. [`locate`] fits from the highest of them and reports the others ([`LobeSearch`]):
+//! how much worse each is, and whether the best is the only one the data allow.
 //!
 //! Two statistical errors are reported, and nothing else is in them:
 //!
@@ -27,8 +33,9 @@ use rayon::prelude::*;
 
 use crate::VisSet;
 use crate::beam::ellipse;
-use crate::dirty::{ImageOptions, dirty_image};
+use crate::dirty::{DirtyImage, ImageOptions, dirty_image, maxima};
 use crate::rng::Rng;
+use crate::weight::Weighting;
 
 /// What is fitted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,12 +54,59 @@ pub struct FitOptions {
     /// Seed of the resampling.
     pub seed: u64,
     pub max_iterations: usize,
+    /// [`locate`]: how many of the highest maxima of the likelihood are fitted and reported at
+    /// least (those that could compete with the best are fitted whatever this says); 1: the
+    /// highest alone, without a comparison.
+    pub lobes: usize,
 }
 
 impl Default for FitOptions {
     fn default() -> FitOptions {
-        FitOptions { model: Model::Point, bootstrap: 200, seed: 1, max_iterations: 100 }
+        FitOptions { model: Model::Point, bootstrap: 200, seed: 1, max_iterations: 100, lobes: 5 }
     }
+}
+
+/// A lobe competes with the best one when it is more than this fraction as likely
+/// (`delta chi^2` below 9.21) ...
+pub const AMBIGUOUS_RATIO: f64 = 0.01;
+/// ... or when it is the better one in more than this share of the scan resamplings.
+pub const AMBIGUOUS_SHARE: f64 = 0.05;
+/// The most maxima [`locate`] fits from.
+pub const MAX_LOBES: usize = 256;
+
+/// A maximum of the likelihood with a source fitted at it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lobe {
+    /// Offset from the phase center [rad]: east, north.
+    pub offset: [f64; 2],
+    /// Flux density [Jy].
+    pub flux: f64,
+    /// `chi^2` above that of the best lobe, with the weights scaled so that the best fit has a
+    /// reduced `chi^2` of 1.
+    pub delta_chi2: f64,
+    /// `exp(-delta_chi2 / 2)`: how likely the lobe is against the best one, if the residuals are
+    /// independent.
+    pub likelihood_ratio: f64,
+    /// Share of the scan resamplings of the bootstrap in which this lobe, at its fitted
+    /// parameters, has the lowest `chi^2` of the lobes; `None` without a bootstrap.
+    pub share: Option<f64>,
+}
+
+/// The maxima of the likelihood in the field of the image, and whether the best stands alone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LobeSearch {
+    /// Side of the square field that was searched [rad].
+    pub field: f64,
+    /// Maxima of the likelihood in the field.
+    pub maxima: usize,
+    /// The lobes that were fitted, the best first: the highest maxima, as many as were asked for,
+    /// and beyond them every maximum that the map does not put clearly behind (at most
+    /// [`MAX_LOBES`] starts in all).
+    pub lobes: Vec<Lobe>,
+    /// Lobes other than the best that pass [`AMBIGUOUS_RATIO`] or [`AMBIGUOUS_SHARE`].
+    pub competing: usize,
+    /// The data do not single out the best lobe: `competing` is not zero.
+    pub ambiguous: bool,
 }
 
 /// One-sigma errors of a fit.
@@ -110,6 +164,8 @@ pub struct PositionFit {
     pub visibilities: usize,
     pub scans: usize,
     pub iterations: usize,
+    /// The other maxima of the likelihood ([`locate`]); `None` for a fit from one starting point.
+    pub lobes: Option<LobeSearch>,
 }
 
 /// Parameters: l, m, flux, squared width.
@@ -294,7 +350,7 @@ fn singular() -> Error {
     Error::Convergence("source fit: the baselines do not constrain the position in two dimensions".into())
 }
 
-/// Minimise from `start`; `eval` gives the statistics at a set of parameters.
+/// Minimize from `start`; `eval` gives the statistics at a set of parameters.
 fn minimize(
     eval: impl Fn(&[f64; P]) -> Stats,
     start: [f64; P],
@@ -392,13 +448,118 @@ pub fn fit_source(vis: &VisSet, start: [f64; 2], flux: f64, opt: &FitOptions) ->
         visibilities: vis.len(),
         scans: n_scans,
         iterations,
+        lobes: None,
     })
 }
 
-/// Fit a source from the peak of the dirty image that `image` describes.
-pub fn fit_position(vis: &VisSet, image: &ImageOptions, opt: &FitOptions) -> Result<PositionFit> {
+/// For each lobe (its parameters) the share of the scan resamplings in which it has the lowest
+/// `chi^2`. The resamplings are those of the bootstrap of [`fit_source`].
+fn shares(vis: &VisSet, lobes: &[[f64; P]], opt: &FitOptions) -> Option<Vec<f64>> {
+    let data = Data::new(vis);
+    let n_scans = data.scans.len();
+    if opt.bootstrap == 0 || n_scans < 2 {
+        return None;
+    }
+    let gaussian = opt.model == Model::Gaussian;
+    // chi^2 of every scan under every lobe
+    let chi2: Vec<Vec<f64>> = data
+        .scans
+        .par_iter()
+        .map(|range| lobes.iter().map(|p| data.stats(range.clone(), p, gaussian).chi2).collect())
+        .collect();
+    let mut wins = vec![0usize; lobes.len()];
+    for r in 0..opt.bootstrap {
+        let mut rng = Rng::new(opt.seed.wrapping_mul(0x9E37_79B9).wrapping_add(r as u64));
+        let mut total = vec![0.0; lobes.len()];
+        for _ in 0..n_scans {
+            let scan = rng.below(n_scans);
+            total.iter_mut().zip(&chi2[scan]).for_each(|(t, c)| *t += c);
+        }
+        let best = (0..lobes.len()).fold(0, |best, k| if total[k] < total[best] { k } else { best });
+        wins[best] += 1;
+    }
+    Some(wins.iter().map(|w| *w as f64 / opt.bootstrap as f64).collect())
+}
+
+/// The dirty image that `image` describes and the source fitted from its field: from the highest
+/// maximum of the likelihood, with the `opt.lobes` highest fitted and compared (the module
+/// documentation says how). The field is that of the image: a lobe outside it is not seen.
+pub fn locate(vis: &VisSet, image: &ImageOptions, opt: &FitOptions) -> Result<(DirtyImage, PositionFit)> {
     let dirty = dirty_image(vis, image)?;
-    fit_source(vis, [dirty.peak.l, dirty.peak.m], dirty.peak.value, opt)
+    // the likelihood map is the image with the weights of the data
+    let natural;
+    let map = if image.weighting == Weighting::Natural {
+        &dirty
+    } else {
+        natural = dirty_image(vis, &ImageOptions { weighting: Weighting::Natural, ..*image })?;
+        &natural
+    };
+    let peaks = maxima(&map.image, map.n, map.cell);
+    if opt.lobes <= 1 || peaks.is_empty() {
+        let fit = fit_source(vis, [map.peak.l, map.peak.m], map.peak.value, opt)?;
+        return Ok((dirty, fit));
+    }
+    // two starts that end within a quarter of the finest fringe found the same maximum
+    let same = 0.25 / vis.uv_max();
+    let quick = FitOptions { bootstrap: 0, ..*opt };
+    let weight: f64 = vis.weight.iter().sum();
+    let top = peaks[0].value;
+    let mut fits: Vec<PositionFit> = Vec::new();
+    for (k, peak) in peaks.iter().enumerate().take(MAX_LOBES) {
+        // beyond the lobes asked for: every maximum that could compete. The map says how much
+        // worse one is, chi^2 = sum w |V|^2 - (sum w) D^2, but between pixels it is good to a
+        // few percent only: twice the limit, and all that are within 5 % of the highest.
+        if k >= opt.lobes {
+            let scale = fits.first().map_or(1.0, |f| f.chi2_reduced);
+            let behind = weight * (top * top - peak.value * peak.value) / scale;
+            if peak.value < 0.95 * top && behind > -4.0 * AMBIGUOUS_RATIO.ln() {
+                break;
+            }
+        }
+        if let Ok(fit) = fit_source(vis, [peak.l, peak.m], peak.value, &quick)
+            && fits.iter().all(|f| (f.offset[0] - fit.offset[0]).hypot(f.offset[1] - fit.offset[1]) > same)
+        {
+            fits.push(fit);
+        }
+    }
+    fits.sort_by(|a, b| a.chi2_reduced.total_cmp(&b.chi2_reduced));
+    let Some(first) = fits.first() else {
+        return Err(Error::Convergence("source fit: no maximum of the dirty image could be fitted".into()));
+    };
+    let mut best = fit_source(vis, first.offset, first.flux, opt)?;
+
+    let parameters: Vec<[f64; P]> =
+        fits.iter().map(|f| [f.offset[0], f.offset[1], f.flux, f.fwhm.map_or(0.0, |w| w * w)]).collect();
+    let share = shares(vis, &parameters, opt);
+    let np = if opt.model == Model::Gaussian { 4.0 } else { 3.0 };
+    let dof = 2.0 * vis.len() as f64 - np;
+    let lobes: Vec<Lobe> = fits
+        .iter()
+        .enumerate()
+        .map(|(k, f)| {
+            let delta_chi2 = (f.chi2_reduced - first.chi2_reduced) * dof / first.chi2_reduced;
+            Lobe {
+                offset: f.offset,
+                flux: f.flux,
+                delta_chi2,
+                likelihood_ratio: (-0.5 * delta_chi2).exp(),
+                share: share.as_ref().map(|s| s[k]),
+            }
+        })
+        .collect();
+    // the first lobe is the fit that is returned, to the last digit
+    let mut lobes = lobes;
+    (lobes[0].offset, lobes[0].flux) = (best.offset, best.flux);
+    let competes = |l: &&Lobe| l.likelihood_ratio > AMBIGUOUS_RATIO || l.share.is_some_and(|s| s > AMBIGUOUS_SHARE);
+    let competing = lobes[1..].iter().filter(competes).count();
+    let ambiguous = competing > 0;
+    best.lobes = Some(LobeSearch { field: map.n as f64 * map.cell, maxima: peaks.len(), competing, lobes, ambiguous });
+    Ok((dirty, best))
+}
+
+/// The source of [`locate`] without its image.
+pub fn fit_position(vis: &VisSet, image: &ImageOptions, opt: &FitOptions) -> Result<PositionFit> {
+    Ok(locate(vis, image, opt)?.1)
 }
 
 #[cfg(test)]
@@ -559,5 +720,88 @@ mod tests {
         assert!(err.to_string().contains("two dimensions"), "{err}");
         vis.vis.truncate(1);
         assert!(fit_source(&vis, [0.0, 0.0], 1.0, &FitOptions::default()).is_err());
+    }
+
+    /// Mauna Kea, Los Alamos and St. Croix for five minutes: three baselines, two phases, and a
+    /// sky full of lobes that are almost as good as the right one.
+    fn snapshot(noise: f64, seed: u64) -> (VisSet, [f64; 2]) {
+        use crate::synth::{Array, Track};
+        let track = Track {
+            hour_angle: 106.2f64.to_radians(),
+            scans: 1,
+            per_scan: 10,
+            freq: vec![8.4e9, 8.5e9],
+            ..Default::default()
+        };
+        let mut seen = Array::at(&[(19.8, -155.5), (35.8, -106.2), (17.8, -64.6)]).track(&track);
+        let truth = [0.6 * MAS, -0.4 * MAS];
+        seen.vis.add_point(1.0, truth[0], truth[1]);
+        add_noise(&mut seen.vis, noise, seed);
+        (seen.vis, truth)
+    }
+
+    fn far(a: [f64; 2], b: [f64; 2]) -> f64 {
+        (a[0] - b[0]).hypot(a[1] - b[1]) / MAS
+    }
+
+    #[test]
+    fn three_stations_the_highest_pixel_is_the_wrong_lobe() {
+        let (vis, truth) = snapshot(0.05, 1);
+        let (dirty, fit) = locate(&vis, &small(), &FitOptions::default()).unwrap();
+        // the dirty image peaks on another lobe, and a fit from there stays on it
+        assert!(far([dirty.peak.l, dirty.peak.m], truth) > 3.0, "{:?}", dirty.peak);
+        let stuck = fit_source(&vis, [dirty.peak.l, dirty.peak.m], dirty.peak.value, &FitOptions::default()).unwrap();
+        assert!(far(stuck.offset, truth) > 3.0 && stuck.lobes.is_none());
+        // the search finds the better one, and here the data single it out
+        assert!(far(fit.offset, truth) < 0.02, "{:?}", fit.offset);
+        assert!(fit.chi2_reduced < stuck.chi2_reduced && (fit.chi2_reduced - 1.0).abs() < 0.3);
+        let search = fit.lobes.as_ref().unwrap();
+        assert!(!search.ambiguous && search.competing == 0 && search.maxima >= 10, "{search:?}");
+        assert!((search.field / (64.0 * dirty.cell) - 1.0).abs() < 1e-12);
+        let (best, next) = (&search.lobes[0], &search.lobes[1]);
+        assert_eq!((best.offset, best.delta_chi2, best.likelihood_ratio, best.share), (fit.offset, 0.0, 1.0, None));
+        assert!(next.delta_chi2 > 30.0 && next.likelihood_ratio < 1e-6, "{next:?}");
+        assert!(search.lobes.windows(2).all(|pair| pair[0].delta_chi2 <= pair[1].delta_chi2));
+        // the lobe the pixels preferred is in the list, with what it costs
+        let theirs = search.lobes.iter().find(|l| far(l.offset, stuck.offset) < 0.02).unwrap();
+        let dof = 2.0 * vis.len() as f64 - 3.0;
+        let expected = (stuck.chi2_reduced - fit.chi2_reduced) * dof / fit.chi2_reduced;
+        assert!((theirs.delta_chi2 / expected - 1.0).abs() < 1e-6, "{theirs:?} {expected}");
+        // one start alone is the old behavior: the highest pixel, no comparison
+        let single = locate(&vis, &small(), &FitOptions { lobes: 1, ..Default::default() }).unwrap().1;
+        assert!(single.lobes.is_none() && far(single.offset, stuck.offset) < 1e-6);
+    }
+
+    #[test]
+    fn three_stations_and_more_noise_the_best_lobe_is_wrong_and_flagged() {
+        let (vis, truth) = snapshot(0.2, 5);
+        let fit = locate(&vis, &small(), &FitOptions::default()).unwrap().1;
+        // the best fit is a millisecond of arc from the source
+        assert!(far(fit.offset, truth) > 1.0, "{:?}", fit.offset);
+        let search = fit.lobes.as_ref().unwrap();
+        assert!(search.ambiguous && search.competing >= 1, "{search:?}");
+        // the right lobe is among those that compete: it is hardly less likely than the best
+        let right = search.lobes.iter().find(|l| far(l.offset, truth) < 0.05).unwrap();
+        assert!(right.likelihood_ratio > 0.5 && right.delta_chi2 < 2.0, "{right:?}");
+        // more lobes were fitted than the five asked for: all that could compete
+        assert!(search.lobes.len() > 5 && search.lobes[search.competing].likelihood_ratio > AMBIGUOUS_RATIO);
+    }
+
+    #[test]
+    fn a_full_track_singles_out_its_lobe() {
+        let mut vis = observe(&Coverage::default(), 11);
+        let truth = [0.2 * MAS, -0.1 * MAS];
+        vis.add_point(1.0, truth[0], truth[1]);
+        add_noise(&mut vis, 0.5, 12);
+        // uniform weighting for the image: the search still runs on the likelihood
+        let image = ImageOptions { n: 128, weighting: Weighting::Uniform, ..Default::default() };
+        let (dirty, fit) = locate(&vis, &image, &FitOptions { bootstrap: 50, ..Default::default() }).unwrap();
+        assert_eq!(dirty.weighting, Weighting::Uniform);
+        assert!(far(fit.offset, truth) < 3.0 * fit.fisher.major / MAS && fit.bootstrap.is_some());
+        let search = fit.lobes.as_ref().unwrap();
+        assert!(!search.ambiguous && search.lobes.len() >= 2 && search.lobes.len() <= 5, "{search:?}");
+        assert_eq!(search.lobes[0].share, Some(1.0));
+        assert!(search.lobes[1..].iter().all(|l| l.delta_chi2 > 100.0 && l.share == Some(0.0)));
+        assert_eq!(fit_position(&vis, &image, &FitOptions { bootstrap: 50, ..Default::default() }).unwrap(), fit);
     }
 }
