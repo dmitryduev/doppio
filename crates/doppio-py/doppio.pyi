@@ -453,7 +453,8 @@ class FringeTable:
     """Residual delays and phases of one baseline and source (``fringe()``): an Arrow table with
     columns ``scan``, ``mjd``, ``sec``, ``delay`` [s], ``phase`` [rad], ``phase_connected`` [rad,
     null where flagged], ``snr``, ``detection`` (the lag peak above its background, in robust
-    standard deviations), ``interval`` [s], ``flagged`` (not detected, or an outlier). Import it
+    standard deviations), ``rate`` [Hz, the fringe rate removed from the scan before averaging; 0:
+    none], ``interval`` [s], ``flagged`` (not detected, or an outlier). Import it
     with ``pyarrow.table(t)`` or ``polars.DataFrame(t)``."""
 
     @property
@@ -489,10 +490,13 @@ def fringe(
     peak: Literal["parabola", "poly9"] = "parabola",
     flagging: Literal["robust", "none"] | None = None,
     detection: float | None = None,
+    rate_search: Literal["auto", "always", "never"] | None = None,
     frifit: list[str] = [],
 ) -> FringeTable:
     """Fringe-fit a spectra directory (``time.npy``, ``weight.npy``, ``data.npy``) of baseline
     ``st1``-``st2`` against the scans of ``experiment``: what ``doppio fringe`` does. A lag peak
     fewer than ``detection`` robust standard deviations above its background (7 by default, 0 keeps
-    all) is flagged as noise. ``frifit`` switches frifit defects back on (ids, or ``["all"]``:
+    all) is flagged as noise. ``rate_search`` looks for the fringe rate of a scan and removes it
+    before averaging: ``"auto"`` (the default) where an interval is not detected, ``"always"``,
+    ``"never"``. ``frifit`` switches frifit defects back on (ids, or ``["all"]``:
     frifit 2015 as it was)."""

@@ -4,6 +4,7 @@ import re
 
 import pyarrow as pa
 import pyarrow.parquet
+import pytest
 
 import doppio
 from conftest import CRATES, IO_DATA
@@ -23,6 +24,11 @@ def test_fringe_cal5(tmp_path):
     strict = doppio.fringe(SPECTRA / "T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5", detection=1000)
     assert strict.undetected == 10 and pa.table(strict).column("flagged").to_pylist().count(True) == 10
     assert legacy.undetected == 0
+    assert set(default.column("rate").to_pylist()) == {0.0}  # these fringes stand still
+    always = pa.table(doppio.fringe(SPECTRA / "T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5", rate_search="always"))
+    assert max(abs(r) for r in always.column("rate").to_pylist()) < 0.01
+    with pytest.raises(ValueError, match="rate_search"):
+        doppio.fringe(SPECTRA / "T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5", rate_search="sometimes")
     assert default.column("delay").to_pylist() == t.column("delay").to_pylist()
     delay_txt, phase_txt = legacy.frifit_text()
     assert "2013-12-28T22:42:13.000000     -22.494" in delay_txt

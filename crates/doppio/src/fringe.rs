@@ -141,8 +141,10 @@ pub fn fringe_baseline(
 ) -> Result<BaselineFringes> {
     let windows = scan_windows(exp, st1, st2)?;
     let (scans, outside) = split(spec, &windows);
+    // the rate search looks at what this function will count as detected
+    let fit = doppio_fringe::FitOptions { rate_limit: opt.min_detection, ..opt.fit.clone() };
     let fits: Vec<(String, Result<ScanFit>)> =
-        scans.par_iter().map(|(name, s)| (name.clone(), fit_scan(s, &opt.fit))).collect();
+        scans.par_iter().map(|(name, s)| (name.clone(), fit_scan(s, &fit))).collect();
     let mut out =
         BaselineFringes { st1: st1.into(), st2: st2.into(), source: source.into(), outside, ..Default::default() };
     for (name, fit) in fits {
@@ -190,13 +192,14 @@ pub fn fringe_baseline(
 impl BaselineFringes {
     /// One row per averaging interval: scan, UTC (`mjd`, `sec`), residual group delay [s], phase
     /// within the scan [rad], phase connected across scans [rad] (null where flagged), SNR,
-    /// detection (peak above the lag background, in its robust standard deviations), interval [s],
-    /// flagged (not detected, or an outlier).
+    /// detection (peak above the lag background, in its robust standard deviations), fringe rate
+    /// removed from the scan before averaging [Hz] (0: none; the phases are those left after it,
+    /// about the mean epoch of the scan), interval [s], flagged (not detected, or an outlier).
     pub fn table(&self) -> Result<RecordBatch> {
         let mut scan = Vec::new();
         let (mut mjd, mut sec) = (Vec::new(), Vec::new());
         let (mut delay, mut phase, mut snr, mut interval) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        let mut detection = Vec::new();
+        let (mut detection, mut rate) = (Vec::new(), Vec::new());
         for (name, f) in &self.scans {
             for i in 0..f.time_mjd.len() {
                 let e = Epoch::<Utc>::from_mjd(f.time_mjd[i]);
@@ -207,6 +210,7 @@ impl BaselineFringes {
                 phase.push(f.phase[i]);
                 snr.push(f.snr[i]);
                 detection.push(f.detection[i]);
+                rate.push(f.rate);
                 interval.push(f.interval);
             }
         }
@@ -225,6 +229,7 @@ impl BaselineFringes {
             Field::new("phase_connected", DataType::Float64, true),
             Field::new("snr", DataType::Float64, false),
             Field::new("detection", DataType::Float64, false),
+            Field::new("rate", DataType::Float64, false),
             Field::new("interval", DataType::Float64, false),
             Field::new("flagged", DataType::Boolean, false),
         ];
@@ -237,6 +242,7 @@ impl BaselineFringes {
             Arc::new(connected),
             Arc::new(Float64Array::from(snr)),
             Arc::new(Float64Array::from(detection)),
+            Arc::new(Float64Array::from(rate)),
             Arc::new(Float64Array::from(interval)),
             Arc::new(flagged),
         ];

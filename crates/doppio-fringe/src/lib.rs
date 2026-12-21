@@ -32,4 +32,4 @@ pub mod sfxc_lag;
 pub mod solve;
 pub mod tone;
 
-pub use fit::{FitOptions, Peak, ScanFit, Spectra, fit_scan};
+pub use fit::{FitOptions, Peak, RateSearch, ScanFit, Spectra, fit_scan};

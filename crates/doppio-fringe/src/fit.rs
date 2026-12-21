@@ -23,6 +23,13 @@
 //! of the peak with the `Nf/12` lags nearest to it left out, after a 6th-order Chebyshev fit to them.
 //! The noise window wraps around the FFT boundary to retain both sides of an edge peak.
 //!
+//! Fringe rate. frifit averaged `n_av` spectra as they came, so a fringe that turns within the
+//! averaging time is averaged away: after 26 s a rate of 0.04 Hz leaves nothing. [`RateSearch`]
+//! finds the rate of the scan first: lag transform of every spectrum, Fourier transform of every lag
+//! along time, the highest of all cells. The spectra are then turned back by that rate about the
+//! mean epoch of the scan and fitted as above; [`ScanFit::rate`] is what was removed, and the
+//! phases are those left. The search covers +-1 / (2 x the spacing of the spectra).
+//!
 //! That SNR is frifit's and says how sharp a fringe is. It is no detection test: the peak is the
 //! highest of all lags and the scatter comes from the few around it, so noise alone has a median
 //! near 4 and exceeds 7 once in twelve fringes and 12 now and then. [`ScanFit::detection`] is the
@@ -71,6 +78,19 @@ pub enum Peak {
     Poly9,
 }
 
+/// Whether [`fit_scan`] looks for the fringe rate of the scan before it averages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RateSearch {
+    /// Average the spectra as they are (frifit).
+    Never,
+    /// Search when an interval of the scan is below [`FitOptions::rate_limit`] (or the scan cannot
+    /// be fitted), and keep the rate if the search peak is significant and more intervals are
+    /// detected with it. A scan whose fringes are all detected is left as it is.
+    Auto,
+    /// Search every scan and remove the rate found, significant or not.
+    Always,
+}
+
 /// Parameters of [`fit_scan`]. `Default` is what frifit ran with for GR035 (`frifipy.py`).
 #[derive(Clone, Debug)]
 pub struct FitOptions {
@@ -88,6 +108,9 @@ pub struct FitOptions {
     /// frifit, in `numpy`: a fringe peak in the very first lag reads its left neighbour from the last
     /// lag (index -1). Off: such a fringe is an error.
     pub legacy_peak_wrap: bool,
+    pub rate_search: RateSearch,
+    /// The [`ScanFit::detection`] that counts as detected for [`RateSearch::Auto`]. 0: never search.
+    pub rate_limit: f64,
 }
 
 impl Default for FitOptions {
@@ -100,6 +123,8 @@ impl Default for FitOptions {
             edge_channels: 25,
             peak: Peak::Parabola,
             legacy_peak_wrap: false,
+            rate_search: RateSearch::Never,
+            rate_limit: DETECTION_LIMIT,
         }
     }
 }
@@ -126,6 +151,12 @@ pub struct ScanFit {
     pub delay2_lag: Vec<f64>,
     /// Spacing of the averaged spectra [s], rounded to 1 ms.
     pub interval: f64,
+    /// Fringe rate removed from the spectra before averaging [Hz], about the mean epoch of the
+    /// spectra used; 0 when none was (see [`RateSearch`]). The phases are those left after it.
+    pub rate: f64,
+    /// Height of the rate-search peak above its background, in robust standard deviations of all
+    /// cells; 0 when no rate was removed.
+    pub rate_detection: f64,
 }
 
 /// Peak of `s`: (index, refined position, value).
@@ -246,8 +277,142 @@ impl Lags {
     }
 }
 
-/// Fit the fringes of one scan (frifit `FringeFit.fringing`).
+/// Fit the fringes of one scan (frifit `FringeFit.fringing`), after a fringe-rate search where
+/// [`FitOptions::rate_search`] asks for one.
 pub fn fit_scan(spec: &Spectra, opt: &FitOptions) -> Result<ScanFit> {
+    let plain = fit_at_rate(spec, opt, 0.0);
+    let detected = |f: &ScanFit| f.detection.iter().filter(|d| **d >= opt.rate_limit).count();
+    let search = match opt.rate_search {
+        RateSearch::Never => false,
+        RateSearch::Always => true,
+        RateSearch::Auto => {
+            opt.rate_limit > 0.0
+                && match &plain {
+                    Ok(f) => detected(f) < f.detection.len(),
+                    // nothing to average, or arrays that disagree: a rate cannot help
+                    Err(Error::Missing(_)) => false,
+                    Err(_) => {
+                        spec.weight.len() == spec.time_mjd.len() && spec.data.len() == spec.nf * spec.time_mjd.len()
+                    }
+                }
+        }
+    };
+    if !search {
+        return plain;
+    }
+    let Some(found) = search_rate(spec, opt)? else { return plain };
+    if opt.rate_search == RateSearch::Auto && found.detection < found.limit {
+        return plain;
+    }
+    let stopped = fit_at_rate(spec, opt, found.rate).map(|mut f| {
+        (f.rate, f.rate_detection) = (found.rate, found.detection);
+        f
+    });
+    match (opt.rate_search, plain, stopped) {
+        (RateSearch::Always, _, stopped) => stopped,
+        (_, Ok(plain), Ok(stopped)) => Ok(if detected(&stopped) > detected(&plain) { stopped } else { plain }),
+        (_, Err(_), Ok(stopped)) if detected(&stopped) > 0 => Ok(stopped),
+        (_, plain, _) => plain,
+    }
+}
+
+/// What [`search_rate`] found.
+struct RateFound {
+    /// Fringe rate of the highest cell [Hz].
+    rate: f64,
+    /// Its height above the median cell, in robust standard deviations of the cells.
+    detection: f64,
+    /// The height noise alone reaches as rarely as one lag spectrum reaches [`FitOptions::rate_limit`].
+    limit: f64,
+}
+
+/// Fringe rate of a scan: the highest cell of the lag transform of every usable spectrum, Fourier
+/// transformed along time. `None` where there is nothing to search: fewer than 8 spectra, epochs
+/// that do not advance, or gaps that make the time grid 16 times longer than the spectra.
+fn search_rate(spec: &Spectra, opt: &FitOptions) -> Result<Option<RateFound>> {
+    let (nf, nt) = (spec.nf, spec.time_mjd.len());
+    if spec.weight.len() != nt || spec.data.len() != nt * nf || nf <= 2 * opt.edge_channels {
+        return Ok(None);
+    }
+    let keep: Vec<usize> = (0..nt).filter(|&i| spec.weight[i] >= opt.w_cut).collect();
+    if keep.len() < 8 {
+        return Ok(None);
+    }
+    let steps: Vec<f64> = keep.windows(2).map(|w| (spec.time_mjd[w[1]] - spec.time_mjd[w[0]]) * 86400.0).collect();
+    let dt = num::median(&steps);
+    if !(dt.is_finite() && dt > 0.0) {
+        return Ok(None);
+    }
+    let t0 = spec.time_mjd[keep[0]];
+    let row: Vec<usize> = keep.iter().map(|&i| ((spec.time_mjd[i] - t0) * 86400.0 / dt).round() as usize).collect();
+    let ng = row[row.len() - 1] + 1;
+    if ng > 16 * keep.len() || row.windows(2).any(|w| w[1] <= w[0]) {
+        return Ok(None);
+    }
+    // ponytail: every lag of every spectrum is held at once. Past 2^24 cells the lag axis is
+    // not padded, past 2^26 there is no search; a search in blocks of time when scans get that long.
+    let padd = if (ng * nf) << opt.padd > 1 << 24 { 0 } else { opt.padd };
+    if ng * nf > 1 << 26 {
+        return Ok(None);
+    }
+    let nl = nf << padd;
+    let nr = (4 * ng).next_power_of_two();
+    let mut planner = FftPlanner::new();
+    let (to_lag, to_rate) = (planner.plan_fft_forward(nl), planner.plan_fft_forward(nr));
+    let mut lagged = vec![Complex64::new(0.0, 0.0); ng * nl];
+    for (&i, &g) in keep.iter().zip(&row) {
+        let buf = &mut lagged[g * nl..(g + 1) * nl];
+        for (k, v) in spec.data[i * nf..(i + 1) * nf].iter().enumerate() {
+            if k >= opt.edge_channels && k < nf - opt.edge_channels {
+                let c = Complex64::new(f64::from(v[0]), f64::from(v[1]));
+                buf[k] = if k % 2 == 0 { c } else { -c };
+            }
+        }
+        to_lag.process(buf);
+    }
+    let stride = (nl * nr).div_ceil(1 << 20);
+    let mut sample = Vec::with_capacity(nl * nr / stride + 1);
+    let (mut best, mut at, mut sides) = (0.0f64, 0usize, (0.0, 0.0));
+    let mut column = vec![Complex64::new(0.0, 0.0); nr];
+    for l in 0..nl {
+        column.fill(Complex64::new(0.0, 0.0));
+        for g in 0..ng {
+            column[g] = lagged[g * nl + l];
+        }
+        to_rate.process(&mut column);
+        for (k, c) in column.iter().enumerate() {
+            let a = c.norm();
+            if (l * nr + k).is_multiple_of(stride) {
+                sample.push(a);
+            }
+            if a > best {
+                (best, at) = (a, k);
+                sides = (column[(k + nr - 1) % nr].norm(), column[(k + 1) % nr].norm());
+            }
+        }
+    }
+    if !(best.is_finite() && best > 0.0) {
+        return Ok(None);
+    }
+    let med = num::median(&sample);
+    let mad = num::median(&sample.iter().map(|v| (v - med).abs()).collect::<Vec<_>>());
+    let curve = sides.0 + sides.1 - 2.0 * best;
+    let bin = at as f64 + if curve < 0.0 { (sides.0 - sides.1) / (2.0 * curve) } else { 0.0 };
+    let cycles = if bin > (nr / 2) as f64 { bin - nr as f64 } else { bin };
+    // Lag amplitudes of noise are Rayleigh distributed: the median is 1.177 sigma and 1.4826 MAD
+    // is 0.664 sigma. The search has ng x nf independent cells where one lag spectrum has nf, and
+    // its limit is raised to the amplitude that noise reaches equally rarely.
+    let one = 1.177 + 0.664 * opt.rate_limit;
+    let limit = ((one * one + 2.0 * (ng as f64).ln()).sqrt() - 1.177) / 0.664;
+    Ok(Some(RateFound {
+        rate: cycles / (nr as f64 * dt),
+        detection: if mad > 0.0 { (best - med) / (1.4826 * mad) } else { 0.0 },
+        limit,
+    }))
+}
+
+/// [`fit_scan`] with the spectra turned back by `rate` [Hz] about their mean epoch (0: as they are).
+fn fit_at_rate(spec: &Spectra, opt: &FitOptions, rate: f64) -> Result<ScanFit> {
     let (nf, nt) = (spec.nf, spec.time_mjd.len());
     if spec.weight.len() != nt || spec.data.len() != nt * nf {
         let (nw, nd) = (spec.weight.len(), spec.data.len());
@@ -274,6 +439,7 @@ pub fn fit_scan(spec: &Spectra, opt: &FitOptions) -> Result<ScanFit> {
     if nf <= 2 * opt.edge_channels {
         return Err(Error::out_of_range("spectra", format!("{nf} channels and {} edge channels", opt.edge_channels)));
     }
+    let epoch = keep.iter().map(|&i| spec.time_mjd[i]).sum::<f64>() / keep.len() as f64;
     // average (complex64 values summed in f64 in time order, then divided), as specav does
     let mut csp = vec![Complex64::new(0.0, 0.0); nta * nf];
     let mut t = vec![0.0; nta];
@@ -281,9 +447,14 @@ pub fn fit_scan(spec: &Spectra, opt: &FitOptions) -> Result<ScanFit> {
         let row = &mut csp[a * nf..(a + 1) * nf];
         for &i in &keep[a * nav..(a + 1) * nav] {
             let src = &spec.data[i * nf..(i + 1) * nf];
+            let turn = (rate != 0.0).then(|| {
+                let arg = -2.0 * std::f64::consts::PI * rate * (spec.time_mjd[i] - epoch) * 86400.0;
+                Complex64::new(arg.cos(), arg.sin())
+            });
             for (k, (acc, v)) in row.iter_mut().zip(src).enumerate() {
                 if k >= opt.edge_channels && k < nf - opt.edge_channels {
-                    *acc += Complex64::new(f64::from(v[0]), f64::from(v[1]));
+                    let c = Complex64::new(f64::from(v[0]), f64::from(v[1]));
+                    *acc += turn.map_or(c, |turn| c * turn);
                 }
             }
             t[a] += spec.time_mjd[i];
@@ -414,6 +585,62 @@ mod tests {
         // a line without noise: the lag amplitudes are level, no peak stands out, and nothing is detected
         let level = vec![1.0; 512];
         assert_eq!(detection(&level, 256, 4), 0.0);
+    }
+
+    /// A fringe that turns 0.3 times a second, in spectra a second apart and averaged by 20: lost
+    /// without the rate search, found with it at its rate and delay. Noise gets no rate, and a
+    /// fringe that is detected as it stands is not touched.
+    #[test]
+    fn rate_search_finds_a_fringe_that_turns() {
+        let (nf, nt, bw, tau) = (256usize, 200usize, 16e6, 37.3e-9);
+        let spectra = |amplitude: f64, rate: f64| {
+            let mut seed = 11u64;
+            let mut uniform = move || {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                ((seed >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+            };
+            let mut data = Vec::with_capacity(nf * nt);
+            for i in 0..nt {
+                for k in 0..nf {
+                    let (r, a) = ((-2.0 * uniform().ln()).sqrt(), 2.0 * std::f64::consts::PI * uniform());
+                    let arg = 2.0 * std::f64::consts::PI * ((k as f64 * bw / nf as f64) * tau + rate * i as f64) + 0.7;
+                    data.push([
+                        (amplitude * arg.cos() + r * a.cos()) as f32,
+                        (amplitude * arg.sin() + r * a.sin()) as f32,
+                    ]);
+                }
+            }
+            let time_mjd = (0..nt).map(|i| 56654.0 + (i as f64 + 0.5) / 86400.0).collect();
+            Spectra { time_mjd, weight: vec![1.0; nt], nf, data }
+        };
+        let with = |rate_search| FitOptions { rate_search, ..Default::default() };
+        let turning = spectra(0.5, 0.3);
+        let lost = fit_scan(&turning, &with(RateSearch::Never)).unwrap();
+        assert!(lost.detection.iter().all(|d| *d < DETECTION_LIMIT) && lost.rate == 0.0, "{:?}", lost.detection);
+        for search in [RateSearch::Auto, RateSearch::Always] {
+            let found = fit_scan(&turning, &with(search)).unwrap();
+            assert!(
+                (found.rate - 0.3).abs() < 2e-4 && found.rate_detection > 20.0,
+                "{} {}",
+                found.rate,
+                found.rate_detection
+            );
+            assert_eq!(found.delay.len(), 10);
+            assert!(found.detection.iter().all(|d| *d > DETECTION_LIMIT), "{:?}", found.detection);
+            let mean = found.delay.iter().sum::<f64>() / 10.0;
+            assert!((mean - tau).abs() < 1.5e-9, "{mean}");
+        }
+        // the other way round, and beyond half a turn per spectrum the rate comes back aliased
+        assert!((fit_scan(&spectra(0.5, -0.12), &with(RateSearch::Auto)).unwrap().rate + 0.12).abs() < 2e-4);
+        assert!((fit_scan(&spectra(0.5, 0.7), &with(RateSearch::Auto)).unwrap().rate + 0.3).abs() < 2e-4);
+        let noise = fit_scan(&spectra(0.0, 0.0), &with(RateSearch::Auto)).unwrap();
+        assert!(noise.rate == 0.0 && noise.detection.iter().all(|d| *d < DETECTION_LIMIT));
+        let still = spectra(0.5, 0.0);
+        assert_eq!(
+            fit_scan(&still, &with(RateSearch::Auto)).unwrap(),
+            fit_scan(&still, &with(RateSearch::Never)).unwrap()
+        );
+        assert!(fit_scan(&still, &with(RateSearch::Always)).unwrap().rate.abs() < 2e-4);
     }
 
     /// Largest error [lag] of the fitted delay over noise-free spectra delayed by -1 to 1 lag.

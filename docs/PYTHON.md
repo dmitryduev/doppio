@@ -589,7 +589,9 @@ For a source build or a development CLI, pass `binary="/path/to/doppio"`.
 returns a `FringeTable`: an Arrow table (`pyarrow.table(t)`, `polars.DataFrame(t)`) with `write_parquet`,
 `provenance` and `frifit_text()`. `frifit=["all"]` switches frifit's defects back on; `flagging` is
 `"robust"` (the default) or `"none"`; `detection` is the limit below which a lag peak is flagged as
-noise (7 by default, 0 keeps all), and `undetected` counts those. A file written by `write_parquet` carries its provenance in the
+noise (7 by default, 0 keeps all), and `undetected` counts those; `rate_search` (`"auto"`, `"always"`,
+`"never"`) finds the fringe rate of a scan and removes it before averaging, and the `rate` column says
+what was removed. A file written by `write_parquet` carries its provenance in the
 file metadata under `doppio.fringe.provenance` (`pyarrow.parquet.read_metadata(path).metadata`); its
 rows are read back with `pyarrow.parquet.read_table`. `doppio.read_parquet` reads the product tables
 of a context and refuses it.

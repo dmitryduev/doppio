@@ -232,6 +232,11 @@ fn fringe_writes_frifit_files_and_parquet() {
     assert!(none.err.contains("10 fringes (10 flagged, 10 of them not detected)"), "{}", none.err);
     assert!(none.err.contains("no fringe detected"), "{}", none.err);
     expect(2, &["fringe", &dir, "--vex", &vex, "--detection", "-1"]);
+    // these fringes stand still: no rate is removed, searched for or not
+    assert!(rows.iter().all(|r| r["rate"] == 0.0), "{lines}");
+    let never = expect(0, &["--json", "fringe", &dir, "--vex", &vex, "--rate-search", "never"]).out;
+    assert_eq!(never, lines);
+    expect(2, &["fringe", &dir, "--vex", &vex, "--rate-search", "sometimes"]);
     expect(2, &["fringe", path(&out), "--vex", &vex]);
     // nothing to fit says where and why; arguments that cannot work are usage errors
     let none = expect(3, &["fringe", &dir, "--vex", &vex, "--n-av", "1000"]);

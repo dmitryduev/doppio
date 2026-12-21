@@ -50,6 +50,42 @@ fn noise_is_not_a_fringe() {
     assert_eq!(FringeOptions::legacy().min_detection, 0.0);
 }
 
+/// The GR035 calibrator with a fringe rate of 0.2 Hz put on it: every fringe is found again, at that
+/// rate and at the delays of the spectra as they were. Without the search none is detected.
+#[test]
+fn a_turning_fringe_is_found_with_its_rate() {
+    let exp =
+        Experiment::parse(&std::fs::read_to_string(root().join("doppio-io/tests/data/GR035.vix")).unwrap()).unwrap();
+    let (mut spec, _) =
+        fringe::read_spectra(root().join("doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5")).unwrap();
+    let clean = fringe::fringe_baseline(&spec, &exp, "T6", "Zc", "CAL5", &FringeOptions::default()).unwrap();
+    assert!(clean.scans.iter().all(|(_, f)| f.rate == 0.0));
+    let (nf, t0) = (spec.nf, spec.time_mjd[0]);
+    for (i, row) in spec.data.chunks_mut(nf).enumerate() {
+        let (sin, cos) = (2.0 * std::f64::consts::PI * 0.2 * (spec.time_mjd[i] - t0) * 86400.0).sin_cos();
+        for v in row {
+            let (re, im) = (f64::from(v[0]), f64::from(v[1]));
+            *v = [(re * cos - im * sin) as f32, (re * sin + im * cos) as f32];
+        }
+    }
+    let found = fringe::fringe_baseline(&spec, &exp, "T6", "Zc", "CAL5", &FringeOptions::default()).unwrap();
+    assert_eq!((found.keep.len(), found.undetected), (10, 0));
+    for ((_, f), (_, c)) in found.scans.iter().zip(&clean.scans) {
+        // the calibrator has a rate of its own, a millihertz or two
+        assert!((f.rate - 0.2).abs() < 3e-3, "{}", f.rate);
+        for (d, want) in f.delay.iter().zip(&c.delay) {
+            assert!((d - want).abs() < 1e-9, "{d} {want}");
+        }
+    }
+    let rate = found.table().unwrap().column_by_name("rate").unwrap().clone();
+    assert_eq!(rate.len(), 10);
+    let mut never = FringeOptions::default();
+    never.fit.rate_search = doppio::doppio_fringe::RateSearch::Never;
+    let lost = fringe::fringe_baseline(&spec, &exp, "T6", "Zc", "CAL5", &never).unwrap();
+    assert_eq!(lost.undetected, 10);
+    assert_eq!(FringeOptions::legacy().fit.rate_search, doppio::doppio_fringe::RateSearch::Never);
+}
+
 #[test]
 fn fringe_baseline_reproduces_frifit_and_its_2015_files() {
     let fx: Value = serde_json::from_str(

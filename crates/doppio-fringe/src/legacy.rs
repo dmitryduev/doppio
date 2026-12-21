@@ -25,7 +25,7 @@ pub struct FringeOptions {
 impl Default for FringeOptions {
     fn default() -> Self {
         FringeOptions {
-            fit: FitOptions::default(),
+            fit: FitOptions { rate_search: crate::fit::RateSearch::Auto, ..FitOptions::default() },
             min_detection: crate::fit::DETECTION_LIMIT,
             flagging: Flagging::default(),
             connect: ConnectOptions::default(),
@@ -70,10 +70,13 @@ pub struct Defect {
 pub static DEFECTS: [Defect; 7] = [
     Defect {
         id: "no-detection-limit",
-        title: "Every lag peak taken for a fringe, however low: noise gives a delay anywhere in the lag window",
+        title: "Every lag peak taken for a fringe, however low, and no search in fringe rate: noise gives a delay anywhere in the lag window",
         location: "frilib.py:1586-1612",
         effect: "on a source that is not detected every interval still yields a delay and a phase, which the flagging keeps and the phase connection joins (fit.rs, fringe.rs; nothing changes on GR035, where every fringe is detected)",
-        apply: |o| o.min_detection = 0.0,
+        apply: |o| {
+            o.min_detection = 0.0;
+            o.fit.rate_search = crate::fit::RateSearch::Never;
+        },
     },
     Defect {
         id: "flag-tenth",

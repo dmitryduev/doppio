@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use clap::{Args, ValueEnum};
-use doppio::doppio_fringe::Peak;
 use doppio::doppio_fringe::flag::Flagging;
 use doppio::doppio_fringe::legacy::{DEFECTS, FringeOptions};
+use doppio::doppio_fringe::{Peak, RateSearch};
 use doppio::fringe;
 
 use crate::output::{self, Show};
@@ -72,6 +72,10 @@ pub struct Fringe {
     /// no-detection-limit]
     #[arg(long, value_name = "SIGMA", value_parser = not_negative)]
     detection: Option<f64>,
+    /// Look for the fringe rate of a scan and remove it before averaging [default: auto; never
+    /// with --frifit all or no-detection-limit]
+    #[arg(long, value_enum, value_name = "WHEN")]
+    rate_search: Option<RateArg>,
     /// Switch frifit defects back on: ids (see --frifit-list), or `all`
     #[arg(long, value_delimiter = ',', value_name = "ID")]
     frifit: Vec<String>,
@@ -87,6 +91,16 @@ pub struct Fringe {
     /// Rows to print per directory when neither --output nor --json is given (0 = all)
     #[arg(short = 'n', long, default_value_t = 20, value_name = "N")]
     rows: usize,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum RateArg {
+    /// Where a scan has an interval that is not detected; kept if more intervals are detected with it
+    Auto,
+    /// Every scan
+    Always,
+    /// Average the spectra as they are
+    Never,
 }
 
 fn not_negative(text: &str) -> Result<f64, String> {
@@ -147,6 +161,13 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
     if let Some(limit) = args.detection {
         opt.min_detection = limit;
     }
+    if let Some(when) = args.rate_search {
+        opt.fit.rate_search = match when {
+            RateArg::Auto => RateSearch::Auto,
+            RateArg::Always => RateSearch::Always,
+            RateArg::Never => RateSearch::Never,
+        };
+    }
     if let Some(f) = args.flagging {
         opt.flagging = match f {
             FlagArg::Robust => Flagging::default(),
@@ -196,12 +217,13 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
         if global.json {
             output::json_lines(&mut out, &table)?;
         } else if args.output.is_none() {
-            let show: [Show; 6] = [
+            let show: [Show; 7] = [
                 ("delay", "delay[ns]", 1e9, 3),
                 ("phase", "phase[rad]", 1.0, 4),
                 ("phase_connected", "connected[rad]", 1.0, 4),
                 ("snr", "snr", 1.0, 1),
                 ("detection", "detection", 1.0, 1),
+                ("rate", "rate[Hz]", 1.0, 5),
                 ("interval", "interval[s]", 1.0, 1),
             ];
             output::human(&mut out, &table, &show, args.rows)?;
@@ -224,9 +246,9 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
             }
             if b.undetected == b.keep.len() {
                 eprintln!(
-                    "  no fringe detected: no lag peak stands {} deviations above its background. A fringe that \
-                     turns within an averaging interval is lost: try a smaller --n-av, or spectra made with a \
-                     better delay model",
+                    "  no fringe detected: no lag peak stands {} deviations above its background, with or without \
+                     a fringe rate removed. A delay outside the lag window, or a rate beyond half a turn per \
+                     spectrum, cannot be found here: it takes spectra made with a better delay model",
                     opt.min_detection
                 );
             }

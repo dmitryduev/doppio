@@ -339,7 +339,7 @@ visibilities.
 
 | id | what frifit did | where |
 |---|---|---|
-| `no-detection-limit` | took every lag peak for a fringe, however low | `frilib.py:1586-1612` |
+| `no-detection-limit` | took every lag peak for a fringe, however low, and never looked for a fringe rate | `frilib.py:1586-1612` |
 | `flag-tenth` | flagged the lowest tenth of the SVM's decision values, outliers or not | `frilib.py:1834-1845` |
 | `kalman-state-phase` | reported the Kalman filter's state as the phase | `frilib.py:2023-2028` |
 | `peak-wrap` | a peak in lag 0 took its neighbour from the last lag | `frilib.py:193` |
