@@ -1042,7 +1042,8 @@ See the [EVN verification data](evn/README.md) for the public Mars Express tests
 
 Fringe fitting of correlated spectra, the successor of frifit (the PRIDE fringe fitter of 2015, never
 published): per averaging interval the residual group delay, the fringe phase and the SNR, then
-outlier flagging and the phase connected across scans. Input is one directory per baseline, source
+outlier flagging and the phase connected across scans. Input is a correlator's
+[FITS-IDI file](#from-a-fits-idi-file), or one directory per baseline, source
 and sub-band, holding `time.npy` (UTC MJD), `weight.npy` and `data.npy` (complex, time x channels);
 `tools/frifit_npy.py` writes them from frifit's pickled files. The spectra are split into the scans of
 the VEX schedule in which both stations record. The block below was captured on 2026-12-20 on a
@@ -1108,9 +1109,46 @@ frifit's defects back on; `--frifit-list` lists the seven. Four of them (`no-det
 solve and change nothing here. With `--frifit all` the delay file of `T6Zc.CAL5.sub5` is, line for
 line, the one frifit wrote on 2015-06-08 (`crates/doppio/tests/fringe.rs`).
 
-Not there yet: reading SFXC `.cor` output directly, more than one baseline per call, and the
-astrometric solve on the command line (it is in `doppio_fringe::solve`, checked on synthetic epochs:
-there is no multi-baseline data set to run it on).
+### From a FITS-IDI file
+
+A correlator's FITS-IDI output goes in as it is: every baseline, source and band of the file, with
+bandwidth, stations and sources taken from it. No schedule is needed.
+
+```
+$ doppio fringe exp.FITS -o fringes/
+$ doppio fringe exp.FITS --baseline Hh-Ur --source J1232-0224 --band 0,1 --json
+$ doppio fringe exp.FITS --spacecraft mex --near-field 'MEX*' --model doppio --vex exp.vex
+```
+
+* **Scans** are the file's: one ends where the source changes or the data stop for more than 5 s.
+  They are numbered `No0001`..., or carry the names of the schedule with `--vex`.
+* **Rows** start with `baseline`, `source` and `band`; `-o` and `--txt` name their files
+  `<file>.<st1><st2>.<source>.sub<band>`. `--baseline`, `--source` and `--band` choose,
+  `--polarisation` takes another product than the first, autocorrelations are skipped.
+* **Signs.** `delay` is what the model left of station 2 minus station 1, in the order of the file,
+  and `phase` is `2 pi nu` times it: the fit gets the conjugates of the visibilities, whose own
+  phase falls as that delay grows.
+* **One spacecraft, many sources.** A correlator gives every scan on a spacecraft its own phase
+  centre and source name. `--near-field 'PATTERN[=TARGET]'` fits them as one source.
+* **`--model doppio`** re-references the visibilities to doppio's delay model before the fit:
+  `vis * exp(2 pi i nu r)` with `r` the delay of doppio minus that of the correlator, station 2
+  minus station 1, clocks left out on both sides. The correlator's delay is its polynomial
+  (`INTERFEROMETER_MODEL`, `GDELAY_1`) with the clock of `MODEL_COMPS` put back, as DiFX writes
+  them; a file of another correlator is refused. doppio's is the total without ionosphere and
+  solar plasma. Far-field sources are taken at the coordinates of the file, near-field targets
+  from the configuration, stations from the schedule (`--vex`), else from the catalogue by name
+  if it has one within a kilometre of the file's position, else at that position. stderr says
+  which. `model_shift` is `r` at each fringe.
+* **What it cannot undo.** Only the phase is turned. A model that was off by more than a lag also
+  shifted the samples in the correlator, and that coherence is gone. One frequency set-up per file.
+
+No FITS-IDI file is in the repository: the tests write their own (`doppio_io::idi::write`), with
+delays, a turning fringe and a correlator model that are known (`crates/doppio/tests/idi.rs`,
+`fits_idi_rereferenced_to_doppios_model` in `crates/doppio/tests/offline.rs`).
+
+Not there yet: reading SFXC `.cor` output directly, and the astrometric solve on the command line
+(it is in `doppio_fringe::solve`, checked on synthetic epochs: there is no multi-baseline data set
+to run it on).
 
 ## data
 

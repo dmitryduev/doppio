@@ -3,7 +3,7 @@
 //! an analytic solar system (`doppio_model::mock`) with a Mars-Express-like orbiter, all injected
 //! through `Context::builder`. No network, no data store.
 
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -1309,4 +1309,219 @@ fn two_way_clock_at_transmission() {
     let padded = doppio::delays(&ctx, &exp, &Plan { padding: plan.step, ..plan }).unwrap();
     assert_eq!(f64s(&padded, "clock").value(0), 0.);
     assert_eq!(f64s(&padded, "clock").value(1), clock.offset);
+}
+
+/// A DiFX-like FITS-IDI file of one baseline, re-referenced to doppio's model. The correlator's
+/// model is doppio's (a parabola through it per two minutes) with 300 ns and 0.42 Hz at 8.4 GHz
+/// taken off at the second station, and a station clock inside its polynomial; the signal arrives
+/// 3 ns later at the second station than doppio says. As correlated, the fringes turn and sit
+/// 303 ns out; re-referenced, they stand still at 3 ns and the change is reported.
+#[test]
+fn fits_idi_rereferenced_to_doppios_model() {
+    use doppio::idi::{CorrelatorModel, Selection, read_idi};
+    use doppio_fringe::flag::Flagging;
+    use doppio_fringe::legacy::FringeOptions;
+    use doppio_fringe::{FitOptions, RateSearch};
+    use doppio_io::idi::{Antenna, Band, Idi, ModelComps, ModelRow, Source, Visibilities, write};
+
+    let exp = gr035_evening();
+    let both = |s: &&doppio_io::experiment::Scan| {
+        ["Hb", "Ym"].iter().all(|c| s.stations.iter().any(|x| &x.code == c && x.data_stop >= 60.0))
+    };
+    let scan = exp.scans.iter().find(both).expect("a scan of Hobart and Yamaguchi");
+    let t0 = scan.start;
+    let ctx = context(Config::default(), t0.shift(-60.0), t0.shift(300.0));
+    let geocentre = ctx.geocentre();
+    let observers = ["Hb", "Ym"].map(|code| ctx.observer(&exp.station(code).unwrap().site_name).unwrap());
+    let quasar = exp.source(&scan.sources[0]).unwrap();
+    // source ids 1 (far field), 2 and 3 (two phase centres on the orbiter)
+    let targets =
+        [Target::source("QSO", quasar.ra, quasar.dec), ctx.target("-41").unwrap(), ctx.target("-41").unwrap()];
+    let ours = |antenna: usize, source: usize, t: Epoch<Utc>| {
+        ctx.delay(&geocentre, &observers[antenna], &targets[source], t, None).unwrap().total
+    };
+    const NU: f64 = 8.4e9;
+    const LATE: f64 = 3e-9;
+    let taken_off = |antenna: usize, since_t0: f64| if antenna == 1 { 300e-9 + 5e-11 * since_t0 } else { 0.0 };
+    let clock = |antenna: usize| (2e-6 * (antenna + 1) as f64, 1e-12);
+
+    let rdate = Epoch::<Utc>::new(t0.day(), 0.0);
+    let mut idi = Idi::new("DIFX", "SYNTH", rdate);
+    idi.stokes = vec![-1];
+    idi.n_chan = 64;
+    idi.bands = vec![Band { freq: NU, ch_width: 250e3, bandwidth: 16e6, sideband: 1 }];
+    let antenna = |no: i32, name: &str| Antenna {
+        no,
+        name: name.into(),
+        xyz: [0.0; 3],
+        velocity: [0.0; 3],
+        mount: 0,
+        axis_offset: 0.0,
+    };
+    idi.antennas = vec![antenna(1, "HB"), antenna(2, "YM")];
+    idi.sources = ["QSO", "ORB0001", "ORB0002"]
+        .iter()
+        .zip(1..)
+        .map(|(name, id)| Source {
+            id,
+            name: name.to_string(),
+            ra: quasar.ra,
+            dec: quasar.dec,
+            equinox: "J2000".into(),
+        })
+        .collect();
+    for source in 0..3 {
+        for a in 0..2 {
+            for start in [0.0, 120.0] {
+                let y = [0.0, 60.0, 120.0].map(|dt| ours(a, source, t0.shift(start + dt)));
+                let (c, rate) = clock(a);
+                idi.model.push(ModelRow {
+                    time: (t0.sec() + start) / 86400.0,
+                    interval: 120.0 / 86400.0,
+                    source_id: source as i32 + 1,
+                    antenna_no: a as i32 + 1,
+                    // geometry + atmosphere - clock, as DiFX writes it
+                    gdelay: vec![
+                        y[0] - taken_off(a, start) - c,
+                        (-3.0 * y[0] + 4.0 * y[1] - y[2]) / 120.0 - taken_off(a, 1.0) + taken_off(a, 0.0) - rate,
+                        (y[0] - 2.0 * y[1] + y[2]) / 7200.0,
+                    ],
+                    comps: Some(ModelComps { gdelay: y[0], atmos: 0.0, clock: c, clock_rate: rate }),
+                });
+            }
+        }
+    }
+    // what the correlator applied, clock aside, written out once more
+    let theirs = |antenna: usize, source: usize, since_t0: f64| {
+        let start = if since_t0 < 120.0 { 0.0 } else { 120.0 };
+        let y = [0.0, 60.0, 120.0].map(|dt| ours(antenna, source, t0.shift(start + dt)));
+        let dt = since_t0 - start;
+        y[0] + (-3.0 * y[0] + 4.0 * y[1] - y[2]) / 120.0 * dt + (y[0] - 2.0 * y[1] + y[2]) / 7200.0 * dt * dt
+            - taken_off(antenna, since_t0)
+    };
+    let change = |source: usize, since_t0: f64| {
+        let t = t0.shift(since_t0);
+        (ours(1, source, t) - theirs(1, source, since_t0)) - (ours(0, source, t) - theirs(0, source, since_t0))
+    };
+    let mut vis = Visibilities {
+        stokes: -1,
+        n_band: 1,
+        n_chan: 64,
+        time: Vec::new(),
+        baseline: Vec::new(),
+        source: Vec::new(),
+        inttim: Vec::new(),
+        weight: Vec::new(),
+        data: Vec::new(),
+    };
+    let mut seed = 11u64;
+    let mut noise = move || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        0.2 * (((seed >> 11) as f64 + 0.5) / (1u64 << 53) as f64 - 0.5)
+    };
+    // the quasar for a minute, the orbiter at once after it, and again after a pause
+    for (source, start) in [(0usize, 0.0), (1, 60.0), (2, 130.0)] {
+        for s in 0..60 {
+            let since_t0 = start + f64::from(s) + 0.5;
+            // a visibility has the phase of what the correlator's model left, with a minus
+            let left = LATE + change(source, since_t0);
+            vis.time.push(t0.shift(since_t0));
+            vis.baseline.push((1, 2));
+            vis.source.push(source as i32 + 1);
+            vis.inttim.push(1.0);
+            vis.weight.push(1.0);
+            for k in 0..64 {
+                let turns = idi.bands[0].channel(k) * left;
+                let (sin, cos) = (-TAU * (turns - turns.round())).sin_cos();
+                vis.data.push([(cos + noise()) as f32, (sin + noise()) as f32]);
+            }
+        }
+    }
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rereference.FITS");
+    std::fs::write(&path, write(&idi, &vis)).unwrap();
+
+    let select = Selection { near_field: vec![("ORB*".into(), "-41".into())], ..Default::default() };
+    let mut opt = FringeOptions { flagging: Flagging::None, ..Default::default() };
+    opt.fit.edge_channels = 6;
+    let mut data = read_idi(&path, &select, Some(&exp)).unwrap();
+    // the first scan lies in a scan of the schedule and has its name
+    assert_eq!(data.scans, [scan.name.as_str(), "No0002", "No0003"]);
+    assert_eq!(data.groups().len(), 2);
+
+    // as correlated: the fringe turns at 5e-11 s/s x 8.4 GHz. Without noise to speak of, the
+    // twentieth of it that survives the averaging is still detected, so the search is asked for.
+    let search =
+        FringeOptions { fit: FitOptions { rate_search: RateSearch::Always, ..opt.fit.clone() }, ..opt.clone() };
+    let before = data.fringe((1, 2), "-41", 0, &search).unwrap();
+    assert_eq!((before.scans.len(), before.keep.len(), before.undetected), (2, 6, 0));
+    assert!(before.model_shift.is_empty());
+    for ((_, fit), (source, start)) in before.scans.iter().zip([(1, 60.0), (2, 130.0)]) {
+        assert!((fit.rate - 0.42).abs() < 0.01, "rate {}", fit.rate);
+        for (i, delay) in fit.delay.iter().enumerate() {
+            let expect = LATE + change(source, start + 10.0 + 20.0 * i as f64);
+            assert!((300e-9..320e-9).contains(&expect), "{expect:e}");
+            assert!((delay - expect).abs() < 0.5e-9, "delay {delay:e}, {expect:e} expected");
+        }
+    }
+
+    data.rereference(&ctx, Some(&exp)).unwrap();
+    assert_eq!(data.stations.len(), 2);
+    assert!(data.stations[0].starts_with("HB = ") && data.stations[0].ends_with("(schedule)"), "{:?}", data.stations);
+    for (i, r) in data.shift.iter().enumerate() {
+        let (source, since_t0) = (data.vis.source[i] as usize - 1, data.vis.time[i].since(t0));
+        assert!((r - change(source, since_t0)).abs() < 1e-15, "row {i}: {r:e}");
+    }
+    for (name, starts) in [("QSO", vec![(0, 0.0)]), ("-41", vec![(1, 60.0), (2, 130.0)])] {
+        let after = data.fringe((1, 2), name, 0, &opt).unwrap();
+        assert_eq!((after.scans.len(), after.undetected), (starts.len(), 0));
+        let mut shifts = after.model_shift.iter();
+        for ((_, fit), (source, start)) in after.scans.iter().zip(starts) {
+            assert_eq!((fit.rate, fit.delay.len()), (0.0, 3));
+            for i in 0..3 {
+                assert!((fit.delay[i] - LATE).abs() < 0.3e-9, "{name}: delay {:e}", fit.delay[i]);
+                // the phase of the lowest channel, 2 pi nu x 3 ns
+                let off = (fit.phase[i] - TAU * NU * LATE + PI).rem_euclid(TAU) - PI;
+                assert!(off.abs() < 0.05, "{name}: phase {} is {off} off", fit.phase[i]);
+                let (shift, expect) = (shifts.next().unwrap(), change(source, start + 10.0 + 20.0 * i as f64));
+                assert!((shift - expect).abs() < 1e-13, "{name}: shift {shift:e}, {expect:e} expected");
+            }
+        }
+        let table = after.table().unwrap();
+        assert_eq!(f64s(&table, "model_shift").value(0), after.model_shift[0]);
+        assert_eq!(strs(&table, "baseline").value(0), "HB-YM");
+    }
+    // a second time would turn them twice
+    assert!(data.rereference(&ctx, Some(&exp)).is_err());
+
+    // the clock is told from the rest by MODEL_COMPS, and other correlators have other conventions
+    let correlator = |idi: &Idi| CorrelatorModel::new(idi).and_then(|m| m.delay(2, 2, t0.shift(70.0)));
+    assert!((correlator(&idi).unwrap() - theirs(1, 1, 70.0)).abs() < 1e-15);
+    assert!(matches!(CorrelatorModel::new(&idi).unwrap().delay(2, 2, t0.shift(400.0)), Err(Error::Missing(_))));
+    let mut bare = idi.clone();
+    bare.model.iter_mut().for_each(|m| m.comps = None);
+    assert!(matches!(correlator(&bare), Err(Error::Missing(m)) if m.contains("MODEL_COMPS")));
+    bare.model.clear();
+    assert!(matches!(correlator(&bare), Err(Error::Missing(m)) if m.contains("INTERFEROMETER_MODEL")));
+    let mut other = idi.clone();
+    other.correlator = "SFXC".into();
+    assert!(matches!(correlator(&other), Err(Error::Parse { .. })));
+
+    // without a schedule, an antenna the catalogue does not know stands where the file puts it
+    let hobart = observers[0].site().unwrap().station().itrs_state(t0.to_tt()).unwrap().pos;
+    let mut unknown = idi.clone();
+    unknown.antennas[0] = Antenna { name: "QQ".into(), xyz: [hobart.x, hobart.y, hobart.z], ..antenna(1, "") };
+    std::fs::write(&path, write(&unknown, &vis)).unwrap();
+    let mut data = read_idi(&path, &select, None).unwrap();
+    assert_eq!(data.scans, ["No0001", "No0002", "No0003"]);
+    data.rereference(&ctx, None).unwrap();
+    assert!(data.stations[0].starts_with("QQ: position of the file"), "{:?}", data.stations);
+    assert!(data.stations[1].ends_with("(catalogue)"), "{:?}", data.stations);
+    // the same place, without what goes with a catalogue entry (the axis offset of Hobart's X-Y
+    // mount, ocean loading, thermal deformation): the model moves by 0.5 ns
+    let moved = data
+        .shift
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r - change(data.vis.source[i] as usize - 1, data.vis.time[i].since(t0))).abs());
+    assert!(moved.fold(0.0, f64::max) < 2e-9);
 }

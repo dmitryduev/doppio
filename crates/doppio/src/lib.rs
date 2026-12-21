@@ -81,6 +81,7 @@
 pub mod config;
 pub mod correlate;
 pub mod fringe;
+pub mod idi;
 pub mod legacy;
 pub mod library;
 pub mod plan;

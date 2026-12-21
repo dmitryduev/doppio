@@ -7,6 +7,8 @@
 //! integration), `weight.npy` and `data.npy` (complex, `time x channels`, or `time x channels x
 //! polarisations`, of which the first is used). `tools/frifit_npy.py` writes them from the pickled
 //! files frifit read.
+//! A correlator's FITS-IDI file is read by [`crate::idi`], which fits its scans with
+//! [`fringe_scans`].
 
 use std::path::Path;
 use std::sync::Arc;
@@ -128,9 +130,15 @@ pub struct BaselineFringes {
     /// Points below the detection limit (they are among the flagged).
     pub undetected: usize,
     pub connected: Vec<f64>,
+    /// The band of a file that holds several (FITS-IDI): the table then names baseline, source
+    /// and band in every row.
+    pub band: Option<usize>,
+    /// Per point: the delay [s] by which the model of the visibilities was changed before the fit
+    /// (`doppio::idi`), station 2 - station 1. Empty for visibilities as the correlator made them.
+    pub model_shift: Vec<f64>,
 }
 
-/// Fit, flag and connect one baseline.
+/// Fit, flag and connect one baseline: the spectra in the scans of the schedule.
 pub fn fringe_baseline(
     spec: &Spectra,
     exp: &Experiment,
@@ -141,6 +149,19 @@ pub fn fringe_baseline(
 ) -> Result<BaselineFringes> {
     let windows = scan_windows(exp, st1, st2)?;
     let (scans, outside) = split(spec, &windows);
+    fringe_scans(&scans, outside, st1, st2, source, opt)
+}
+
+/// Fit, flag and connect the scans of one baseline, in the order given; `outside` is the number
+/// of spectra that belong to none of them.
+pub fn fringe_scans(
+    scans: &[(String, Spectra)],
+    outside: usize,
+    st1: &str,
+    st2: &str,
+    source: &str,
+    opt: &FringeOptions,
+) -> Result<BaselineFringes> {
     // the rate search looks at what this function will count as detected
     let fit = doppio_fringe::FitOptions { rate_limit: opt.min_detection, ..opt.fit.clone() };
     let fits: Vec<(String, Result<ScanFit>)> =
@@ -160,7 +181,7 @@ pub fn fringe_baseline(
         let why = out.skipped.first().map_or(String::new(), |(scan, why)| format!(", the first {scan}: {why}"));
         return Err(Error::Missing(format!(
             "a scan of {st1}-{st2} that could be fitted: {outside} of {} spectra outside every scan, {} scans skipped{why}",
-            spec.time_mjd.len(),
+            outside + scans.iter().map(|(_, s)| s.time_mjd.len()).sum::<usize>(),
             out.skipped.len()
         )));
     }
@@ -195,6 +216,8 @@ impl BaselineFringes {
     /// detection (peak above the lag background, in its robust standard deviations), fringe rate
     /// removed from the scan before averaging [Hz] (0: none; the phases are those left after it,
     /// about the mean epoch of the scan), interval [s], flagged (not detected, or an outlier).
+    /// From a file of several bands, `baseline`, `source` and `band` come first; re-referenced
+    /// visibilities add `model_shift` [s] at the end.
     pub fn table(&self) -> Result<RecordBatch> {
         let mut scan = Vec::new();
         let (mut mjd, mut sec) = (Vec::new(), Vec::new());
@@ -216,11 +239,12 @@ impl BaselineFringes {
         }
         let connected: Float64Array = self.connected.iter().map(|c| c.is_finite().then_some(*c)).collect();
         let flagged: BooleanArray = self.keep.iter().map(|k| Some(!k)).collect();
+        let baseline = format!("{}-{}", self.st1, self.st2);
         let product = serde_json::json!({
-            "product": "fringe", "baseline": format!("{}-{}", self.st1, self.st2), "source": self.source,
+            "product": "fringe", "baseline": baseline, "source": self.source, "band": self.band,
             "skipped_scans": self.skipped, "spectra_outside_scans": self.outside,
         });
-        let fields = vec![
+        let mut fields = vec![
             Field::new("scan", DataType::Utf8, false),
             Field::new("mjd", DataType::Int32, false),
             Field::new("sec", DataType::Float64, false),
@@ -233,7 +257,7 @@ impl BaselineFringes {
             Field::new("interval", DataType::Float64, false),
             Field::new("flagged", DataType::Boolean, false),
         ];
-        let columns: Vec<ArrayRef> = vec![
+        let mut columns: Vec<ArrayRef> = vec![
             Arc::new(StringArray::from(scan)),
             Arc::new(Int32Array::from(mjd)),
             Arc::new(Float64Array::from(sec)),
@@ -246,6 +270,22 @@ impl BaselineFringes {
             Arc::new(Float64Array::from(interval)),
             Arc::new(flagged),
         ];
+        if let Some(band) = self.band {
+            let n = self.keep.len();
+            let keys: [(&str, DataType, ArrayRef); 3] = [
+                ("baseline", DataType::Utf8, Arc::new(StringArray::from(vec![baseline.as_str(); n]))),
+                ("source", DataType::Utf8, Arc::new(StringArray::from(vec![self.source.as_str(); n]))),
+                ("band", DataType::Int32, Arc::new(Int32Array::from(vec![band as i32; n]))),
+            ];
+            for (i, (name, kind, column)) in keys.into_iter().enumerate() {
+                fields.insert(i, Field::new(name, kind, false));
+                columns.insert(i, column);
+            }
+        }
+        if !self.model_shift.is_empty() {
+            fields.push(Field::new("model_shift", DataType::Float64, false));
+            columns.push(Arc::new(Float64Array::from(self.model_shift.clone())));
+        }
         let schema = Schema::new_with_metadata(fields, [(PRODUCT_KEY, product.to_string())]);
         RecordBatch::try_new(Arc::new(schema), columns).map_err(|e| Error::Other(format!("arrow: {e}")))
     }

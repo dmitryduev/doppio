@@ -300,7 +300,9 @@ the repository.)
 
 ![Residual delays of Mars Express and J1232-0224 on Torun-Svetloe, frifit's flags, and how far frifit's reported phases are from the measured ones](verification/gr035_fringe.svg)
 
-One baseline per call, spectra as NumPy files; SFXC `.cor` is not read directly yet. Phase connection
+Spectra as NumPy files, one baseline per call, or a correlator's FITS-IDI file with all its
+baselines, sources and bands: `doppio fringe exp.FITS`, and `--model doppio` to fit against doppio's
+delay model in place of the correlator's. SFXC `.cor` is not read directly yet. Phase connection
 holds while the phase moves by less than a quarter turn between kept points, and gives a wrong turn
 without warning beyond. More: [`doppio fringe`](CLI.md#fringe),
 [against frifit](VERIFICATION.md#fringe-fitting-frifit-gr035-t6-zc-2013-12-28).
