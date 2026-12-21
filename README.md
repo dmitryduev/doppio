@@ -10,18 +10,18 @@ else's correlator got the spacecraft wrong, it re-models their output and finds 
 
 The delay model is the heart of it. On 6,344 observations of quasars it agrees with Calc/Solve, the
 reference software of geodetic VLBI, to 0.035-0.060 ps rms (geometry and gravitation, on the same
-Earth-rotation matrices). Light travels 15 micrometres in 0.05 ps. A human hair is about 70.
+Earth-rotation matrices). Light travels 15 micrometers in 0.05 ps. A human hair is about 70.
 
-![crema, the terminal UI of doppio: mission control for the Mars Express fly-by of Phobos](crates/doppio-tui/docs/mission.svg)
+![crema, the terminal UI of doppio: mission control for the Mars Express flyby of Phobos](crates/doppio-tui/docs/mission.svg)
 
-*`crema` on GR035, the Mars Express fly-by of Phobos of 2013-12-28/29: 29 telescopes, the spacecraft
+*`crema` on GR035, the Mars Express flyby of Phobos of 2013-12-28/29: 29 telescopes, the spacecraft
 1.39 au (208 million km) away, 11 min 35 s of light time one way. Yes, it is a terminal.*
 
-| ![crema, the globe: the Earth as Mars Express sees it, with the telescopes of GR035](crates/doppio-tui/docs/globe.svg) | ![crema, the orrery: the Mars system as seen from Earth at the fly-by of Phobos](crates/doppio-tui/docs/orrery-mars.svg) |
+| ![crema, the globe: the Earth as Mars Express sees it, with the telescopes of GR035](crates/doppio-tui/docs/globe.svg) | ![crema, the orrery: the Mars system as seen from Earth at the flyby of Phobos](crates/doppio-tui/docs/orrery-mars.svg) |
 |---|---|
 | The Earth as Mars Express saw it at 06:05 UTC, and who had the spacecraft in the sky | 07:09:49 UTC: Mars Express meets Phobos, seen from Earth, to scale |
-| ![crema, the spacecraft library: JUICE in the solar system on 2027-03-01, with its card](crates/doppio-tui/docs/explore-juice.svg) | ![crema, the station catalogue: the European VLBI Network on the globe, Effelsberg selected](crates/doppio-tui/docs/explore-juice-evn.svg) |
-| JUICE on 2027-03-01, 0.56 au away: one of 31 spacecraft in the library | The EVN: 24 of the 238 stations in the catalogue |
+| ![crema, the spacecraft library: JUICE in the solar system on 2027-03-01, with its card](crates/doppio-tui/docs/explore-juice.svg) | ![crema, the station catalog: the European VLBI Network on the globe, Effelsberg selected](crates/doppio-tui/docs/explore-juice-evn.svg) |
+| JUICE on 2027-03-01, 0.56 au away: one of 31 spacecraft in the library | The EVN: 24 of the 238 stations in the catalog |
 
 *Still a terminal. Every position in it comes from the code that computes the delays. Click a picture to read it.*
 
@@ -94,14 +94,14 @@ Each row is a worked example with real output in [docs/USE-CASES.md](docs/USE-CA
 | [fringe fits](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe` | residual delays, rates and connected phases (frifit's successor), with noise flagged as noise |
 | [fringes somebody else's correlator smeared](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe exp.FITS --model doppio` | a DiFX FITS-IDI file re-referenced to doppio's delay model, then fitted |
 | [a second opinion](docs/USE-CASES.md#compare-with-sfxc) | `doppio correlate reference` | your visibilities against SFXC's, bin for bin |
-| [the old answers](docs/USE-CASES.md#bring-back-an-old-answer) | `doppio museum`, `--legacy` | pypride's behaviour back, one defect at a time |
+| [the old answers](docs/USE-CASES.md#bring-back-an-old-answer) | `doppio museum`, `--legacy` | pypride's behavior back, one defect at a time |
 
 `doppio fx` and `doppio correlate` are new in 0.4 and experimental.
 
 ![Affogato in a terminal: two seconds of J0442-0017 on Cambridge and Defford, a fringe at lag +1](docs/shots/fx-live.svg)
 
 *Affogato, the FX correlator, on two seconds of [JIVE's N24L2](docs/CORRELATOR.md): two telescopes, one
-quasar, and the fringe one sample off centre. 4.2 s on a laptop CPU, start-up and report
+quasar, and the fringe one sample off center. 4.2 s on a laptop CPU, start-up and report
 included; [1.14 s on a GPU](docs/CUDA.md#live-display).*
 
 ![Affogato showing one second of telemetry from lunar orbiter DSLWP-B received at Dwingeloo and Shahe](docs/benchmarks/affogato-lunar-ui.png)
@@ -117,7 +117,7 @@ the Earth listen to a spacecraft, and the delays between them and the Doppler sh
 where it is and how it moves. A quasar's radio waves arrive flat. A spacecraft is close enough that its
 waves arrive curved (the near field), and it moves. From 1.39 au the wavefront still bulges by up to
 97 m across the Earth, 325 ns of delay. Treat Mars Express as a quasar and you can be off by nearly a
-football pitch.
+football field.
 
 ![crema, the wavefront screen: the curved front of Mars Express against the plane wave of a quasar](crates/doppio-tui/docs/wavefront.svg)
 
@@ -147,7 +147,7 @@ Budgets, what was refuted and what cannot be known: [docs/VERIFICATION.md](docs/
 
 ## Is it for you
 
-Yes, if you schedule, correlate or analyse PRIDE-style observations and need near-field delays, SFXC
+Yes, if you schedule, correlate or analyze PRIDE-style observations and need near-field delays, SFXC
 delay tables or Doppler predictions. Yes, if you want to know when an array sees a spacecraft before a
 schedule exists, if you have two recordings and want a fringe tonight, or if DiFX left your
 spacecraft fringes turning. And yes, if you wonder what each of pypride's defects was worth.
@@ -211,7 +211,7 @@ If doppio ends up in a paper, please cite the two it descends from (`CITATION.cf
 doppio corrects defects of pypride, so its results are not interchangeable with pypride results at the
 level of those defects.
 
-## Licence
+## License
 
 MIT (`LICENSE`). Third-party material keeps its own terms and is credited where it is used and in
 [REFERENCES.md](REFERENCES.md).
