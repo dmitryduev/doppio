@@ -452,8 +452,9 @@ def fx(
 class FringeTable:
     """Residual delays and phases of one baseline and source (``fringe()``): an Arrow table with
     columns ``scan``, ``mjd``, ``sec``, ``delay`` [s], ``phase`` [rad], ``phase_connected`` [rad,
-    null where flagged], ``snr``, ``interval`` [s], ``flagged``. Import it with
-    ``pyarrow.table(t)`` or ``polars.DataFrame(t)``."""
+    null where flagged], ``snr``, ``detection`` (the lag peak above its background, in robust
+    standard deviations), ``interval`` [s], ``flagged`` (not detected, or an outlier). Import it
+    with ``pyarrow.table(t)`` or ``polars.DataFrame(t)``."""
 
     @property
     def skipped(self) -> list[tuple[str, str]]:
@@ -461,6 +462,9 @@ class FringeTable:
     @property
     def outside(self) -> int:
         """Spectra outside every scan of the baseline."""
+    @property
+    def undetected(self) -> int:
+        """Fringes below the detection limit; they are among the flagged."""
     @property
     def provenance(self) -> dict[str, Any]:
         """Input files with SHA-256, options, frifit defects switched on."""
@@ -484,8 +488,11 @@ def fringe(
     n_av: int = 20,
     peak: Literal["parabola", "poly9"] = "parabola",
     flagging: Literal["robust", "none"] | None = None,
+    detection: float | None = None,
     frifit: list[str] = [],
 ) -> FringeTable:
     """Fringe-fit a spectra directory (``time.npy``, ``weight.npy``, ``data.npy``) of baseline
-    ``st1``-``st2`` against the scans of ``experiment``: what ``doppio fringe`` does. ``frifit``
-    switches frifit defects back on (ids, or ``["all"]``: frifit 2015 as it was)."""
+    ``st1``-``st2`` against the scans of ``experiment``: what ``doppio fringe`` does. A lag peak
+    fewer than ``detection`` robust standard deviations above its background (7 by default, 0 keeps
+    all) is flagged as noise. ``frifit`` switches frifit defects back on (ids, or ``["all"]``:
+    frifit 2015 as it was)."""

@@ -16,4 +16,5 @@
 - Check the number of carrier search trials against each integration duration so that understated trial counts cannot inflate the corrected SNR. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/55)
 - Keep the last valid Affogato spectrum visible after a damaged event, flag the skipped record and resume reading the live stream. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/56)
 - Verify that paired SFXC comparisons use the same schedules, station clocks, recording metadata and products even when both file hashes match. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/57)
+- `doppio fringe` no longer reports noise as fringes. A new `detection` column measures each lag peak against its background, and fringes below `--detection` (7 by default) are flagged and left out of the phase connection. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/60)
 - Delay and Doppler tables now honor VEX clock changes within a scan and during a two-way signal's round trip. Counts that straddle a clock change report an error. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/48)

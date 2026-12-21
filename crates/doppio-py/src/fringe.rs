@@ -56,7 +56,19 @@ impl FringeTable {
     fn __repr__(&self) -> String {
         let f = &self.fringes;
         let flagged = f.keep.iter().filter(|k| !**k).count();
-        format!("FringeTable({}-{} {}: {} fringes, {flagged} flagged)", f.st1, f.st2, f.source, f.keep.len())
+        format!(
+            "FringeTable({}-{} {}: {} fringes, {flagged} flagged, {} of them not detected)",
+            f.st1,
+            f.st2,
+            f.source,
+            f.keep.len(),
+            f.undetected
+        )
+    }
+    /// Fringes below the detection limit; they are among the flagged.
+    #[getter]
+    fn undetected(&self) -> usize {
+        self.fringes.undetected
     }
     /// Scans that could not be fitted: (scan, why).
     #[getter]
@@ -95,10 +107,12 @@ fn as_struct(batch: &RecordBatch) -> (Arc<Field>, ArrayRef) {
 
 /// Fringe-fit a spectra directory (`time.npy`, `weight.npy`, `data.npy`) of baseline `st1`-`st2`
 /// against the scans of `experiment`. `peak` is "parabola" or "poly9"; `flagging` "robust" or "none"
-/// [default: robust; frifit's with the defect `flag-tenth`]; `frifit` switches frifit defects back
-/// on (ids, or ["all"]).
+/// [default: robust; frifit's with the defect `flag-tenth`]; `detection` is the height a lag peak
+/// needs above its background, in robust standard deviations, to count as a fringe [default: 7; 0,
+/// which keeps every peak, with the defect `no-detection-limit`]; `frifit` switches frifit defects
+/// back on (ids, or ["all"]).
 #[pyfunction]
-#[pyo3(signature = (spectra, experiment, st1, st2, source, *, bandwidth=16e6, n_av=20, peak="parabola", flagging=None, frifit=vec![]))]
+#[pyo3(signature = (spectra, experiment, st1, st2, source, *, bandwidth=16e6, n_av=20, peak="parabola", flagging=None, detection=None, frifit=vec![]))]
 #[allow(clippy::too_many_arguments)]
 pub fn fringe(
     py: Python,
@@ -111,6 +125,7 @@ pub fn fringe(
     n_av: usize,
     peak: &str,
     flagging: Option<&str>,
+    detection: Option<f64>,
     frifit: Vec<String>,
 ) -> PyResult<FringeTable> {
     let mut opt = FringeOptions::default();
@@ -126,6 +141,12 @@ pub fn fringe(
         "poly9" => Peak::Poly9,
         _ => return Err(PyValueError::new_err(format!("peak {peak:?}: parabola or poly9"))),
     };
+    if let Some(limit) = detection {
+        if !(limit.is_finite() && limit >= 0.0) {
+            return Err(PyValueError::new_err(format!("detection {limit}: zero or a positive number")));
+        }
+        opt.min_detection = limit;
+    }
     if let Some(f) = flagging {
         opt.flagging = match f {
             "robust" => Flagging::default(),

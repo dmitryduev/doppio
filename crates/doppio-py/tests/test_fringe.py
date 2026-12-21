@@ -19,6 +19,10 @@ def test_fringe_cal5(tmp_path):
     assert t.column("flagged").to_pylist().count(True) == 1  # frifit drops a tenth, outlier or not
     default = pa.table(doppio.fringe(SPECTRA / "T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5"))
     assert default.column("flagged").to_pylist().count(True) == 0
+    assert min(default.column("detection").to_pylist()) > 7
+    strict = doppio.fringe(SPECTRA / "T6Zc.CAL5.sub5", exp, "T6", "Zc", "CAL5", detection=1000)
+    assert strict.undetected == 10 and pa.table(strict).column("flagged").to_pylist().count(True) == 10
+    assert legacy.undetected == 0
     assert default.column("delay").to_pylist() == t.column("delay").to_pylist()
     delay_txt, phase_txt = legacy.frifit_text()
     assert "2013-12-28T22:42:13.000000     -22.494" in delay_txt

@@ -1045,16 +1045,16 @@ published): per averaging interval the residual group delay, the fringe phase an
 outlier flagging and the phase connected across scans. Input is one directory per baseline, source
 and sub-band, holding `time.npy` (UTC MJD), `weight.npy` and `data.npy` (complex, time x channels);
 `tools/frifit_npy.py` writes them from frifit's pickled files. The spectra are split into the scans of
-the VEX schedule in which both stations record. The block below was captured on 2026-12-12 on a
+the VEX schedule in which both stations record. The block below was captured on 2026-12-20 on a
 calibrator of GR035 that is in the repository.
 
 ```
 $ doppio fringe crates/doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5 --vex $VEX/GR035.vix -n 3
-                    utc  scan    delay[ns]  phase[rad]  connected[rad]   snr  interval[s]
-2013-12-28T22:42:12.999  No0119    -22.494      2.4696          2.4696  22.3         20.0
-2013-12-28T22:42:32.999  No0119    -24.179      2.7043          2.7043  15.2         20.0
-2013-12-28T22:42:52.999  No0119    -20.969      2.6596          2.6596  22.8         20.0
-T6Zc.CAL5.sub5: T6-Zc CAL5, 2 scans, 10 fringes (0 flagged), 0 scans skipped, 0 spectra outside scans, 0.00 s
+                    utc  scan    delay[ns]  phase[rad]  connected[rad]   snr  detection  interval[s]
+2013-12-28T22:42:12.999  No0119    -22.494      2.4696          2.4696  22.3       30.0         20.0
+2013-12-28T22:42:32.999  No0119    -24.179      2.7043          2.7043  15.2       20.7         20.0
+2013-12-28T22:42:52.999  No0119    -20.969      2.6596          2.6596  22.8       26.6         20.0
+T6Zc.CAL5.sub5: T6-Zc CAL5, 2 scans, 10 fringes (0 flagged, 0 of them not detected), 0 scans skipped, 0 spectra outside scans, 0.00 s
 ```
 
 What the numbers are, and how far they hold:
@@ -1070,6 +1070,14 @@ What the numbers are, and how far they hold:
   ran `continuum` only. In the first interval of the Mars Express scan No0115 of GR035 the two
   differ by 3.7 ns at an SNR of 260 (-26.646 ns with `poly9`, -22.932 ns with the parabola), and
   nothing here says which is right.
+* **Detection.** The fit takes the highest lag for the fringe, and noise has a highest lag too.
+  `detection` is the height of that peak above the median lag amplitude, in robust standard
+  deviations of the lag amplitudes away from it; a fringe below `--detection` (7) is flagged as not
+  detected, and takes no part in the flagging and the phase connection. Noise alone gives about
+  3.5 and stays below 7; `snr`, frifit's measure of how sharp the peak is, passes 7 in one noise
+  interval in twelve. The usual cause of a source that is there and not detected is a fringe that
+  turns within the averaging interval: fewer spectra per fringe (`--n-av`), or a better delay model
+  in the correlator.
 * **Flagging** drops points more than 5 robust standard deviations off a smooth curve. The curve is
   a least-squares fit, so in a run of fewer than about 20 points an outlier at an end of the series
   or next to a scan gap can survive, whatever its size (`crates/doppio-fringe/src/flag.rs`).
@@ -1082,11 +1090,12 @@ What the numbers are, and how far they hold:
 (`doppio.fringe.provenance`; the VEX file is not recorded); `--txt DIR` writes frifit's `.delay.txt`
 and `.phase.txt`. Both name their files after the directory, so two directories of the same name
 (frifit's `noion/` and `yesion/`) are refused in one call. The defaults differ from frifit in two
-places that change numbers: the flagging (frifit dropped the lowest tenth of a one-class SVM's
-decision values, outliers or not), and the connected phase, which is the measured one plus whole
-turns (frifit reported the Kalman filter's state). `--frifit all` or `--frifit ID,...` switches
-frifit's defects back on; `--frifit-list` lists the six. Three of them (`flag-tenth`,
-`kalman-state-phase`, `peak-wrap`) act in this command; the other three belong to the astrometric
+places that change numbers: the detection limit (frifit took every lag peak for a fringe), the
+flagging (frifit dropped the lowest tenth of a one-class SVM's decision values, outliers or not),
+and the connected phase, which is the measured one plus whole turns (frifit reported the Kalman
+filter's state). `--frifit all` or `--frifit ID,...` switches
+frifit's defects back on; `--frifit-list` lists the seven. Four of them (`no-detection-limit`,
+`flag-tenth`, `kalman-state-phase`, `peak-wrap`) act in this command; the other three belong to the astrometric
 solve and change nothing here. With `--frifit all` the delay file of `T6Zc.CAL5.sub5` is, line for
 line, the one frifit wrote on 2015-06-08 (`crates/doppio/tests/fringe.rs`).
 

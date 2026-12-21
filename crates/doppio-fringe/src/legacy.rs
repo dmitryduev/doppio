@@ -11,12 +11,27 @@ use crate::flag::Flagging;
 use crate::solve::SolveOptions;
 
 /// Every option of the fringe chain: fit, flag, connect, solve.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct FringeOptions {
     pub fit: FitOptions,
+    /// Fringes whose [`crate::fit::ScanFit::detection`] is below this are flagged as not detected
+    /// and take no part in outlier flagging or phase connection. 0 keeps every lag peak.
+    pub min_detection: f64,
     pub flagging: Flagging,
     pub connect: ConnectOptions,
     pub solve: SolveOptions,
+}
+
+impl Default for FringeOptions {
+    fn default() -> Self {
+        FringeOptions {
+            fit: FitOptions::default(),
+            min_detection: crate::fit::DETECTION_LIMIT,
+            flagging: Flagging::default(),
+            connect: ConnectOptions::default(),
+            solve: SolveOptions::default(),
+        }
+    }
 }
 
 impl FringeOptions {
@@ -52,7 +67,14 @@ pub struct Defect {
     pub apply: fn(&mut FringeOptions),
 }
 
-pub static DEFECTS: [Defect; 6] = [
+pub static DEFECTS: [Defect; 7] = [
+    Defect {
+        id: "no-detection-limit",
+        title: "Every lag peak taken for a fringe, however low: noise gives a delay anywhere in the lag window",
+        location: "frilib.py:1586-1612",
+        effect: "on a source that is not detected every interval still yields a delay and a phase, which the flagging keeps and the phase connection joins (fit.rs, fringe.rs; nothing changes on GR035, where every fringe is detected)",
+        apply: |o| o.min_detection = 0.0,
+    },
     Defect {
         id: "flag-tenth",
         title: "Outlier flagging drops the lowest tenth of one-class SVM decision values, outliers or not",

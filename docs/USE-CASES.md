@@ -288,11 +288,11 @@ consistency, not accuracy, and two receivers cannot test closure. More: [the lun
 
 ```
 $ doppio fringe gr035/noion/T6Zc.CAL5.sub5 --vex $VEX/GR035.vix -n 3
-                    utc  scan    delay[ns]  phase[rad]  connected[rad]   snr  interval[s]
-2013-12-28T22:42:12.999  No0119    -22.494      2.4696          2.4696  22.3         20.0
-2013-12-28T22:42:32.999  No0119    -24.179      2.7043          2.7043  15.2         20.0
-2013-12-28T22:42:52.999  No0119    -20.969      2.6596          2.6596  22.8         20.0
-T6Zc.CAL5.sub5: T6-Zc CAL5, 2 scans, 10 fringes (0 flagged), 0 scans skipped, 0 spectra outside scans, 0.00 s
+                    utc  scan    delay[ns]  phase[rad]  connected[rad]   snr  detection  interval[s]
+2013-12-28T22:42:12.999  No0119    -22.494      2.4696          2.4696  22.3       30.0         20.0
+2013-12-28T22:42:32.999  No0119    -24.179      2.7043          2.7043  15.2       20.7         20.0
+2013-12-28T22:42:52.999  No0119    -20.969      2.6596          2.6596  22.8       26.6         20.0
+T6Zc.CAL5.sub5: T6-Zc CAL5, 2 scans, 10 fringes (0 flagged, 0 of them not detected), 0 scans skipped, 0 spectra outside scans, 0.00 s
 ```
 
 (`gr035` is `crates/doppio-fringe/tests/data/gr035`, `$VEX` is `crates/doppio-io/tests/data`: both in

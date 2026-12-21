@@ -215,7 +215,7 @@ fn fringe_writes_frifit_files_and_parquet() {
     let out = scratch("fringe");
     let vex = sample("GR035.vix");
     let run = expect(0, &["fringe", &dir, "--vex", &vex, "--frifit", "all", "--txt", path(&out), "-o", path(&out)]);
-    assert!(run.err.contains("10 fringes (1 flagged)"), "{}", run.err);
+    assert!(run.err.contains("10 fringes (1 flagged, 0 of them not detected)"), "{}", run.err);
     let txt = std::fs::read_to_string(out.join("T6Zc.CAL5.sub5.delay.txt")).unwrap();
     let rows: Vec<&str> = txt.lines().filter(|l| !l.starts_with('#')).collect();
     assert_eq!(rows.len(), 9);
@@ -225,6 +225,13 @@ fn fringe_writes_frifit_files_and_parquet() {
     let rows: Vec<Value> = lines.lines().map(json).collect();
     assert_eq!(rows.len(), 10);
     assert!(rows.iter().all(|r| r["flagged"] == false && r["scan"].is_string()));
+    // every fringe of the calibrator stands well above the lag background; a limit above them all
+    // flags them as not detected, with a note that says what to try
+    assert!(rows.iter().all(|r| r["detection"].as_f64().unwrap() > 7.0), "{lines}");
+    let none = expect(0, &["fringe", &dir, "--vex", &vex, "--detection", "1000"]);
+    assert!(none.err.contains("10 fringes (10 flagged, 10 of them not detected)"), "{}", none.err);
+    assert!(none.err.contains("no fringe detected"), "{}", none.err);
+    expect(2, &["fringe", &dir, "--vex", &vex, "--detection", "-1"]);
     expect(2, &["fringe", path(&out), "--vex", &vex]);
     // nothing to fit says where and why; arguments that cannot work are usage errors
     let none = expect(3, &["fringe", &dir, "--vex", &vex, "--n-av", "1000"]);
