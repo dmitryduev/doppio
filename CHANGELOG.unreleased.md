@@ -37,19 +37,19 @@
   (`--target-channels` for a spacecraft carrier). It writes one calibrated UVFITS file per source
   and the table of solutions, and gives each position relative to the calibrator as assumed; the
   check source's offset in units of its error says what the error bars are worth. Station errors
-  that differ between calibrator and target are not estimated yet. PRNUM
+  that differ between calibrator and target are not estimated yet. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - `doppio_fringe::antenna` (station phase, delay and rate of a scan from all baselines) and
   `doppio_fringe::transfer` (their connection and interpolation); `doppio_image::synth` simulates
   nodding runs (`Nodding`, `Nodded`) with clock offsets and rates, zenith delays through a
   mapping function at each source's elevation, vertical TEC, a wandering troposphere and phase
   slips, and `doppio::phaseref::synthetic_idi` writes them as FITS-IDI
-  (`cargo run -p doppio --example nodding`). PRNUM
+  (`cargo run -p doppio --example nodding`). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - Calibrated UVFITS files name the calibrator they were phase-referenced to (`PHSREF`,
   `PHSREFRA`, `PHSREFDE`, `PHSREFEQ`); `doppio position` prints it as `relative to` and has
-  `relative_to` in `--json`. PRNUM
+  `relative_to` in `--json`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - Python: `doppio.position` and `doppio.image` take `scan`, or `antenna1` and `antenna2`, with
   arrays. With times alone the scans of the bootstrap are found from the steps between all
-  times, and the result now says so: a `UserWarning` and a sentence in `warnings`. PRNUM
+  times, and the result now says so: a `UserWarning` and a sentence in `warnings`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 
 ## Changed
 
@@ -61,5 +61,5 @@
 ## Fixed
 
 - The position fit ends where a step no longer changes any parameter: on data almost without
-  noise (single precision apart) it ran out of iterations and reported no minimum. PRNUM
+  noise (single precision apart) it ran out of iterations and reported no minimum. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - A configuration that sets `[stations] catalog` beside a legacy id that sets it too is refused with a message that names the key as the file wrote it, not always `catalogue`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/69)
