@@ -193,7 +193,20 @@ fn search(b: &Baseline, freq: &[f64], limit: f64) -> Result<Option<RateFound>> {
 }
 
 /// The inverse of a symmetric positive definite matrix (row-major `n x n`); `None` if it is not.
+/// The matrix is brought to a unit diagonal first: whether it can be inverted does not depend
+/// on the units of the visibilities or of their weights.
 fn invert(mut a: Vec<f64>, n: usize) -> Option<Vec<f64>> {
+    let diagonal: Vec<f64> = (0..n).map(|i| a[i * n + i].sqrt()).collect();
+    if diagonal.iter().any(|d| !(d.is_finite() && *d > 0.0)) {
+        return None;
+    }
+    (0..n).for_each(|i| (0..n).for_each(|j| a[i * n + j] /= diagonal[i] * diagonal[j]));
+    let mut inv = invert_scaled(a, n)?;
+    (0..n).for_each(|i| (0..n).for_each(|j| inv[i * n + j] /= diagonal[i] * diagonal[j]));
+    Some(inv)
+}
+
+fn invert_scaled(mut a: Vec<f64>, n: usize) -> Option<Vec<f64>> {
     let mut inv = vec![0.0; n * n];
     (0..n).for_each(|i| inv[i * n + i] = 1.0);
     for col in 0..n {
@@ -266,8 +279,10 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
     // 1. the search of every baseline, as the difference of its stations (second minus first)
     let mut found: Vec<Option<(f64, [f64; P])>> = Vec::with_capacity(scan.baselines.len());
     let mut best = vec![0.0f64; ns];
+    // a baseline whose data are all flagged is no baseline
+    let live = |b: &Baseline| b.weight.iter().any(|w| *w > 0.0);
     for b in &scan.baselines {
-        let peak = search(b, &scan.freq, opt.limit)?;
+        let peak = if live(b) { search(b, &scan.freq, opt.limit)? } else { None };
         if let Some(peak) = &peak {
             best[b.stations.0] = best[b.stations.0].max(peak.detection);
             best[b.stations.1] = best[b.stations.1].max(peak.detection);
@@ -302,8 +317,11 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
     let tied: Vec<usize> = (0..ns).filter(|s| *s != opt.reference && start[*s].is_some()).collect();
     let slot = |s: usize| tied.iter().position(|t| *t == s);
     let active: Vec<usize> = if delay_fitted { vec![0, 1, 2] } else { vec![0, 2] };
-    let used: Vec<&Baseline> =
-        scan.baselines.iter().filter(|b| start[b.stations.0].is_some() && start[b.stations.1].is_some()).collect();
+    let used: Vec<&Baseline> = scan
+        .baselines
+        .iter()
+        .filter(|b| live(b) && start[b.stations.0].is_some() && start[b.stations.1].is_some())
+        .collect();
     let moments: Vec<Moments> = used
         .iter()
         .map(|b| {
@@ -359,10 +377,18 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
     let (mut merit, mut normal, mut rhs) = state(&p);
     let mut iterations = 0;
     let singular = || Error::Convergence("fringe fit: the baselines of the scan do not determine its stations".into());
+    // the variance of a visibility of unit weight is what the fit leaves
+    let samples: usize = used.iter().map(|b| b.weight.iter().filter(|w| **w > 0.0).count()).sum();
+    let power: f64 = moments.iter().map(|m| m.power).sum();
+    let freedom = (2 * samples).saturating_sub(n + used.len()).max(1) as f64;
     let covariance = loop {
         let inverse = if n == 0 { Vec::new() } else { invert(normal.clone(), n).ok_or_else(singular)? };
         let step: Vec<f64> = (0..n).map(|r| (0..n).map(|c| inverse[r * n + c] * rhs[c]).sum()).collect();
-        if step.iter().all(|s| s.abs() < 1e-10) {
+        // a step of a thousandth of the errors, or of nothing, ends the fit: noisy data do not
+        // come to rest more finely than that
+        let variance = ((power - merit) / freedom).max(0.0);
+        let small = |(k, s): (usize, &f64)| s.abs() < 1e-10 || s * s < 1e-6 * variance * inverse[k * (n + 1)];
+        if step.iter().enumerate().all(small) {
             break inverse;
         }
         if iterations == opt.max_iterations {
@@ -371,7 +397,7 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
         iterations += 1;
         // a step that lowers the merit is halved until it does not
         let mut scale = 1.0;
-        loop {
+        let raised = loop {
             let mut q = p.clone();
             for (s, station) in tied.iter().enumerate() {
                 for (a, &pa) in active.iter().enumerate() {
@@ -379,17 +405,20 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
                 }
             }
             let next = state(&q);
-            if next.0 >= merit || scale < 1e-3 {
+            if next.0 >= merit {
                 (p, merit, normal, rhs) = (q, next.0, next.1, next.2);
-                break;
+                break true;
+            }
+            if scale < 1e-3 {
+                break false;
             }
             scale /= 2.0;
+        };
+        // no step toward the maximum raises the merit: it is reached, to rounding
+        if !raised {
+            break inverse;
         }
     };
-    // the variance of a visibility of unit weight, from what the fit leaves
-    let samples: usize = used.iter().map(|b| b.weight.iter().filter(|w| **w > 0.0).count()).sum();
-    let power: f64 = moments.iter().map(|m| m.power).sum();
-    let freedom = (2 * samples).saturating_sub(n + used.len()).max(1) as f64;
     let variance = ((power - merit) / freedom).max(0.0);
 
     let stations = (0..ns).map(|s| match (start[s], slot(s)) {
@@ -553,6 +582,35 @@ pub(crate) mod tests {
         let solution = solve(&scan(&truth, 30, &flux, 1.0, 9), &SolveOptions::default()).unwrap();
         let s = solution.stations[3].solved().unwrap();
         assert!((s.delay - truth[3][1]).abs() < 4.0 * s.sigma_delay, "{s:?}");
+
+        // a baseline with every weight at zero is left out, and takes no other with it; nor do
+        // the units matter: correlation coefficients of 1e-4 with weights of 1 are solved alike
+        let mut flagged = scan(&truth, 30, &|_, _| 1.0, 1.0, 9);
+        let whole = solve(&flagged, &SolveOptions::default()).unwrap();
+        flagged.baselines[4].weight.fill(0.0);
+        assert_eq!(flagged.baselines[4].stations, (1, 3));
+        let without = solve(&flagged, &SolveOptions::default()).unwrap();
+        for b in &mut flagged.baselines {
+            b.vis.iter_mut().for_each(|v| *v *= 1e-4);
+            b.weight.iter_mut().for_each(|w| *w = if *w > 0.0 { 1.0 } else { 0.0 });
+        }
+        let small = solve(&flagged, &SolveOptions::default()).unwrap();
+        for (k, truth) in truth.iter().enumerate().skip(1) {
+            let (all, s, t) = (
+                whole.stations[k].solved().unwrap(),
+                without.stations[k].solved().unwrap(),
+                small.stations[k].solved().unwrap(),
+            );
+            // the errors grow at the two stations of the baseline (at the third they are scaled
+            // by another chi-square, and stay within a percent)
+            let grown = s.sigma_delay / all.sigma_delay;
+            assert!((s.delay - truth[1]).abs() < 4.0 * s.sigma_delay, "{s:?}");
+            assert!(if k == 2 { (grown - 1.0).abs() < 0.03 } else { grown > 1.05 }, "{k} {grown}");
+            assert!(
+                (t.delay - s.delay).abs() < 1e-3 * s.sigma_delay && (t.sigma_phase / s.sigma_phase - 1.0).abs() < 1e-6,
+                "{t:?} {s:?}"
+            );
+        }
 
         let mut narrow = scan(&[[0.0; 3], [0.7, 0.0, 3e-13]], 30, &|_, _| 1.0, 0.5, 2);
         narrow.freq.truncate(2);

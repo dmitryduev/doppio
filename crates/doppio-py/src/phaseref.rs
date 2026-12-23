@@ -183,9 +183,11 @@ impl PhaseRef {
 /// `connect_sigma`) or the phase misses its prediction by more than `max_jump_deg` is not
 /// bridged: the visibilities in it are left out and counted. The target is never calibrated on
 /// itself. `target_channels=(first, end)` keeps those channels of the target: a spacecraft
-/// carrier.
+/// carrier. `polarization`: one product, or `"I"` for the mean of the two hands before the fit
+/// (right for hands that are aligned); `None` is Stokes I where the file has it, else its first
+/// parallel hand.
 #[pyfunction]
-#[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization="I",
+#[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization=None,
     bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0))]
 #[allow(clippy::too_many_arguments)]
 pub fn phaseref(
@@ -196,7 +198,7 @@ pub fn phaseref(
     check: Option<String>,
     reference: Option<String>,
     solint: Option<f64>,
-    polarization: &str,
+    polarization: Option<&str>,
     bands: Option<Vec<usize>>,
     scan_gap: Option<f64>,
     target_channels: Option<(usize, usize)>,
@@ -204,9 +206,13 @@ pub fn phaseref(
     connect_sigma: f64,
     max_jump_deg: f64,
 ) -> PyResult<PhaseRef> {
-    let polarization = Polarization::parse(polarization).ok_or_else(|| {
-        PyValueError::new_err(format!("polarization {polarization:?}: I, RR, LL, RL, LR, XX, YY, XY or YX"))
-    })?;
+    let polarization = polarization
+        .map(|text| {
+            Polarization::parse(text).ok_or_else(|| {
+                PyValueError::new_err(format!("polarization {text:?}: I, RR, LL, RL, LR, XX, YY, XY or YX"))
+            })
+        })
+        .transpose()?;
     let positive = |what: &str, x: f64| match x.is_finite() && x > 0.0 {
         true => Ok(x),
         false => Err(PyValueError::new_err(format!("{what} {x}: a positive number"))),

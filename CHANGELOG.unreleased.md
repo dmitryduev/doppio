@@ -36,8 +36,12 @@
   source at the time of each visibility and the frequency of each channel
   (`--target-channels` for a spacecraft carrier). It writes one calibrated UVFITS file per source
   and the table of solutions, and gives each position relative to the calibrator as assumed; the
-  check source's offset in units of its error says what the error bars are worth. Station errors
-  that differ between calibrator and target are not estimated yet. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
+  check source's offset in units of its error says what the error bars are worth. Without
+  `--polarization` one hand of a correlator's file is read, not the mean of two that are not
+  aligned; the run reports how far the phases miss their predictions between scans. Station
+  errors that differ between calibrator and target are not estimated yet. Verified on simulated
+  runs and on the public EVN observation EG069F (AM Her within 0.4 mas of its published
+  position). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - `doppio_fringe::antenna` (station phase, delay and rate of a scan from all baselines) and
   `doppio_fringe::transfer` (their connection and interpolation); `doppio_image::synth` simulates
   nodding runs (`Nodding`, `Nodded`) with clock offsets and rates, zenith delays through a
@@ -60,6 +64,14 @@
 
 ## Fixed
 
+- FITS-IDI files as the JIVE correlator writes them are read: weights as the third component of
+  the data without a `WEIGHT` column, the reference date with the array table, a primary header
+  with `GROUPS = T` and no axes (it was taken for UVFITS). `doppio fringe`, `image`, `position`
+  and `phaseref` all read through this. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
+- The baseline projections of a FITS-IDI file are station 1 minus station 2, the opposite of a
+  UVFITS file: `doppio image` and `doppio position` (not released yet) took them with the UVFITS
+  sign, which mirrors the sky of a FITS-IDI file through its phase center.
+  Found and verified on the public EVN observation EG069F against published positions. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - The position fit ends where a step no longer changes any parameter: on data almost without
   noise (single precision apart) it ran out of iterations and reported no minimum. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - A configuration that sets `[stations] catalog` beside a legacy id that sets it too is refused with a message that names the key as the file wrote it, not always `catalogue`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/69)

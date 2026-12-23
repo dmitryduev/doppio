@@ -78,11 +78,13 @@ pub fn equinox_of(frame: &str) -> Option<f64> {
     year.parse().ok().filter(|y: &f64| *y > 0.0 && y.is_finite())
 }
 
-/// Is this FITS file in the random-groups format? Reads the primary header.
+/// Is this FITS file in the random-groups format? Reads the primary header. `GROUPS = T` alone
+/// does not say so: the primary header of a FITS-IDI file has it too, with no axes and no groups.
 pub fn is_uvfits<R: Read + Seek>(r: &mut R) -> Result<bool> {
     r.seek(SeekFrom::Start(0))?;
     let primary = Header::read(&mut BufReader::new(r))?.ok_or_else(|| bad("the file is empty"))?;
-    Ok(primary.get("SIMPLE") == Some("T") && primary.get("GROUPS") == Some("T"))
+    let axes = primary.get("NAXIS").and_then(|n| n.trim().parse::<usize>().ok()).unwrap_or(0);
+    Ok(primary.get("SIMPLE") == Some("T") && primary.get("GROUPS") == Some("T") && axes > 0)
 }
 
 impl Uvfits {

@@ -27,7 +27,7 @@
 //! first, at the price of a fringe fit that has only the sensitivity of one band.
 
 use std::collections::BTreeMap;
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 use std::fs::File;
 use std::path::Path;
 
@@ -59,7 +59,9 @@ pub struct Options {
     /// Solution interval [s]: a calibrator scan longer than this is fitted in equal parts no
     /// longer than it. `None`: one solution per scan.
     pub solint: Option<f64>,
-    pub polarization: Polarization,
+    /// What to read; `None`: Stokes I where the file has it, else its first parallel hand alone
+    /// (see [`Data::notes`]). `I` of a file with two hands is their mean before the fit.
+    pub polarization: Option<Polarization>,
     /// Bands (IFs) to read, counted from 0; empty: all.
     pub bands: Vec<usize>,
     /// Seconds without data that end a scan; `None`: three integrations, 5 s or more. A change of
@@ -82,7 +84,7 @@ impl Options {
             check: None,
             reference: None,
             solint: None,
-            polarization: Polarization::I,
+            polarization: None,
             bands: Vec::new(),
             scan_gap: None,
             target_channels: None,
@@ -109,7 +111,8 @@ pub struct Data {
     /// MJD of the day the times count from.
     pub day0: i32,
     /// Per row (a baseline at a time): seconds since 0 h of `day0`, antenna numbers, source id,
-    /// baseline projection [s] with the sign of the file, integration time [s].
+    /// baseline projection [s] of station 1 minus station 2 (as a FITS-IDI file has it; the
+    /// negative of what a UVFITS file has), integration time [s].
     pub time: Vec<f64>,
     pub baseline: Vec<(i32, i32)>,
     pub source: Vec<i32>,
@@ -118,19 +121,97 @@ pub struct Data {
     /// Row-major `rows x bands x channels`, channels as stored; a weight of 0 is a flagged channel.
     pub vis: Vec<Complex<f32>>,
     pub weight: Vec<f32>,
+    /// What the reader chose where nothing was asked for, and what it cannot vouch for.
+    pub notes: Vec<String>,
+    pub warnings: Vec<String>,
 }
 
 fn find<'a>(sources: &'a [Source], name: &str, format: &str, path: &Path) -> Result<&'a Source> {
-    sources.iter().find(|s| s.name.eq_ignore_ascii_case(name)).ok_or_else(|| {
+    let mut named = sources.iter().filter(|s| s.name.eq_ignore_ascii_case(name));
+    let found = named.next().ok_or_else(|| {
         let known: Vec<&str> = sources.iter().map(|s| s.name.as_str()).collect();
         Error::Missing(format!("{format} source {name}: {} has {}", path.display(), known.join(", ")))
-    })
+    })?;
+    if let Some(other) = named.find(|s| s.id != found.id) {
+        let detail =
+            format!("two sources are named {name} (numbers {} and {}): which one is not said", found.id, other.id);
+        return Err(Error::parse(path.display().to_string(), detail));
+    }
+    Ok(found)
+}
+
+/// Do the baseline projections of a FITS-IDI file run as in the files this was verified on,
+/// station 1 minus station 2? Told from the station coordinates of the file and the rotation of
+/// the Earth (to a degree, which is enough for a sign): `None` where the file has no coordinates
+/// or the answer is not clear.
+fn projections_as_verified(idi: &Idi, vis: &Visibilities) -> Option<bool> {
+    let place =
+        |no: i32| idi.antennas.iter().find(|a| a.no == no).map(|a| a.xyz).filter(|x| x.iter().any(|c| *c != 0.0));
+    let step = (vis.rows() / 500).max(1);
+    let (mut same, mut both) = (0.0, 0.0);
+    for row in (0..vis.rows().min(vis.uvw.len())).step_by(step) {
+        let (Some(a), Some(b)) = (place(vis.baseline[row].0), place(vis.baseline[row].1)) else { continue };
+        let Some(source) = idi.sources.iter().find(|s| s.id == vis.source[row]) else { continue };
+        // Greenwich sidereal time, and the direction of the source as the Earth sees it
+        let days = vis.time[row].mjd() - 51544.5;
+        let hour_angle = (280.460_618_37 + 360.985_647_366_29 * days).to_radians() - source.ra;
+        let toward = [source.dec.cos() * hour_angle.cos(), -source.dec.cos() * hour_angle.sin(), source.dec.sin()];
+        let w: f64 = (0..3).map(|k| (a[k] - b[k]) * toward[k]).sum::<f64>() / 299_792_458.0;
+        same += w * vis.uvw[row][2];
+        both += (w * vis.uvw[row][2]).abs();
+    }
+    (both > 0.0 && same.abs() > 0.9 * both).then_some(same > 0.0)
+}
+
+/// The polarization to read of a file with the Stokes codes `stokes`, with a note and a warning
+/// where they are due. Nothing asked for: Stokes I where the file has it, else its first
+/// parallel hand alone. The two hands of a correlator's file differ in phase and delay at every
+/// station until they are aligned, and their mean is then not the visibility of a point: on a
+/// baseline whose stations differ by more than half a turn it has the opposite sign.
+fn choose(stokes: &[i32], asked: Option<Polarization>) -> (Polarization, Vec<String>, Vec<String>) {
+    let has = |code: i32| stokes.contains(&code);
+    let name = |code: i32| Polarization::Product(code).name();
+    let pair = [[-1, -2], [-5, -6]].into_iter().find(|p| has(p[0]) && has(p[1]));
+    match (asked, pair) {
+        (Some(Polarization::I), Some([a, b])) if !has(1) => {
+            let warning = format!(
+                "{} and {} are averaged before the stations are fitted: right where the two hands have the same \
+                 phase and delay at every station, which those of a correlator's file do not have until they are \
+                 aligned; polarization {} or {} takes one hand",
+                name(a),
+                name(b),
+                name(a),
+                name(b)
+            );
+            (Polarization::I, Vec::new(), vec![warning])
+        }
+        (Some(asked), _) => (asked, Vec::new(), Vec::new()),
+        (None, _) if has(1) => (Polarization::I, Vec::new(), Vec::new()),
+        (None, Some([a, b])) => {
+            let note = format!(
+                "polarization {} alone: the file has {} too, and the two are averaged only where I is asked for \
+                 (right for hands that are aligned at every station)",
+                name(a),
+                name(b)
+            );
+            (Polarization::Product(a), vec![note], Vec::new())
+        }
+        (None, None) => {
+            let first = [-1, -2, -5, -6].into_iter().find(|code| has(*code));
+            (first.map_or(Polarization::I, Polarization::Product), Vec::new(), Vec::new())
+        }
+    }
 }
 
 impl Data {
     /// Read the sources `wanted` (by name, whatever the case) of a FITS-IDI or a multi-source
     /// UVFITS file.
-    pub fn read(path: impl AsRef<Path>, polarization: Polarization, bands: &[usize], wanted: &[&str]) -> Result<Data> {
+    pub fn read(
+        path: impl AsRef<Path>,
+        polarization: Option<Polarization>,
+        bands: &[usize],
+        wanted: &[&str],
+    ) -> Result<Data> {
         let path = path.as_ref();
         let named = |e: Error| match e {
             Error::Parse { detail, .. } => Error::parse(path.display().to_string(), detail),
@@ -149,9 +230,11 @@ impl Data {
             }
             let ids = wanted.iter().map(|name| find(&uv.sources, name, "UVFITS", path).map(|s| s.id));
             let ids = ids.collect::<Result<Vec<i32>>>()?;
+            let (polarization, notes, warnings) = choose(&uv.stokes, polarization);
             let picked = products(&uv.stokes, polarization, path)?;
             let numbers = bands_of(bands, uv.bands.len(), path)?;
             let mut data = Data::empty("UVFITS", input, polarization, uv.n_chan);
+            (data.notes, data.warnings) = (notes, warnings);
             (data.antennas, data.sources) = (uv.antennas.clone(), uv.sources.clone());
             data.bands = numbers.iter().map(|b| uv.bands[*b]).collect();
             data.band_numbers = numbers.clone();
@@ -161,7 +244,7 @@ impl Data {
                 data.time.push(uv.time[row].since(Epoch::new(data.day0, 0.0)));
                 data.baseline.push(uv.baseline[row]);
                 data.source.push(uv.source[row]);
-                data.uvw.push(uv.uvw[row]);
+                data.uvw.push(uv.uvw[row].map(|x| -x));
                 data.inttim.push(uv.inttim[row]);
                 for &band in &numbers {
                     for chan in 0..uv.n_chan {
@@ -174,12 +257,15 @@ impl Data {
             let idi = Idi::read(&mut file).map_err(named)?;
             let ids = wanted.iter().map(|name| find(&idi.sources, name, "FITS-IDI", path).map(|s| s.id));
             let ids = ids.collect::<Result<Vec<i32>>>()?;
+            let (polarization, notes, warnings) = choose(&idi.stokes, polarization);
             let picked = products(&idi.stokes, polarization, path)?;
             let numbers = bands_of(bands, idi.bands.len(), path)?;
             let keep = |a: i32, b: i32, source: i32| a != b && ids.contains(&source);
             let hands = picked.iter().map(|p| idi.visibilities(&mut file, *p, keep).map_err(named));
             let hands = hands.collect::<Result<Vec<_>>>()?;
-            Data::from_idi(&idi, &hands, polarization, &numbers, input)
+            let mut data = Data::from_idi(&idi, &hands, polarization, &numbers, input)?;
+            (data.notes, data.warnings) = (notes, warnings);
+            Ok(data)
         }
     }
 
@@ -201,6 +287,8 @@ impl Data {
             inttim: Vec::new(),
             vis: Vec::new(),
             weight: Vec::new(),
+            notes: Vec::new(),
+            warnings: Vec::new(),
         }
     }
 
@@ -230,6 +318,14 @@ impl Data {
         let mut data = Data::empty("FITS-IDI", input, polarization, idi.n_chan);
         data.antennas = idi.antennas.iter().map(|a| (a.no, a.name.clone())).collect();
         data.sources = idi.sources.clone();
+        if projections_as_verified(idi, first) == Some(false) {
+            data.warnings.push(
+                "the baseline projections (UU, VV, WW) of this file run from station 1 to station 2, the opposite \
+                 of the FITS-IDI files this was verified on: they are taken as they are, and the sign of every \
+                 offset is not verified for such a file"
+                    .into(),
+            );
+        }
         data.bands = bands.iter().map(|b| idi.bands[*b]).collect();
         data.band_numbers = bands.to_vec();
         data.day0 = first.time.first().map_or(0, |t| t.day());
@@ -340,9 +436,11 @@ pub struct Calibrated {
     pub left_out: LeftOut,
     /// Integration time [s].
     pub integration: f64,
-    /// Median one-sigma error [rad] of the calibration phase of a visibility: what the noise of
-    /// the calibrator's solutions adds to every visibility of a baseline between two calibrator
-    /// scans alike. The errors of a fitted position do not know of it.
+    /// Median one-sigma error [rad] of the calibration phase of a visibility, at the middle of the
+    /// channels that were averaged: what the noise of the calibrator's solutions adds to every
+    /// visibility of a baseline between two calibrator scans alike. The two stations count as
+    /// independent, which they are not quite (both hold the noise of the reference station): an
+    /// upper estimate. The errors of a fitted position do not know of it.
     pub calibration_sigma: f64,
 }
 
@@ -410,6 +508,10 @@ pub struct PhaseRef {
     pub series: Vec<Series>,
     /// The calibrated sources: the calibrator itself, the target, the check source.
     pub sources: Vec<Calibrated>,
+    /// What was chosen where nothing was asked for.
+    pub notes: Vec<String>,
+    /// What the run cannot vouch for, apart from the warnings of each source.
+    pub warnings: Vec<String>,
 }
 
 /// Frequencies of the channels of a band in ascending order, and the stored channel of each.
@@ -487,7 +589,8 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
     let integration = data.integration();
     let mut intervals = Vec::new();
     for (start, stop) in extent.values() {
-        let parts = opt.solint.map_or(1.0, |solint| ((stop - start + integration) / solint).ceil().max(1.0));
+        // times of a file are good to milliseconds: a scan is not a part longer for them
+        let parts = opt.solint.map_or(1.0, |solint| ((stop - start + 0.99 * integration) / solint).ceil().max(1.0));
         let length = (stop - start + integration) / parts;
         for k in 0..parts as usize {
             let from = start - integration / 2.0 + length * k as f64;
@@ -625,13 +728,15 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
                 }
                 if weight > 0.0 {
                     let freq = out_bands[band].freq;
-                    // seconds to wavelengths, and the sign of `doppio_image`
-                    let uvw = data.uvw[row].map(|x| -x * freq);
+                    let away = TAU * (freq - reference_frequency[band]);
+                    let sigma = |v: &doppio_fringe::transfer::Value| v.sigma_phase.hypot(away * v.sigma_delay);
+                    // seconds to wavelengths
+                    let uvw = data.uvw[row].map(|x| x * freq);
                     let numbers = (data.baseline[row].0 as u16, data.baseline[row].1 as u16);
                     set.push(uvw, sum / weight, weight, data.time[row], numbers, band as u16);
                     scans.push(scan[row]);
                     seen.extend([pair.0, pair.1]);
-                    sigmas.push(first.sigma_phase.hypot(second.sigma_phase));
+                    sigmas.push(sigma(&first).hypot(sigma(&second)));
                 } else {
                     left_out.flagged += 1;
                 }
@@ -693,7 +798,7 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             calibration_sigma: sigmas.get(sigmas.len() / 2).copied().unwrap_or(0.0),
         });
     }
-    Ok(PhaseRef {
+    let mut result = PhaseRef {
         format: data.format,
         input: data.input.clone(),
         options: opt.clone(),
@@ -712,7 +817,20 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         failed,
         series,
         sources,
-    })
+        notes: data.notes.clone(),
+        warnings: data.warnings.clone(),
+    };
+    if let Some((rms, ratio)) = result.misses()
+        && opt.connect.sigmas * rms >= PI
+    {
+        result.warnings.push(format!(
+            "between its scans the calibrator's phases miss what the rates predict by {:.0} deg rms, {ratio:.1} times \
+             the errors of the fits: those do not hold what happens between scans, and the number of turns across \
+             a gap is not certain, bridged or not; a shorter cycle would tell",
+            rms.to_degrees()
+        ));
+    }
+    Ok(result)
 }
 
 /// Read a file and calibrate it: [`Data::read`], then [`calibrate`].
@@ -792,6 +910,20 @@ impl PhaseRef {
             c.jumps += series.count(Link::Jump);
         }
         c
+    }
+
+    /// How far the phases miss what the rates predict across the gaps whose prediction the fits'
+    /// errors call certain (bridged, or a jump): the rms of the misses [rad], and of the misses
+    /// over their expected errors. The errors of the fits hold the noise of the scans; what the
+    /// atmosphere does between scans is in the misses alone. `None` without such gaps.
+    pub fn misses(&self) -> Option<(f64, f64)> {
+        let n_band = self.bands.len();
+        let others = self.series.iter().enumerate().filter(|(k, _)| k / n_band != self.reference);
+        let gaps = others.flat_map(|(_, s)| &s.gaps).filter(|g| g.link != Link::NotUnique && g.sigma > 0.0);
+        let (n, miss, scaled) = gaps.fold((0.0, 0.0, 0.0), |(n, miss, scaled), g| {
+            (n + 1.0, miss + g.remainder * g.remainder, scaled + (g.remainder / g.sigma).powi(2))
+        });
+        (n > 0.0).then(|| ((miss / n).sqrt(), (scaled / n).sqrt()))
     }
 
     /// Station solutions (the reference station apart) that are solved, weak and absent.
@@ -950,8 +1082,12 @@ impl PhaseRef {
                 "jumps": connection.jumps,
                 "sigmas": self.options.connect.sigmas,
                 "max_jump_deg": self.options.connect.max_jump.to_degrees(),
+                "miss_rms_deg": self.misses().map(|m| m.0.to_degrees()),
+                "miss_over_sigma_rms": self.misses().map(|m| m.1),
             },
             "sources": self.sources.iter().map(source).collect::<Vec<_>>(),
+            "notes": self.notes,
+            "warnings": self.warnings,
             "not_removed": "station errors that differ between the calibrator and the source (troposphere and \
                             ionosphere through the difference in elevation and direction), and the calibrator's \
                             position and structure; the check source shows their size",
@@ -1004,9 +1140,30 @@ pub fn synthetic_idi(run: &Nodded, stations: &[&str], start: Epoch<Utc>) -> (Idi
         source: run.source.iter().map(|s| *s as i32 + 1).collect(),
         inttim: vec![run.integration as f32; run.rows()],
         // the file counts station 2 minus station 1
-        uvw: run.uvw.iter().map(|uvw| uvw.map(|x| -x)).collect(),
+        uvw: run.uvw.clone(),
         weight: vec![weight; run.rows() * n_band],
         data: run.vis.iter().map(|v| [v.re as f32, v.im as f32]).collect(),
     };
     (idi, vis)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A correlator's file has both hands, not aligned: one is read where nothing is asked for,
+    /// and their mean, where it is asked for, comes with a warning.
+    #[test]
+    fn one_hand_is_read_where_nothing_is_asked_for() {
+        let (chosen, notes, warnings) = choose(&[-1, -2, -3, -4], None);
+        assert!(chosen == Polarization::Product(-1) && notes[0].contains("RR alone") && warnings.is_empty());
+        let (chosen, notes, warnings) = choose(&[-1, -2], Some(Polarization::I));
+        assert!(chosen == Polarization::I && notes.is_empty() && warnings[0].contains("RR and LL are averaged"));
+        // what is asked for is read; Stokes I of a file is I; the only hand is that hand
+        assert_eq!(choose(&[-1, -2], Some(Polarization::Product(-2))), (Polarization::Product(-2), vec![], vec![]));
+        assert_eq!(choose(&[1], None), (Polarization::I, vec![], vec![]));
+        assert_eq!(choose(&[1], Some(Polarization::I)), (Polarization::I, vec![], vec![]));
+        assert_eq!(choose(&[-2], None), (Polarization::Product(-2), vec![], vec![]));
+        assert_eq!(choose(&[-6, -5], None).0, Polarization::Product(-5));
+    }
 }

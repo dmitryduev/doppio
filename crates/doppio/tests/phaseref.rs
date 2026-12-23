@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use doppio::doppio_core::{Epoch, Utc, Vec3};
 use doppio::doppio_fringe::antenna::Outcome;
-use doppio::doppio_image::synth::{Array, Nodded, Nodding, SIDEREAL_RATE, StationErrors, troposphere_mapping};
+use doppio::doppio_image::synth::{Array, Nodded, Nodding, SIDEREAL_RATE, StationErrors, Walk, troposphere_mapping};
 use doppio::doppio_image::{Complex, ImageOptions, MAS};
 use doppio::doppio_io::idi;
 use doppio::fringe::InputFile;
@@ -153,7 +153,9 @@ fn common_errors_are_removed_and_the_errors_are_the_scatter() {
     let calibrator = fit(&result, Role::Calibrator, 0);
     assert!(calibrator.offset[0].hypot(calibrator.offset[1]) < 0.003 * MAS && (calibrator.flux - 2.0).abs() < 0.01);
 
-    // 300 realizations: (fitted - true) / sigma, east and north
+    // 300 realizations: (fitted - true) / sigma, east and north. The sigma is of the fit to the
+    // source's own visibilities; the noise of the calibration is not in it, and with a calibrator
+    // of 2 Jy against 0.2 Jy of noise it does not have to be
     let trials = 300;
     let errors: Vec<[f64; 4]> = (1..=trials)
         .into_par_iter()
@@ -337,10 +339,49 @@ fn a_cycle_too_long_for_the_rate_error_is_refused() {
     // the check source is bracketed by calibrator scans 220 s apart and is calibrated
     let check = result.source(Role::Check).unwrap();
     assert_eq!((check.vis.len(), check.left_out.uncalibrated()), (3 * 12 * 10 * 2, 0));
-    // told to take one sigma for enough, the long gaps are bridged too
+    // told to take one sigma for enough, more of the long gaps are bridged (right or not: the
+    // three sigma are there for that)
     let bold = Options { connect: phaseref::ConnectOptions { sigmas: 1.0, ..Default::default() }, ..options() };
     let bridged = phaseref::calibrate(&data(&run), &bold).unwrap().connection();
     assert!(bridged.not_unique < 24 && bridged.connected > 24, "{bridged:?}");
+}
+
+/// The errors of the fits hold the noise of the scans, not what the atmosphere does between them:
+/// that is in how far the phases miss their predictions across the gaps. With clocks alone the
+/// misses are what the errors say; under a troposphere that wanders they are many times that, and
+/// where they reach a third of a turn in the rule's three sigma the run says that the turns are
+/// not safe.
+#[test]
+fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
+    let mut calm = array().nod(&plan());
+    calm.corrupt(&clocks());
+    calm.add_noise(0.2, 1);
+    let result = phaseref::calibrate(&data(&calm), &options()).unwrap();
+    let (rms, ratio) = result.misses().unwrap();
+    println!("clocks alone: misses of {:.1} deg rms, {ratio:.2} times their errors", rms.to_degrees());
+    assert!((0.8..1.25).contains(&ratio) && rms.to_degrees() < 15.0 && result.warnings.is_empty());
+
+    for (wander, warned) in [(20e-12, false), (120e-12, true)] {
+        let mut wet = array().nod(&plan());
+        let walk = Walk::new(STATIONS.len(), 2.5 * 3600.0, 30.0, wander / 60.0, 17);
+        wet.corrupt(&StationErrors { wander: Some(walk), ..clocks() });
+        wet.add_noise(0.2, 1);
+        let result = phaseref::calibrate(&data(&wet), &options()).unwrap();
+        let (rms, ratio) = result.misses().unwrap();
+        let c = result.connection();
+        println!(
+            "a zenith delay that wanders {:.0} ps in an hour: misses of {:.1} deg rms, {ratio:.1} times their errors; \
+             {} of {} gaps bridged, {} jumps",
+            wander * 1e12,
+            rms.to_degrees(),
+            c.connected,
+            c.gaps,
+            c.jumps
+        );
+        assert!(ratio > 3.0, "{ratio}");
+        assert_eq!(result.warnings.iter().any(|w| w.contains("miss what the rates predict")), warned, "{rms}");
+        assert_eq!(result.report()["warnings"].as_array().unwrap().len(), usize::from(warned));
+    }
 }
 
 /// A spacecraft carrier is a line in one channel, not at the middle of its band: the solution is
@@ -403,7 +444,8 @@ fn signs_tie_to_the_delay_model() {
             let simulated = run.uvw[row][k] * 299_792_458.0;
             assert!((simulated + expected).abs() < 1e-6, "row {row}: {simulated} and {expected}");
         }
-        // the geometric delay of station 2 minus station 1 is -w / c of the model: +w of the simulator
+        // (so the geometric delay of station 2 minus station 1, -w / c of the model, is +w of the
+        // simulator); and the elevations the errors are mapped with are those of the array
         let elevations = [a, b]
             .map(|s| array.elevation(s, source.ra, source.dec, plan.sidereal_time + SIDEREAL_RATE * run.time[row]));
         assert!(
@@ -466,6 +508,64 @@ fn slips_and_dead_stations_are_flagged() {
     assert_eq!(jumps, 2);
 }
 
+/// The two hands of a correlator's file have their own phase at every station until they are
+/// aligned. Each hand alone is calibrated; their mean is not the visibility of a point, and the
+/// calibrated target loses flux on the baselines where the hands are more than a quarter turn
+/// apart. So one hand is read where nothing is asked for, and the mean only where it is.
+#[test]
+fn hands_that_are_not_aligned_are_not_averaged() {
+    let mut run = array().nod(&Nodding { cycles: 8, ..plan() });
+    run.corrupt(&clocks());
+    run.add_noise(0.2, 3);
+    let (mut tables, rr) = phaseref::synthetic_idi(&run, &STATIONS, start());
+    // LL: the same sky, every station with its own phase against RR
+    let turned = [0.0, 2.0, 4.0, 1.0, 3.0];
+    let mut ll = rr.clone();
+    ll.stokes = -2;
+    let per_row = ll.n_band * ll.n_chan;
+    for (row, (a, b)) in ll.baseline.clone().into_iter().enumerate() {
+        let turn = Complex::from_polar(1.0, turned[b as usize - 1] - turned[a as usize - 1]);
+        for c in &mut ll.data[row * per_row..(row + 1) * per_row] {
+            let v = Complex::new(f64::from(c[0]), f64::from(c[1])) * turn;
+            *c = [v.re as f32, v.im as f32];
+        }
+    }
+    tables.stokes = vec![-1, -2];
+    let input = InputFile { path: "memory".into(), sha256: String::new() };
+    let truth = plan().sources[1].offset;
+    let mut fluxes = Vec::new();
+    for (hands, polarization) in [
+        (vec![rr.clone()], Polarization::Product(-1)),
+        (vec![ll.clone()], Polarization::Product(-2)),
+        (vec![rr, ll], Polarization::I),
+    ] {
+        let data = Data::from_idi(&tables, &hands, polarization, &[0, 1], input.clone()).unwrap();
+        let result = phaseref::calibrate(&data, &options()).unwrap();
+        let target = result.source(Role::Target).unwrap();
+        let fit = image::fit_position(&target.vis, &ImageOptions::default(), &FitOptions::default());
+        match fit {
+            Ok(fit) => {
+                let off = [0, 1].map(|k| (fit.offset[k] - truth[k]) / fit.fisher.sigma[k]);
+                println!(
+                    "{}: flux {:.3} Jy, off by {:+.1} and {:+.1} sigma, {:?}",
+                    polarization.name(),
+                    fit.flux,
+                    off[0],
+                    off[1],
+                    result.outcomes()
+                );
+                fluxes.push((fit.flux, off[0].hypot(off[1])));
+            }
+            Err(e) => {
+                println!("{}: {e}", polarization.name());
+                fluxes.push((0.0, f64::INFINITY));
+            }
+        }
+    }
+    assert!(fluxes[..2].iter().all(|(flux, off)| (flux - 0.2).abs() < 0.01 && *off < 4.0), "{fluxes:?}");
+    assert!(fluxes[2].0 < 0.15, "{fluxes:?}");
+}
+
 /// From a file and to files: a FITS-IDI file and a multi-source UVFITS file of the same run give
 /// the same calibration, and the target comes back from its UVFITS file with its calibrator.
 #[test]
@@ -479,8 +579,19 @@ fn files_in_and_out() {
     std::fs::write(&path, idi::write(&tables, &vis)).unwrap();
     let result = phaseref::phaseref(&path, &options()).unwrap();
     let memory = phaseref::calibrate(&data(&run), &options()).unwrap();
-    assert_eq!((result.format, result.polarization), ("FITS-IDI", Polarization::I));
+    assert_eq!((result.format, result.polarization), ("FITS-IDI", Polarization::Product(-1)));
     assert_eq!(result.input.sha256.len(), 64);
+    // the same solutions: delays to a hundredth of their errors (the file is single precision)
+    let delays = |r: &PhaseRef| -> Vec<(f64, f64)> {
+        r.solutions.iter().filter_map(|s| s.outcome.solved().map(|x| (x.delay, x.sigma_delay))).collect()
+    };
+    let same = |a: &PhaseRef, b: &PhaseRef, within: f64| {
+        let (a, b) = (delays(a), delays(b));
+        let worst = a.iter().zip(&b).map(|(a, b)| (a.0 - b.0).abs() / a.1).fold(0.0, f64::max);
+        println!("{} and {} solutions, worst difference of delays {worst:.2e} sigma", a.len(), b.len());
+        a.len() == b.len() && a.len() > 50 && worst < within
+    };
+    assert!(same(&result, &memory, 0.01));
     let (from_file, from_memory) = (fit(&result, Role::Target, 0), fit(&memory, Role::Target, 0));
     assert!(
         (from_file.offset[0] - from_memory.offset[0]).hypot(from_file.offset[1] - from_memory.offset[1]) < 1e-6 * MAS
@@ -517,14 +628,15 @@ fn files_in_and_out() {
     multi.sources = tables.sources.clone();
     multi.calibrator = None;
     (multi.time, multi.baseline, multi.uvw, multi.inttim) =
-        (vis.time.clone(), vis.baseline.clone(), vis.uvw.clone(), vis.inttim.clone());
+        (vis.time.clone(), vis.baseline.clone(), vis.uvw.iter().map(|u| u.map(|x| -x)).collect(), vis.inttim.clone());
     multi.source = vis.source.clone();
     multi.data = vis.data.iter().map(|c| [c[0], c[1], 4.0]).collect();
     let uv_path = scratch.0.join("run.uvf");
     std::fs::write(&uv_path, doppio::doppio_io::uvfits::write(&multi)).unwrap();
     let from_uvfits =
-        phaseref::phaseref(&uv_path, &Options { polarization: Polarization::Product(-1), ..options() }).unwrap();
+        phaseref::phaseref(&uv_path, &Options { polarization: Some(Polarization::Product(-1)), ..options() }).unwrap();
     assert_eq!((from_uvfits.format, from_uvfits.outcomes()), ("UVFITS", result.outcomes()));
+    assert!(same(&from_uvfits, &result, 0.01));
     let uv_fit = fit(&from_uvfits, Role::Target, 0);
     // times of day are single precision in UVFITS: the solutions are interpolated to slightly other times
     assert!((uv_fit.offset[0] - from_file.offset[0]).hypot(uv_fit.offset[1] - from_file.offset[1]) < 2e-3 * MAS);
@@ -535,7 +647,13 @@ fn files_in_and_out() {
     assert_eq!((halves.reference, halves.intervals.len()), (1, 34));
     assert!((halves.intervals[0].stop - halves.intervals[0].start - 20.0).abs() < 1e-6);
     let fit_halves = fit(&halves, Role::Target, 0);
-    assert!((fit_halves.offset[0] - from_file.offset[0]).abs() < 3.0 * from_file.fisher.sigma[0]);
+    for k in 0..2 {
+        assert!((fit_halves.offset[k] - from_file.offset[k]).abs() < 3.0 * from_file.fisher.sigma[k], "{k}");
+    }
+    // a solution interval the scans of a minute are three of: not four for the rounding of the
+    // times of a UVFITS file, which make such a scan 0.1 ms longer
+    let whole = phaseref::phaseref(&uv_path, &Options { solint: Some(20.0), ..options() }).unwrap();
+    assert_eq!(whole.intervals.len(), 3 * 17);
 
     // what cannot be done says so
     use doppio::doppio_core::Error;
@@ -546,7 +664,7 @@ fn files_in_and_out() {
         matches!(fails(Options { reference: Some("XX".into()), ..options() }), Error::Missing(m) if m.contains("MK, LA"))
     );
     assert!(matches!(fails(Options { bands: vec![2], ..options() }), Error::Parse { .. }));
-    assert!(matches!(fails(Options { polarization: Polarization::Product(-2), ..options() }), Error::Missing(_)));
+    assert!(matches!(fails(Options { polarization: Some(Polarization::Product(-2)), ..options() }), Error::Missing(_)));
     assert!(
         matches!(phaseref::phaseref(&out, &options()), Err(Error::Parse { detail, .. }) if detail.contains("one source"))
     );

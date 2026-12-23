@@ -379,10 +379,10 @@ baseline.
 
 ## Phase referencing
 
-`doppio phaseref` is checked on simulated runs only (`crates/doppio/tests/phaseref.rs`; the
-simulator is `doppio_image::synth`, its files are written by `doppio::phaseref::synthetic_idi`).
-No public phase-referenced data set with a published position has been run through it. The
-run of the tests: five stations (near the VLBA's Mauna Kea, Los Alamos, St. Croix, Brewster and
+`doppio phaseref` is checked on simulated runs (`crates/doppio/tests/phaseref.rs`; the simulator
+is `doppio_image::synth`, its files are written by `doppio::phaseref::synthetic_idi`) and on one
+public observation with published positions ([below](#a-public-observation-eg069f)). The run of
+the tests: five stations (near the VLBA's Mauna Kea, Los Alamos, St. Croix, Brewster and
 Fort Davis) nod for 2.9 hours at 8.4 GHz between a 2 Jy calibrator (60 s every 220 s), a 0.2 Jy
 target 2 deg north of it and a 0.2 Jy check source 1.7 deg to its south-east, two bands
 of 16 MHz in 1 MHz channels, 0.5 Jy of noise per channel and 10 s.
@@ -447,8 +447,58 @@ of 16 MHz in 1 MHz channels, 0.5 Jy of noise per channel and 10 s.
   errors of phase, delay and rate are their scatter (0.9 to 1.1); a station without fringes is
   flagged, not guessed.
 
-Not verified: real data (amplitudes and weights of a real correlator, flags, sources with
-structure, a real atmosphere), near-field targets, more than one calibrator.
+### A public observation: EG069F
+
+EVN experiment EG069F (e-EVN, 5 GHz, 3 December 2013, correlated at JIVE with SFXC): eight
+stations nod for 2.5 hours between the calibrator J1818+5017 (1.5 of every 5 minutes), the weak
+star AM Her 0.56 deg away and, every fifth cycle, the check source J1809+5007 at 1.49 deg. The
+file is `eg069f_1_1.IDI` of the [EVN archive](https://doi.org/10.48717/4796-nx26) (944 MB, kept
+outside the repository): 8 bands of 16 MHz in 32 channels, RR and LL, 2 s. Gawroński et al.
+(2018) publish the positions of both sources at this epoch, 46 + 29 mas and 13 + 14 mas from
+the coordinates the file was correlated at.
+
+```
+$ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007
+solutions     reference EF; 30 intervals (one per scan) x 8 bands: 1558 station solutions, 114 not detected, 8 without data
+connection    1502 of 1504 gaps between solutions bridged with the rates; NOT BRIDGED: 0 where the number of turns is not certain, 2 phase jumps
+              the phases miss the predictions by 21.2 deg rms, 2.7 times the errors of the fits
+```
+
+| | offset east [mas] | offset north [mas] | minus published, east | north |
+|---|---:|---:|---:|---:|
+| AM Her, published (formal errors) | -45.97 +- 0.24 | +28.66 +- 0.20 | | |
+| AM Her, RR (the default) | -45.94 +- 0.50 | +28.37 +- 0.31 | -0.10 | -0.43 |
+| AM Her, `--polarization LL` | -45.49 +- 0.51 | +28.62 +- 0.45 | +0.36 | -0.18 |
+| J1809+5007, published (formal errors) | -12.80 +- 0.02 | +14.41 +- 0.02 | | |
+| J1809+5007, RR | -12.41 +- 0.07 | +13.96 +- 0.08 | +0.26 | -0.59 |
+| J1809+5007, LL | -12.40 +- 0.06 | +14.08 +- 0.09 | +0.27 | -0.47 |
+
+Offsets are from the phase centers of the file; ours with the bootstrap error. The paper moved
+its positions by -0.13 and -0.14 mas for a newer position of the calibrator than the one the
+file was correlated with; the differences in the last two columns have that taken out. The run
+takes 5 s.
+
+- **The target is recovered within its error**: 46 mas and 29 mas to 0.1 to 0.4 mas, in both
+  hands, against errors of 0.3 to 0.5 mas (ours) and 0.2 mas (published). The star is 0.3 mJy
+  and nothing was known of where it is.
+- **The check source is not**: 0.3 mas east and 0.5 mas north of the published position in both
+  hands, 4 to 7 of its own errors, at 1.5 deg from the calibrator and 5 GHz. That is the size
+  of what phase referencing leaves in (the ionosphere and troposphere between the two
+  directions; the calibrator's structure, which the paper modeled and this takes for a point;
+  the paper's own systematic errors, which its formal errors leave out), and the two hands
+  agree on it to 0.1 mas: it is not noise. The misses of the connection (2.7 times the errors
+  of the fits) say the same of the atmosphere between scans.
+- **What the file taught the reader**, all fixed and tested: its primary header is that of
+  random groups without groups (it was taken for UVFITS); the weights are the third component of
+  the data, not a `WEIGHT` column; the reference date stands with the array table; and its
+  baseline projections are station 1 minus station 2, the opposite of UVFITS files and of what
+  was assumed for FITS-IDI until now, so that both sources first came out mirrored through
+  their phase centers. `doppio phaseref` now checks the direction of the projections of every
+  FITS-IDI file against its station coordinates and warns when it is the other one.
+
+Not verified: a DiFX file (the same checks apply to it, and a check source with a catalog
+position shows a mirrored sky at once); amplitude calibration, flag tables, sources with
+structure, near-field targets; a second public data set.
 
 ## JUICE, August 2024
 

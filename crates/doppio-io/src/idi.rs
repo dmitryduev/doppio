@@ -361,6 +361,9 @@ struct UvTable {
     /// Floats between successive elements along the complex, Stokes, channel and band axes of `FLUX`.
     strides: [usize; 4],
     scale: f32,
+    /// Without a `WEIGHT` column: whether the weights are the third complex component of `FLUX`
+    /// (as the JIVE correlator writes them); else every visibility weighs 1.
+    weight_in_flux: bool,
 }
 
 impl Idi {
@@ -411,8 +414,14 @@ impl Idi {
         let stk1 = h.float("STK_1")? as i32;
         // codes run downward from STK_1 for circular and linear feeds, upward for I, Q, U, V
         let stokes = (0..n_stokes as i32).map(|i| if stk1 < 0 { stk1 - i } else { stk1 + i }).collect();
-        let date = h.text("RDATE")?;
-        let mut ymd = date.splitn(3, '-').map(|p| p.trim().parse::<u32>().ok());
+        // the reference date: of the data table, of any table (the JIVE correlator states it with
+        // the array), or the date of the observation
+        let date = h
+            .get("RDATE")
+            .or_else(|| tables.iter().find_map(|t| t.header.get("RDATE")))
+            .or_else(|| h.get("DATE-OBS"))
+            .ok_or_else(|| bad("no RDATE in a header"))?;
+        let mut ymd = date.get(..10).unwrap_or(date).splitn(3, '-').map(|p| p.trim().parse::<u32>().ok());
         let rdate = match (ymd.next().flatten(), ymd.next().flatten(), ymd.next().flatten()) {
             (Some(y), Some(m @ 1..=12), Some(d @ 1..=31)) => Epoch::from_ymd(y as i32, m, d, 0.0),
             _ => return Err(bad(format!("RDATE = {date}: YYYY-MM-DD expected"))),
@@ -536,7 +545,7 @@ impl Idi {
             if (h.count("NO_STKD")?, h.count("NO_BAND")?, h.count("NO_CHAN")?) != (n_stokes, n_band, n_chan) {
                 return Err(bad("UV_DATA tables of different shapes"));
             }
-            let (mut strides, mut stride) = ([0usize; 4], 1usize);
+            let (mut strides, mut stride, mut complex) = ([0usize; 4], 1usize, 2);
             for i in 1..=h.count("MAXIS")? {
                 let n = h.count(&format!("MAXIS{i}"))?;
                 let (axis, expect) = match h.text(&format!("CTYPE{i}"))? {
@@ -552,6 +561,9 @@ impl Idi {
                 if axis < 4 {
                     strides[axis] = stride;
                 }
+                if axis == 0 {
+                    complex = n;
+                }
                 stride = stride.checked_mul(n).ok_or_else(|| bad("MAXIS overflow"))?;
             }
             if strides.contains(&0) {
@@ -561,8 +573,9 @@ impl Idi {
             if flux.kind != 'E' || flux.repeat != stride {
                 return Err(bad(format!("UV_DATA: FLUX is {}{}, {stride}E expected", flux.repeat, flux.kind)));
             }
-            let weight = t.column("WEIGHT")?;
-            if weight.kind != 'E' || weight.repeat != n_stokes * n_band {
+            if let Some(weight) = t.find("WEIGHT")
+                && (weight.kind != 'E' || weight.repeat != n_stokes * n_band)
+            {
                 return Err(bad(format!("UV_DATA: WEIGHT is {}{}", weight.repeat, weight.kind)));
             }
             for name in ["DATE", "TIME", "BASELINE", "INTTIM"] {
@@ -570,7 +583,8 @@ impl Idi {
             }
             t.numbers("SOURCE", 1).or_else(|_| t.numbers("SOURCE_ID", 1))?;
             let scale = h.get("VIS_SCAL").map_or(Ok(1.0), |_| h.float("VIS_SCAL"))? as f32;
-            uv.push(UvTable { table: t.clone(), strides, scale });
+            let weight_in_flux = t.find("WEIGHT").is_none() && complex == 3;
+            uv.push(UvTable { table: t.clone(), strides, scale, weight_in_flux });
         }
         Ok(Idi {
             correlator: primary.get("CORRELAT").unwrap_or("").to_string(),
@@ -626,7 +640,7 @@ impl Idi {
             let t = &uv.table;
             let (date, time, baseline) = (t.column("DATE")?, t.column("TIME")?, t.column("BASELINE")?);
             let source = t.column("SOURCE").or_else(|_| t.column("SOURCE_ID"))?;
-            let (inttim, weight, flux) = (t.column("INTTIM")?, t.column("WEIGHT")?, t.column("FLUX")?);
+            let (inttim, weight, flux) = (t.column("INTTIM")?, t.find("WEIGHT"), t.column("FLUX")?);
             let uvw = uvw_of(t).filter(|_| with_uvw);
             let [s_complex, s_stokes, s_chan, s_band] = uv.strides;
             let float = |row: &[u8], at: usize| f32::from_be_bytes(row[at..at + 4].try_into().unwrap());
@@ -649,14 +663,25 @@ impl Idi {
                     out.uvw.push([0, 1, 2].map(|k| columns[k].num(&row, 0)));
                 }
                 for band in 0..n_band {
-                    out.weight.push(float(&row, weight.offset + 4 * (band * n_stokes + stokes)));
                     let first = s_band * band + s_stokes * stokes;
+                    // weights in the matrix: those of the channels that have one, and their mean
+                    let (mut sum, mut filled) = (0.0f32, 0u32);
                     for chan in 0..n_chan {
                         let at = flux.offset + 4 * (first + s_chan * chan);
                         let (re, im) = (uv.scale * float(&row, at), uv.scale * float(&row, at + 4 * s_complex));
+                        let own = if uv.weight_in_flux { float(&row, at + 8 * s_complex) } else { 1.0 };
                         // blanked data must not reach a Fourier transform
-                        out.data.push(if re.is_finite() && im.is_finite() { [re, im] } else { [0.0, 0.0] });
+                        let good = re.is_finite() && im.is_finite() && own > 0.0 && own.is_finite();
+                        out.data.push(if good { [re, im] } else { [0.0, 0.0] });
+                        if good {
+                            (sum, filled) = (sum + own, filled + 1);
+                        }
                     }
+                    out.weight.push(match weight {
+                        Some(weight) => float(&row, weight.offset + 4 * (band * n_stokes + stokes)),
+                        None if filled > 0 => sum / filled as f32,
+                        None => 0.0,
+                    });
                 }
             }
         }
@@ -721,9 +746,18 @@ pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
     let num = |x: f64| format!("{x:.16E}");
     let text = |s: &str, n: usize| format!("{s:<n$.n$}").into_bytes();
     let mut out = Vec::new();
-    let mut primary: Vec<(String, String)> = [("SIMPLE", "T"), ("BITPIX", "8"), ("NAXIS", "0"), ("EXTEND", "T")]
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .to_vec();
+    // the primary header of the FITS-IDI convention: random groups, none of them
+    let mut primary: Vec<(String, String)> = [
+        ("SIMPLE", "T"),
+        ("BITPIX", "8"),
+        ("NAXIS", "0"),
+        ("EXTEND", "T"),
+        ("GROUPS", "T"),
+        ("GCOUNT", "0"),
+        ("PCOUNT", "0"),
+    ]
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .to_vec();
     if !idi.correlator.is_empty() {
         primary.push(("CORRELAT".into(), format!("'{}'", idi.correlator)));
     }
@@ -1012,6 +1046,56 @@ mod tests {
         assert_eq!(v.spectrum(0, 0)[1], [2.0 * 201.0, 2.0 * 1201.0]);
         assert_eq!(v.spectrum(0, 1)[2], [2.0 * 212.0, 2.0 * 1212.0]);
         assert_eq!(v.spectrum(0, 1)[3], [0.0, 0.0]);
+
+        // as the JIVE correlator writes it: no WEIGHT column, the weights the third complex
+        // component; no RDATE with the data (the array table has it)
+        let mut jive = whole[..uv_at].to_vec();
+        let mut row = Vec::new();
+        row.extend(2_459_277.5f64.to_be_bytes());
+        row.extend(0.25f64.to_be_bytes());
+        row.extend((2 * 256 + 3i32).to_be_bytes());
+        row.extend(7i32.to_be_bytes());
+        row.extend(1.5f32.to_be_bytes());
+        // COMPLEX (re, im, weight) fastest, then STOKES, FREQ, BAND
+        for band in 0..n_band {
+            for chan in 0..n_chan {
+                for stokes in 0..n_stokes {
+                    let weight = if (band, chan) == (1, 0) { 0.0 } else { 0.5 + chan as f32 / 10.0 };
+                    for v in [(100 * stokes + 10 * band + chan) as f32, 7.0, weight] {
+                        row.extend(v.to_be_bytes());
+                    }
+                }
+            }
+        }
+        let mut keys: Vec<(String, String)> =
+            keys.into_iter().filter(|(k, _)| k != "RDATE" && k != "VIS_SCAL").collect();
+        keys.retain(|(k, _)| !k.starts_with("MAXIS") && !k.starts_with("CTYPE"));
+        keys.push(("MAXIS".into(), "4".into()));
+        keys.push(("DATE-OBS".into(), "'1999-01-01'".into()));
+        for (i, (name, n)) in [("COMPLEX", 3), ("STOKES", 4), ("FREQ", 4), ("BAND", 2)].iter().enumerate() {
+            keys.push((format!("MAXIS{}", i + 1), n.to_string()));
+            keys.push((format!("CTYPE{}", i + 1), format!("'{name}'")));
+        }
+        let columns = [
+            ("DATE", "1D"),
+            ("TIME", "1D"),
+            ("BASELINE", "1J"),
+            ("SOURCE_ID", "1J"),
+            ("INTTIM", "1E"),
+            ("FLUX", "96E"),
+        ]
+        .map(|(n, f)| (n, f.to_string()));
+        put_table(&mut jive, "UV_DATA", &keys, &columns, &row);
+        let mut file = Cursor::new(jive);
+        let idi = Idi::read(&mut file).unwrap();
+        assert_eq!(idi.rdate, sample().0.rdate);
+        let v = idi.visibilities(&mut file, 1, |_, _, _| true).unwrap();
+        // the weight of a band: the mean over its channels with one; a channel without is zeros
+        assert!((v.weight[0] - 0.65).abs() < 1e-6 && (v.weight[1] - 0.7).abs() < 1e-6, "{:?}", v.weight);
+        assert_eq!(
+            (v.spectrum(0, 0)[2], v.spectrum(0, 1)[0], v.spectrum(0, 1)[1]),
+            ([102.0, 7.0], [0.0, 0.0], [111.0, 7.0])
+        );
     }
 
     #[test]

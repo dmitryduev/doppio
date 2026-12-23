@@ -628,7 +628,7 @@ fn phaseref_calibrates_a_target_on_its_calibrator() {
 
     let run = expect(0, &cat(&[&["phaseref", file], &sources, &["-o", path(&dir)]]));
     for line in [
-        "data          FITS-IDI, I, 5 stations, 2 bands of 16 channels, 8.4000 to 8.4660 GHz",
+        "data          FITS-IDI, RR, 5 stations, 2 bands of 16 channels, 8.4000 to 8.4660 GHz",
         "calibrator    CAL  10h00m00.0000000s 30d00'00.000000\" (J2000), taken for a point at these coordinates",
         "solutions     reference MK; 17 intervals (one per scan) x 2 bands: 136 station solutions, 0 not detected",
         "connection    128 of 128 gaps between solutions bridged with the rates\n",
@@ -637,7 +637,7 @@ fn phaseref_calibrates_a_target_on_its_calibrator() {
         "offset east   +0.8",
         "offset north  -0.",
         "check         CHECK  10h04m00.0000000s 28d30'00.000000\" (J2000)",
-        "verdict       its offset is known to be zero: ",
+        "verdict       from its phase center: ",
         "relative to   the calibrator CAL as assumed above",
     ] {
         assert!(run.out.contains(line), "no {line:?} in\n{}", run.out);

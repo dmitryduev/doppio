@@ -661,7 +661,11 @@ run.write("target.uvf"); run.write_solutions("solutions.json")
 ```
 
 `reference`, `solint`, `polarization`, `bands`, `scan_gap`, `target_channels=(first, end)`,
-`detection`, `connect_sigma` and `max_jump_deg` are the options of the command. A source is named
+`detection`, `connect_sigma` and `max_jump_deg` are the options of the command; without
+`polarization` one hand of a correlator's file is read, not the mean of two that are not aligned.
+`run.summary["notes"]` and `["warnings"]` say what was chosen and what the run cannot vouch for
+(hands averaged before the fit, phases that miss their predictions between scans, baseline
+projections of the other direction). A source is named
 by its role (`"target"`, `"check"`, `"calibrator"`) or its name. A source or station the file
 lacks raises `doppio.MissingError`; a file of one source, a channel range outside the band and
 the calibrator named as its own target are `ValueError`. The position errors are statistical:

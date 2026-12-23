@@ -366,7 +366,7 @@ offset north  -0.4959 mas  +- 0.0067 (Fisher), 0.0057 (bootstrap)
 check         CHECK  10h04m00.0000000s 28d30'00.000000" (J2000)
 offset east   -0.0029 mas  +- 0.0026 (Fisher), 0.0022 (bootstrap)
 offset north  +0.0112 mas  +- 0.0066 (Fisher), 0.0064 (bootstrap)
-verdict       its offset is known to be zero: -1.1 sigma east, +1.7 sigma north; the errors cover it
+verdict       from its phase center: -1.1 sigma east, +1.7 sigma north; the errors cover it
 $ doppio position calibrated/TARGET.uvf
 relative to   the calibrator CAL at 10h00m00.0000000s 30d00'00.000000" (J2000), as it was assumed when the phases
               were referenced to it: an error of these coordinates moves the position by as much
@@ -375,7 +375,7 @@ relative to   the calibrator CAL at 10h00m00.0000000s 30d00'00.000000" (J2000), 
 (A simulated run, not an observation: five stations nod for three hours between a 2 Jy
 calibrator, a 0.2 Jy target 2 deg north of it, put 0.8 mas east and 0.5 mas south of its phase
 center, and a check source, with station clocks up to 42 ns off and running. Run on 2026-12-23
-with a release build, 0.07 s; some lines cut.)
+with a release build, 0.06 s; some lines cut.)
 
 ![Simulated phase referencing: the station delays found on the calibrator, the dirty image of the calibrated target, and the errors of the fitted positions of target and check source with and without a zenith-delay error at one station](verification/phaseref.png)
 
@@ -389,7 +389,13 @@ the errors know nothing of it. Leave 200 ps of zenith delay in the model of one 
 (`--zenith-delay-ps 200`, the orange points): the target moves by 0.012 mas, the check source by
 0.11 mas, 4 sigma east and 4.6 north, and the `verdict` line says `MORE THAN 3 SIGMA`. That
 is what a check source is for, and estimating such errors is the next stage. The position is
-relative to the calibrator's assumed coordinates, which every output names. More:
+relative to the calibrator's assumed coordinates, which every output names.
+
+On a real observation, the EVN's public EG069F at 5 GHz, the same command puts the 0.3 mJy
+star AM Her 45.94 mas west and 28.37 mas north of where the file was correlated, 0.1 and 0.4 mas
+from the published position, within its error of 0.3 to 0.5 mas; the check source at 1.5 deg
+is 0.3 and 0.5 mas off, several of its errors, which is what a check source is there to show
+([the numbers](VERIFICATION.md#a-public-observation-eg069f)). More:
 [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing),
 [predicted against measured bias](VERIFICATION.md#phase-referencing).
 

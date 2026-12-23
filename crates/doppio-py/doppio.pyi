@@ -715,7 +715,7 @@ def phaseref(
     check: str | None = None,
     reference: str | None = None,
     solint: float | None = None,
-    polarization: str = "I",
+    polarization: str | None = None,
     bands: Sequence[int] | None = None,
     scan_gap: float | None = None,
     target_channels: tuple[int, int] | None = None,
@@ -729,4 +729,6 @@ def phaseref(
     applied to ``target`` and ``check`` at the time of each visibility and the frequency of each
     channel. A gap where the number of turns is not certain is not bridged: what is in it is left
     out and counted. The target is never calibrated on itself. ``target_channels=(first, end)``
-    keeps those channels of the target: a spacecraft carrier."""
+    keeps those channels of the target: a spacecraft carrier. ``polarization``: one product, or
+    ``"I"`` for the mean of the two hands before the fit (right for hands that are aligned);
+    ``None`` is Stokes I where the file has it, else its first parallel hand."""

@@ -263,8 +263,8 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         |set: &mut VisSet, uvw: [f64; 3], freq: f64, vis: (Complex<f64>, f64), time: f64, pair: (i32, i32), band| {
             frequency = [frequency[0].min(freq), frequency[1].max(freq)];
             seen.extend([pair.0, pair.1]);
-            // seconds to wavelengths, and the sign of the module documentation
-            set.push(uvw.map(|x| -x * freq), vis.0, vis.1, time, (pair.0 as u16, pair.1 as u16), band as u16);
+            // seconds to wavelengths: station 1 minus station 2, the sign of the module documentation
+            set.push(uvw.map(|x| x * freq), vis.0, vis.1, time, (pair.0 as u16, pair.1 as u16), band as u16);
         };
     let (format, source, ra, dec, frame, names, day0, integration);
     let mut warnings = Vec::new();
@@ -285,7 +285,11 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                 for chan in 0..uv.n_chan {
                     let cell = |p: &usize| uv.cell(row, band, chan, *p).map(f64::from);
                     match combine(picked.iter().map(cell)) {
-                        Some(vis) => note(&mut set, uv.uvw[row], uv.bands[band].channel(chan), vis, time, (a, b), band),
+                        // a UVFITS file has station 2 minus station 1 (found on real data)
+                        Some(vis) => {
+                            let uvw = uv.uvw[row].map(|x| -x);
+                            note(&mut set, uvw, uv.bands[band].channel(chan), vis, time, (a, b), band)
+                        }
                         None => flagged += 1,
                     }
                 }
@@ -343,6 +347,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                     if n > 0.0 { [sum.re / n, sum.im / n, weight] } else { [0.0; 3] }
                 };
                 match combine(hands.iter().map(part)) {
+                    // a FITS-IDI file has station 1 minus station 2 (verified on a file of the EVN)
                     Some(vis) => note(&mut set, first.uvw[row], center, vis, time, first.baseline[row], band),
                     None => flagged += 1,
                 }

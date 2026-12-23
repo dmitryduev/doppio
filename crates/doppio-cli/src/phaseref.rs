@@ -73,9 +73,10 @@ pub struct Phaseref {
     /// Seconds of calibrator per solution [default: a scan]
     #[arg(long, value_name = "S", value_parser = crate::products::positive)]
     solint: Option<f64>,
-    /// I (the mean of the parallel hands), or one product: RR, LL, XX, YY, ...
-    #[arg(long, alias = "polarisation", default_value = "I", value_name = "PRODUCT", value_parser = polarization)]
-    polarization: Polarization,
+    /// One product (RR, LL, XX, YY, ...) or I, the mean of the parallel hands before the fit
+    /// [default: I if the file has it, else its first parallel hand]
+    #[arg(long, alias = "polarisation", value_name = "PRODUCT", value_parser = polarization)]
+    polarization: Option<Polarization>,
     /// Bands (IFs) to read, counted from 0 [default: all]
     #[arg(long, value_delimiter = ',', value_name = "N")]
     band: Vec<usize>,
@@ -203,7 +204,15 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         out,
         "connection    {} of {} gaps between solutions bridged with the rates{refused}",
         connection.connected, connection.gaps
-    )
+    )?;
+    if let Some((rms, ratio)) = result.misses() {
+        writeln!(
+            out,
+            "              the phases miss the predictions by {:.1} deg rms, {ratio:.1} times the errors of the fits",
+            rms.to_degrees()
+        )?;
+    }
+    Ok(())
 }
 
 fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Located>) -> std::io::Result<()> {
@@ -255,22 +264,32 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
         Some(search) if search.ambiguous => "; AMBIGUOUS: another lobe fits nearly as well",
         _ => "",
     };
-    writeln!(
-        out,
-        "fit           {:.4} +- {:.4} Jy, reduced chi2 {:.3}, {} scans{ambiguous}",
-        fit.flux, fit.fisher.flux, fit.chi2_reduced, fit.scans
-    )?;
+    if fit.flux.abs() >= 1e-3 {
+        writeln!(
+            out,
+            "fit           {:.4} +- {:.4} Jy, reduced chi2 {:.3}, {} scans{ambiguous}",
+            fit.flux, fit.fisher.flux, fit.chi2_reduced, fit.scans
+        )?;
+    } else {
+        // a correlator's file: correlation coefficients, and weights that are no variances
+        writeln!(
+            out,
+            "fit           {:.3e} +- {:.1e} in the units of the file, reduced chi2 {:.2e} of its weights, {} scans{ambiguous}",
+            fit.flux, fit.fisher.flux, fit.chi2_reduced, fit.scans
+        )?;
+    }
     match source.role {
         Role::Check => {
             let [east, north] = in_sigmas(fit);
             let verdict = if east.abs().max(north.abs()) > 3.0 {
-                "MORE THAN 3 SIGMA: the errors do not cover what the calibrator leaves in"
+                "MORE THAN 3 SIGMA: its coordinates are off by this, or the errors do not cover what the \
+                 calibrator leaves in"
             } else {
                 "the errors cover it"
             };
             writeln!(
                 out,
-                "verdict       its offset is known to be zero: {east:+.1} sigma east, {north:+.1} sigma north; {verdict}"
+                "verdict       from its phase center: {east:+.1} sigma east, {north:+.1} sigma north; {verdict}"
             )
         }
         Role::Calibrator => {
@@ -391,6 +410,8 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
     }
     out.flush()?;
     if !global.quiet {
+        result.notes.iter().for_each(|note| eprintln!("note: {note}"));
+        result.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
         for source in &result.sources {
             source.info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
         }
