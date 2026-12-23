@@ -1177,13 +1177,15 @@ wrote bllac.fits
   a point source of S Jy peaks at S, with the sidelobes of the array in it. There is no
   deconvolution yet. North is up and east to the left; `-o` and `--beam-output` write FITS images
   (32-bit, `RA---SIN`/`DEC--SIN` about the phase center, `BMAJ`/`BMIN`/`BPA`, the input's SHA-256
-  in `HISTORY`).
+  in `HISTORY`). `RADESYS` and `EQUINOX` are those the data state (`FK5` 2000, `FK4` 1950) and
+  are left out when the file states none; coordinates are never converted.
 * **Beam**: the elliptical Gaussian fitted to the main lobe of the dirty beam down to half its
   maximum (FWHM; angle from north through east). Where the lobe has shoulders that is wider than
   a fit to its top: the survey's beam for this file (Difmap) has a minor axis of 0.645 mas against
   0.679 here, and a fit to the pixels above 0.9 gives 0.647.
 * **Weighting**: `natural` (the weights of the file), `uniform`, or `robust` with `--robust R`
-  (Briggs: -2 is close to uniform, 2 to natural). **Polarization**: `I` is the mean of the two
+  (Briggs: -2 is close to uniform, 2 to natural; a value that is no number is refused).
+  **Polarization**: `I` is the mean of the two
   parallel hands where both are valid, else the one that is; or one product (`RR`, `LL`, ...).
 * **How**: every visibility at every pixel for small sets (`--method direct`), else a non-uniform
   FFT with the kernel of FINUFFT (`nufft`: tolerance 1e-9 in `f64`, 1e-5 with `--precision f32`).
@@ -1192,8 +1194,15 @@ wrote bllac.fits
 * **Input.** UVFITS: every channel of every IF is one visibility at its own frequency. FITS-IDI:
   the channels of a band are averaged, and the file needs `UU`/`VV`/`WW` columns; a file
   straight from a correlator is not calibrated, and its image shows that. `--source` picks one of
-  several sources, `--band 0,1` some of the bands. Scans (for the bootstrap of `position`) end
-  where the data stop for three integrations (`--scan-gap S`).
+  several sources (a name the file does not have is exit code 3), `--band 0,1` some of the bands
+  (one named twice is refused). Scans (for the bootstrap of `position`) end where the data stop
+  for three integrations, 5 s or more (`--scan-gap S`): the integration is the longer of the
+  file's `INTTIM` and the median step in time along a baseline.
+* **UVFITS details.** `BSCALE`/`BZERO` scale the data. The IF frequencies are those of the
+  `AIPS FQ` row that the `FREQSEL` of the groups names; a file of two setups, or one that names
+  a row the table lacks, is refused. Where the groups carry a `SOURCE` number the phase center
+  and frame are those of that source in `AIPS SU`, not of the header; a header that reads RA 0,
+  Dec 0 with no table to go by gives a warning (`warnings` in `--json`).
 * **Signs.** A source `(l, m)` east and north of the phase center has the visibility phase
   `-2 pi (u l + v m)`, as in `doppio_fringe::solve`. AIPS-style files store `(u, v)` with the
   other sign, so the reader negates them; with the wrong sign the jet of this source would point
@@ -1238,8 +1247,9 @@ lobes         1121 maxima of the likelihood in the field of 45.59 mas, 5 fitted;
               the next, east -0.6219, north -0.5871 mas: delta chi2 2.3e6
 flux          1.4648 Jy  +- 0.0009 (Fisher), 0.0207 (bootstrap)
 chi2          reduced 42.605 with the weights of the file; the Fisher errors are scaled to 1
+bootstrap     200 replicates over 9 scans
 one-sigma statistical errors; not in them: delay error times the separation from the calibrator, ionosphere, calibrator position and structure
-2200+420.u.2019_06_13.uvf: fitted in 0.16 s
+2200+420.u.2019_06_13.uvf: fitted in 0.17 s
 ```
 
 * **What the position is.** The offsets are `d RA cos Dec` and `d Dec` in the tangent plane at
@@ -1266,13 +1276,23 @@ one-sigma statistical errors; not in them: delay error times the separation from
                 east +2.3059, north -0.8040 mas: delta chi2 0.00, 1.00 as likely as the best
                 east -1.0781, north +0.1210 mas: delta chi2 0.09, 0.96 as likely as the best
   ...
-  warning: the position is ambiguous: the data do not single out one lobe (a wider --npix shows more of them; more stations, time or bandwidth remove them)
+  warning: the position is ambiguous: the data do not single out one lobe (12 other fit nearly as well); a wider field shows more of them, more stations, time or bandwidth remove them
   ```
+
+  A maximum that could compete and where the fit fails also marks the result (`unfitted`); a fit
+  that fails at the highest maximum is an error, not a reason to report the next lobe.
 * **Two errors.** Fisher: the covariance of the fit with the weights scaled to a reduced chi^2 of
   1, which is right for a point source in white noise. Bootstrap: the spread of the fit over
   `--bootstrap N` resamplings of whole scans (`--seed`), which also sees what a scan has in
   common. On white noise the two agree (tested to a factor 1.5). Here they differ twelvefold and
-  chi^2 is 43, because BL Lac has a jet and the model has none: believe the larger one.
+  chi^2 is 43, because BL Lac has a jet and the model has none: believe the larger one. With
+  fewer than 5 scans the bootstrap comes out low (by about `sqrt((n - 1) / n)` for n scans, and
+  it scatters): the `bootstrap` line says `FEW SCANS` and there is a warning. Replicates that do
+  not converge are counted (`bootstrap_dropped`); with more than a tenth of them gone no
+  bootstrap error is given.
+* **`--model gaussian`** adds a width. A source that is not resolved ends at zero width
+  (`not resolved`), which noise decides for half of all point sources; the position is then that
+  of the point fit.
 * **Statistical only.** For a phase-referenced target the larger part of the error is the
   reference: delay-model error times the separation from the calibrator, the ionosphere, the
   calibrator's position and structure. None of it is in these numbers, and nothing here
@@ -1282,7 +1302,8 @@ one-sigma statistical errors; not in them: delay error times the separation from
   `epoch`, `offset`, `position`, `fisher`, `bootstrap` (each with `east_mas`, `north_mas`,
   `correlation`, `ellipse`), `ambiguous`, `lobes` (`field_mas`, `maxima`, `competing`, and per
   fitted lobe `east_mas`, `north_mas`, `flux_jy`, `delta_chi2`, `likelihood_ratio`,
-  `bootstrap_share`), `flux_jy`, `fwhm_mas`, `chi2_reduced`, `systematics`.
+  `bootstrap_share`), `flux_jy`, `fwhm_mas`, `chi2_reduced`, `bootstrap_replicates`,
+  `bootstrap_dropped`, `warnings` (a list of sentences, empty when there is nothing), `systematics`.
 
 ## data
 

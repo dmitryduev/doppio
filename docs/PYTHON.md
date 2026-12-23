@@ -619,6 +619,7 @@ im.write_fits("bllac.fits")         # or output=..., beam_output=... in the call
 fit = doppio.position("2200+420.u.2019_06_13.uvf", bootstrap=200)
 fit.offset_mas, fit.sigma_mas, fit.bootstrap_sigma_mas, fit.ellipse_mas, fit.flux, fit.chi2_reduced
 fit.ambiguous, fit.lobes            # False; the fitted maxima of the likelihood, the best first
+fit.warnings                        # []: sentences on competing lobes, few scans, a file without a phase center
 fit.summary["reference"], fit.summary["epoch"]   # what the offset is from, and when
 
 # arrays: u, v in wavelengths, vis in Jy; a source (l, m) east and north has the phase -2 pi (u l + v m)
@@ -630,7 +631,8 @@ the options of the command line; `model="gaussian"` fits a circular Gaussian and
 `weight` is `1 / sigma^2` (all 1 without it); `time` [s] only splits the visibilities into scans
 for the bootstrap (one scan without it, and then no bootstrap worth the name). `summary` is the
 report of `--json`. The errors are statistical: see the command. `lobes=N` is `--lobes`: check
-`ambiguous` before using an offset from a few stations. An image made from arrays has no
+`ambiguous` and `warnings` before using an offset from a few stations or a few scans. A band
+named twice, a source the file lacks and a `robust` that is no number are errors. An image made from arrays has no
 phase center, so `write_fits` refuses it.
 
 ## Configuration

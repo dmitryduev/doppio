@@ -5,7 +5,9 @@
 //! seconds, `BASELINE`, two `DATE`s that add up to the Julian date, sometimes `INTTIM` and
 //! `SOURCE`), then a data matrix over `COMPLEX` (real, imaginary, weight), `STOKES`, `FREQ`, `IF`.
 //! The frequency of each IF is the reference frequency of the `FREQ` axis plus an offset from the
-//! `AIPS FQ` table; antenna names are in `AIPS AN`.
+//! `AIPS FQ` table: from the row that the `FREQSEL` parameter of the groups names. Antenna names
+//! are in `AIPS AN`, the sources that the `SOURCE` parameter numbers in `AIPS SU`. The data are
+//! scaled by `BSCALE` and `BZERO` where the header has them.
 //!
 //! [`Uvfits::read`] takes the whole file into memory; [`write`] is the other direction for the same
 //! content: what the tests make their files with. A weight of zero or less marks a visibility
@@ -15,7 +17,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 
 use doppio_core::{Epoch, Error, Result, Utc};
 
-use crate::idi::{BLOCK, Band, Header, Table, put_header, put_table};
+use crate::idi::{BLOCK, Band, Header, Source, Table, put_header, put_table};
 
 fn bad(detail: impl Into<String>) -> Error {
     Error::parse("UVFITS", detail)
@@ -51,8 +53,26 @@ pub struct Uvfits {
     pub inttim: Vec<f32>,
     /// Source number of each group; 0 in a file without the `SOURCE` parameter.
     pub source: Vec<i32>,
+    /// The sources of `AIPS SU`; empty without the table. `equinox` is as [`frame_name`] writes it.
+    pub sources: Vec<Source>,
     /// Real part, imaginary part and weight, row-major `groups x bands x channels x Stokes`.
     pub data: Vec<[f32; 3]>,
+}
+
+/// The name of the frame of an equinox [yr]: `J2000`, `B1950`, `equinox 1975.5`; empty for none.
+pub fn frame_name(year: f64) -> String {
+    match year {
+        2000.0 => "J2000".to_string(),
+        1950.0 => "B1950".to_string(),
+        year if year > 0.0 && year.is_finite() => format!("equinox {year}"),
+        _ => String::new(),
+    }
+}
+
+/// The equinox [yr] that a frame name of [`frame_name`] or of a FITS-IDI file states.
+pub fn equinox_of(frame: &str) -> Option<f64> {
+    let year = frame.trim().trim_start_matches("equinox").trim_start_matches(['J', 'B', 'j', 'b', ' ']);
+    year.parse().ok().filter(|y: &f64| *y > 0.0 && y.is_finite())
 }
 
 /// Is this FITS file in the random-groups format? Reads the primary header.
@@ -86,6 +106,13 @@ impl Uvfits {
             return Err(bad(format!("BITPIX = {}: 32-bit floats (-32) are read", h.text("BITPIX")?)));
         }
         let (params, groups) = (h.count("PCOUNT")?, h.count("GCOUNT")?);
+        // real value = BZERO + BSCALE * stored value, for the whole matrix: the weights too
+        let scaling = |key: &str, default: f64| h.get(key).map_or(Ok(default), |_| h.float(key));
+        let (bscale, bzero) = (scaling("BSCALE", 1.0)?, scaling("BZERO", 0.0)?);
+        if bscale == 0.0 || !bscale.is_finite() || !bzero.is_finite() {
+            return Err(bad(format!("BSCALE = {bscale}, BZERO = {bzero}: no scaling of the data")));
+        }
+        let scaled = |x: f32| if bscale == 1.0 && bzero == 0.0 { x } else { (f64::from(x) * bscale + bzero) as f32 };
 
         // the data matrix: axes 2.. of the header, the first of them fastest
         let key = |name: &str, i: usize| h.float(&format!("{name}{i}"));
@@ -143,6 +170,7 @@ impl Uvfits {
             Date,
             Inttim,
             Source,
+            Freqsel,
             Other,
         }
         let mut kinds = Vec::with_capacity(params);
@@ -163,6 +191,7 @@ impl Uvfits {
                 "DATE" | "_DATE" => Param::Date,
                 "INTTIM" => Param::Inttim,
                 "SOURCE" => Param::Source,
+                "FREQSEL" => Param::Freqsel,
                 _ => Param::Other,
             });
         }
@@ -199,8 +228,11 @@ impl Uvfits {
             uvw: Vec::with_capacity(groups),
             inttim: Vec::with_capacity(groups),
             source: Vec::with_capacity(groups),
+            sources: Vec::new(),
             data: Vec::with_capacity(groups * cells),
         };
+        // the frequency setup the groups name: one for the whole file
+        let mut setup: Option<i32> = None;
         let mut group = vec![0u8; per_group * 4];
         let float = |bytes: &[u8], at: usize| f32::from_be_bytes(bytes[4 * at..4 * at + 4].try_into().unwrap());
         for _ in 0..groups {
@@ -228,6 +260,18 @@ impl Uvfits {
                     }
                     Param::Inttim => inttim = value as f32,
                     Param::Source => source = value.round() as i32,
+                    Param::Freqsel => {
+                        let named = value.round() as i32;
+                        match setup {
+                            None => setup = Some(named),
+                            Some(first) if first != named => {
+                                return Err(bad(format!(
+                                    "the groups are of frequency setups {first} and {named} (FREQSEL): a file of one is read"
+                                )));
+                            }
+                            Some(_) => {}
+                        }
+                    }
                     Param::Other => {}
                 }
             }
@@ -242,8 +286,8 @@ impl Uvfits {
                 for chan in 0..n_chan {
                     for product in 0..n_stokes {
                         let at = params + strides[3] * band + strides[2] * chan + strides[1] * product;
-                        let (re, im) = (float(&group, at), float(&group, at + strides[0]));
-                        let weight = if n_complex == 3 { float(&group, at + 2 * strides[0]) } else { 1.0 };
+                        let (re, im) = (scaled(float(&group, at)), scaled(float(&group, at + strides[0])));
+                        let weight = if n_complex == 3 { scaled(float(&group, at + 2 * strides[0])) } else { 1.0 };
                         // blanked data must not reach a Fourier transform
                         let good = re.is_finite() && im.is_finite() && weight.is_finite();
                         out.data.push(if good { [re, im, weight] } else { [0.0; 3] });
@@ -266,10 +310,44 @@ impl Uvfits {
                     let rows = t.load(&mut r)?;
                     let (off, width) = (t.numbers("IF FREQ", n_band)?, t.numbers("CH WIDTH", n_band)?);
                     let (total, side) = (t.numbers("TOTAL BANDWIDTH", n_band)?, t.numbers("SIDEBAND", n_band)?);
-                    let band = |b: usize| {
-                        (off.num(&rows, b), width.num(&rows, b), total.num(&rows, b), side.num(&rows, b) as i32)
+                    // the row of the setup the groups name. A table of one row in a file whose
+                    // groups name none is that setup, whatever its number.
+                    let all: Vec<&[u8]> = rows.chunks_exact(t.row_len.max(1)).collect();
+                    let id = |row: &[u8]| t.find("FRQSEL").map_or(1, |c| c.num(row, 0) as i32);
+                    let row = match (setup, all.as_slice()) {
+                        (None, [only]) => only,
+                        _ => {
+                            let want = setup.unwrap_or(1);
+                            all.iter().find(|row| id(row) == want).ok_or_else(|| {
+                                let has: Vec<String> = all.iter().map(|row| id(row).to_string()).collect();
+                                bad(format!(
+                                    "frequency setup {want} (FREQSEL) is not in the AIPS FQ table, which has {}",
+                                    has.join(", ")
+                                ))
+                            })?
+                        }
                     };
+                    let band =
+                        |b: usize| (off.num(row, b), width.num(row, b), total.num(row, b), side.num(row, b) as i32);
                     offsets = Some((0..n_band).map(band).collect());
+                } else if name == "AIPS SU" && out.sources.is_empty() {
+                    // a table without these columns names no source: the header does
+                    let columns =
+                        (t.numbers("ID. NO.", 1), t.column("SOURCE"), t.numbers("RAEPO", 1), t.numbers("DECEPO", 1));
+                    if let (Ok(id), Ok(names), Ok(ra), Ok(dec)) = columns {
+                        let rows = t.load(&mut r)?;
+                        let epoch = t.find("EPOCH");
+                        out.sources = rows
+                            .chunks_exact(t.row_len.max(1))
+                            .map(|row| Source {
+                                id: id.num(row, 0) as i32,
+                                name: names.text(row),
+                                ra: ra.num(row, 0).to_radians(),
+                                dec: dec.num(row, 0).to_radians(),
+                                equinox: epoch.map_or(String::new(), |c| frame_name(c.num(row, 0))),
+                            })
+                            .collect();
+                    }
                 } else if name == "AIPS AN" && out.antennas.is_empty() {
                     let rows = t.load(&mut r)?;
                     let (names, no) = (t.column("ANNAME")?, t.numbers("NOSTA", 1)?);
@@ -289,9 +367,10 @@ impl Uvfits {
         out.bands = offsets
             .into_iter()
             .map(|(offset, width, bandwidth, side)| {
-                // the FREQ axis gives the spacing with its sign where the table gives none
-                let step =
-                    if width != 0.0 { width.abs() * f64::from(side.signum()) * spacing.signum() } else { spacing };
+                // the FREQ axis gives the spacing with its sign where the table gives none; a
+                // sideband of 0 (some writers leave it so) is the upper one
+                let side = if side < 0 { -1.0 } else { 1.0 };
+                let step = if width != 0.0 { width.abs() * side * spacing.signum() } else { spacing };
                 let sideband = if step < 0.0 { -1 } else { 1 };
                 Band { freq: ref_freq + offset + (1.0 - ref_pixel) * step, ch_width: step.abs(), bandwidth, sideband }
             })
@@ -321,7 +400,7 @@ pub fn write(uv: &Uvfits) -> Vec<u8> {
         ("NAXIS7".into(), "1".into()),
         ("EXTEND".into(), "T".into()),
         ("GROUPS".into(), "T".into()),
-        ("PCOUNT".into(), "7".into()),
+        ("PCOUNT".into(), if uv.sources.is_empty() { "7" } else { "8" }.into()),
         ("GCOUNT".into(), uv.rows().to_string()),
         ("OBJECT".into(), format!("'{}'", uv.object)),
         ("TELESCOP".into(), format!("'{}'", uv.telescope)),
@@ -344,8 +423,9 @@ pub fn write(uv: &Uvfits) -> Vec<u8> {
         cards.push((format!("CDELT{}", i + 2), num(*delta)));
         cards.push((format!("CRPIX{}", i + 2), num(*pixel)));
     }
-    let params = ["UU---SIN", "VV---SIN", "WW---SIN", "BASELINE", "DATE", "DATE", "INTTIM"];
-    for (j, name) in params.iter().enumerate() {
+    // a file with a source table numbers the source of every group
+    let params = ["UU---SIN", "VV---SIN", "WW---SIN", "BASELINE", "DATE", "DATE", "INTTIM", "SOURCE"];
+    for (j, name) in params.iter().enumerate().take(if uv.sources.is_empty() { 7 } else { 8 }) {
         cards.push((format!("PTYPE{}", j + 1), format!("'{name}'")));
         cards.push((format!("PSCAL{}", j + 1), num(1.0)));
         // the first DATE counts days from the first one of the file, the second is the time of day
@@ -365,6 +445,9 @@ pub fn write(uv: &Uvfits) -> Vec<u8> {
             uv.inttim[i],
         ];
         out.extend(head.iter().flat_map(|x| x.to_be_bytes()));
+        if !uv.sources.is_empty() {
+            out.extend((uv.source[i] as f32).to_be_bytes());
+        }
         // IF, then FREQ, then STOKES, then COMPLEX fastest: the order of `data`
         let cells = &uv.data[i * n_band * uv.n_chan * n_stokes..(i + 1) * n_band * uv.n_chan * n_stokes];
         out.extend(cells.iter().flatten().flat_map(|x| x.to_be_bytes()));
@@ -392,6 +475,24 @@ pub fn write(uv: &Uvfits) -> Vec<u8> {
         }
         let columns = [("ANNAME", "8A".to_string()), ("NOSTA", "1J".into())];
         put_table(&mut out, "AIPS AN", &[], &columns, &rows);
+    }
+    if !uv.sources.is_empty() {
+        let mut rows = Vec::new();
+        for s in &uv.sources {
+            rows.extend(s.id.to_be_bytes());
+            rows.extend(format!("{:<16.16}", s.name).into_bytes());
+            rows.extend(s.ra.to_degrees().to_be_bytes());
+            rows.extend(s.dec.to_degrees().to_be_bytes());
+            rows.extend(equinox_of(&s.equinox).unwrap_or(0.0).to_be_bytes());
+        }
+        let columns = [
+            ("ID. NO.", "1J".to_string()),
+            ("SOURCE", "16A".into()),
+            ("RAEPO", "1D".into()),
+            ("DECEPO", "1D".into()),
+            ("EPOCH", "1D".into()),
+        ];
+        put_table(&mut out, "AIPS SU", &[], &columns, &rows);
     }
     out
 }
@@ -422,8 +523,114 @@ mod tests {
             uvw: (0..rows).map(|i| [f64::from(i) / 1024.0, -0.25 / f64::from(1 << i), 0.0625]).collect(),
             inttim: vec![2.0; rows as usize],
             source: vec![0; rows as usize],
+            sources: Vec::new(),
             data: (0..rows * 3 * 2 * 2).map(|i| [i as f32, -0.5 * i as f32, 1.0 + (i % 5) as f32]).collect(),
         }
+    }
+
+    /// Replace the card `key` of the first header by `new = value`.
+    fn set(bytes: &mut [u8], key: &str, new: &str, value: &str) {
+        let at = bytes.chunks(80).position(|card| card.starts_with(format!("{key:<8}=").as_bytes())).unwrap() * 80;
+        bytes[at..at + 80].copy_from_slice(format!("{:<80}", format!("{new:<8}= {value:>20}")).as_bytes());
+    }
+
+    /// The file of `uv` with its seventh parameter renamed FREQSEL and an `AIPS FQ` table of the
+    /// given rows in place of its own: (setup number, offset of every IF [Hz], sideband).
+    fn with_setups(uv: &Uvfits, rows: &[(i32, f64, i32)]) -> Vec<u8> {
+        let mut bytes = write(uv);
+        set(&mut bytes, "PTYPE7", "PTYPE7", "'FREQSEL'");
+        let fq = bytes.windows(18).position(|w| w == b"EXTNAME = 'AIPS FQ").unwrap() / BLOCK * BLOCK;
+        bytes.truncate(fq);
+        let n = uv.bands.len();
+        let mut table = Vec::new();
+        for (id, offset, sideband) in rows {
+            table.extend(id.to_be_bytes());
+            table.extend((0..n).flat_map(|b| (offset + 32e6 * b as f64).to_be_bytes()));
+            table.extend((0..n).flat_map(|_| 16e6f32.to_be_bytes()));
+            table.extend((0..n).flat_map(|_| 32e6f32.to_be_bytes()));
+            table.extend((0..n).flat_map(|_| sideband.to_be_bytes()));
+        }
+        let columns = [
+            ("FRQSEL", "1J".to_string()),
+            ("IF FREQ", format!("{n}D")),
+            ("CH WIDTH", format!("{n}E")),
+            ("TOTAL BANDWIDTH", format!("{n}E")),
+            ("SIDEBAND", format!("{n}J")),
+        ];
+        put_table(&mut bytes, "AIPS FQ", &[("NO_IF".to_string(), n.to_string())], &columns, &table);
+        bytes
+    }
+
+    /// The groups say which frequency setup they are of, and that row of the table is theirs.
+    #[test]
+    fn takes_the_frequency_setup_the_groups_name() {
+        let read = |bytes: Vec<u8>| Uvfits::read(&mut Cursor::new(bytes));
+        let second = Uvfits { inttim: vec![2.0; 6], ..sample() };
+        let both = read(with_setups(&second, &[(1, 0.0, 1), (2, 1e9, 1)])).unwrap();
+        assert_eq!((both.bands[0].freq, both.bands[2].freq), (16.2e9, 16.264e9));
+        let first = Uvfits { inttim: vec![1.0; 6], ..sample() };
+        assert_eq!(read(with_setups(&first, &[(1, 0.0, 1), (2, 1e9, 1)])).unwrap().bands[0].freq, 15.2e9);
+        // a setup the table does not have, and a file of two setups
+        let missing = read(with_setups(&second, &[(1, 0.0, 1)])).unwrap_err().to_string();
+        assert!(missing.contains("frequency setup 2") && missing.contains("which has 1"), "{missing}");
+        let mixed = Uvfits { inttim: vec![1.0, 1.0, 2.0, 1.0, 1.0, 1.0], ..sample() };
+        let mixed = read(with_setups(&mixed, &[(1, 0.0, 1), (2, 1e9, 1)])).unwrap_err().to_string();
+        assert!(mixed.contains("frequency setups 1 and 2"), "{mixed}");
+        // a sideband of 0 is the upper one: the channels keep their width
+        let unsigned = read(with_setups(&first, &[(1, 0.0, 0)])).unwrap();
+        assert_eq!(
+            (unsigned.bands[1].ch_width, unsigned.bands[1].sideband, unsigned.bands[1].freq),
+            (16e6, 1, 15.232e9)
+        );
+    }
+
+    /// `BSCALE` and `BZERO` scale the data matrix, the weights with it.
+    #[test]
+    fn scales_the_data_by_bscale_and_bzero() {
+        let uv = sample();
+        let mut bytes = write(&uv);
+        set(&mut bytes, "BUNIT", "BSCALE", "2.0");
+        let read = Uvfits::read(&mut Cursor::new(bytes.clone())).unwrap();
+        assert!(read.data.iter().zip(&uv.data).all(|(a, b)| *a == b.map(|x| 2.0 * x)));
+        set(&mut bytes, "TELESCOP", "BZERO", "0.5");
+        let read = Uvfits::read(&mut Cursor::new(bytes.clone())).unwrap();
+        assert!(read.data.iter().zip(&uv.data).all(|(a, b)| *a == b.map(|x| 2.0 * x + 0.5)));
+        set(&mut bytes, "BSCALE", "BSCALE", "0.0");
+        assert!(Uvfits::read(&mut Cursor::new(bytes)).unwrap_err().to_string().contains("BSCALE = 0"));
+    }
+
+    /// A file of several sources: the `SOURCE` parameter numbers them and `AIPS SU` says where
+    /// they are.
+    #[test]
+    fn reads_the_source_table() {
+        let source = |id, name: &str, ra, equinox: &str| Source {
+            id,
+            name: name.into(),
+            ra,
+            dec: 0.25,
+            equinox: equinox.into(),
+        };
+        let uv = Uvfits {
+            source: vec![3, 3, 5, 5, 3, 5],
+            sources: vec![source(3, "TARGET", 1.5, "J2000"), source(5, "CAL", 1.625, "B1950")],
+            ..sample()
+        };
+        let read = Uvfits::read(&mut Cursor::new(write(&uv))).unwrap();
+        assert_eq!(read.source, uv.source);
+        for (a, b) in read.sources.iter().zip(&uv.sources) {
+            assert_eq!((a.id, &a.name, &a.equinox), (b.id, &b.name, &b.equinox));
+            // degrees in the file
+            assert!((a.ra - b.ra).abs() < 1e-15 && (a.dec - b.dec).abs() < 1e-15);
+        }
+        assert_eq!(Uvfits { sources: uv.sources.clone(), ..read }, uv);
+        assert_eq!(
+            (frame_name(2000.0), frame_name(1975.5), frame_name(0.0)),
+            ("J2000".into(), "equinox 1975.5".into(), String::new())
+        );
+        assert_eq!(
+            [equinox_of("J2000"), equinox_of("B1950"), equinox_of("equinox 1975.5"), equinox_of("")],
+            [Some(2000.0), Some(1950.0), Some(1975.5), None]
+        );
     }
 
     #[test]
@@ -443,15 +650,12 @@ mod tests {
     /// the table, the first DATE holding the whole Julian date.
     #[test]
     fn reads_scaled_parameters_and_a_whole_julian_date() {
-        let uv = sample();
+        // the seventh parameter becomes FREQSEL: setup 1, the one of the table
+        let uv = Uvfits { inttim: vec![1.0; 6], ..sample() };
         let mut bytes = write(&uv);
-        let set = |bytes: &mut Vec<u8>, key: &str, value: &str| {
-            let at = bytes.chunks(80).position(|card| card.starts_with(format!("{key:<8}=").as_bytes())).unwrap() * 80;
-            bytes[at..at + 80].copy_from_slice(format!("{:<80}", format!("{key:<8}= {value:>20}")).as_bytes());
-        };
-        set(&mut bytes, "PSCAL1", "2.0");
-        set(&mut bytes, "PZERO5", "0.0");
-        set(&mut bytes, "PTYPE7", "'FREQSEL'");
+        set(&mut bytes, "PSCAL1", "PSCAL1", "2.0");
+        set(&mut bytes, "PZERO5", "PZERO5", "0.0");
+        set(&mut bytes, "PTYPE7", "PTYPE7", "'FREQSEL'");
         // the first DATE of every group: the Julian date of the day, as a float holds it
         let header = bytes.chunks(80).position(|card| card.starts_with(b"END")).unwrap() * 80;
         let data = header.div_ceil(BLOCK) * BLOCK;

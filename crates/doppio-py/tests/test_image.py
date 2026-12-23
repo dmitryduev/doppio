@@ -124,3 +124,25 @@ def test_mistakes(tmp_path):
         doppio.image(SYNTH, polarization="XX")
     with pytest.raises(doppio.MissingError):
         doppio.image(tmp_path / "none.uvf")
+    # input that would be passed over in silence
+    with pytest.raises(ValueError, match="band 0 is named twice"):
+        doppio.position(SYNTH, bands=[0, 0])
+    with pytest.raises(doppio.MissingError, match="UVFITS source NOSUCH"):
+        doppio.image(SYNTH, source="NOSUCH")
+    with pytest.raises(ValueError, match="robustness"):
+        doppio.image(u=u, v=v, vis=vis, weighting="robust", robust=float("nan"))
+
+
+def test_gaussian_on_a_point_source_and_few_scans():
+    """A Gaussian fitted to a point source converges with every bootstrap replicate; a bootstrap
+    over fewer than five scans carries a warning."""
+    fit = doppio.position(SYNTH, model="gaussian", bootstrap=100)
+    assert fit.offset_mas == pytest.approx(TRUTH, abs=0.01) and fit.ambiguous is False
+    assert (fit.summary["bootstrap_replicates"], fit.summary["bootstrap_dropped"]) == (100, 0)
+    assert fit.warnings == [] and fit.bootstrap_sigma_mas is not None
+    assert doppio.image(SYNTH).summary["warnings"] == []
+
+    u, v, vis, weight, time = observe(0.2, -0.1, n=400, scans=4)
+    few = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time, bootstrap=50)
+    assert few.summary["input"]["scans"] == 4 and len(few.warnings) == 1
+    assert "draws from 4 scans" in few.warnings[0] and few.summary["warnings"] == few.warnings

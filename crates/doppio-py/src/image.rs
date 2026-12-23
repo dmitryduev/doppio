@@ -164,6 +164,14 @@ impl Position {
     fn chi2_reduced(&self) -> f64 {
         self.fit.chi2_reduced
     }
+    /// What to know before the position is used, each in a sentence: lobes that compete, a
+    /// bootstrap over fewer than 5 scans or with replicates that failed, a file without a phase
+    /// center. Empty when there is nothing.
+    #[getter]
+    fn warnings(&self) -> Vec<String> {
+        let list = self.report["warnings"].as_array();
+        list.into_iter().flatten().filter_map(|w| w.as_str().map(str::to_string)).collect()
+    }
     /// True when the data do not single out one lobe: another maximum of the likelihood in the
     /// field is more than 1 % as likely as the best, or wins more than 5 % of the scan
     /// resamplings. None when the lobes were not compared (`lobes=1`).

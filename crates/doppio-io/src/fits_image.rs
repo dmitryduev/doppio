@@ -27,6 +27,10 @@ pub struct FitsImage {
     pub ra: f64,
     pub dec: f64,
     pub crpix: [f64; 2],
+    /// Equinox of the reference position [yr], as the data state it: 2000 is written as `FK5`,
+    /// a year before 1984 as `FK4`. `None`: the data do not say, and neither `RADESYS` nor
+    /// `EQUINOX` is written. Coordinates are never converted.
+    pub equinox: Option<f64>,
     /// Pixel steps [rad]: the first is negative when east is to the left.
     pub cdelt: [f64; 2],
     /// `BUNIT`, `OBJECT`.
@@ -53,9 +57,11 @@ impl FitsImage {
             ("BUNIT".into(), text(&self.unit)),
             ("OBJECT".into(), text(&self.object)),
             ("ORIGIN".into(), text(origin)),
-            ("RADESYS".into(), text("ICRS")),
-            ("EQUINOX".into(), num(2000.0)),
         ];
+        if let Some(year) = self.equinox {
+            cards.push(("RADESYS".into(), text(if year < 1984.0 { "FK4" } else { "FK5" })));
+            cards.push(("EQUINOX".into(), num(year)));
+        }
         let axes = [("RA---SIN", self.ra), ("DEC--SIN", self.dec)];
         for (i, (kind, value)) in axes.iter().enumerate() {
             cards.push((format!("CTYPE{}", i + 1), text(kind)));
@@ -120,6 +126,7 @@ impl FitsImage {
             ra: degrees("CRVAL1")?,
             dec: degrees("CRVAL2")?,
             crpix: [h.float("CRPIX1")?, h.float("CRPIX2")?],
+            equinox: h.float("EQUINOX").or_else(|_| h.float("EPOCH")).ok(),
             cdelt: [degrees("CDELT1")?, degrees("CDELT2")?],
             unit: h.get("BUNIT").unwrap_or("").to_string(),
             object: h.get("OBJECT").unwrap_or("").to_string(),
@@ -143,6 +150,7 @@ mod tests {
             ra: 2.25,
             dec: -0.375,
             crpix: [3.0, 2.0],
+            equinox: Some(2000.0),
             cdelt: [-0.1 * mas, 0.1 * mas],
             unit: "JY/BEAM".into(),
             object: "0000+000".into(),
@@ -163,6 +171,8 @@ mod tests {
             "BUNIT   = 'JY/BEAM '",
             "HISTORY made by a test",
             "ORIGIN  = 'doppio test'",
+            "RADESYS = 'FK5     '",
+            "EQUINOX =",
         ] {
             assert!(text.contains(card), "{card}");
         }
@@ -183,6 +193,16 @@ mod tests {
             ..read
         };
         assert_eq!(rest, image);
+
+        // the frame is the one the data state, or none
+        let old = FitsImage { equinox: Some(1950.0), ..sample() }.write("doppio test");
+        let text = String::from_utf8_lossy(&old[..BLOCK]).to_string();
+        assert!(text.contains("RADESYS = 'FK4     '") && text.contains("EQUINOX =  1.950000000000000E3"), "{text}");
+        assert_eq!(FitsImage::read(&mut &old[..]).unwrap().equinox, Some(1950.0));
+        let unstated = FitsImage { equinox: None, ..sample() }.write("doppio test");
+        let text = String::from_utf8_lossy(&unstated[..BLOCK]).to_string();
+        assert!(!text.contains("RADESYS") && !text.contains("EQUINOX") && !text.contains("ICRS"));
+        assert_eq!(FitsImage::read(&mut &unstated[..]).unwrap().equinox, None);
     }
 
     #[test]

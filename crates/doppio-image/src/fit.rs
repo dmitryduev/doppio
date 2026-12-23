@@ -33,7 +33,7 @@ use rayon::prelude::*;
 
 use crate::VisSet;
 use crate::beam::ellipse;
-use crate::dirty::{DirtyImage, ImageOptions, dirty_image, maxima};
+use crate::dirty::{DirtyImage, ImageOptions, Peak, dirty_image, maxima};
 use crate::rng::Rng;
 use crate::weight::Weighting;
 
@@ -73,6 +73,10 @@ pub const AMBIGUOUS_RATIO: f64 = 0.01;
 pub const AMBIGUOUS_SHARE: f64 = 0.05;
 /// The most maxima [`locate`] fits from.
 pub const MAX_LOBES: usize = 256;
+/// The share of bootstrap replicates that may fail to converge.
+pub const MAX_DROPPED: f64 = 0.1;
+/// With fewer scans than this a bootstrap over scans comes out low: it is reported with a warning.
+pub const FEW_SCANS: usize = 5;
 
 /// A maximum of the likelihood with a source fitted at it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,7 +109,10 @@ pub struct LobeSearch {
     pub lobes: Vec<Lobe>,
     /// Lobes other than the best that pass [`AMBIGUOUS_RATIO`] or [`AMBIGUOUS_SHARE`].
     pub competing: usize,
-    /// The data do not single out the best lobe: `competing` is not zero.
+    /// Maxima that the map does not put clearly behind the best and where the fit failed: they are
+    /// not among `lobes`, and nothing says they are worse.
+    pub unfitted: usize,
+    /// The data do not single out the best lobe: `competing` or `unfitted` is not zero.
     pub ambiguous: bool,
 }
 
@@ -157,8 +164,11 @@ pub struct PositionFit {
     pub fisher: Errors,
     /// `None`: not asked for, or fewer than two scans.
     pub bootstrap: Option<Errors>,
-    /// Replicates of the bootstrap that converged.
+    /// Replicates of the bootstrap that converged, and those that did not. With more than
+    /// [`MAX_DROPPED`] of them dropped there is no bootstrap error: what is left is a selected
+    /// sample.
     pub replicates: usize,
+    pub dropped: usize,
     /// Reduced `chi^2` with the weights as given: 1 if they are `1 / sigma^2` and the model fits.
     pub chi2_reduced: f64,
     pub visibilities: usize,
@@ -361,10 +371,15 @@ fn minimize(
     let (mut p, mut lambda) = (start, 1e-3);
     let mut s = eval(&p);
     for iteration in 1..=max_iterations {
+        // A width squared below zero is no source. A width at that bound which the data would
+        // push below it (the gradient points out) is held there: the step and the test for
+        // convergence are those of the other parameters. Noise does this to half of all point
+        // sources.
+        let held = np == P && p[3] <= 0.0 && s.b[3] <= 0.0;
+        let np = if held { np - 1 } else { np };
         let delta = step(&s, np, lambda).ok_or_else(singular)?;
         let mut q = p;
         (0..np).for_each(|k| q[k] += delta[k]);
-        // a width squared below zero is no source
         q[3] = q[3].max(0.0);
         let t = eval(&q);
         if t.chi2.is_nan() || t.chi2 > s.chi2 {
@@ -425,7 +440,7 @@ pub fn fit_source(vis: &VisSet, start: [f64; 2], flux: f64, opt: &FitOptions) ->
             })
             .collect();
         replicates = fits.len();
-        if replicates >= 2 {
+        if replicates >= 2 && (opt.bootstrap - replicates) as f64 <= MAX_DROPPED * opt.bootstrap as f64 {
             let mean: [f64; P] = std::array::from_fn(|k| fits.iter().map(|f| f[k]).sum::<f64>() / replicates as f64);
             let cross = |a: usize, b: usize| {
                 fits.iter().map(|f| (f[a] - mean[a]) * (f[b] - mean[b])).sum::<f64>() / (replicates - 1) as f64
@@ -444,6 +459,7 @@ pub fn fit_source(vis: &VisSet, start: [f64; 2], flux: f64, opt: &FitOptions) ->
         fisher,
         bootstrap,
         replicates,
+        dropped: if opt.bootstrap > 0 && n_scans >= 2 { opt.bootstrap - replicates } else { 0 },
         chi2_reduced,
         visibilities: vis.len(),
         scans: n_scans,
@@ -481,6 +497,51 @@ fn shares(vis: &VisSet, lobes: &[[f64; P]], opt: &FitOptions) -> Option<Vec<f64>
     Some(wins.iter().map(|w| *w as f64 / opt.bootstrap as f64).collect())
 }
 
+/// A fit from each of the highest `lobes` maxima (`peaks`, the highest first, not empty) and from
+/// every further one that could compete; fits that end within `same` [rad] of an earlier one are
+/// that one again. Returns the fits, the one from the highest maximum first, and how many maxima
+/// that could compete had no fit. A fit that fails at the highest maximum is the error: where
+/// the source most likely is, nothing was measured, and no other lobe can be called the best.
+fn fit_lobes(
+    peaks: &[Peak],
+    lobes: usize,
+    weight: f64,
+    same: f64,
+    fit: impl Fn(&Peak) -> Result<PositionFit>,
+) -> Result<(Vec<PositionFit>, usize)> {
+    let top = peaks[0].value;
+    let (mut fits, mut unfitted): (Vec<PositionFit>, usize) = (Vec::new(), 0);
+    for (k, peak) in peaks.iter().enumerate().take(MAX_LOBES) {
+        // The map says how much worse a maximum is, chi^2 = sum w |V|^2 - (sum w) D^2, but
+        // between pixels it is good to a few percent only: twice the limit, and all that are
+        // within 5 % of the highest, could compete.
+        let scale = fits.first().map_or(1.0, |f| f.chi2_reduced);
+        let behind = weight * (top * top - peak.value * peak.value) / scale;
+        let could_compete = peak.value >= 0.95 * top || behind <= -4.0 * AMBIGUOUS_RATIO.ln();
+        if k >= lobes && !could_compete {
+            break;
+        }
+        match fit(peak) {
+            Ok(fit) => {
+                if fits.iter().all(|f| (f.offset[0] - fit.offset[0]).hypot(f.offset[1] - fit.offset[1]) > same) {
+                    fits.push(fit);
+                }
+            }
+            Err(Error::Convergence(detail)) if k == 0 => {
+                return Err(Error::Convergence(format!(
+                    "{detail} (from the highest maximum of the likelihood, {:+.4} mas east, {:+.4} mas north)",
+                    peak.l / crate::MAS,
+                    peak.m / crate::MAS
+                )));
+            }
+            Err(e) if k == 0 => return Err(e),
+            Err(_) if could_compete => unfitted += 1,
+            Err(_) => {}
+        }
+    }
+    Ok((fits, unfitted))
+}
+
 /// The dirty image that `image` describes and the source fitted from its field: from the highest
 /// maximum of the likelihood, with the `opt.lobes` highest fitted and compared (the module
 /// documentation says how). The field is that of the image: a lobe outside it is not seen.
@@ -503,29 +564,10 @@ pub fn locate(vis: &VisSet, image: &ImageOptions, opt: &FitOptions) -> Result<(D
     let same = 0.25 / vis.uv_max();
     let quick = FitOptions { bootstrap: 0, ..*opt };
     let weight: f64 = vis.weight.iter().sum();
-    let top = peaks[0].value;
-    let mut fits: Vec<PositionFit> = Vec::new();
-    for (k, peak) in peaks.iter().enumerate().take(MAX_LOBES) {
-        // beyond the lobes asked for: every maximum that could compete. The map says how much
-        // worse one is, chi^2 = sum w |V|^2 - (sum w) D^2, but between pixels it is good to a
-        // few percent only: twice the limit, and all that are within 5 % of the highest.
-        if k >= opt.lobes {
-            let scale = fits.first().map_or(1.0, |f| f.chi2_reduced);
-            let behind = weight * (top * top - peak.value * peak.value) / scale;
-            if peak.value < 0.95 * top && behind > -4.0 * AMBIGUOUS_RATIO.ln() {
-                break;
-            }
-        }
-        if let Ok(fit) = fit_source(vis, [peak.l, peak.m], peak.value, &quick)
-            && fits.iter().all(|f| (f.offset[0] - fit.offset[0]).hypot(f.offset[1] - fit.offset[1]) > same)
-        {
-            fits.push(fit);
-        }
-    }
+    let from = |peak: &Peak| fit_source(vis, [peak.l, peak.m], peak.value, &quick);
+    let (mut fits, unfitted) = fit_lobes(&peaks, opt.lobes, weight, same, from)?;
     fits.sort_by(|a, b| a.chi2_reduced.total_cmp(&b.chi2_reduced));
-    let Some(first) = fits.first() else {
-        return Err(Error::Convergence("source fit: no maximum of the dirty image could be fitted".into()));
-    };
+    let first = &fits[0];
     let mut best = fit_source(vis, first.offset, first.flux, opt)?;
 
     let parameters: Vec<[f64; P]> =
@@ -552,8 +594,9 @@ pub fn locate(vis: &VisSet, image: &ImageOptions, opt: &FitOptions) -> Result<(D
     (lobes[0].offset, lobes[0].flux) = (best.offset, best.flux);
     let competes = |l: &&Lobe| l.likelihood_ratio > AMBIGUOUS_RATIO || l.share.is_some_and(|s| s > AMBIGUOUS_SHARE);
     let competing = lobes[1..].iter().filter(competes).count();
-    let ambiguous = competing > 0;
-    best.lobes = Some(LobeSearch { field: map.n as f64 * map.cell, maxima: peaks.len(), competing, lobes, ambiguous });
+    let ambiguous = competing > 0 || unfitted > 0;
+    let (field, maxima) = (map.n as f64 * map.cell, peaks.len());
+    best.lobes = Some(LobeSearch { field, maxima, competing, unfitted, lobes, ambiguous });
     Ok((dirty, best))
 }
 
@@ -774,7 +817,7 @@ mod tests {
 
     #[test]
     fn three_stations_and_more_noise_the_best_lobe_is_wrong_and_flagged() {
-        let (vis, truth) = snapshot(0.2, 5);
+        let (vis, truth) = snapshot(0.2, 0);
         let fit = locate(&vis, &small(), &FitOptions::default()).unwrap().1;
         // the best fit is a millisecond of arc from the source
         assert!(far(fit.offset, truth) > 1.0, "{:?}", fit.offset);
@@ -803,5 +846,74 @@ mod tests {
         assert_eq!(search.lobes[0].share, Some(1.0));
         assert!(search.lobes[1..].iter().all(|l| l.delta_chi2 > 100.0 && l.share == Some(0.0)));
         assert_eq!(fit_position(&vis, &image, &FitOptions { bootstrap: 50, ..Default::default() }).unwrap(), fit);
+    }
+
+    /// A Gaussian fitted to a source that is a point: noise wants a width squared below zero in
+    /// half of the cases, the width stays at zero, and the fit still converges, in the bootstrap too.
+    #[test]
+    fn a_gaussian_fit_of_a_point_source_ends_at_zero_width() {
+        let truth = [0.1 * MAS, -0.05 * MAS];
+        let gaussian = FitOptions { model: Model::Gaussian, bootstrap: 0, ..Default::default() };
+        let mut unresolved = 0;
+        for seed in 0..60 {
+            let mut vis = observe(&Coverage::default(), 100 + seed);
+            vis.add_point(1.0, truth[0], truth[1]);
+            add_noise(&mut vis, 0.1, 200 + seed);
+            let fit = fit_source(&vis, truth, 1.0, &gaussian).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            assert!(far(fit.offset, truth) < 5.0 * fit.fisher.major / MAS && (fit.flux - 1.0).abs() < 0.05, "{fit:?}");
+            assert_eq!(fit.fwhm.is_some(), fit.fwhm_sigma.is_some());
+            unresolved += usize::from(fit.fwhm.is_none());
+        }
+        assert!((15..=45).contains(&unresolved), "{unresolved} of 60 ended at zero width");
+
+        // through the lobe search: the source, alone, with every replicate of the bootstrap kept
+        let options = FitOptions { model: Model::Gaussian, bootstrap: 40, ..Default::default() };
+        for seed in 0..12 {
+            let mut vis = observe(&Coverage::default(), 300 + seed);
+            vis.add_point(1.0, truth[0], truth[1]);
+            add_noise(&mut vis, 0.1, 400 + seed);
+            let fit = fit_position(&vis, &small(), &options).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            let search = fit.lobes.as_ref().unwrap();
+            assert!(far(fit.offset, truth) < 0.01 && !search.ambiguous && search.unfitted == 0, "seed {seed}: {fit:?}");
+            assert_eq!((fit.replicates, fit.dropped, fit.bootstrap.is_some()), (40, 0, true), "seed {seed}");
+        }
+    }
+
+    /// A maximum where the fit fails is not dropped in silence: at the highest one that is the
+    /// error, and one that could compete makes the result ambiguous.
+    #[test]
+    fn a_maximum_that_cannot_be_fitted_is_an_error_or_a_flag() {
+        let mut vis = observe(&Coverage::default(), 31);
+        vis.add_point(1.0, 0.0, 0.0);
+        add_noise(&mut vis, 0.1, 32);
+        let one = fit_source(&vis, [0.0, 0.0], 1.0, &FitOptions { bootstrap: 0, ..Default::default() }).unwrap();
+        let peak = |value: f64, l: f64| Peak { value, l: l * MAS, m: 0.0, ix: 0, iy: 0 };
+        let at = |p: &Peak| Ok(PositionFit { offset: [p.l, p.m], ..one.clone() });
+        let failing = |_: &Peak| Err(Error::Convergence("source fit: no minimum in 100 iterations".into()));
+        let weight: f64 = vis.weight.iter().sum();
+        // three maxima: the highest, one within 5 % of it, one far behind
+        let peaks = [peak(1.0, 0.0), peak(0.97, 2.0), peak(0.3, 4.0)];
+
+        let (fits, unfitted) = fit_lobes(&peaks, 5, weight, 0.1 * MAS, at).unwrap();
+        assert_eq!((fits.len(), unfitted), (3, 0));
+        let error = fit_lobes(&peaks, 5, weight, 0.1 * MAS, failing).unwrap_err().to_string();
+        assert!(error.contains("no minimum") && error.contains("highest maximum of the likelihood"), "{error}");
+        // the runner-up fails: it is counted; the distant one fails: it could not have competed
+        let second = |p: &Peak| if p.l == peaks[1].l { failing(p) } else { at(p) };
+        let (fits, unfitted) = fit_lobes(&peaks, 5, weight, 0.1 * MAS, second).unwrap();
+        assert_eq!((fits.len(), unfitted), (2, 1));
+        let third = |p: &Peak| if p.l == peaks[2].l { failing(p) } else { at(p) };
+        let (fits, unfitted) = fit_lobes(&peaks, 5, weight, 0.1 * MAS, third).unwrap();
+        assert_eq!((fits.len(), unfitted), (2, 0));
+
+        // a fit that cannot converge is an error of `locate`, not a sidelobe
+        let hurried = FitOptions { max_iterations: 1, bootstrap: 0, ..Default::default() };
+        assert!(matches!(locate(&vis, &small(), &hurried), Err(Error::Convergence(_))));
+        // and when too many replicates of the bootstrap fail there is no bootstrap error
+        let few = FitOptions { max_iterations: 2, bootstrap: 30, ..Default::default() };
+        if let Ok(fit) = fit_source(&vis, one.offset, one.flux, &few) {
+            assert_eq!(fit.replicates + fit.dropped, 30);
+            assert_eq!(fit.bootstrap.is_some(), fit.dropped <= 3, "{fit:?}");
+        }
     }
 }

@@ -7,9 +7,12 @@
 //! zenith delays, an ionosphere, phase slips). A source is added with [`VisSet::add_point`] and
 //! noise with [`add_noise`].
 //!
-//! Signs. A delay `tau` [s] at station 2 minus station 1 turns the visibility of the baseline by
-//! `-2 pi nu tau`, as a source offset does (`tau = (u l + v m) / nu`) and as `doppio fringe`
-//! counts its residual delays.
+//! Signs. The baseline projection of stations 1 and 2 counts station 1 minus station 2 (the
+//! negative of the `UU` of a file, as [`VisSet`] has it), so that a source `(l, m)` from the phase
+//! center has the phase `-2 pi (u l + v m)`. Its wavefront reaches station 2 later than station 1
+//! by `tau = (u l + v m) / nu` more than that of the phase center. A delay `tau` [s] at station 2
+//! minus station 1, whatever it comes from, turns the visibility by `-2 pi nu tau`: this is how
+//! [`StationErrors`] is applied and how `doppio fringe` counts its residual delays.
 
 use std::f64::consts::PI;
 
@@ -203,8 +206,8 @@ impl Array {
     }
 
     /// Follow a source: every baseline of the stations that are above `min_elevation`, in every
-    /// band, at every integration. Baselines are station 2 minus station 1, stations numbered
-    /// from 1 in the order of the array.
+    /// band, at every integration. Stations are numbered from 1 in the order of the array; the
+    /// projection of a baseline is station 1 minus station 2 (see the module documentation).
     pub fn track(&self, t: &Track) -> Observation {
         let mut o = Observation { vis: VisSet::default(), freq: t.freq.clone(), elevation: Vec::new() };
         let (sd, cd) = t.dec.sin_cos();
@@ -224,7 +227,7 @@ impl Array {
                         if elevation[a] < t.min_elevation || elevation[b] < t.min_elevation {
                             continue;
                         }
-                        let [x, y, z] = [0, 1, 2].map(|k| self.stations[b][k] - self.stations[a][k]);
+                        let [x, y, z] = [0, 1, 2].map(|k| self.stations[a][k] - self.stations[b][k]);
                         let uvw =
                             [x * sh + y * ch, -x * sd * ch + y * sd * sh + z * cd, x * cd * ch - y * cd * sh + z * sd];
                         for (band, freq) in t.freq.iter().enumerate() {
@@ -317,7 +320,7 @@ mod tests {
         let pair = Array::at(&[(0.0, -10.0), (0.0, 10.0)]);
         let overhead = pair.track(&Track { dec: 0.0, scans: 1, per_scan: 1, hour_angle: 0.0, ..Default::default() });
         let east_west = 2.0 * EARTH_RADIUS * 10f64.to_radians().sin() * 8.4e9 / C;
-        assert!((overhead.vis.u[0] / east_west - 1.0).abs() < 1e-12, "u is positive for station 2 to the east");
+        assert!((overhead.vis.u[0] / -east_west - 1.0).abs() < 1e-12, "u is negative for station 2 to the east");
         assert!(overhead.vis.v[0].abs() < 1e-3 && overhead.vis.w[0].abs() < 1e-3);
         // two bands: the same baseline, scaled; below the horizon nothing is seen
         let two = three().track(&Track { freq: vec![8.4e9, 8.5e9], ..over_america() });
@@ -325,6 +328,34 @@ mod tests {
         assert!((two.vis.u[1] / two.vis.u[0] - 8.5 / 8.4).abs() < 1e-12);
         assert!(two.elevation.iter().all(|e| e[0] >= track.min_elevation && e[1] >= track.min_elevation));
         assert!((200..3 * 2 * 25 * 4).contains(&two.vis.len()), "Mauna Kea and St. Croix share a part of the track");
+    }
+
+    /// A source moved on the sky and the delay of that move, worked out from the station vectors
+    /// and injected as clocks, are the same visibilities: geometry and station errors have one sign.
+    #[test]
+    fn a_geometric_delay_injected_as_a_clock_is_the_moved_source() {
+        let array = three();
+        let hour_angle = 106.2f64.to_radians() + 0.3;
+        let track = Track { scans: 1, per_scan: 1, hour_angle, freq: vec![8.4e9, 8.6e9], ..Default::default() };
+        let (l, m) = (1.0 * crate::MAS, -0.5 * crate::MAS);
+        let mut moved = array.track(&track);
+        assert_eq!(moved.vis.len(), 6);
+        moved.vis.add_point(1.0, l, m);
+
+        // the source moves by l east and m north; the wavefront reaches a station at -x . s / c
+        let ((sd, cd), (sh, ch)) = (track.dec.sin_cos(), hour_angle.sin_cos());
+        let (east, north) = ([sh, ch, 0.0], [-sd * ch, sd * sh, cd]);
+        let late = |x: &[f64; 3]| -(0..3).map(|k| x[k] * (l * east[k] + m * north[k])).sum::<f64>() / C;
+        let clock: Vec<f64> = array.stations.iter().map(late).collect();
+        // Los Alamos is east of Mauna Kea: a source moved east reaches it sooner, by tens of ps
+        assert!((-1e-10..-5e-11).contains(&(clock[1] - clock[0])), "{:e}", clock[1] - clock[0]);
+        let mut clocked = array.track(&track);
+        clocked.vis.vis.iter_mut().for_each(|v| *v = Complex::new(1.0, 0.0));
+        clocked.corrupt(&StationErrors { clock, ..Default::default() });
+        for i in 0..moved.vis.len() {
+            let (a, b) = (moved.vis.vis[i], clocked.vis.vis[i]);
+            assert!((a - b).norm() < 1e-9 && a.arg().abs() > 0.5, "{:?}: {a} and {b}", moved.vis.baseline[i]);
+        }
     }
 
     #[test]

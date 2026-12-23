@@ -395,6 +395,7 @@ fn uvfits_of(vis: &doppio::doppio_image::VisSet, freq: f64) -> Vec<u8> {
         uvw: (0..vis.len()).map(|i| [-vis.u[i] / freq, -vis.v[i] / freq, -vis.w[i] / freq]).collect(),
         inttim: vec![30.0; vis.len()],
         source: vec![0; vis.len()],
+        sources: Vec::new(),
         data: (0..vis.len()).map(|i| [vis.vis[i].re as f32, vis.vis[i].im as f32, vis.weight[i] as f32]).collect(),
     })
 }
@@ -469,6 +470,7 @@ fn image_and_position_of_a_uvfits_file() {
         "offset north  -0.",
         "(bootstrap)",
         "error ellipse ",
+        "bootstrap     200 replicates over 24 scans\n",
         "position      19h05m54.9354",
         "reference     the phase center of the data, 19h05m54.9354157s 34d22'38.883748\" (J2000)",
         "epoch         2019-06-13T04:0",
@@ -493,6 +495,27 @@ fn image_and_position_of_a_uvfits_file() {
         (&json("\"point\""), &json("300"), &Value::Null)
     );
     assert!(fit["systematics"].as_str().unwrap().contains("not included"));
+    assert_eq!((&fit["bootstrap_dropped"], &fit["warnings"]), (&json("0"), &json("[]")));
+    // a Gaussian fitted to this point source converges, with every replicate of its bootstrap,
+    // and finds the same place
+    let wide = json(&expect(0, &["--json", "position", file, "--model", "gaussian", "--bootstrap", "100", "-q"]).out);
+    assert_eq!(
+        (&wide["bootstrap_replicates"], &wide["bootstrap_dropped"], &wide["ambiguous"]),
+        (&json("100"), &json("0"), &json("false"))
+    );
+    assert!(near(&wide["offset"]["east_mas"], fit["offset"]["east_mas"].as_f64().unwrap(), 2e-3));
+    // few scans: the bootstrap is low, and stdout, stderr and the report say so
+    let mut short = observe(&Coverage { scans: 4, per_scan: 24, ..Default::default() }, 33);
+    short.add_point(1.5, truth[0] * mas, truth[1] * mas);
+    add_noise(&mut short, 0.05, 34);
+    let four = out.join("four.uvf");
+    std::fs::write(&four, uvfits_of(&short, freq)).unwrap();
+    let few = expect(0, &["position", path(&four), "--bootstrap", "50"]);
+    let line = "bootstrap     50 replicates over 4 scans: FEW SCANS, the bootstrap errors are low";
+    assert!(few.out.contains(line), "{}", few.out);
+    assert!(few.err.contains("warning: the bootstrap draws from 4 scans"), "{}", few.err);
+    let few = json(&expect(0, &["--json", "position", path(&four), "--bootstrap", "50", "-q"]).out);
+    assert!(few["warnings"][0].as_str().unwrap().contains("draws from 4 scans"), "{}", few["warnings"]);
     // what the offset is from, when, and that no other lobe is in the running
     assert_eq!(fit["reference"]["is"], json("\"the phase center of the data\""));
     assert_eq!((&fit["reference"]["frame"], &fit["position"]["frame"]), (&json("\"J2000\""), &json("\"J2000\"")));
@@ -522,6 +545,15 @@ fn image_and_position_of_a_uvfits_file() {
     assert!(expect(2, &["image", file, "--cell", "5"]).err.contains("aliased"));
     assert!(expect(2, &["image", file, "--npix", "2"]).err.contains("8 to 16384"));
     assert!(expect(2, &["image", file, "--band", "3"]).err.contains("bands 0 to 0"));
+    // input that would be passed over in silence: a band twice, a source the file has not, a
+    // robustness that is no number
+    assert!(expect(2, &["position", file, "--band", "0,0"]).err.contains("band 0 is named twice"));
+    assert!(expect(3, &["image", file, "--source", "NOSUCH"]).err.contains("UVFITS source NOSUCH"));
+    expect(0, &["image", file, "--source", "synth", "-q"]);
+    for value in ["nan", "inf"] {
+        let refused = expect(2, &["image", file, "--weighting", "robust", "--robust", value]);
+        assert!(refused.err.contains("--robust") && refused.out.is_empty(), "{}", refused.err);
+    }
     assert!(expect(3, &["image", file, "--polarization", "RR"]).err.contains("[-2]"));
     expect(2, &["image", file, "--polarization", "Q"]);
     assert!(expect(3, &["image", file, "--polarisation", "RR"]).err.contains("[-2]"));
@@ -552,6 +584,7 @@ fn position_of_a_three_station_snapshot_is_flagged() {
     let fit = json(&expect(0, &["--json", "position", file, "--npix", "64", "-q"]).out);
     let search = &fit["lobes"];
     assert_eq!((&fit["ambiguous"], &fit["bootstrap"]), (&json("true"), &Value::Null));
+    assert!(fit["warnings"][0].as_str().unwrap().starts_with("the position is ambiguous"), "{}", fit["warnings"]);
     let lobes = search["lobes"].as_array().unwrap();
     let competing = search["competing"].as_u64().unwrap() as usize;
     assert!(competing >= 1 && lobes.len() > competing, "{search}");

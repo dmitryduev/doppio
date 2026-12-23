@@ -241,6 +241,11 @@ pub fn dirty_image(vis: &VisSet, opt: &ImageOptions) -> Result<DirtyImage> {
     if !(8..=16384).contains(&n) {
         return Err(Error::out_of_range("image size", format!("{n} pixels: 8 to 16384 a side")));
     }
+    if let Weighting::Robust(robust) = opt.weighting
+        && !robust.is_finite()
+    {
+        return Err(Error::out_of_range("robustness", format!("{robust}: a number, -2 (uniform) to 2 (natural)")));
+    }
     let uv_max = vis.uv_max();
     if uv_max <= 0.0 {
         return Err(Error::out_of_range("visibility set", "every baseline has zero length"));

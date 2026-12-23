@@ -57,7 +57,7 @@ struct Common {
     /// Calibrated visibilities: a UVFITS file of one source, or a FITS-IDI file
     #[arg(value_name = "FILE")]
     file: PathBuf,
-    /// Source of a FITS-IDI file that has several
+    /// Source to read, of a file that has several
     #[arg(long, value_name = "NAME")]
     source: Option<String>,
     /// I (the mean of the parallel hands), or one product: RR, LL, XX, YY, ...
@@ -80,7 +80,7 @@ struct Common {
     #[arg(long, value_enum, default_value = "natural")]
     weighting: WeightingArg,
     /// Robustness of --weighting robust: -2 is close to uniform, 2 close to natural
-    #[arg(long, default_value_t = 0.0, value_name = "R", allow_negative_numbers = true)]
+    #[arg(long, default_value_t = 0.0, value_name = "R", allow_negative_numbers = true, value_parser = finite)]
     robust: f64,
     /// How the image is computed
     #[arg(long, value_enum, default_value = "auto")]
@@ -88,6 +88,14 @@ struct Common {
     /// Floating-point type of the NUFFT grid
     #[arg(long, value_enum, default_value = "f64")]
     precision: PrecisionArg,
+}
+
+fn finite(text: &str) -> Result<f64, String> {
+    match text.trim().parse::<f64>() {
+        Ok(x) if x.is_finite() => Ok(x),
+        Ok(x) => Err(format!("{x} is not a number to weight by")),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 fn polarization(text: &str) -> Result<Polarization, String> {
@@ -345,6 +353,7 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     }
     out.flush()?;
     if !global.quiet {
+        info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
         for path in [&args.output, &args.beam_output].into_iter().flatten() {
             eprintln!("wrote {}", path.display());
         }
@@ -431,20 +440,24 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
             "chi2          reduced {:.3} with the weights of the file; the Fisher errors are scaled to 1",
             fit.chi2_reduced
         )?;
+        // what the bootstrap errors stand on
+        let asked = fit.replicates + fit.dropped;
+        if asked > 0 {
+            let kept = if fit.dropped > 0 { format!("{} of {asked}", fit.replicates) } else { asked.to_string() };
+            let verdict = match (&fit.bootstrap, fit.scans < image::FEW_SCANS) {
+                (None, _) => ": TOO MANY FAILED, no bootstrap errors",
+                (Some(_), true) => ": FEW SCANS, the bootstrap errors are low",
+                (Some(_), false) => "",
+            };
+            writeln!(out, "bootstrap     {kept} replicates over {} scans{verdict}", fit.scans)?;
+        }
     }
     out.flush()?;
     if !global.quiet {
-        if args.bootstrap > 0 && fit.bootstrap.is_none() {
+        if args.bootstrap > 0 && fit.replicates + fit.dropped == 0 {
             eprintln!("no bootstrap: it draws scans, and the data have {}", fit.scans);
-        } else if fit.replicates < args.bootstrap {
-            eprintln!("bootstrap: {} of {} replicates converged", fit.replicates, args.bootstrap);
         }
-        if fit.lobes.as_ref().is_some_and(|search| search.ambiguous) {
-            eprintln!(
-                "warning: the position is ambiguous: the data do not single out one lobe (a wider --npix shows \
-                 more of them; more stations, time or bandwidth remove them)"
-            );
-        }
+        image::position_warnings(Some(&info), &fit).iter().for_each(|warning| eprintln!("warning: {warning}"));
         eprintln!(
             "one-sigma statistical errors; not in them: delay error times the separation from the calibrator, \
              ionosphere, calibrator position and structure"

@@ -572,6 +572,11 @@ class Position:
     def chi2_reduced(self) -> float:
         """Reduced chi^2 with the weights as given."""
     @property
+    def warnings(self) -> list[str]:
+        """What to know before the position is used, each in a sentence: lobes that compete, a
+        bootstrap over fewer than 5 scans or with replicates that failed, a file without a phase
+        center. Empty when there is nothing."""
+    @property
     def ambiguous(self) -> bool | None:
         """True when the data do not single out one lobe: another maximum of the likelihood in the
         field is more than 1 % as likely as the best, or wins more than 5 % of the scan
