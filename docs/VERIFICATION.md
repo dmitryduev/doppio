@@ -377,6 +377,79 @@ epochs. The rows with 45 baselines time the image alone: an epoch's solution sea
 brute force and refuses more than 16 baselines (2 s at 16). Fringe fitting itself takes milliseconds per
 baseline.
 
+## Phase referencing
+
+`doppio phaseref` is checked on simulated runs only (`crates/doppio/tests/phaseref.rs`; the
+simulator is `doppio_image::synth`, its files are written by `doppio::phaseref::synthetic_idi`).
+No public phase-referenced data set with a published position has been run through it. The
+run of the tests: five stations (near the VLBA's Mauna Kea, Los Alamos, St. Croix, Brewster and
+Fort Davis) nod for 2.9 hours at 8.4 GHz between a 2 Jy calibrator (60 s every 220 s), a 0.2 Jy
+target 2 deg north of it and a 0.2 Jy check source 1.7 deg to its south-east, two bands
+of 16 MHz in 1 MHz channels, 0.5 Jy of noise per channel and 10 s.
+
+![Simulated phase referencing: station delays, the calibrated target, and position errors with and without a zenith-delay error](verification/phaseref.png)
+
+- **What every source shares is removed.** With clocks up to 42 ns off and running by up to
+  0.9 ps/s, the station solutions are the clocks that were put in (delay, rate and phase within
+  their errors: normalized scatter 0.9 to 1.1 over 392 solutions), all 384 gaps between solutions
+  are bridged though the phase turns up to 1.7 times in each, and without noise the target comes
+  back to a millionth of a mas. With noise, over 300 realizations, (fitted - true) / sigma has:
+
+  | | mean | rms |
+  |---|---|---|
+  | target, east | +0.03 | 0.98 |
+  | target, north | +0.06 | 0.99 |
+  | check source, east | -0.05 | 1.03 |
+  | check source, north | +0.02 | 1.05 |
+
+  The errors are the Fisher errors of the position fit, 0.0026 mas east and 0.0067 mas north.
+  They contain nothing for the noise of the calibration (0.9 deg per station solution against 36 deg
+  per visibility of the target); the unit scatter says that this is right here, and it would not
+  be with a calibrator as weak as the target.
+- **What they do not share is not, by the amount geometry predicts.** A zenith delay left in the
+  model of one station (Mauna Kea, where the sources rise from 20 to 60 deg) reaches each source
+  through the mapping function `1 / sin(el)` at its own elevation. After the calibrator is taken
+  out, the delay left is the error times the difference of the mapping function between source
+  and calibrator, and the offset it mimics is the least-squares fit of `-2 pi (u l + v m)` to
+  those phases. Predicted and measured without noise, east and north [mas]:
+
+  | zenith delay | source | delay left, at most | predicted | measured | sigma of the fit |
+  |---|---|---|---|---|---|
+  | 50 ps (1.5 cm) | target | 3.2 ps | -0.0034, -0.0002 | -0.0035, -0.0003 | 0.0026, 0.0066 |
+  | 50 ps | check | 9.0 ps | +0.0211, +0.0196 | +0.0209, +0.0195 | 0.0026, 0.0067 |
+  | 200 ps (6 cm) | target | 12.7 ps | -0.0137, -0.0010 | -0.0138, -0.0012 | 0.0026, 0.0067 |
+  | 200 ps | check | 35.9 ps | +0.0846, +0.0784 | +0.0779, +0.0758 | 0.0029, 0.0076 |
+
+  At 1.5 cm the two agree to 4 %, and to better than 1 % once the prediction takes the
+  calibrator's mapping function where the transfer has it, on a straight line between two scans.
+  At 6 cm the phases left reach a third of a turn and the linear prediction is 8 % high for the
+  check source. With noise the check source is 11 sigma (1.5 cm) and 31 sigma (6 cm) from where
+  it is, the target 0.3 and 4.8: **the bias of the check source, 0.029 mas per 1.5 cm of zenith
+  delay at one station in this geometry, is the number a fit of station errors has to bring
+  down.** It is 8 times that of the target here, because of where the two lie relative to the
+  calibrator: a check source shows that an error is there and its size, not the target's bias.
+- **The position is relative to the calibrator as assumed.** A calibrator 0.3 mas east and
+  0.2 mas north of its coordinates moves the target by (-0.3014, -0.2017) mas and the check
+  source by (-0.3016, -0.1973) mas.
+- **Phase connection.** With the target observed for 40 minutes between calibrator scans, the
+  prediction across the gap is good to 1.7 rad and all 24 such gaps are refused: the 14 400
+  visibilities of the target are left out and counted, none is wrapped by guess, and the check
+  source, still in gaps of 220 s (0.15 rad), is calibrated. A phase slip of 0.4 turns between two
+  calibrator scans is flagged as a jump, and a station that records noise has no solutions.
+- **Frequency.** A line 5.5 MHz from the middle of its band, under clocks of tens of ns, is
+  calibrated to 5e-8 of its amplitude; applied at the middle of the band the solution would be up
+  to 3.1 rad off (`the_solution_is_applied_at_the_frequency_of_a_line`).
+- **Signs.** The simulator's baselines are the negative of `doppio_model::uvw` (station 2 minus
+  station 1) to a micrometer; a station 20 ns late has the phase slope `-2 pi 20 ns` over the
+  band on its baseline to the reference and a delay of +20 ns in the solutions, where
+  `doppio fringe` reports -20 ns for the same spectra (`doppio_fringe::antenna`).
+- **Station solutions on their own** (`doppio_fringe::antenna`): over 200 realizations the
+  errors of phase, delay and rate are their scatter (0.9 to 1.1); a station without fringes is
+  flagged, not guessed.
+
+Not verified: real data (amplitudes and weights of a real correlator, flags, sources with
+structure, a real atmosphere), near-field targets, more than one calibrator.
+
 ## JUICE, August 2024
 
 [JUICE Doppler and delay checks](verification/juice.md) compare a one-way signal and a common wavefront with independent CSPICE calculations on August 3. The report also checks station differences on August 14 and 20 using digitized PRIDE measurements. It gives the effects of time tags and annual aberration separately.

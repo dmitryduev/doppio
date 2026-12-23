@@ -55,6 +55,9 @@ pub struct Uvfits {
     pub source: Vec<i32>,
     /// The sources of `AIPS SU`; empty without the table. `equinox` is as [`frame_name`] writes it.
     pub sources: Vec<Source>,
+    /// The calibrator the visibilities are phase-referenced to and the coordinates it was assumed
+    /// at, where doppio wrote the file (`PHSREF`, `PHSREFRA`, `PHSREFDE` [deg], `PHSREFEQ`).
+    pub calibrator: Option<Source>,
     /// Real part, imaginary part and weight, row-major `groups x bands x channels x Stokes`.
     pub data: Vec<[f32; 3]>,
 }
@@ -219,6 +222,16 @@ impl Uvfits {
             ra: ra.or_else(|| h.float("OBSRA").ok().map(f64::to_radians)).ok_or_else(|| bad("no RA axis"))?,
             dec: dec.or_else(|| h.float("OBSDEC").ok().map(f64::to_radians)).ok_or_else(|| bad("no DEC axis"))?,
             equinox: h.float("EPOCH").or_else(|_| h.float("EQUINOX")).ok().filter(|year| *year > 0.0),
+            calibrator: match (h.get("PHSREF"), h.float("PHSREFRA"), h.float("PHSREFDE")) {
+                (Some(name), Ok(ra), Ok(dec)) => Some(Source {
+                    id: 0,
+                    name: name.to_string(),
+                    ra: ra.to_radians(),
+                    dec: dec.to_radians(),
+                    equinox: h.get("PHSREFEQ").unwrap_or("").to_string(),
+                }),
+                _ => None,
+            },
             stokes,
             n_chan,
             bands: Vec::new(),
@@ -409,6 +422,12 @@ pub fn write(uv: &Uvfits) -> Vec<u8> {
     if let Some(year) = uv.equinox {
         cards.push(("EPOCH".into(), num(year)));
     }
+    if let Some(c) = &uv.calibrator {
+        cards.push(("PHSREF".into(), format!("'{}'", c.name)));
+        cards.push(("PHSREFRA".into(), num(c.ra.to_degrees())));
+        cards.push(("PHSREFDE".into(), num(c.dec.to_degrees())));
+        cards.push(("PHSREFEQ".into(), format!("'{}'", c.equinox)));
+    }
     let axes = [
         ("COMPLEX", 1.0, 1.0, 1.0),
         ("STOKES", f64::from(uv.stokes.first().copied().unwrap_or(1)), f64::from(step), 1.0),
@@ -524,6 +543,7 @@ mod tests {
             inttim: vec![2.0; rows as usize],
             source: vec![0; rows as usize],
             sources: Vec::new(),
+            calibrator: None,
             data: (0..rows * 3 * 2 * 2).map(|i| [i as f32, -0.5 * i as f32, 1.0 + (i % 5) as f32]).collect(),
         }
     }
@@ -623,6 +643,13 @@ mod tests {
             assert!((a.ra - b.ra).abs() < 1e-15 && (a.dec - b.dec).abs() < 1e-15);
         }
         assert_eq!(Uvfits { sources: uv.sources.clone(), ..read }, uv);
+        // the calibrator of a phase-referenced file comes back; a file of anyone else has none
+        let referenced = Uvfits { calibrator: Some(source(0, "J1000+30", 2.5, "J2000")), ..sample() };
+        let read = Uvfits::read(&mut Cursor::new(write(&referenced))).unwrap();
+        let (a, b) = (read.calibrator.unwrap(), referenced.calibrator.unwrap());
+        assert_eq!((&a.name, &a.equinox), (&b.name, &b.equinox));
+        assert!((a.ra - b.ra).abs() < 1e-15 && (a.dec - b.dec).abs() < 1e-15);
+        assert_eq!(Uvfits::read(&mut Cursor::new(write(&sample()))).unwrap().calibrator, None);
         assert_eq!(
             (frame_name(2000.0), frame_name(1975.5), frame_name(0.0)),
             ("J2000".into(), "equinox 1975.5".into(), String::new())

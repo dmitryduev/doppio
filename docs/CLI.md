@@ -70,6 +70,7 @@ Commands:
   fringe    Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
   image     Dirty image and beam of calibrated visibilities (UVFITS, FITS-IDI)
   position  Position of a compact source from its visibilities, with statistical errors
+  phaseref  Phase-reference a target to its calibrator: calibrated visibilities, solutions, position
   plan      Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
   info      Look things up: a station, a source, a solar-system body, a VEX experiment, a delay table
   museum    The legacy-defect registry: what pypride got wrong, and what each defect is worth
@@ -1305,6 +1306,116 @@ one-sigma statistical errors; not in them: delay error times the separation from
   `bootstrap_share`), `flux_jy`, `fwhm_mas`, `chi2_reduced`, `bootstrap_replicates`,
   `bootstrap_dropped`, `warnings` (a list of sentences, empty when there is nothing), `systematics`.
 
+## phaseref
+
+From a multi-source file of a phase-referenced observation to the target's position relative to
+its calibrator: station solutions on the calibrator, their transfer to the target and to a check
+source, calibrated visibilities, and the fit of [`position`](#position) on them.
+
+```
+$ doppio phaseref nodding.fits --calibrator CAL --target TARGET --check CHECK -o calibrated
+data          FITS-IDI, I, 5 stations, 2 bands of 16 channels, 8.4000 to 8.4660 GHz
+calibrator    CAL  10h00m00.0000000s 30d00'00.000000" (J2000), taken for a point at these coordinates
+solutions     reference MK; 49 intervals (one per scan) x 2 bands: 392 station solutions, 0 not detected, 0 without data
+              median errors: phase 0.92 deg, delay 0.556 ns, rate 0.0178 ps/s
+connection    384 of 384 gaps between solutions bridged with the rates
+
+target        TARGET  10h00m00.0000000s 32d00'00.000000" (J2000)
+visibilities  5760 calibrated in 24 scans, 0 left out
+offset east   +0.8003 mas  +- 0.0026 (Fisher), 0.0025 (bootstrap)
+offset north  -0.4959 mas  +- 0.0067 (Fisher), 0.0057 (bootstrap)
+position      10h00m00.00006291s 31d59'59.9995041"  (the phase center plus the offset)
+fit           0.1977 +- 0.0016 Jy, reduced chi2 1.002, 24 scans
+
+check         CHECK  10h04m00.0000000s 28d30'00.000000" (J2000)
+visibilities  5760 calibrated in 24 scans, 0 left out
+offset east   -0.0029 mas  +- 0.0026 (Fisher), 0.0022 (bootstrap)
+offset north  +0.0112 mas  +- 0.0066 (Fisher), 0.0064 (bootstrap)
+position      10h03m59.99999978s 28d30'00.0000112"  (the phase center plus the offset)
+fit           0.1998 +- 0.0017 Jy, reduced chi2 1.018, 24 scans
+verdict       its offset is known to be zero: -1.1 sigma east, +1.7 sigma north; the errors cover it
+
+relative to   the calibrator CAL as assumed above: an error of its coordinates moves every position
+              by as much. One-sigma statistical errors: what differs between the calibrator and a
+              source (troposphere, ionosphere) is not in them; the check source shows its size.
+wrote calibrated/CAL.uvf
+wrote calibrated/TARGET.uvf
+wrote calibrated/CHECK.uvf
+wrote calibrated/solutions.json
+nodding.fits: calibrated in 0.07 s
+```
+
+(A simulated run, written by `cargo run --release -p doppio --example nodding -- nodding.fits`:
+five stations nod for three hours between a 2 Jy calibrator, a 0.2 Jy target 2 deg north of it
+that is 0.8 mas east and 0.5 mas south of its phase center, and a check source; station clocks
+are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
+
+* **Input.** A FITS-IDI file with its channels, as DiFX and SFXC write it and as
+  [`fringe`](#from-a-fits-idi-file) reads it, or a multi-source UVFITS file (with an `AIPS SU`
+  table). `--polarization` picks one product or `I`, the mean of the parallel hands;
+  `--band` picks bands.
+* **Solutions.** In every scan of the calibrator, or every `--solint` seconds of it, the phase,
+  delay and rate of each station against the `--reference` station are fitted to the
+  visibilities of all baselines at once, by weighted least squares started from the baseline
+  search of `fringe`. Each band is solved on its own. A station whose detection is below
+  `--detection` (7) has no solution in that interval, not a guessed one (`not detected`); so has
+  one without data. An interval without the reference station fails as a whole. The calibrator is
+  taken for a point at its phase center.
+* **Signs.** A station whose signal is late has a positive delay, and the phase of the baseline
+  from station 1 to station 2 is that of station 2 minus that of station 1: a delay `tau` at
+  station 2 turns the visibility by `-2 pi nu tau`. ([`fringe`](#fringe) reports the slope of the
+  phase over the band, which is `-tau`.)
+* **Connection.** Between two solutions the phase is carried with the mean of their two rates.
+  What the next solution measures against that prediction decides the gap: `connected`; `not
+  unique` when the prediction is uncertain enough that another number of turns is possible
+  (`|miss| + --connect-sigma x sigma` reaches half a turn; 3 sigma); `jump` when it misses by
+  more than `--max-jump` (90 deg), which is a slip. A gap that is not bridged is not bridged by
+  guessing either: the visibilities in it are left out and counted, per source and by reason.
+  Shorten the cycle, or lengthen the calibrator scans, when `connection` says `NOT BRIDGED`.
+* **Transfer.** Each visibility of the target and of the check source is corrected with the
+  station solutions at its own time (phase and delay on the line between the two solutions
+  around it) and at the frequency of each channel: the phase at the middle of the band, turned by
+  `2 pi delay (nu - nu_mid)`. 1 ns over 100 MHz is 36 degrees. Then the channels of a band are
+  averaged. `--target-channels A:B` keeps the channels of a spacecraft carrier (from 0, `B` not
+  included), which does not sit at the middle of its band. Amplitudes are not touched. The
+  target is never calibrated on itself.
+* **What the position is.** The offset of each source from its own phase center, as
+  [`position`](#position) defines it, relative to the coordinates the calibrator was correlated
+  at: move the calibrator by 0.3 mas and every position moves by 0.3 mas the other way (tested).
+  The UVFITS files carry the calibrator (`PHSREF`, `PHSREFRA`, `PHSREFDE`), and `doppio position`
+  on them prints a `relative to` line and has `relative_to` in its JSON.
+* **What the errors are worth.** What the calibrator and the target have in common is removed:
+  clocks exactly. What differs between them is not, and the errors of the fit know nothing of it:
+  the troposphere and ionosphere through the difference in elevation and direction, the
+  calibrator's structure. `--check` names a second calibrator that is treated as a target: its
+  offset is known to be zero, and the `verdict` line gives it in units of its error (the larger
+  of Fisher and bootstrap), with `MORE THAN 3 SIGMA` when the errors do not cover it. It shows
+  that such an error is there and how large it is at the check source's place on the sky, not
+  the target's own bias. The same run with 200 ps (6 cm) of zenith delay left in the model of
+  one station:
+
+  ```
+  target        offset east   +0.7885 mas  +- 0.0026 (Fisher), 0.0074 (bootstrap)
+                offset north  -0.4923 mas  +- 0.0068 (Fisher), 0.0099 (bootstrap)
+  check         offset east   +0.0735 mas  +- 0.0030 (Fisher), 0.0182 (bootstrap)
+                offset north  +0.0852 mas  +- 0.0076 (Fisher), 0.0186 (bootstrap)
+  verdict       its offset is known to be zero: +4.0 sigma east, +4.6 sigma north; MORE THAN 3 SIGMA: ...
+  ```
+
+  [What geometry predicts for it](VERIFICATION.md#phase-referencing) agrees with these numbers.
+  Fitting such station errors as parameters is the next stage; nothing here does.
+* **Output.** `-o DIR` writes one UVFITS file per source (`NAME.uvf`: the calibrator, the target,
+  the check source) for `image`, `position` and other packages, and `solutions.json`;
+  `--solutions FILE` writes the table alone: per interval, band and station `status` (`solved`,
+  `weak`, `absent`, `reference`), `phase_deg`, `delay_ns`, `rate_ps_per_s` with their errors and
+  `detection`, and per gap `link`, `turns`, `remainder_deg`, `prediction_sigma_deg`. `--json`
+  prints the report: `calibrator`, `reference_station`, `solutions`, `connection`, and per source
+  `visibilities`, `left_out` (by reason) and `position` (the report of `position --json`, for
+  the check source with `offset_in_sigma`). `--no-position` calibrates only.
+* **Exit codes.** 0 also when gaps were refused, as long as the target has calibrated
+  visibilities and a position; 1 when it has none (the report is printed first); 3 for a source
+  or station the file does not have; 2 for a file that is not multi-source.
+
 ## data
 
 ```
@@ -1559,7 +1670,7 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
 
 ## What is checked
 
-`cargo test -p doppio-cli` drives the built binary (31 tests):
+`cargo test -p doppio-cli` drives the built binary (47 tests):
 
 * always: the help of every command, exit codes of mistakes (also `--count 0`, `--frequency=inf`,
   `--turnaround 0`, `sfxc --doppler-phase` without a link and a link without it), `config init` /
@@ -1572,7 +1683,11 @@ read VMF1 or IGS files; `sfxc` without dispersive terms does the same for the io
   by the test (a source 0.2 mas east and 0.1 mas south: the peak pixel, the FITS images read back,
   the offset within three sigma, bootstrap against Fisher, the reference, the epoch and the
   lobes) and on a three-station snapshot (marked ambiguous, the source among the lobes that
-  compete), `info station` / `source` against published
+  compete), `phaseref` on a FITS-IDI file written by the test (five stations nodding between a
+  calibrator, a target 0.8 mas east and 0.5 mas south and a check source, with clocks tens of ns
+  off: the solutions, the offsets, the files read back by `position` and `image` with their
+  calibrator, the table, a run in which no gap may be bridged, and the exit codes of mistakes),
+  `info station` / `source` against published
   coordinates (Hartebeesthoek, 3C 273B), an empty store, `data verify` on a store with a changed
   and a missing file, `data update` on an empty store, offline (refused), on a store with a fresh
   file and one placed by hand (both listed, nothing fetched) and with a stale file whose download
@@ -1631,7 +1746,12 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   late; azimuth slews take the shorter way around (no cable wrap); the calibrator is one for the
   whole window.
 * `image` and `position`: the image is not deconvolved; one source and one pointing per run; no
-  w-term, no primary beam, no antenna calibration (phase-reference transfer comes later); the
-  sign of `(u, v)` in FITS-IDI files is taken to be that of UVFITS and was checked on UVFITS only.
+  w-term, no primary beam; the sign of `(u, v)` in FITS-IDI files is taken to be that of UVFITS
+  and was checked on UVFITS and on files written here.
+* `phaseref`: phases only (no amplitude or bandpass calibration, no flag table); one calibrator,
+  taken for a point; each band solved on its own (no delay across bands); phase and delay between
+  two solutions on a straight line; station errors that differ between the calibrator and the
+  target (troposphere, ionosphere) are neither fitted nor in the errors; no near-field handling
+  of a spacecraft beyond what the correlator did. Checked on simulated files only.
 * Timings are from the dev profile on one laptop; no `--release` build was measured, except for
   `image` and `position`.

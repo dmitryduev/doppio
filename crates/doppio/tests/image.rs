@@ -61,6 +61,7 @@ fn as_uvfits(vis: &VisSet) -> Uvfits {
         inttim: Vec::new(),
         source: Vec::new(),
         sources: Vec::new(),
+        calibrator: None,
         data: Vec::new(),
     };
     for i in 0..vis.len() {

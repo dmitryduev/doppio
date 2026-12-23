@@ -85,6 +85,7 @@ pub mod idi;
 pub mod image;
 pub mod legacy;
 pub mod library;
+pub mod phaseref;
 pub mod plan;
 pub mod proposals;
 

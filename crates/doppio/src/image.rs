@@ -86,7 +86,7 @@ pub struct Selection {
 }
 
 /// The frame of a file that names none.
-const NO_FRAME: &str = "not stated in the file";
+pub(crate) const NO_FRAME: &str = "not stated in the file";
 
 /// What a visibility set was read from.
 #[derive(Clone, Debug)]
@@ -117,11 +117,14 @@ pub struct VisInfo {
     pub scans: usize,
     /// What the file leaves in doubt, in words for whoever uses the result.
     pub warnings: Vec<String>,
+    /// The calibrator the visibilities are phase-referenced to, at the coordinates it was assumed
+    /// at ([`crate::phaseref`]); `None` for data that do not say.
+    pub calibrator: Option<Source>,
     pub input: InputFile,
 }
 
 /// The polarization products of a file that make the selected one: one index, or the two hands.
-fn products(stokes: &[i32], want: Polarization, path: &Path) -> Result<Vec<usize>> {
+pub(crate) fn products(stokes: &[i32], want: Polarization, path: &Path) -> Result<Vec<usize>> {
     let at = |code: i32| stokes.iter().position(|s| *s == code);
     let found = match want {
         Polarization::Product(code) => at(code).map(|i| vec![i]),
@@ -138,7 +141,7 @@ fn products(stokes: &[i32], want: Polarization, path: &Path) -> Result<Vec<usize
 
 /// One visibility from the selected products, each (re, im, weight): the mean of those that are
 /// not flagged, with the weight of a mean.
-fn combine(parts: impl Iterator<Item = [f64; 3]>) -> Option<(Complex<f64>, f64)> {
+pub(crate) fn combine(parts: impl Iterator<Item = [f64; 3]>) -> Option<(Complex<f64>, f64)> {
     let (mut sum, mut variance, mut n) = (Complex::new(0.0, 0.0), 0.0, 0.0);
     for [re, im, weight] in parts {
         if weight > 0.0 && weight.is_finite() {
@@ -150,7 +153,7 @@ fn combine(parts: impl Iterator<Item = [f64; 3]>) -> Option<(Complex<f64>, f64)>
     (n > 0.0).then(|| (sum / n, n * n / variance))
 }
 
-fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
+pub(crate) fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
     if let Some(bad) = selected.iter().find(|b| **b >= n) {
         let detail = format!("band {bad}: the file has bands 0 to {}", n.saturating_sub(1));
         return Err(Error::parse(path.display().to_string(), detail));
@@ -163,7 +166,7 @@ fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
 }
 
 /// The median of the values above zero; 0 where there is none.
-fn median_positive(values: impl Iterator<Item = f64>) -> f64 {
+pub(crate) fn median_positive(values: impl Iterator<Item = f64>) -> f64 {
     let mut values: Vec<f64> = values.filter(|x| *x > 0.0 && x.is_finite()).collect();
     values.sort_by(f64::total_cmp);
     values.get(values.len() / 2).copied().unwrap_or(0.0)
@@ -265,6 +268,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         };
     let (format, source, ra, dec, frame, names, day0, integration);
     let mut warnings = Vec::new();
+    let mut calibrator = None;
     if is_uvfits(&mut file).map_err(named)? {
         let uv = Uvfits::read(&mut file).map_err(named)?;
         let chosen = uvfits_source(&uv, select.source.as_deref(), path)?;
@@ -291,6 +295,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         (format, source, ra, dec, frame) = ("UVFITS", chosen.name, chosen.ra, chosen.dec, chosen.frame);
         warnings.extend(chosen.warning);
         names = uv.antennas.clone();
+        calibrator = uv.calibrator.clone();
     } else {
         let idi = Idi::read(&mut file).map_err(named)?;
         let known = || idi.sources.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ");
@@ -380,6 +385,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         flagged,
         scans,
         warnings,
+        calibrator,
         input: input_file(path)?,
     };
     Ok((set, info))
@@ -540,6 +546,22 @@ fn errors_json(e: &Errors) -> Value {
 /// What the phase center of a data set stands for: the reference of every offset.
 pub const REFERENCE_MEANING: &str = "the direction the data were correlated and calibrated to: the catalog coordinates of a natural source; for a spacecraft the trajectory given to the correlator, which the coordinates only label";
 
+/// What a phase-referenced position hangs on.
+pub const CALIBRATOR_MEANING: &str = "the calibrator the data are phase-referenced to, at the coordinates it was assumed at: the position is relative to them, and an error of them moves it by as much";
+
+/// The calibrator of phase-referenced data, for a report.
+pub fn calibrator_json(c: &Source) -> Value {
+    json!({
+        "is": CALIBRATOR_MEANING,
+        "name": c.name,
+        "ra": format_ra_vex(c.ra, 7),
+        "dec": format_dec_vex(c.dec, 6),
+        "ra_deg": c.ra.to_degrees(),
+        "dec_deg": c.dec.to_degrees(),
+        "frame": if c.equinox.trim().is_empty() { NO_FRAME } else { c.equinox.trim() },
+    })
+}
+
 /// What to know before a fitted position is used, each in a sentence: what the file leaves in
 /// doubt, lobes that compete, a bootstrap over too few scans or with replicates that failed.
 pub fn position_warnings(info: Option<&VisInfo>, fit: &PositionFit) -> Vec<String> {
@@ -607,6 +629,7 @@ pub fn position_report(
         }),
         None => json!({"is": "the phase center of the arrays", "meaning": REFERENCE_MEANING}),
     };
+    let relative_to = info.and_then(|info| info.calibrator.as_ref()).map(calibrator_json);
     let epoch = info.map(|info| {
         json!({
             "mean": info.epoch.to_string(),
@@ -640,6 +663,7 @@ pub fn position_report(
         "input": input_json(info, vis),
         "model": match fit.model { Model::Point => "point", Model::Gaussian => "gaussian" },
         "reference": reference,
+        "relative_to": relative_to,
         "epoch": epoch,
         "offset": {
             "east_mas": fit.offset[0] / MAS,
@@ -670,33 +694,75 @@ pub fn position_report(
     })
 }
 
+/// What says where the scans of arrays are.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ArrayScans<'a> {
+    /// The scan of every visibility: nothing is detected.
+    pub scan: Option<&'a [u32]>,
+    /// The two antennas of every visibility: the integration time is then the step along one
+    /// baseline, as for a file.
+    pub baseline: Option<&'a [(u16, u16)]>,
+    /// Seconds without data that end a scan.
+    pub gap: Option<f64>,
+}
+
 /// A visibility set from arrays: `u`, `v` [wavelengths] counted as [`VisSet`] counts them (a
 /// source at `(l, m)` has the phase `-2 pi (u l + v m)`), visibilities [Jy], weights (`None`: all
 /// 1) and times [s] (`None`: all 0, one scan).
+///
+/// Scans. The bootstrap draws scans, so it matters what one is. With `scans.scan` they are given.
+/// With `scans.gap`, or with the antennas, they are found as for a file. With times alone the
+/// steps between all times are all there is to go by, and time stamps that differ between
+/// baselines by milliseconds then look like integrations: the scans found that way come back
+/// with a warning that says how many they are and what ended them.
 pub fn visibilities_from_arrays(
     u: &[f64],
     v: &[f64],
     vis: &[Complex<f64>],
     weight: Option<&[f64]>,
     time: Option<&[f64]>,
-    scan_gap: Option<f64>,
-) -> Result<VisSet> {
+    scans: ArrayScans,
+) -> Result<(VisSet, Option<String>)> {
     let n = vis.len();
-    let lengths = [Some(u.len()), Some(v.len()), weight.map(<[f64]>::len), time.map(<[f64]>::len)];
+    let lengths = [
+        Some(u.len()),
+        Some(v.len()),
+        weight.map(<[f64]>::len),
+        time.map(<[f64]>::len),
+        scans.scan.map(<[u32]>::len),
+        scans.baseline.map(<[(u16, u16)]>::len),
+    ];
     if lengths.iter().flatten().any(|l| *l != n) {
         return Err(Error::out_of_range(
             "visibilities",
-            format!("u, v, vis, weight and time of different lengths ({n} visibilities)"),
+            format!("u, v, vis, weight, time, scan and antennas of different lengths ({n} visibilities)"),
         ));
     }
     let mut set = VisSet::default();
     for i in 0..n {
         let (weight, time) = (weight.map_or(1.0, |w| w[i]), time.map_or(0.0, |t| t[i]));
-        set.push([u[i], v[i], 0.0], vis[i], weight, time, (0, 0), 0);
+        set.push([u[i], v[i], 0.0], vis[i], weight, time, scans.baseline.map_or((0, 0), |b| b[i]), 0);
     }
     set.check()?;
-    set.assign_scans(scan_gap);
-    Ok(set)
+    if let Some(scan) = scans.scan {
+        // numbered from 0 without holes, in the order of their numbers
+        let mut numbers: Vec<u32> = scan.to_vec();
+        numbers.sort_unstable();
+        numbers.dedup();
+        set.scan = scan.iter().map(|s| numbers.binary_search(s).unwrap_or(0) as u32).collect();
+        return Ok((set, None));
+    }
+    let gap = scans.gap.unwrap_or_else(|| set.scan_gap(0.0));
+    let found = set.assign_scans(Some(gap));
+    let guessed = time.is_some() && scans.gap.is_none() && scans.baseline.is_none();
+    let warning = guessed.then(|| {
+        format!(
+            "the scans were found from the times alone: {found}, each ended by {gap:.3} s without data (three \
+             times the typical step between all times, 5 s or more); the bootstrap draws scans, so give scan, \
+             the antennas or scan_gap if that is not what a scan is"
+        )
+    });
+    Ok((set, warning))
 }
 
 #[cfg(test)]

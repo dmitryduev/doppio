@@ -10,6 +10,7 @@
 mod fringe;
 mod fx;
 mod image;
+mod phaseref;
 mod planning;
 mod results;
 mod table;
@@ -668,6 +669,8 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<image::Position>()?;
     m.add_function(wrap_pyfunction!(image::image, m)?)?;
     m.add_function(wrap_pyfunction!(image::position, m)?)?;
+    m.add_class::<phaseref::PhaseRef>()?;
+    m.add_function(wrap_pyfunction!(phaseref::phaseref, m)?)?;
     m.add_function(wrap_pyfunction!(config, m)?)?;
     m.add_function(wrap_pyfunction!(read_uplink, m)?)?;
     m.add_function(wrap_pyfunction!(table::read_parquet, m)?)?;
@@ -729,6 +732,8 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
         "position",
         "Image",
         "Position",
+        "phaseref",
+        "PhaseRef",
     ];
     m.add("__all__", all)?;
     Ok(())

@@ -623,17 +623,49 @@ fit.warnings                        # []: sentences on competing lobes, few scan
 fit.summary["reference"], fit.summary["epoch"]   # what the offset is from, and when
 
 # arrays: u, v in wavelengths, vis in Jy; a source (l, m) east and north has the phase -2 pi (u l + v m)
-fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time)
+fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time, scan=scan)
 ```
 
 `weighting`, `robust`, `method`, `precision`, `polarization`, `source`, `bands` and `scan_gap` are
 the options of the command line; `model="gaussian"` fits a circular Gaussian and fills `fwhm_mas`.
-`weight` is `1 / sigma^2` (all 1 without it); `time` [s] only splits the visibilities into scans
-for the bootstrap (one scan without it, and then no bootstrap worth the name). `summary` is the
+`weight` is `1 / sigma^2` (all 1 without it). The bootstrap draws scans: with arrays give `scan`
+(a number per visibility), or `antenna1` and `antenna2` (scans are then found as in a file), or
+`scan_gap`. With `time` [s] alone they are found from the steps between all times, which takes
+integrations for scans when baselines are stamped differently: the call then raises a
+`UserWarning` and `warnings` says how many scans it found. `summary` is the
 report of `--json`. The errors are statistical: see the command. `lobes=N` is `--lobes`: check
 `ambiguous` and `warnings` before using an offset from a few stations or a few scans. A band
 named twice, a source the file lacks and a `robust` that is no number are errors. An image made from arrays has no
 phase center, so `write_fits` refuses it.
+
+## Phase referencing
+
+`doppio.phaseref(...)` does what [`doppio phaseref`](CLI.md#phaseref) does: station solutions on
+the calibrator, transferred to the target and a check source of the same file.
+
+```python
+run = doppio.phaseref("nodding.fits", calibrator="CAL", target="TARGET", check="CHECK")
+run                                  # PhaseRef(calibrator CAL, reference MK, 392 solutions (0 not found), 384 of 384 gaps bridged, ...)
+run.summary["connection"]            # gaps, connected, not_unique, jumps
+run.summary["sources"][1]["left_out"]   # what of the target was not calibrated, by reason
+run.solutions["solutions"][5]        # status, phase_deg, delay_ns, rate_ps_per_s, their errors, detection
+
+fit = run.position()                 # the target; run.position("check") for the check source
+fit.offset_mas, fit.sigma_mas        # (0.8003, -0.4959), (0.0026, 0.0067)
+fit.summary["relative_to"]           # the calibrator as assumed: name, ra_deg, dec_deg, frame
+run.image("target", npix=256)        # an Image, as doppio.image gives
+
+data = run.visibilities("target")    # u, v, w, vis, weight, time, scan, antenna1, antenna2, band (numpy), mjd0
+doppio.position(u=data["u"], v=data["v"], vis=data["vis"], weight=data["weight"], time=data["time"], scan=data["scan"])
+run.write("target.uvf"); run.write_solutions("solutions.json")
+```
+
+`reference`, `solint`, `polarization`, `bands`, `scan_gap`, `target_channels=(first, end)`,
+`detection`, `connect_sigma` and `max_jump_deg` are the options of the command. A source is named
+by its role (`"target"`, `"check"`, `"calibrator"`) or its name. A source or station the file
+lacks raises `doppio.MissingError`; a file of one source, a channel range outside the band and
+the calibrator named as its own target are `ValueError`. The position errors are statistical:
+see [what the errors are worth](CLI.md#phaseref).
 
 ## Configuration
 
@@ -836,6 +868,13 @@ ssssssss................ssss                                             [100%]
   stations for five minutes, flagged ambiguous with the source among the competing lobes) and
   on a UVFITS file the Rust tests wrote (`tests/fixtures/synth.uvf`), the FITS output, and the
   mistakes.
+
+* `tests/test_phaseref.py` (always): `phaseref` on a simulated run the Rust tests wrote
+  (`tests/fixtures/nodding.fits`: four stations, a calibrator, a target 0.8 mas east and 0.5 mas
+  south, a check source, clocks tens of ns off): the solutions against the clocks put in, the
+  target within three sigma and the check source at zero, the arrays through `position` with
+  their scans (the same errors as from the object) and without (a warning), the files, the
+  options and the mistakes.
 
 Regenerate the reference when the physics or the data behind it change (the test then fails and
 says so):

@@ -1,18 +1,24 @@
 //! Synthetic observations, for tests and benchmarks of this crate and of what is built on it.
 //!
-//! Two generators. [`observe`] is a made-up array from a seed, scaled to a longest baseline: uv
+//! Three generators. [`observe`] is a made-up array from a seed, scaled to a longest baseline: uv
 //! coverage and nothing else. [`Array::track`] puts named stations on the Earth and follows a
 //! source, so that every visibility knows the elevation at its two stations and its frequency:
 //! on such an [`Observation`], [`StationErrors`] injects what calibration has to take out (clocks,
 //! zenith delays, an ionosphere, phase slips). A source is added with [`VisSet::add_point`] and
-//! noise with [`add_noise`].
+//! noise with [`add_noise`]. [`Array::nod`] is a phase-referencing run: the array goes round a
+//! calibrator, a target and a check source that are degrees apart, and what comes out
+//! ([`Nodded`]) is what a correlator writes, spectra of every baseline with each source at its
+//! own phase center. The same [`StationErrors`] reach each source at its own elevation, which is
+//! what phase referencing does not remove.
 //!
 //! Signs. The baseline projection of stations 1 and 2 counts station 1 minus station 2 (the
 //! negative of the `UU` of a file, as [`VisSet`] has it), so that a source `(l, m)` from the phase
 //! center has the phase `-2 pi (u l + v m)`. Its wavefront reaches station 2 later than station 1
 //! by `tau = (u l + v m) / nu` more than that of the phase center. A delay `tau` [s] at station 2
 //! minus station 1, whatever it comes from, turns the visibility by `-2 pi nu tau`: this is how
-//! [`StationErrors`] is applied and how `doppio fringe` counts its residual delays.
+//! [`StationErrors`] is applied and what a correlator leaves of a model that is short by `tau`.
+//! `doppio fringe` reports the slope of that phase over the band, `-tau`; the station solutions of
+//! `doppio_fringe::antenna` count the delay itself, `+tau` at station 2.
 
 use std::f64::consts::PI;
 
@@ -121,9 +127,23 @@ pub fn scatter(n: usize, max_baseline: f64, seed: u64) -> VisSet {
 const EARTH_RADIUS: f64 = 6_371_000.0;
 const C: f64 = 299_792_458.0;
 /// Radians of hour angle per second of time.
-const SIDEREAL_RATE: f64 = 2.0 * PI / 86164.0905;
+pub const SIDEREAL_RATE: f64 = 2.0 * PI / 86164.0905;
 /// Ionospheric phase delay is `-K_ION TEC / nu^2` seconds, the TEC in TEC units (1e16 / m^2).
 const K_ION: f64 = 40.3e16 / C;
+/// Height of the thin shell the ionosphere is mapped through [m].
+const ION_HEIGHT: f64 = 450_000.0;
+
+/// How much longer than at the zenith the path through the troposphere is at `elevation` [rad]:
+/// `1 / sin(el)`, a flat slab.
+pub fn troposphere_mapping(elevation: f64) -> f64 {
+    1.0 / elevation.sin()
+}
+
+/// The same for the ionosphere, a thin shell 450 km up.
+pub fn ionosphere_mapping(elevation: f64) -> f64 {
+    let x = EARTH_RADIUS * elevation.cos() / (EARTH_RADIUS + ION_HEIGHT);
+    1.0 / (1.0 - x * x).sqrt()
+}
 
 /// Stations on the Earth: geocentric positions [m], X toward the meridian of longitude 0, Y toward
 /// 90 deg east, Z north.
@@ -190,6 +210,13 @@ pub struct StationErrors {
     /// Error of the ionosphere along the line of sight [TEC units], constant: a phase delay of
     /// `-40.3e16 TEC / (c nu^2)` seconds.
     pub ionosphere: Vec<f64>,
+    /// Clock rate [s/s]: the clock is late by `clock + clock_rate time`.
+    pub clock_rate: Vec<f64>,
+    /// Error of the vertical ionosphere [TEC units]; it reaches the source through
+    /// [`ionosphere_mapping`].
+    pub vertical_tec: Vec<f64>,
+    /// A zenith delay that wanders, on top of `zenith_delay`.
+    pub wander: Option<Walk>,
     /// Phase slips: (station, time [s], turns). From that time on the phase of the station is
     /// off by so many turns. A whole number of turns changes no visibility.
     pub slips: Vec<(usize, f64, f64)>,
@@ -203,6 +230,13 @@ impl Array {
             [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()].map(|x| x * EARTH_RADIUS)
         };
         Array { stations: sites.iter().map(place).collect() }
+    }
+
+    /// Elevation [rad] of the direction (`ra`, `dec`) [rad] at `station` (from 0) when the
+    /// sidereal time at longitude 0 is `sidereal_time` [rad].
+    pub fn elevation(&self, station: usize, ra: f64, dec: f64, sidereal_time: f64) -> f64 {
+        let ((sd, cd), (sh, ch), p) = (dec.sin_cos(), (sidereal_time - ra).sin_cos(), self.stations[station]);
+        ((p[0] * cd * ch - p[1] * cd * sh + p[2] * sd) / EARTH_RADIUS).asin()
     }
 
     /// Follow a source: every baseline of the stations that are above `min_elevation`, in every
@@ -250,10 +284,264 @@ impl StationErrors {
     /// and the ionosphere, plus the slips so far.
     pub fn phase(&self, station: usize, freq: f64, time: f64, elevation: f64) -> f64 {
         let of = |list: &[f64]| list.get(station).copied().unwrap_or(0.0);
-        let delay =
-            of(&self.clock) + of(&self.zenith_delay) / elevation.sin() - K_ION * of(&self.ionosphere) / (freq * freq);
+        let zenith = of(&self.zenith_delay) + self.wander.as_ref().map_or(0.0, |w| w.at(station, time));
+        let tec = of(&self.ionosphere) + of(&self.vertical_tec) * ionosphere_mapping(elevation);
+        let delay = of(&self.clock) + of(&self.clock_rate) * time + zenith * troposphere_mapping(elevation)
+            - K_ION * tec / (freq * freq);
         let slipped: f64 = self.slips.iter().filter(|s| s.0 == station && time >= s.1).map(|s| s.2).sum();
         2.0 * PI * (slipped - freq * delay)
+    }
+}
+
+/// A zenith delay that wanders as a random walk: the wet troposphere between calibrator scans.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Walk {
+    /// Spacing of the values [s].
+    pub step: f64,
+    /// Per station: the zenith delay [s] at `0, step, 2 step, ...`; linear between them.
+    pub zenith: Vec<Vec<f64>>,
+}
+
+impl Walk {
+    /// A walk for each of `stations` over `duration` [s] that starts at zero and has gone
+    /// `sigma sqrt(t)` [s] (one sigma) after `t` seconds.
+    pub fn new(stations: usize, duration: f64, step: f64, sigma: f64, seed: u64) -> Walk {
+        let mut rng = Rng::new(seed);
+        let steps = (duration / step).ceil() as usize + 1;
+        let walk = |_| {
+            let mut at = 0.0;
+            let next = |_| {
+                let here = at;
+                at += sigma * step.sqrt() * rng.normal2().0;
+                here
+            };
+            (0..=steps).map(next).collect()
+        };
+        Walk { step, zenith: (0..stations).map(walk).collect() }
+    }
+
+    /// The zenith delay [s] of `station` at `time` [s]; 0 for a station it does not have.
+    pub fn at(&self, station: usize, time: f64) -> f64 {
+        let Some(values) = self.zenith.get(station).filter(|v| !v.is_empty()) else { return 0.0 };
+        let x = (time / self.step).clamp(0.0, (values.len() - 1) as f64);
+        let k = (x.floor() as usize).min(values.len().saturating_sub(2));
+        match values.get(k + 1) {
+            Some(next) => values[k] + (x - k as f64) * (next - values[k]),
+            None => values[k],
+        }
+    }
+}
+
+/// A source of a phase-referencing run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pointing {
+    pub name: String,
+    /// The phase center [rad]: where the correlator's model points.
+    pub ra: f64,
+    pub dec: f64,
+    /// Flux density [Jy].
+    pub flux: f64,
+    /// Where the source is, from its phase center [rad]: east, north.
+    pub offset: [f64; 2],
+    /// Time on the source in each of its scans [s].
+    pub dwell: f64,
+    /// The channels of each band the source emits in, first and one past the last; `None`: all
+    /// (a continuum source). A spacecraft carrier is one channel.
+    pub line: Option<(usize, usize)>,
+}
+
+impl Pointing {
+    /// A continuum source at its phase center (`ra`, `dec` in degrees).
+    pub fn new(name: &str, ra: f64, dec: f64, flux: f64, dwell: f64) -> Pointing {
+        let (ra, dec) = (ra.to_radians(), dec.to_radians());
+        Pointing { name: name.into(), ra, dec, flux, offset: [0.0; 2], dwell, line: None }
+    }
+}
+
+/// A phase-referencing run: the array goes round the sources of `cycle`, `cycles` times, and ends
+/// on the first of them, so that everything in between is bracketed by it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nodding {
+    pub sources: Vec<Pointing>,
+    /// One round, as indexes into `sources`; the calibrator first.
+    pub cycle: Vec<usize>,
+    pub cycles: usize,
+    /// Time between two scans [s].
+    pub slew: f64,
+    /// Integration time [s]; a scan has `dwell / integration` of them.
+    pub integration: f64,
+    /// Sidereal time at longitude 0 when the run starts [rad].
+    pub sidereal_time: f64,
+    /// Frequency of the first channel of each band [Hz].
+    pub freq: Vec<f64>,
+    /// Channel spacing [Hz] and channels per band.
+    pub channel_width: f64,
+    pub channels: usize,
+    /// A station below this elevation [rad] does not observe.
+    pub min_elevation: f64,
+}
+
+impl Default for Nodding {
+    /// A 1 Jy calibrator at RA 150 deg, Dec +30 deg, a 0.2 Jy target 2 deg north of it and a 0.2 Jy
+    /// check source 1.5 deg south and 1 deg of RA east: calibrator, target, calibrator, check, 12
+    /// times, a minute on the calibrator and two on the others with 20 s between scans (two hours),
+    /// 10 s integrations, two bands of 16 channels of 1 MHz at 8.4 GHz. The run starts two hours
+    /// before the calibrator crosses the meridian of 106.2 deg west.
+    fn default() -> Nodding {
+        Nodding {
+            sources: vec![
+                Pointing::new("CAL", 150.0, 30.0, 1.0, 60.0),
+                Pointing::new("TARGET", 150.0, 32.0, 0.2, 120.0),
+                Pointing::new("CHECK", 151.0, 28.5, 0.2, 120.0),
+            ],
+            cycle: vec![0, 1, 0, 2],
+            cycles: 12,
+            slew: 20.0,
+            integration: 10.0,
+            sidereal_time: (150.0f64 + 106.2 - 30.0).to_radians(),
+            freq: vec![8.4e9, 8.45e9],
+            channel_width: 1e6,
+            channels: 16,
+            min_elevation: 10f64.to_radians(),
+        }
+    }
+}
+
+/// What a phase-referencing run gave, as a correlator writes it: one row per baseline and
+/// integration, with a spectrum in every band, each source at its own phase center.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nodded {
+    pub sources: Vec<Pointing>,
+    /// Frequency of the first channel of each band [Hz], channel spacing [Hz], channels per band.
+    pub freq: Vec<f64>,
+    pub channel_width: f64,
+    pub channels: usize,
+    pub integration: f64,
+    pub stations: usize,
+    /// Middle of the integration [s] from the start of the run.
+    pub time: Vec<f64>,
+    /// Stations of the row, counted from 1.
+    pub baseline: Vec<(u16, u16)>,
+    /// Index of the source into `sources`, and of the scan.
+    pub source: Vec<usize>,
+    pub scan: Vec<u32>,
+    /// Baseline projection [s]: station 1 minus station 2 (see the module documentation), toward
+    /// east, north and the source. Times the frequency it is in wavelengths.
+    pub uvw: Vec<[f64; 3]>,
+    /// Elevation [rad] of the source at the two stations.
+    pub elevation: Vec<[f64; 2]>,
+    /// Row-major `rows x bands x channels` [Jy].
+    pub vis: Vec<Complex<f64>>,
+    /// Noise of the real and of the imaginary part of every visibility [Jy]; 0 before
+    /// [`Nodded::add_noise`].
+    pub sigma: f64,
+}
+
+impl Array {
+    /// Observe a phase-referencing run: every baseline of the stations that see the source of the
+    /// scan above `min_elevation`, with the sources where their offsets put them and no errors.
+    pub fn nod(&self, n: &Nodding) -> Nodded {
+        let mut o = Nodded {
+            sources: n.sources.clone(),
+            freq: n.freq.clone(),
+            channel_width: n.channel_width,
+            channels: n.channels,
+            integration: n.integration,
+            stations: self.stations.len(),
+            time: Vec::new(),
+            baseline: Vec::new(),
+            source: Vec::new(),
+            scan: Vec::new(),
+            uvw: Vec::new(),
+            elevation: Vec::new(),
+            vis: Vec::new(),
+            sigma: 0.0,
+        };
+        let visits = n.cycle.iter().cycle().take(n.cycle.len() * n.cycles).chain(n.cycle.first());
+        let mut start = 0.0;
+        for (scan, &index) in visits.enumerate() {
+            let source = &n.sources[index];
+            let (sd, cd) = source.dec.sin_cos();
+            for i in 0..(source.dwell / n.integration).round() as usize {
+                let time = start + n.integration * (i as f64 + 0.5);
+                let (sh, ch) = (n.sidereal_time + SIDEREAL_RATE * time - source.ra).sin_cos();
+                let toward = [cd * ch, -cd * sh, sd];
+                let elevation: Vec<f64> = self
+                    .stations
+                    .iter()
+                    .map(|p| ((p[0] * toward[0] + p[1] * toward[1] + p[2] * toward[2]) / EARTH_RADIUS).asin())
+                    .collect();
+                for a in 0..self.stations.len() {
+                    for b in a + 1..self.stations.len() {
+                        if elevation[a] < n.min_elevation || elevation[b] < n.min_elevation {
+                            continue;
+                        }
+                        let [x, y, z] = [0, 1, 2].map(|k| (self.stations[a][k] - self.stations[b][k]) / C);
+                        let uvw =
+                            [x * sh + y * ch, -x * sd * ch + y * sd * sh + z * cd, x * cd * ch - y * cd * sh + z * sd];
+                        o.time.push(time);
+                        o.baseline.push((a as u16 + 1, b as u16 + 1));
+                        o.source.push(index);
+                        o.scan.push(scan as u32);
+                        o.uvw.push(uvw);
+                        o.elevation.push([elevation[a], elevation[b]]);
+                        let turns = uvw[0] * source.offset[0] + uvw[1] * source.offset[1];
+                        for first in &n.freq {
+                            for chan in 0..n.channels {
+                                let emits = source.line.is_none_or(|(from, to)| (from..to).contains(&chan));
+                                let freq = first + n.channel_width * chan as f64;
+                                let flux = if emits { source.flux } else { 0.0 };
+                                o.vis.push(Complex::from_polar(flux, -2.0 * PI * freq * turns));
+                            }
+                        }
+                    }
+                }
+            }
+            start += source.dwell + n.slew;
+        }
+        o
+    }
+}
+
+impl Nodded {
+    pub fn rows(&self) -> usize {
+        self.time.len()
+    }
+
+    /// Frequency [Hz] of channel `chan` of `band`.
+    pub fn frequency(&self, band: usize, chan: usize) -> f64 {
+        self.freq[band] + self.channel_width * chan as f64
+    }
+
+    /// The spectrum of `row` in `band`.
+    pub fn spectrum(&self, row: usize, band: usize) -> &[Complex<f64>] {
+        let at = (row * self.freq.len() + band) * self.channels;
+        &self.vis[at..at + self.channels]
+    }
+
+    /// Turn every visibility by the errors of its two stations, station 2 minus station 1, each at
+    /// the elevation it sees the source of the row at.
+    pub fn corrupt(&mut self, errors: &StationErrors) {
+        let per_row = self.freq.len() * self.channels;
+        for row in 0..self.rows() {
+            let ((a, b), time, elevation) = (self.baseline[row], self.time[row], self.elevation[row]);
+            for k in 0..per_row {
+                let freq = self.frequency(k / self.channels, k % self.channels);
+                let phase = errors.phase(usize::from(b) - 1, freq, time, elevation[1])
+                    - errors.phase(usize::from(a) - 1, freq, time, elevation[0]);
+                self.vis[row * per_row + k] *= Complex::from_polar(1.0, phase);
+            }
+        }
+    }
+
+    /// Add Gaussian noise of `sigma` [Jy] to the real and to the imaginary part of every channel.
+    pub fn add_noise(&mut self, sigma: f64, seed: u64) {
+        let mut rng = Rng::new(seed);
+        for vis in &mut self.vis {
+            let (a, b) = rng.normal2();
+            *vis += Complex::new(sigma * a, sigma * b);
+        }
+        self.sigma = self.sigma.hypot(sigma);
     }
 }
 
@@ -358,6 +646,114 @@ mod tests {
         }
     }
 
+    /// A phase-referencing run: the scans in their order, each source at its own elevation, an
+    /// offset source and a line.
+    #[test]
+    fn a_nodding_run_goes_round_its_sources() {
+        let mut plan = Nodding { cycles: 3, ..Default::default() };
+        plan.sources[1].offset = [1.0 * crate::MAS, -0.5 * crate::MAS];
+        plan.sources[2].line = Some((12, 13));
+        let run = three().nod(&plan);
+        // calibrator, target, calibrator, check, three times, and the calibrator once more
+        let scans: Vec<(u32, usize)> = run.scan.iter().copied().zip(run.source.iter().copied()).collect();
+        let mut order = scans.clone();
+        order.dedup();
+        let sources: Vec<usize> = order.iter().map(|s| s.1).collect();
+        assert_eq!(sources, [0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2, 0]);
+        // 6 integrations on the calibrator and 12 on the others, three baselines each
+        assert_eq!(run.rows(), 3 * (7 * 6 + 6 * 12));
+        assert_eq!(run.vis.len(), run.rows() * 2 * 16);
+        assert_eq!((run.time[0], run.baseline[0], run.baseline[2]), (5.0, (1, 2), (2, 3)));
+        // the first scan of the target starts 80 s into the run
+        let first = run.source.iter().position(|s| *s == 1).unwrap();
+        assert_eq!(run.time[first], 85.0);
+        // the target is 2 deg north of the calibrator: the elevations differ by up to that
+        // (and by the 80 s the Earth has turned in)
+        assert_eq!(run.baseline[first], (1, 2));
+        let apart = (0..2).map(|k| (run.elevation[first][k] - run.elevation[0][k]).abs()).fold(0.0, f64::max);
+        assert!((0.5f64.to_radians()..2.5f64.to_radians()).contains(&apart), "{}", apart.to_degrees());
+        // the calibrator is at its phase center; the target's offset is the phase -2 pi nu (u l + v m)
+        assert!(run.spectrum(0, 1).iter().all(|v| (*v - Complex::new(1.0, 0.0)).norm() < 1e-12));
+        let uvw = run.uvw[first];
+        let expected =
+            -2.0 * PI * run.frequency(1, 5) * (uvw[0] * plan.sources[1].offset[0] + uvw[1] * plan.sources[1].offset[1]);
+        let seen = run.spectrum(first, 1)[5];
+        assert!((seen - Complex::from_polar(0.2, expected)).norm() < 1e-12 && expected.abs() > 0.3, "{expected}");
+        // the baseline in seconds: Mauna Kea to Los Alamos is 16 ms of light
+        let length = (uvw[0].powi(2) + uvw[1].powi(2) + uvw[2].powi(2)).sqrt();
+        assert!((0.015..0.017).contains(&length), "{length}");
+        // the check source is a line in channel 12 of each band
+        let check = run.source.iter().position(|s| *s == 2).unwrap();
+        let lit: Vec<usize> = (0..16).filter(|c| run.spectrum(check, 0)[*c].norm() > 0.0).collect();
+        assert_eq!(lit, [12]);
+        // noise of 0.3 Jy per part
+        let mut noisy = run.clone();
+        noisy.add_noise(0.3, 4);
+        let power: f64 = noisy.vis.iter().zip(&run.vis).map(|(a, b)| (a - b).norm_sqr()).sum();
+        assert!((power / (2.0 * 0.09 * run.vis.len() as f64) - 1.0).abs() < 0.03 && noisy.sigma == 0.3);
+    }
+
+    /// What the stations do to a nodding run: a clock that runs is the same for all sources, the
+    /// atmosphere is not.
+    #[test]
+    fn errors_reach_each_source_at_its_own_elevation() {
+        let clean = three().nod(&Nodding { cycles: 2, ..Default::default() });
+        let turned = |errors: &StationErrors| {
+            let mut run = clean.clone();
+            run.corrupt(errors);
+            run
+        };
+        let wrap = |x: f64| (x + PI).rem_euclid(2.0 * PI) - PI;
+        // a clock at station 2, 3 ns late and running at 1e-12: -2 pi nu (3 ns + 1e-12 t) on 1-2
+        let clock =
+            turned(&StationErrors { clock: vec![0.0, 3e-9], clock_rate: vec![0.0, 1e-12], ..Default::default() });
+        for row in (0..clock.rows()).filter(|r| clock.baseline[*r] == (1, 2)) {
+            for (band, chan) in [(0, 0), (1, 15)] {
+                let delay = 3e-9 + 1e-12 * clock.time[row];
+                let expected = -2.0 * PI * clock.frequency(band, chan) * delay;
+                let seen = clock.spectrum(row, band)[chan].arg() - clean.spectrum(row, band)[chan].arg();
+                assert!(wrap(seen - expected).abs() < 1e-6, "{row}");
+            }
+        }
+        // 3 ns turn the phase by 2 pi 15e6 x 3e-9 = 0.28 rad from one end of a band to the other
+        let across = (clock.spectrum(0, 0)[15] * clock.spectrum(0, 0)[0].conj()).arg();
+        assert!((across + 2.0 * PI * 15e6 * (3e-9 + 1e-12 * 5.0)).abs() < 1e-9);
+
+        // a zenith delay of 30 ps at station 1: more of it on the source that is lower
+        let wet = turned(&StationErrors { zenith_delay: vec![30e-12], ..Default::default() });
+        let (cal, target) = (0, clean.source.iter().position(|s| *s == 1).unwrap());
+        for row in [cal, target] {
+            let expected = 2.0 * PI * wet.frequency(0, 0) * 30e-12 * troposphere_mapping(wet.elevation[row][0]);
+            assert!(wrap(wet.spectrum(row, 0)[0].arg() - expected).abs() < 1e-9);
+        }
+        assert!((troposphere_mapping(30f64.to_radians()) - 2.0).abs() < 1e-12);
+        // the vertical ionosphere through its shell: 1 at the zenith, 2.5 at 10 deg where 1 / sin is 5.8
+        assert!((ionosphere_mapping(PI / 2.0) - 1.0).abs() < 1e-12);
+        assert!((ionosphere_mapping(10f64.to_radians()) - 2.55).abs() < 0.01);
+        let tec = turned(&StationErrors { vertical_tec: vec![0.0, 0.0, 2.0], ..Default::default() });
+        let row = (0..tec.rows()).find(|r| tec.baseline[*r].1 == 3).unwrap();
+        // a phase that is early: +2 pi K TEC / nu at station 2
+        let expected = 2.0 * PI * K_ION * 2.0 * ionosphere_mapping(tec.elevation[row][1]) / tec.frequency(0, 0);
+        assert!(wrap(tec.spectrum(row, 0)[0].arg() - expected).abs() < 1e-9 && expected.abs() > 0.1);
+
+        // a zenith delay that wanders: zero at the start, sigma sqrt(t) after t, the same from a seed
+        let walk = Walk::new(40, 3600.0, 10.0, 1e-13, 8);
+        assert_eq!(walk, Walk::new(40, 3600.0, 10.0, 1e-13, 8));
+        assert!(walk.zenith.iter().all(|z| z[0] == 0.0) && walk.at(40, 100.0) == 0.0);
+        assert!((walk.at(3, 15.0) - (walk.zenith[3][1] + walk.zenith[3][2]) / 2.0).abs() < 1e-25);
+        let end: f64 = (0..40).map(|s| walk.at(s, 3600.0).powi(2)).sum::<f64>() / 40.0;
+        assert!((end.sqrt() / (1e-13 * 60.0) - 1.0).abs() < 0.3, "{}", end.sqrt());
+        assert_eq!(walk.at(3, 1e9), *walk.zenith[3].last().unwrap());
+        let wandering = turned(&StationErrors { wander: Some(walk.clone()), ..Default::default() });
+        let row = wandering.rows() - 1;
+        let (a, b) = wandering.baseline[row];
+        let at = |station: u16, k: usize| {
+            walk.at(usize::from(station) - 1, wandering.time[row]) * troposphere_mapping(wandering.elevation[row][k])
+        };
+        let expected = -2.0 * PI * wandering.frequency(0, 3) * (at(b, 1) - at(a, 0));
+        assert!(wrap(wandering.spectrum(row, 0)[3].arg() - expected).abs() < 1e-9 && expected.abs() > 1e-3);
+    }
+
     #[test]
     fn station_errors_turn_the_phases_as_calibration_meets_them() {
         let track = Track { freq: vec![8.4e9, 8.6e9], ..over_america() };
@@ -412,6 +808,9 @@ mod tests {
             zenith_delay: vec![2e-11, 1e-11, -4e-11],
             ionosphere: vec![0.3, -0.2, 0.1],
             slips: vec![(2, 6000.0, 0.4)],
+            clock_rate: vec![0.0, 1e-13, -2e-13],
+            vertical_tec: vec![1.0, 0.5, -1.0],
+            wander: Some(Walk::new(3, 30000.0, 60.0, 1e-13, 2)),
         });
         let mut closures = 0;
         for i in 0..all.vis.len() {

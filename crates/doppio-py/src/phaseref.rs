@@ -1,0 +1,235 @@
+//! `doppio.phaseref`: a multi-source file of a phase-referenced observation to calibrated
+//! visibilities of the target and a check source, the station solutions, and positions relative
+//! to the calibrator, as `doppio phaseref` does it.
+
+use std::path::PathBuf;
+
+use doppio::doppio_image::MAS;
+use doppio::doppio_io::uvfits;
+use doppio::image::{self as pipeline, FitOptions, ImageOptions, ImageProvenance, Model, Polarization};
+use doppio::phaseref::{self as calibration, Calibrated, ConnectOptions, Options};
+use numpy::{Complex64, PyArray1};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+
+use crate::err;
+use crate::image::{Image, Position, dict};
+
+/// A phase-referenced observation, calibrated (`phaseref()`).
+#[pyclass(frozen, module = "doppio")]
+pub struct PhaseRef {
+    result: calibration::PhaseRef,
+}
+
+impl PhaseRef {
+    /// A source by its role (`"target"`, `"check"`, `"calibrator"`) or by its name.
+    fn find(&self, source: &str) -> PyResult<&Calibrated> {
+        let sources = &self.result.sources;
+        let by_role = sources.iter().find(|s| s.role.name() == source);
+        let found = by_role.or_else(|| sources.iter().find(|s| s.info.source.eq_ignore_ascii_case(source)));
+        found.ok_or_else(|| {
+            let names: Vec<String> = sources.iter().map(|s| format!("{} ({})", s.info.source, s.role.name())).collect();
+            PyValueError::new_err(format!("source {source:?}: this calibration has {}", names.join(", ")))
+        })
+    }
+}
+
+#[pymethods]
+impl PhaseRef {
+    /// Names of the stations with data.
+    #[getter]
+    fn stations(&self) -> Vec<String> {
+        self.result.stations.clone()
+    }
+    /// The reference station: its phase, delay and rate are zero.
+    #[getter]
+    fn reference(&self) -> String {
+        self.result.stations[self.result.reference].clone()
+    }
+    /// The calibrator as it was assumed: `name`, `ra_deg`, `dec_deg`, `frame`. Positions are
+    /// relative to these coordinates.
+    #[getter]
+    fn calibrator<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &pipeline::calibrator_json(&self.result.calibrator))
+    }
+    /// The sources that were calibrated: (name, role), the calibrator first.
+    #[getter]
+    fn sources(&self) -> Vec<(String, &'static str)> {
+        self.result.sources.iter().map(|s| (s.info.source.clone(), s.role.name())).collect()
+    }
+    /// The report of `doppio phaseref --json`, without the positions: `solutions` (how many
+    /// stations were solved, not detected, without data), `connection` (gaps bridged, not unique,
+    /// jumps) and per source what was calibrated and what was `left_out`, by reason.
+    #[getter]
+    fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &self.result.report())
+    }
+    /// The table of `--solutions`: `solutions`, one dict per interval, band and station
+    /// (`status`, `phase_deg`, `delay_ns`, `rate_ps_per_s` with their errors, `detection`,
+    /// `seconds`), and `gaps` between them (`link`, `turns`, `remainder_deg`,
+    /// `prediction_sigma_deg`). A delay is positive when the station's signal is late.
+    #[getter]
+    fn solutions<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &self.result.solutions_json())
+    }
+    /// The calibrated visibilities of a source (`"target"`, `"check"`, `"calibrator"` or its
+    /// name) as arrays, the channels of each band averaged: `u`, `v`, `w` [wavelengths, counted so
+    /// that a source `(l, m)` east and north of the phase center has the phase
+    /// `-2 pi (u l + v m)`], `vis` [complex], `weight`, `time` [s since 0 h of the day `mjd0`],
+    /// `scan`, `antenna1`, `antenna2`, `band`. They go to `position()` and `image()` as they are.
+    #[pyo3(signature = (source="target"))]
+    fn visibilities<'py>(&self, py: Python<'py>, source: &str) -> PyResult<Bound<'py, PyDict>> {
+        let vis = &self.find(source)?.vis;
+        let out = PyDict::new(py);
+        out.set_item("u", PyArray1::from_slice(py, &vis.u))?;
+        out.set_item("v", PyArray1::from_slice(py, &vis.v))?;
+        out.set_item("w", PyArray1::from_slice(py, &vis.w))?;
+        let complex: Vec<Complex64> = vis.vis.iter().map(|c| Complex64::new(c.re, c.im)).collect();
+        out.set_item("vis", PyArray1::from_vec(py, complex))?;
+        out.set_item("weight", PyArray1::from_slice(py, &vis.weight))?;
+        out.set_item("time", PyArray1::from_slice(py, &vis.time))?;
+        out.set_item("scan", PyArray1::from_slice(py, &vis.scan))?;
+        out.set_item("antenna1", PyArray1::from_vec(py, vis.baseline.iter().map(|b| b.0).collect()))?;
+        out.set_item("antenna2", PyArray1::from_vec(py, vis.baseline.iter().map(|b| b.1).collect()))?;
+        out.set_item("band", PyArray1::from_slice(py, &vis.band))?;
+        out.set_item("mjd0", vis.mjd0)?;
+        Ok(out)
+    }
+    /// The position of a calibrated source, as `position()` gives it for a file: the offset from
+    /// its phase center, relative to the calibrator as assumed (`summary["relative_to"]`).
+    /// Statistical errors only: what differs between the calibrator and the source is not in
+    /// them, and the check source shows how large that is.
+    #[pyo3(signature = (source="target", *, npix=512, cell_mas=None, model="point", bootstrap=200, seed=1, lobes=5))]
+    #[allow(clippy::too_many_arguments)]
+    fn position(
+        &self,
+        py: Python,
+        source: &str,
+        npix: usize,
+        cell_mas: Option<f64>,
+        model: &str,
+        bootstrap: usize,
+        seed: u64,
+        lobes: usize,
+    ) -> PyResult<Position> {
+        let found = self.find(source)?;
+        let opt = ImageOptions { n: npix, cell: cell_mas.map(|c| c * MAS), ..Default::default() };
+        let fit_options = FitOptions {
+            model: match model {
+                "point" => Model::Point,
+                "gaussian" => Model::Gaussian,
+                other => return Err(PyValueError::new_err(format!("model {other:?}: \"point\" or \"gaussian\""))),
+            },
+            bootstrap,
+            seed,
+            lobes,
+            ..Default::default()
+        };
+        let (dirty, fit) = py.detach(|| pipeline::locate(&found.vis, &opt, &fit_options)).map_err(err)?;
+        let provenance = ImageProvenance::new(Some(&found.info), format!("{:?} {fit_options:?}", self.result.options));
+        let report = pipeline::position_report(Some(&found.info), &found.vis, &dirty, &fit, &provenance);
+        Ok(Position { fit, report })
+    }
+    /// The dirty image of a calibrated source, as `image()` gives it for a file.
+    #[pyo3(signature = (source="target", *, npix=512, cell_mas=None))]
+    fn image(&self, py: Python, source: &str, npix: usize, cell_mas: Option<f64>) -> PyResult<Image> {
+        let found = self.find(source)?;
+        let opt = ImageOptions { n: npix, cell: cell_mas.map(|c| c * MAS), ..Default::default() };
+        let dirty = py.detach(|| pipeline::dirty_image(&found.vis, &opt)).map_err(err)?;
+        let provenance = ImageProvenance::new(Some(&found.info), format!("{:?} {opt:?}", self.result.options));
+        let report = pipeline::image_report(Some(&found.info), &found.vis, &dirty, &provenance);
+        Ok(Image { dirty, info: Some(found.info.clone()), provenance, report })
+    }
+    /// Write the calibrated visibilities of a source as a UVFITS file of one source, which
+    /// `position()`, `image()` and other packages read. It names the calibrator in its header.
+    #[pyo3(signature = (path, source="target"))]
+    fn write(&self, py: Python, path: PathBuf, source: &str) -> PyResult<()> {
+        let found = self.find(source)?;
+        if found.vis.is_empty() {
+            return Err(PyValueError::new_err(format!("{}: no visibilities are calibrated", found.info.source)));
+        }
+        let antennas = self.result.antennas();
+        py.detach(|| std::fs::write(&path, uvfits::write(&found.uvfits(&antennas))))?;
+        Ok(())
+    }
+    /// Write the table of solutions and gaps as JSON.
+    fn write_solutions(&self, py: Python, path: PathBuf) -> PyResult<()> {
+        py.detach(|| std::fs::write(&path, format!("{}\n", self.result.solutions_json())))?;
+        Ok(())
+    }
+    fn __repr__(&self) -> String {
+        let (connection, [solved, weak, absent]) = (self.result.connection(), self.result.outcomes());
+        let sources: Vec<String> =
+            self.result.sources.iter().skip(1).map(|s| format!("{} ({})", s.info.source, s.vis.len())).collect();
+        format!(
+            "PhaseRef(calibrator {}, reference {}, {solved} solutions ({} not found), {} of {} gaps bridged, {})",
+            self.result.calibrator.name,
+            self.result.stations[self.result.reference],
+            weak + absent,
+            connection.connected,
+            connection.gaps,
+            sources.join(", ")
+        )
+    }
+}
+
+/// Phase-reference a target to its calibrator: `file` is a FITS-IDI file with channels (as DiFX
+/// and SFXC write) or a multi-source UVFITS file. In every scan of `calibrator` (or every
+/// `solint` seconds of it) the phase, delay and rate of each station against the `reference`
+/// station are fitted to all baselines, each band on its own; the solutions are joined in time
+/// with the help of the rates, and applied to `target` and `check` at the time of each visibility
+/// and the frequency of each channel. A gap where the number of turns is not certain (within
+/// `connect_sigma`) or the phase misses its prediction by more than `max_jump_deg` is not
+/// bridged: the visibilities in it are left out and counted. The target is never calibrated on
+/// itself. `target_channels=(first, end)` keeps those channels of the target: a spacecraft
+/// carrier.
+#[pyfunction]
+#[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization="I",
+    bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0))]
+#[allow(clippy::too_many_arguments)]
+pub fn phaseref(
+    py: Python,
+    file: PathBuf,
+    calibrator: &str,
+    target: &str,
+    check: Option<String>,
+    reference: Option<String>,
+    solint: Option<f64>,
+    polarization: &str,
+    bands: Option<Vec<usize>>,
+    scan_gap: Option<f64>,
+    target_channels: Option<(usize, usize)>,
+    detection: Option<f64>,
+    connect_sigma: f64,
+    max_jump_deg: f64,
+) -> PyResult<PhaseRef> {
+    let polarization = Polarization::parse(polarization).ok_or_else(|| {
+        PyValueError::new_err(format!("polarization {polarization:?}: I, RR, LL, RL, LR, XX, YY, XY or YX"))
+    })?;
+    let positive = |what: &str, x: f64| match x.is_finite() && x > 0.0 {
+        true => Ok(x),
+        false => Err(PyValueError::new_err(format!("{what} {x}: a positive number"))),
+    };
+    if max_jump_deg >= 180.0 {
+        return Err(PyValueError::new_err("max_jump_deg: a miss of half a turn cannot be told from none"));
+    }
+    let defaults = Options::new(calibrator, target);
+    let options = Options {
+        check,
+        reference,
+        solint: solint.map(|s| positive("solint", s)).transpose()?,
+        polarization,
+        bands: bands.unwrap_or_default(),
+        scan_gap: scan_gap.map(|s| positive("scan_gap", s)).transpose()?,
+        target_channels,
+        limit: detection.map(|x| positive("detection", x)).transpose()?.unwrap_or(defaults.limit),
+        connect: ConnectOptions {
+            sigmas: positive("connect_sigma", connect_sigma)?,
+            max_jump: positive("max_jump_deg", max_jump_deg)?.to_radians(),
+        },
+        ..defaults
+    };
+    let result = py.detach(|| calibration::phaseref(&file, &options)).map_err(err)?;
+    Ok(PhaseRef { result })
+}

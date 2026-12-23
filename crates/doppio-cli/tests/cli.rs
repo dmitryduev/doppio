@@ -97,6 +97,7 @@ fn help_names_every_command_and_the_exit_codes() {
         "sfxc",
         "image",
         "position",
+        "phaseref",
         "plan",
         "info",
         "museum",
@@ -121,6 +122,7 @@ fn help_names_every_command_and_the_exit_codes() {
         &["sfxc"],
         &["image"],
         &["position"],
+        &["phaseref"],
         &["plan"],
         &["info", "station"],
         &["info", "source"],
@@ -396,6 +398,7 @@ fn uvfits_of(vis: &doppio::doppio_image::VisSet, freq: f64) -> Vec<u8> {
         inttim: vec![30.0; vis.len()],
         source: vec![0; vis.len()],
         sources: Vec::new(),
+        calibrator: None,
         data: (0..vis.len()).map(|i| [vis.vis[i].re as f32, vis.vis[i].im as f32, vis.weight[i] as f32]).collect(),
     })
 }
@@ -593,6 +596,117 @@ fn position_of_a_three_station_snapshot_is_flagged() {
         |l: &&Value| (l["east_mas"].as_f64().unwrap() - 0.6).hypot(l["north_mas"].as_f64().unwrap() + 0.4) < 0.1;
     let right = lobes[..=competing].iter().find(at_the_source).expect("the true lobe competes");
     assert!(right["likelihood_ratio"].as_f64().unwrap() > 0.01 && right["bootstrap_share"].is_null(), "{right}");
+}
+
+/// `doppio phaseref` on a FITS-IDI file made here: five stations nod between a calibrator, a
+/// target 0.8 mas east and 0.5 mas south of its phase center, and a check source, with clocks that
+/// are tens of ns off.
+#[test]
+fn phaseref_calibrates_a_target_on_its_calibrator() {
+    use doppio::doppio_image::synth::{Array, Nodding, StationErrors};
+    use doppio::doppio_io::{idi, uvfits};
+    let mas = std::f64::consts::PI / 180.0 / 3600e3;
+    let stations = ["MK", "LA", "SC", "BR", "FD"];
+    let array = Array::at(&[(19.8, -155.5), (35.8, -106.2), (17.8, -64.6), (48.1, -119.7), (30.6, -103.9)]);
+    let mut plan = Nodding { cycles: 8, ..Default::default() };
+    plan.sources[0].flux = 2.0;
+    plan.sources[1].offset = [0.8 * mas, -0.5 * mas];
+    let mut observed = array.nod(&plan);
+    observed.corrupt(&StationErrors {
+        clock: vec![0.0, 31e-9, -18e-9, 7e-9, -42e-9],
+        clock_rate: vec![0.0, 9e-13, -4e-13, 2.5e-13, -7e-13],
+        ..Default::default()
+    });
+    observed.add_noise(0.5, 1);
+    let (tables, vis) =
+        doppio::phaseref::synthetic_idi(&observed, &stations, Epoch::<Utc>::from_ymd(2026, 3, 1, 3600.0));
+    let out = scratch("phaseref");
+    let file = out.join("nodding.fits");
+    std::fs::write(&file, idi::write(&tables, &vis)).unwrap();
+    let (file, dir) = (path(&file), out.join("calibrated"));
+    let sources = ["--calibrator", "CAL", "--target", "TARGET", "--check", "CHECK"];
+
+    let run = expect(0, &cat(&[&["phaseref", file], &sources, &["-o", path(&dir)]]));
+    for line in [
+        "data          FITS-IDI, I, 5 stations, 2 bands of 16 channels, 8.4000 to 8.4660 GHz",
+        "calibrator    CAL  10h00m00.0000000s 30d00'00.000000\" (J2000), taken for a point at these coordinates",
+        "solutions     reference MK; 17 intervals (one per scan) x 2 bands: 136 station solutions, 0 not detected",
+        "connection    128 of 128 gaps between solutions bridged with the rates\n",
+        "target        TARGET  10h00m00.0000000s 32d00'00.000000\" (J2000)",
+        "visibilities  1920 calibrated in 8 scans, 0 left out\n",
+        "offset east   +0.8",
+        "offset north  -0.",
+        "check         CHECK  10h04m00.0000000s 28d30'00.000000\" (J2000)",
+        "verdict       its offset is known to be zero: ",
+        "relative to   the calibrator CAL as assumed above",
+    ] {
+        assert!(run.out.contains(line), "no {line:?} in\n{}", run.out);
+    }
+    assert!(run.out.contains("; the errors cover it"), "{}", run.out);
+    assert!(run.err.contains("calibrated in") && run.err.contains("TARGET.uvf"), "{}", run.err);
+    assert_eq!(expect(0, &cat(&[&["phaseref", file, "-q", "--no-position"], &sources])).err, "");
+
+    // the files: one per source for `doppio position` and `doppio image`, and the table
+    let target = dir.join("TARGET.uvf");
+    let written = uvfits::Uvfits::read(&mut std::io::Cursor::new(std::fs::read(&target).unwrap())).unwrap();
+    assert_eq!(
+        (written.object.as_str(), written.calibrator.unwrap().name.as_str(), written.time.len()),
+        ("TARGET", "CAL", 960)
+    );
+    let again = expect(0, &["position", path(&target)]);
+    assert!(
+        again.out.contains("relative to   the calibrator CAL at 10h00m00.0000000s 30d00'00.000000\" (J2000)"),
+        "{}",
+        again.out
+    );
+    let position = json(&expect(0, &["--json", "-q", "position", path(&target)]).out);
+    assert_eq!(position["relative_to"]["name"], "CAL");
+    expect(0, &["image", path(&dir.join("CHECK.uvf")), "--npix", "64"]);
+    let table = json(&std::fs::read_to_string(dir.join("solutions.json")).unwrap());
+    assert_eq!((table["solutions"].as_array().unwrap().len(), table["gaps"].as_array().unwrap().len()), (170, 128));
+    let late = table["solutions"].as_array().unwrap().iter().find(|s| s["station"] == "LA").unwrap();
+    // Los Alamos is 31 ns late an hour before the first scan, and falls behind
+    assert!((late["delay_ns"].as_f64().unwrap() - 31.0).abs() < 3.0 && late["status"] == "solved", "{late}");
+
+    // the report for machines
+    let one = out.join("solutions.json");
+    let report =
+        json(&expect(0, &cat(&[&["--json", "-q", "phaseref", file, "--solutions", path(&one)], &sources])).out);
+    assert_eq!((&report["reference_station"], &report["calibrator"]["name"]), (&json("\"MK\""), &json("\"CAL\"")));
+    assert_eq!((&report["solutions"]["solved"], &report["connection"]["connected"]), (&json("136"), &json("128")));
+    assert_eq!(report["solutions"]["output"].as_str().unwrap(), path(&one));
+    let near = |value: &Value, expected: f64, tolerance: f64| (value.as_f64().unwrap() - expected).abs() < tolerance;
+    let (found, check) = (&report["sources"][1], &report["sources"][2]);
+    assert_eq!(
+        (&found["role"], &found["visibilities"], &found["output"]),
+        (&json("\"target\""), &json("1920"), &Value::Null)
+    );
+    let offset = &found["position"]["offset"];
+    assert!(near(&offset["east_mas"], 0.8, 0.03) && near(&offset["north_mas"], -0.5, 0.06), "{offset}");
+    assert_eq!(found["position"]["relative_to"]["name"], "CAL");
+    assert!(near(&found["position"]["relative_to"]["dec_deg"], 30.0, 1e-9));
+    assert!(check["position"]["offset_in_sigma"]["east"].as_f64().unwrap().abs() < 4.0, "{check}");
+    assert!(
+        report["sources"][0]["position"].is_null() && report["input"]["file"]["sha256"].as_str().unwrap().len() == 64
+    );
+
+    // told that no gap may be bridged, there is no target left: said, and a failure
+    let none = expect(1, &cat(&[&["phaseref", file, "--connect-sigma", "60"], &sources]));
+    assert!(none.out.contains("NOT BRIDGED: 128 where the number of turns is not certain"), "{}", none.out);
+    assert!(none.out.contains("position      NONE") && none.err.contains("no visibility of TARGET"), "{}", none.err);
+    // mistakes
+    let wrong = expect(3, &["phaseref", file, "--calibrator", "CAL", "--target", "NOPE"]);
+    assert!(wrong.err.contains("NOPE") && wrong.err.contains("CAL, TARGET, CHECK"), "{}", wrong.err);
+    let station = expect(3, &["phaseref", file, "--calibrator", "CAL", "--target", "TARGET", "--reference", "XX"]);
+    assert!(station.err.contains("MK, LA, SC, BR, FD") && !station.err.contains("hint"), "{}", station.err);
+    expect(2, &["phaseref", file, "--calibrator", "CAL", "--target", "CAL"]);
+    expect(2, &["phaseref", file, "--calibrator", "CAL", "--target", "TARGET", "--target-channels", "14:20"]);
+    expect(2, &["phaseref", file, "--calibrator", "CAL", "--target", "TARGET", "--target-channels", "5"]);
+    expect(2, &["phaseref", file, "--calibrator", "CAL", "--target", "TARGET", "--max-jump", "180"]);
+    expect(2, &["phaseref", file, "--target", "TARGET"]);
+    let single = expect(2, &["phaseref", path(&target), "--calibrator", "CAL", "--target", "TARGET"]);
+    assert!(single.err.contains("one source"), "{}", single.err);
+    expect(3, &["phaseref", path(&out.join("none.fits")), "--calibrator", "CAL", "--target", "TARGET"]);
 }
 
 #[test]

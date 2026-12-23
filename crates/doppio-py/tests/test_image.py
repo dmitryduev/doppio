@@ -40,7 +40,7 @@ def test_arrays():
     with pytest.raises(ValueError, match="phase center"):
         image.write_fits("never.fits")
 
-    fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time)
+    fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time, scan=time // 600)
     for got, sigma, boot, expected in zip(fit.offset_mas, fit.sigma_mas, fit.bootstrap_sigma_mas, (0.3, -0.15)):
         assert abs(got - expected) < 3 * sigma and sigma < 0.002
         assert 0.6 < boot / sigma < 1.6
@@ -143,6 +143,6 @@ def test_gaussian_on_a_point_source_and_few_scans():
     assert doppio.image(SYNTH).summary["warnings"] == []
 
     u, v, vis, weight, time = observe(0.2, -0.1, n=400, scans=4)
-    few = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time, bootstrap=50)
+    few = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time, bootstrap=50, scan_gap=100)
     assert few.summary["input"]["scans"] == 4 and len(few.warnings) == 1
     assert "draws from 4 scans" in few.warnings[0] and few.summary["warnings"] == few.warnings

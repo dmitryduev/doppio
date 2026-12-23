@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use doppio::doppio_image::MAS;
 use doppio::image::{
-    self as pipeline, DirtyImage, FitOptions, ImageOptions, ImageProvenance, Method, Model, Plane, Polarization,
-    PositionFit, Precision, Selection, VisInfo, VisSet, Weighting,
+    self as pipeline, ArrayScans, DirtyImage, FitOptions, ImageOptions, ImageProvenance, Method, Model, Plane,
+    Polarization, PositionFit, Precision, Selection, VisInfo, VisSet, Weighting,
 };
 use numpy::{AllowTypeChange, Complex64, PyArray1, PyArray2, PyArrayLike1, PyArrayMethods, PyReadonlyArray1};
 use pyo3::exceptions::PyValueError;
@@ -16,17 +16,17 @@ use pyo3::prelude::*;
 use crate::err;
 
 /// A report as a Python dict.
-fn dict<'py>(py: Python<'py>, report: &serde_json::Value) -> PyResult<Bound<'py, PyAny>> {
+pub(crate) fn dict<'py>(py: Python<'py>, report: &serde_json::Value) -> PyResult<Bound<'py, PyAny>> {
     py.import("json")?.call_method1("loads", (report.to_string(),))
 }
 
 /// A dirty image with its beam (`image()`).
 #[pyclass(frozen, module = "doppio")]
 pub struct Image {
-    dirty: DirtyImage,
-    info: Option<VisInfo>,
-    provenance: ImageProvenance,
-    report: serde_json::Value,
+    pub(crate) dirty: DirtyImage,
+    pub(crate) info: Option<VisInfo>,
+    pub(crate) provenance: ImageProvenance,
+    pub(crate) report: serde_json::Value,
 }
 
 #[pymethods]
@@ -118,8 +118,8 @@ impl Image {
 /// The fitted position of a compact source (`position()`).
 #[pyclass(frozen, module = "doppio")]
 pub struct Position {
-    fit: PositionFit,
-    report: serde_json::Value,
+    pub(crate) fit: PositionFit,
+    pub(crate) report: serde_json::Value,
 }
 
 #[pymethods]
@@ -222,8 +222,12 @@ struct Common<'a> {
     precision: &'a str,
 }
 
-/// The arrays of visibilities given in place of a file: `[u, v, vis, weight, time]`.
-type Arrays<'py> = [Option<Bound<'py, PyAny>>; 5];
+/// The arrays of visibilities given in place of a file:
+/// `[u, v, vis, weight, time, scan, antenna1, antenna2]`.
+type Arrays<'py> = [Option<Bound<'py, PyAny>>; 8];
+
+/// Visibilities, what the file said of them, and what to know of scans found in bare arrays.
+type Read = (VisSet, Option<VisInfo>, Option<String>);
 
 impl Common<'_> {
     fn options(&self) -> PyResult<ImageOptions> {
@@ -255,8 +259,8 @@ impl Common<'_> {
     }
 
     /// The visibilities: of the file, or the arrays.
-    fn visibilities(&self, py: Python, file: Option<PathBuf>, arrays: Arrays) -> PyResult<(VisSet, Option<VisInfo>)> {
-        let [u, v, vis, weight, time] = arrays;
+    fn visibilities(&self, py: Python, file: Option<PathBuf>, arrays: Arrays) -> PyResult<Read> {
+        let [u, v, vis, weight, time, scan, antenna1, antenna2] = arrays;
         match (file, u, v, vis) {
             (Some(file), None, None, None) => {
                 let polarization = Polarization::parse(self.polarization).ok_or_else(|| {
@@ -270,7 +274,7 @@ impl Common<'_> {
                     scan_gap: self.scan_gap,
                 };
                 let (vis, info) = py.detach(|| pipeline::read_visibilities(&file, &select)).map_err(err)?;
-                Ok((vis, Some(info)))
+                Ok((vis, Some(info), None))
             }
             (None, Some(u), Some(v), Some(vis)) => {
                 let real =
@@ -281,15 +285,31 @@ impl Common<'_> {
                 let (u, v) = (real(&u)?, real(&v)?);
                 let weight = weight.as_ref().map(real).transpose()?;
                 let time = time.as_ref().map(real).transpose()?;
-                let set = pipeline::visibilities_from_arrays(
-                    &u,
-                    &v,
-                    &complex,
-                    weight.as_deref(),
-                    time.as_deref(),
-                    self.scan_gap,
-                );
-                Ok((set.map_err(err)?, None))
+                let whole = |a: &Bound<PyAny>, what: &str| {
+                    let values = a.extract::<PyArrayLike1<i64, AllowTypeChange>>()?.to_vec()?;
+                    if values.iter().any(|x| !(0..=i64::from(u16::MAX)).contains(x)) {
+                        return Err(PyValueError::new_err(format!("{what}: numbers from 0 to 65535")));
+                    }
+                    Ok::<_, PyErr>(values)
+                };
+                let scan = scan.as_ref().map(|a| whole(a, "scan")).transpose()?;
+                let scan = scan.map(|numbers| numbers.iter().map(|x| *x as u32).collect::<Vec<u32>>());
+                let baseline = match (antenna1.as_ref(), antenna2.as_ref()) {
+                    (Some(a), Some(b)) => {
+                        let (a, b) = (whole(a, "antenna1")?, whole(b, "antenna2")?);
+                        if a.len() != b.len() {
+                            return Err(PyValueError::new_err("antenna1 and antenna2 of different lengths"));
+                        }
+                        Some(a.iter().zip(&b).map(|(a, b)| (*a as u16, *b as u16)).collect::<Vec<(u16, u16)>>())
+                    }
+                    (None, None) => None,
+                    _ => return Err(PyValueError::new_err("give both antenna1 and antenna2, or neither")),
+                };
+                let scans = ArrayScans { scan: scan.as_deref(), baseline: baseline.as_deref(), gap: self.scan_gap };
+                let (set, warning) =
+                    pipeline::visibilities_from_arrays(&u, &v, &complex, weight.as_deref(), time.as_deref(), scans)
+                        .map_err(err)?;
+                Ok((set, None, warning))
             }
             _ => Err(PyValueError::new_err("give a file, or the arrays u, v and vis (and not both)")),
         }
@@ -301,9 +321,10 @@ impl Common<'_> {
 /// `time` [s]. With arrays a source `(l, m)` east and north of the phase center has the phase
 /// `-2 pi (u l + v m)`.
 #[pyfunction]
-#[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, source=None,
-    polarization="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
-    robust=0.0, method="auto", precision="f64", output=None, beam_output=None))]
+#[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, scan=None,
+    antenna1=None, antenna2=None, source=None, polarization="I", bands=None, scan_gap=None, npix=512,
+    cell_mas=None, weighting="natural", robust=0.0, method="auto", precision="f64", output=None,
+    beam_output=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn image<'py>(
     py: Python<'py>,
@@ -313,6 +334,9 @@ pub fn image<'py>(
     vis: Option<Bound<'py, PyAny>>,
     weight: Option<Bound<'py, PyAny>>,
     time: Option<Bound<'py, PyAny>>,
+    scan: Option<Bound<'py, PyAny>>,
+    antenna1: Option<Bound<'py, PyAny>>,
+    antenna2: Option<Bound<'py, PyAny>>,
     source: Option<String>,
     polarization: &str,
     bands: Option<Vec<usize>>,
@@ -328,7 +352,8 @@ pub fn image<'py>(
 ) -> PyResult<Image> {
     let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
     let opt = common.options()?;
-    let (set, info) = common.visibilities(py, file, [u, v, vis, weight, time])?;
+    // (an image does not depend on what a scan is)
+    let (set, info, _) = common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
     let dirty = py.detach(|| pipeline::dirty_image(&set, &opt)).map_err(err)?;
     let provenance = ImageProvenance::new(info.as_ref(), format!("{opt:?}"));
     let report = pipeline::image_report(info.as_ref(), &set, &dirty, &provenance);
@@ -347,10 +372,16 @@ pub fn image<'py>(
 /// maximum of the likelihood in the field of the image; the `lobes` highest (and all that could
 /// compete) are fitted and compared: see `ambiguous` and `lobes`. Offsets are from the phase
 /// center of the data. Input as for `image()`.
+///
+/// The bootstrap draws scans. A file has them; with arrays give `scan` (a number per visibility),
+/// or `antenna1` and `antenna2` (the scans are then found as in a file), or `scan_gap`. With
+/// `time` alone the scans are found from the steps between all times, and the result says so:
+/// a `UserWarning`, and a sentence in `warnings`.
 #[pyfunction]
-#[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, source=None,
-    polarization="I", bands=None, scan_gap=None, npix=512, cell_mas=None, weighting="natural",
-    robust=0.0, method="auto", precision="f64", model="point", bootstrap=200, seed=1, lobes=5))]
+#[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, scan=None,
+    antenna1=None, antenna2=None, source=None, polarization="I", bands=None, scan_gap=None, npix=512,
+    cell_mas=None, weighting="natural", robust=0.0, method="auto", precision="f64", model="point",
+    bootstrap=200, seed=1, lobes=5))]
 #[allow(clippy::too_many_arguments)]
 pub fn position<'py>(
     py: Python<'py>,
@@ -360,6 +391,9 @@ pub fn position<'py>(
     vis: Option<Bound<'py, PyAny>>,
     weight: Option<Bound<'py, PyAny>>,
     time: Option<Bound<'py, PyAny>>,
+    scan: Option<Bound<'py, PyAny>>,
+    antenna1: Option<Bound<'py, PyAny>>,
+    antenna2: Option<Bound<'py, PyAny>>,
     source: Option<String>,
     polarization: &str,
     bands: Option<Vec<usize>>,
@@ -388,9 +422,17 @@ pub fn position<'py>(
         lobes,
         ..Default::default()
     };
-    let (set, info) = common.visibilities(py, file, [u, v, vis, weight, time])?;
+    let (set, info, guessed) = common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
     let (dirty, fit) = py.detach(|| pipeline::locate(&set, &opt, &fit_options)).map_err(err)?;
     let provenance = ImageProvenance::new(info.as_ref(), format!("{opt:?} {fit_options:?}"));
-    let report = pipeline::position_report(info.as_ref(), &set, &dirty, &fit, &provenance);
+    let mut report = pipeline::position_report(info.as_ref(), &set, &dirty, &fit, &provenance);
+    // scans found from bare times decide what the bootstrap draws: never without a word
+    if let Some(warning) = guessed.filter(|_| fit.replicates + fit.dropped > 0) {
+        if let Some(list) = report["warnings"].as_array_mut() {
+            list.insert(0, serde_json::json!(warning));
+        }
+        let category = py.get_type::<pyo3::exceptions::PyUserWarning>();
+        PyErr::warn(py, &category, &std::ffi::CString::new(warning).unwrap_or_default(), 1)?;
+    }
     Ok(Position { fit, report })
 }

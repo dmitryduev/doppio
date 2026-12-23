@@ -1,0 +1,628 @@
+//! Phase referencing from end to end on synthetic runs: a calibrator, a target and a check source
+//! observed in turn by an array with clocks, an atmosphere and noise, written as a correlator
+//! writes them and calibrated by `doppio::phaseref`.
+
+use std::f64::consts::{PI, TAU};
+use std::path::{Path, PathBuf};
+
+use doppio::doppio_core::{Epoch, Utc, Vec3};
+use doppio::doppio_fringe::antenna::Outcome;
+use doppio::doppio_image::synth::{Array, Nodded, Nodding, SIDEREAL_RATE, StationErrors, troposphere_mapping};
+use doppio::doppio_image::{Complex, ImageOptions, MAS};
+use doppio::doppio_io::idi;
+use doppio::fringe::InputFile;
+use doppio::image::{self, FitOptions, Polarization};
+use doppio::phaseref::{self, Data, Options, PhaseRef, Role};
+
+const STATIONS: [&str; 5] = ["MK", "LA", "SC", "BR", "FD"];
+
+/// Five stations of the VLBA, near enough: Mauna Kea, Los Alamos, St. Croix, Brewster, Fort Davis.
+fn array() -> Array {
+    Array::at(&[(19.8, -155.5), (35.8, -106.2), (17.8, -64.6), (48.1, -119.7), (30.6, -103.9)])
+}
+
+/// Three hours on a 2 Jy calibrator, a 0.2 Jy target 2 deg north of it that is 0.8 mas east and
+/// 0.5 mas south of its phase center, and a 0.2 Jy check source 0.3 mas west and 0.4 mas north of
+/// its own.
+fn plan() -> Nodding {
+    let mut plan = Nodding { cycles: 24, ..Default::default() };
+    plan.sources[0].flux = 2.0;
+    plan.sources[1].offset = [0.8 * MAS, -0.5 * MAS];
+    plan.sources[2].offset = [-0.3 * MAS, 0.4 * MAS];
+    plan
+}
+
+/// Clocks that are tens of ns off and run: what every source sees alike.
+fn clocks() -> StationErrors {
+    StationErrors {
+        clock: vec![0.0, 31e-9, -18e-9, 7e-9, -42e-9],
+        clock_rate: vec![0.0, 9e-13, -4e-13, 2.5e-13, -7e-13],
+        ..Default::default()
+    }
+}
+
+fn start() -> Epoch<Utc> {
+    Epoch::from_ymd(2026, 3, 1, 3600.0)
+}
+
+/// The run as the reader takes it, without a file.
+fn data(run: &Nodded) -> Data {
+    let (tables, vis) = phaseref::synthetic_idi(run, &STATIONS, start());
+    let input = InputFile { path: "synthetic".into(), sha256: String::new() };
+    Data::from_idi(&tables, &[vis], Polarization::Product(-1), &[0, 1], input).unwrap()
+}
+
+fn options() -> Options {
+    Options { check: Some("CHECK".into()), ..Options::new("CAL", "TARGET") }
+}
+
+fn fit(result: &PhaseRef, role: Role, bootstrap: usize) -> image::PositionFit {
+    let source = result.source(role).unwrap();
+    image::fit_position(&source.vis, &ImageOptions::default(), &FitOptions { bootstrap, ..Default::default() }).unwrap()
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Scratch {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("phaseref-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Mean and rms of a list.
+fn moments(values: &[f64]) -> (f64, f64) {
+    let n = values.len() as f64;
+    let mean = values.iter().sum::<f64>() / n;
+    (mean, (values.iter().map(|x| x * x).sum::<f64>() / n).sqrt())
+}
+
+fn wrap(x: f64) -> f64 {
+    (x + PI).rem_euclid(TAU) - PI
+}
+
+/// Clocks are the same toward every source: phase referencing removes them. The offsets of the
+/// target and of the check source come back within their errors, and over 300 noise realizations
+/// those errors are the scatter.
+#[test]
+fn common_errors_are_removed_and_the_errors_are_the_scatter() {
+    use rayon::prelude::*;
+    let mut clean = array().nod(&plan());
+    clean.corrupt(&clocks());
+    let truth = [(Role::Target, plan().sources[1].offset), (Role::Check, plan().sources[2].offset)];
+    // without noise nothing is left of the clocks
+    let exact = phaseref::calibrate(&data(&clean), &options()).unwrap();
+    for (role, truth) in truth {
+        let fit = fit(&exact, role, 0);
+        assert!((fit.offset[0] - truth[0]).hypot(fit.offset[1] - truth[1]) < 1e-6 * MAS, "{role:?} {:?}", fit.offset);
+    }
+    let realization = |seed: u64| {
+        let mut run = clean.clone();
+        run.add_noise(0.5, seed);
+        phaseref::calibrate(&data(&run), &options()).unwrap()
+    };
+
+    // one realization, looked at closely
+    let result = realization(1);
+    assert_eq!(
+        (result.stations.iter().map(String::as_str).collect::<Vec<_>>(), result.reference),
+        (STATIONS.to_vec(), 0)
+    );
+    assert_eq!((result.intervals.len(), result.failed.len(), result.outcomes()), (49, 0, [49 * 2 * 4, 0, 0]));
+    let connection = result.connection();
+    assert_eq!((connection.gaps, connection.connected), (48 * 2 * 4, 48 * 2 * 4));
+    // the solutions are the clocks against that of the reference station: a late clock is a
+    // positive delay
+    let (clock, mut normalized) = (clocks(), Vec::new());
+    for s in result.solutions.iter().filter(|s| s.station != 0) {
+        let Outcome::Solved(x) = s.outcome else { panic!("{s:?}") };
+        let time = s.time - 3600.0;
+        let delay = clock.clock[s.station] + clock.clock_rate[s.station] * time;
+        normalized.push((x.delay - delay) / x.sigma_delay);
+        normalized.push((x.rate - clock.clock_rate[s.station]) / x.sigma_rate);
+        normalized.push(wrap(x.phase + TAU * result.reference_frequency[s.band] * delay) / x.sigma_phase);
+        assert!(x.sigma_phase < 0.03 && x.sigma_delay < 1.5e-9 && x.detection > 15.0, "{x:?}");
+    }
+    let (mean, rms) = moments(&normalized);
+    assert!(mean.abs() < 0.1 && (0.9..1.1).contains(&rms), "station solutions: mean {mean:.3}, rms {rms:.3}");
+    // the clock of Los Alamos turns the phase 1.7 times between two calibrator scans: the rates carry it
+    let turns: Vec<f64> = result.series[2].gaps.iter().map(|g| g.turns).collect();
+    assert!(turns.iter().all(|t| *t == -2.0 || *t == -1.0) && turns.contains(&-2.0), "{turns:?}");
+    for (role, truth) in truth {
+        let source = result.source(role).unwrap();
+        assert_eq!((source.vis.len(), source.left_out.uncalibrated(), source.info.scans), (24 * 12 * 10 * 2, 0, 24));
+        assert_eq!(source.info.calibrator.as_ref().unwrap().name, "CAL");
+        let fit = fit(&result, role, 200);
+        let boot = fit.bootstrap.unwrap();
+        for (k, truth) in truth.iter().enumerate() {
+            assert!((fit.offset[k] - truth).abs() < 3.0 * fit.fisher.sigma[k], "{role:?} {:?}", fit.offset);
+            assert!((0.6..1.6).contains(&(boot.sigma[k] / fit.fisher.sigma[k])), "{boot:?} {:?}", fit.fisher);
+        }
+        assert!(fit.fisher.sigma[0] < 0.004 * MAS && fit.fisher.sigma[1] < 0.01 * MAS);
+        assert!(!fit.lobes.unwrap().ambiguous && (fit.chi2_reduced - 1.0).abs() < 0.1);
+    }
+    // the calibrator itself, calibrated, sits at its phase center
+    let calibrator = fit(&result, Role::Calibrator, 0);
+    assert!(calibrator.offset[0].hypot(calibrator.offset[1]) < 0.003 * MAS && (calibrator.flux - 2.0).abs() < 0.01);
+
+    // 300 realizations: (fitted - true) / sigma, east and north
+    let trials = 300;
+    let errors: Vec<[f64; 4]> = (1..=trials)
+        .into_par_iter()
+        .map(|seed| {
+            let result = realization(seed);
+            let of = |(role, truth): (Role, [f64; 2])| {
+                let fit = fit(&result, role, 0);
+                [0, 1].map(|k| (fit.offset[k] - truth[k]) / fit.fisher.sigma[k])
+            };
+            let (target, check) = (of(truth[0]), of(truth[1]));
+            [target[0], target[1], check[0], check[1]]
+        })
+        .collect();
+    for (column, name) in ["target east", "target north", "check east", "check north"].iter().enumerate() {
+        let values: Vec<f64> = errors.iter().map(|e| e[column]).collect();
+        let (mean, rms) = moments(&values);
+        println!("{name}: (fitted - true) / sigma over {trials} realizations: mean {mean:+.3}, rms {rms:.3}");
+        // the rms of 300 unit normal deviates is 1 +- 0.04, their mean 0 +- 0.06
+        assert!(mean.abs() < 0.2 && (0.88..1.12).contains(&rms), "{name}: mean {mean:.3}, rms {rms:.3}");
+    }
+}
+
+/// The offset a set of phase errors [rad] moves a point source by: the least-squares fit of
+/// `-2 pi (u l + v m)` to them, `u` and `v` in wavelengths.
+fn shift(u: &[f64], v: &[f64], phase: &[f64]) -> [f64; 2] {
+    let (mut uu, mut uv, mut vv, mut up, mut vp) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for i in 0..u.len() {
+        (uu, uv, vv) = (uu + u[i] * u[i], uv + u[i] * v[i], vv + v[i] * v[i]);
+        (up, vp) = (up + u[i] * phase[i], vp + v[i] * phase[i]);
+    }
+    let det = uu * vv - uv * uv;
+    [-(vv * up - uv * vp) / det / TAU, -(uu * vp - uv * up) / det / TAU]
+}
+
+/// A zenith delay that is wrong at one station is not the same toward two sources: what is left
+/// of it after the calibrator is taken out is the error times the difference of the mapping
+/// function between the two, and it moves the target, and the check source, by what geometry
+/// predicts. No error bar knows of it.
+#[test]
+fn a_zenith_delay_error_moves_the_sources_by_what_geometry_predicts() {
+    let (array, plan) = (array(), plan());
+    let cal = &plan.sources[0];
+    // 1.5 cm and 6 cm of path at Mauna Kea, where the sources rise through 20 to 60 deg of elevation
+    for (zenith, tolerance) in [(50e-12, 0.05), (200e-12, 0.1)] {
+        let errors = StationErrors { zenith_delay: vec![zenith], ..clocks() };
+        let mut run = array.nod(&plan);
+        run.corrupt(&errors);
+        let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+        assert_eq!(result.connection().gaps, result.connection().connected);
+        let nu = (result.reference_frequency[0] + result.reference_frequency[1]) / 2.0;
+        let mut rows = Vec::new();
+        for (index, role) in [(1, Role::Target), (2, Role::Check)] {
+            // what geometry predicts: the delay left at Mauna Kea is the error times the difference
+            // of the mapping function between the source and the calibrator, at each time
+            let (mut u, mut v, mut phase, mut joined) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            let mut left = 0.0f64;
+            for row in (0..run.rows()).filter(|r| run.source[*r] == index) {
+                let toward_cal = |station: usize, time: f64| {
+                    troposphere_mapping(array.elevation(
+                        station,
+                        cal.ra,
+                        cal.dec,
+                        plan.sidereal_time + SIDEREAL_RATE * time,
+                    ))
+                };
+                // the same, with the calibrator where the transfer has it: on the line between
+                // the two scans of it around this time
+                let between = |station: usize| {
+                    let time = run.time[row] + 3600.0;
+                    let next = result.intervals.iter().position(|i| (i.start + i.stop) / 2.0 > time).unwrap();
+                    let at = [next - 1, next].map(|i| (result.intervals[i].start + result.intervals[i].stop) / 2.0);
+                    let x = (time - at[0]) / (at[1] - at[0]);
+                    (1.0 - x) * toward_cal(station, at[0] - 3600.0) + x * toward_cal(station, at[1] - 3600.0)
+                };
+                let delay = |station: u16, k: usize, calibrator: &dyn Fn(usize) -> f64| {
+                    let station = usize::from(station) - 1;
+                    let error = errors.zenith_delay.get(station).copied().unwrap_or(0.0);
+                    error * (troposphere_mapping(run.elevation[row][k]) - calibrator(station))
+                };
+                let (a, b) = run.baseline[row];
+                let now = |station: usize| toward_cal(station, run.time[row]);
+                let tau = delay(b, 1, &now) - delay(a, 0, &now);
+                left = left.max(tau.abs());
+                u.push(run.uvw[row][0] * nu);
+                v.push(run.uvw[row][1] * nu);
+                phase.push(-TAU * nu * tau);
+                joined.push(-TAU * nu * (delay(b, 1, &between) - delay(a, 0, &between)));
+            }
+            let (predicted, with_transfer) = (shift(&u, &v, &phase), shift(&u, &v, &joined));
+            let fit = fit(&result, role, 0);
+            let truth = plan.sources[index].offset;
+            let measured = [fit.offset[0] - truth[0], fit.offset[1] - truth[1]];
+            let mas = |x: [f64; 2]| format!("{:+.4} {:+.4}", x[0] / MAS, x[1] / MAS);
+            println!(
+                "zenith delay {:.0} ps, {role:?}: at most {:.1} ps left; predicted {} mas (calibrator interpolated: \
+                 {}), measured {} mas",
+                zenith * 1e12,
+                left * 1e12,
+                mas(predicted),
+                mas(with_transfer),
+                mas(measured)
+            );
+            let size = predicted[0].hypot(predicted[1]);
+            assert!(size > 0.003 * MAS, "a bias to see: {:.4} mas", size / MAS);
+            // the prediction is linear in the phases; the fit is of visibilities, and at 6 cm the
+            // phases left are a third of a turn
+            let off = |p: [f64; 2]| (measured[0] - p[0]).hypot(measured[1] - p[1]) / size;
+            assert!(off(predicted) < tolerance, "{role:?}: off by {:.3} of {:.4} mas", off(predicted), size / MAS);
+            assert!(off(with_transfer) < tolerance, "{role:?}: off by {:.3}", off(with_transfer));
+            // at 1.5 cm what is left of the difference is the calibrator's mapping function, which
+            // the transfer takes on a straight line between two scans
+            assert!(zenith > 60e-12 || off(with_transfer) < 0.01, "{role:?}: off by {:.4}", off(with_transfer));
+            rows.push((role, truth, size));
+        }
+        // with noise: the errors of the fit know nothing of the bias; the check source shows it
+        run.add_noise(0.5, 7);
+        let noisy = phaseref::calibrate(&data(&run), &options()).unwrap();
+        for (role, truth, size) in rows {
+            let fit = fit(&noisy, role, 0);
+            let sigma = fit.fisher.sigma;
+            let sigmas = ((fit.offset[0] - truth[0]) / sigma[0]).hypot((fit.offset[1] - truth[1]) / sigma[1]);
+            println!(
+                "zenith delay {:.0} ps, {role:?}: bias {:.4} mas, {sigmas:.1} sigma (sigma {:.4} {:.4} mas)",
+                zenith * 1e12,
+                size / MAS,
+                sigma[0] / MAS,
+                sigma[1] / MAS
+            );
+            assert!(role == Role::Target || sigmas > 5.0, "{role:?}: {sigmas}");
+        }
+    }
+}
+
+/// The position is relative to the calibrator's assumed coordinates: a calibrator that is 0.3 mas
+/// east and 0.2 mas north of them moves the target by as much the other way.
+#[test]
+fn the_position_is_relative_to_the_assumed_calibrator() {
+    let mut plan = plan();
+    plan.sources[0].offset = [0.3 * MAS, 0.2 * MAS];
+    let mut run = array().nod(&plan);
+    run.corrupt(&clocks());
+    let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+    for (index, role) in [(1, Role::Target), (2, Role::Check)] {
+        let fit = fit(&result, role, 0);
+        let moved = [0, 1].map(|k| fit.offset[k] - plan.sources[index].offset[k]);
+        println!("{role:?}: moved by {:+.4} {:+.4} mas", moved[0] / MAS, moved[1] / MAS);
+        // to the 2 deg between the sources: the baselines are projected a little differently
+        assert!((moved[0] + 0.3 * MAS).hypot(moved[1] + 0.2 * MAS) < 0.02 * MAS, "{moved:?}");
+    }
+    let calibrator = fit(&result, Role::Calibrator, 0);
+    assert!(calibrator.offset[0].hypot(calibrator.offset[1]) < 1e-4 * MAS, "it is calibrated on itself");
+}
+
+/// A calibrator cycle that the rates can bridge is connected; one too long for their errors is
+/// refused, and the visibilities in it are left out and counted, not wrapped.
+#[test]
+fn a_cycle_too_long_for_the_rate_error_is_refused() {
+    // 40 minutes on the target between two calibrator scans; the check source keeps its 2 minutes
+    let mut plan = Nodding { cycles: 3, ..plan() };
+    plan.sources[1].dwell = 2400.0;
+    let mut run = array().nod(&plan);
+    run.corrupt(&clocks());
+    run.add_noise(0.5, 3);
+    let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+    let connection = result.connection();
+    // per station and band: three gaps across the target, three across the check source
+    assert_eq!((connection.gaps, connection.not_unique, connection.connected, connection.jumps), (48, 24, 24, 0));
+    let long = result.series[2].gaps[0];
+    println!(
+        "a gap of 2500 s: prediction good to {:.2} rad; of 220 s: {:.2} rad",
+        long.sigma, result.series[2].gaps[1].sigma
+    );
+    assert!(long.sigma > 1.0 && result.series[2].gaps[1].sigma < 0.3);
+    let target = result.source(Role::Target).unwrap();
+    assert_eq!((target.vis.len(), target.left_out.unconnected), (0, 3 * 240 * 10 * 2));
+    assert!(target.info.warnings[0].contains("14400 of 14400 visibilities of TARGET are not calibrated"));
+    assert!(image::fit_position(&target.vis, &ImageOptions::default(), &FitOptions::default()).is_err());
+    let report = result.report();
+    assert_eq!(report["connection"]["not_unique"], 24);
+    assert_eq!(report["sources"][1]["left_out"]["unconnected_gap"], 14400);
+    // the check source is bracketed by calibrator scans 220 s apart and is calibrated
+    let check = result.source(Role::Check).unwrap();
+    assert_eq!((check.vis.len(), check.left_out.uncalibrated()), (3 * 12 * 10 * 2, 0));
+    // told to take one sigma for enough, the long gaps are bridged too
+    let bold = Options { connect: phaseref::ConnectOptions { sigmas: 1.0, ..Default::default() }, ..options() };
+    let bridged = phaseref::calibrate(&data(&run), &bold).unwrap().connection();
+    assert!(bridged.not_unique < 24 && bridged.connected > 24, "{bridged:?}");
+}
+
+/// A spacecraft carrier is a line in one channel, not at the middle of its band: the solution is
+/// evaluated at the frequency of the line. With clocks tens of ns off, the middle of the band is
+/// more than a radian away.
+#[test]
+fn the_solution_is_applied_at_the_frequency_of_a_line() {
+    let mut plan = plan();
+    plan.sources[1].line = Some((13, 14));
+    let mut run = array().nod(&plan);
+    run.corrupt(&clocks());
+    let opt = Options { target_channels: Some((13, 14)), ..options() };
+    let result = phaseref::calibrate(&data(&run), &opt).unwrap();
+    let target = result.source(Role::Target).unwrap();
+    // the band of the output is the channel of the line
+    assert_eq!((target.bands[0].freq, target.bands[1].freq, target.bands[0].ch_width), (8.413e9, 8.463e9, 1e6));
+    let truth = plan.sources[1].offset;
+    let (mut worst, mut at_center) = (0.0f64, 0.0f64);
+    for i in 0..target.vis.len() {
+        let vis = &target.vis;
+        let expected = Complex::from_polar(0.2, -TAU * (vis.u[i] * truth[0] + vis.v[i] * truth[1]));
+        worst = worst.max((vis.vis[i] - expected).norm() / 0.2);
+        // what applying the solution at the middle of the band would leave: 2 pi (nu_line - nu_ref) tau
+        let band = usize::from(vis.band[i]);
+        let delay =
+            |station: u16| result.series[(usize::from(station) - 1) * 2 + band].value(vis.time[i]).unwrap().delay;
+        let offset = target.bands[band].freq - result.reference_frequency[band];
+        at_center = at_center.max((TAU * offset * (delay(vis.baseline[i].1) - delay(vis.baseline[i].0))).abs());
+    }
+    println!(
+        "line 5.5 MHz from the middle of the band: calibrated to {worst:.1e} of its amplitude; at the middle {at_center:.2} rad off"
+    );
+    assert!(worst < 1e-3, "{worst}");
+    assert!(at_center > 2.0, "{at_center}");
+    // (data this exact, single precision apart, are also what the fit must stop on: its steps
+    // become too small to change a parameter before they are small against its formal errors)
+    let line = fit(&result, Role::Target, 0);
+    assert!((line.offset[0] - truth[0]).hypot(line.offset[1] - truth[1]) < 1e-4 * MAS, "{:?}", line.offset);
+    assert!((line.flux - 0.2).abs() < 1e-6);
+    let outside = Options { target_channels: Some((13, 17)), ..options() };
+    assert!(matches!(phaseref::calibrate(&data(&run), &outside), Err(doppio::doppio_core::Error::OutOfRange { .. })));
+}
+
+/// One sign for everything: the baseline of the simulator is the negative of the delay model's
+/// (`doppio_model::uvw`, station 2 minus station 1), a source moved east by `l` has the phase
+/// `-2 pi nu u l`, and a station that is late has a positive delay in the solutions.
+#[test]
+fn signs_tie_to_the_delay_model() {
+    let (array, plan) = (array(), plan());
+    let mut run = array.nod(&plan);
+    for row in [0, 37, 4000, run.rows() - 1] {
+        let (a, b) = (usize::from(run.baseline[row].0) - 1, usize::from(run.baseline[row].1) - 1);
+        // the stations in the celestial frame: the Earth turned by the sidereal time
+        let (sin, cos) = (plan.sidereal_time + SIDEREAL_RATE * run.time[row]).sin_cos();
+        let celestial = |p: [f64; 3]| Vec3::new(p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos, p[2]);
+        let source = &plan.sources[run.source[row]];
+        let toward = Vec3::from_lon_lat(source.ra, source.dec);
+        let model = doppio::doppio_model::uvw::uvw(celestial(array.stations[b]) - celestial(array.stations[a]), toward);
+        for (k, expected) in [model.x, model.y, model.z].into_iter().enumerate() {
+            let simulated = run.uvw[row][k] * 299_792_458.0;
+            assert!((simulated + expected).abs() < 1e-6, "row {row}: {simulated} and {expected}");
+        }
+        // the geometric delay of station 2 minus station 1 is -w / c of the model: +w of the simulator
+        let elevations = [a, b]
+            .map(|s| array.elevation(s, source.ra, source.dec, plan.sidereal_time + SIDEREAL_RATE * run.time[row]));
+        assert!(
+            (elevations[0] - run.elevation[row][0]).abs() < 1e-12
+                && (elevations[1] - run.elevation[row][1]).abs() < 1e-12
+        );
+    }
+    // Los Alamos 20 ns late: the phase of Mauna Kea to Los Alamos falls with the frequency ...
+    run.corrupt(&StationErrors { clock: vec![0.0, 20e-9], ..Default::default() });
+    let spectrum = run.spectrum(0, 0);
+    assert_eq!(run.baseline[0], (1, 2));
+    let slope = (spectrum[15] * spectrum[0].conj()).arg() / 15e6;
+    assert!((slope + TAU * 20e-9).abs() < 1e-12, "{slope:e}");
+    // ... and its delay in the solutions is +20 ns
+    let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+    for s in result.solutions.iter().filter(|s| s.station == 1) {
+        let x = s.outcome.solved().unwrap();
+        assert!((x.delay - 20e-9).abs() < 1e-13 && x.rate.abs() < 1e-17, "{x:?}");
+        assert!(wrap(x.phase + TAU * result.reference_frequency[s.band] * 20e-9).abs() < 1e-5, "{x:?}");
+    }
+}
+
+/// A phase slip between two calibrator scans is a jump the rates do not explain, and a station
+/// without fringes has no solutions: both are counted and what they touch is left out.
+#[test]
+fn slips_and_dead_stations_are_flagged() {
+    let mut run = array().nod(&plan());
+    // St. Croix slips by 0.4 of a turn in the middle of the fifth scan of the target
+    let slip = run.time[(0..run.rows()).filter(|r| run.source[*r] == 1 && run.scan[*r] == 17).nth(60).unwrap()];
+    run.corrupt(&StationErrors { slips: vec![(2, slip, 0.4)], ..clocks() });
+    // Fort Davis records noise
+    let per_row = run.vis.len() / run.rows();
+    for row in (0..run.rows()).filter(|r| run.baseline[*r].1 == 5) {
+        run.vis[row * per_row..(row + 1) * per_row].fill(Complex::new(0.0, 0.0));
+    }
+    run.add_noise(0.5, 11);
+    let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+    assert_eq!(result.outcomes(), [49 * 2 * 3, 49 * 2, 0]);
+    let connection = result.connection();
+    assert_eq!((connection.jumps, connection.not_unique, connection.connected), (2, 0, 48 * 2 * 3 - 2));
+    let jump =
+        result.series[2 * 2].gaps.iter().find(|g| g.link == doppio::doppio_fringe::transfer::Link::Jump).unwrap();
+    assert!((jump.remainder.abs() - 0.4 * TAU).abs() < 0.2, "{jump:?}");
+    let target = result.source(Role::Target).unwrap();
+    // left out: every visibility of Fort Davis, and those of St. Croix in the scan of the slip
+    // (the one baseline that is both counts as St. Croix's)
+    assert_eq!(target.left_out.unsolved, 24 * 12 * 4 * 2 - 12 * 2);
+    assert_eq!(target.left_out.unconnected, 12 * 4 * 2);
+    assert_eq!(target.vis.len(), 24 * 12 * 6 * 2 - 12 * 3 * 2);
+    assert_eq!(target.info.antennas, ["MK", "LA", "SC", "BR"]);
+    let truth = plan().sources[1].offset;
+    let fit = fit(&result, Role::Target, 0);
+    for (k, truth) in truth.iter().enumerate() {
+        assert!((fit.offset[k] - truth).abs() < 4.0 * fit.fisher.sigma[k], "{:?} {:?}", fit.offset, fit.fisher.sigma);
+    }
+    let table = result.solutions_json();
+    let weak = table["solutions"].as_array().unwrap().iter().filter(|s| s["status"] == "weak").count();
+    assert_eq!((weak, table["reference_station"].as_str()), (98, Some("MK")));
+    let jumps = table["gaps"].as_array().unwrap().iter().filter(|g| g["link"] == "jump").count();
+    assert_eq!(jumps, 2);
+}
+
+/// From a file and to files: a FITS-IDI file and a multi-source UVFITS file of the same run give
+/// the same calibration, and the target comes back from its UVFITS file with its calibrator.
+#[test]
+fn files_in_and_out() {
+    let scratch = Scratch::new("files");
+    let mut run = array().nod(&Nodding { cycles: 8, ..plan() });
+    run.corrupt(&clocks());
+    run.add_noise(0.5, 5);
+    let (tables, vis) = phaseref::synthetic_idi(&run, &STATIONS, start());
+    let path = scratch.0.join("run.fits");
+    std::fs::write(&path, idi::write(&tables, &vis)).unwrap();
+    let result = phaseref::phaseref(&path, &options()).unwrap();
+    let memory = phaseref::calibrate(&data(&run), &options()).unwrap();
+    assert_eq!((result.format, result.polarization), ("FITS-IDI", Polarization::I));
+    assert_eq!(result.input.sha256.len(), 64);
+    let (from_file, from_memory) = (fit(&result, Role::Target, 0), fit(&memory, Role::Target, 0));
+    assert!(
+        (from_file.offset[0] - from_memory.offset[0]).hypot(from_file.offset[1] - from_memory.offset[1]) < 1e-6 * MAS
+    );
+
+    // the calibrated target as a UVFITS file, through the reader of `doppio position`
+    let target = result.source(Role::Target).unwrap();
+    let out = scratch.0.join("TARGET.uvf");
+    std::fs::write(&out, doppio::doppio_io::uvfits::write(&target.uvfits(&result.antennas()))).unwrap();
+    let (read, info) = image::read_visibilities(&out, &image::Selection::default()).unwrap();
+    assert_eq!(
+        (read.len(), info.scans, info.source.as_str(), info.frame.as_str()),
+        (target.vis.len(), 8, "TARGET", "J2000")
+    );
+    let calibrator = info.calibrator.clone().unwrap();
+    assert_eq!((calibrator.name.as_str(), calibrator.equinox.as_str()), ("CAL", "J2000"));
+    assert!((calibrator.ra - 150f64.to_radians()).abs() < 1e-12 && (info.dec - 32f64.to_radians()).abs() < 1e-12);
+    assert_eq!(info.antennas, STATIONS);
+    let reread =
+        image::fit_position(&read, &ImageOptions::default(), &FitOptions { bootstrap: 0, ..Default::default() })
+            .unwrap();
+    assert!((reread.offset[0] - from_file.offset[0]).hypot(reread.offset[1] - from_file.offset[1]) < 2e-4 * MAS);
+    let (dirty, located) = image::locate(&read, &ImageOptions::default(), &FitOptions::default()).unwrap();
+    let provenance = image::ImageProvenance::new(Some(&info), String::new());
+    let report = image::position_report(Some(&info), &read, &dirty, &located, &provenance);
+    assert_eq!(report["relative_to"]["name"], "CAL");
+    assert!((report["relative_to"]["dec_deg"].as_f64().unwrap() - 30.0).abs() < 1e-9);
+
+    // the same run as a multi-source UVFITS file with its channels
+    let mut multi = target.uvfits(&result.antennas());
+    multi.n_chan = run.channels;
+    multi.stokes = vec![-1];
+    multi.bands = tables.bands.clone();
+    multi.sources = tables.sources.clone();
+    multi.calibrator = None;
+    (multi.time, multi.baseline, multi.uvw, multi.inttim) =
+        (vis.time.clone(), vis.baseline.clone(), vis.uvw.clone(), vis.inttim.clone());
+    multi.source = vis.source.clone();
+    multi.data = vis.data.iter().map(|c| [c[0], c[1], 4.0]).collect();
+    let uv_path = scratch.0.join("run.uvf");
+    std::fs::write(&uv_path, doppio::doppio_io::uvfits::write(&multi)).unwrap();
+    let from_uvfits =
+        phaseref::phaseref(&uv_path, &Options { polarization: Polarization::Product(-1), ..options() }).unwrap();
+    assert_eq!((from_uvfits.format, from_uvfits.outcomes()), ("UVFITS", result.outcomes()));
+    let uv_fit = fit(&from_uvfits, Role::Target, 0);
+    // times of day are single precision in UVFITS: the solutions are interpolated to slightly other times
+    assert!((uv_fit.offset[0] - from_file.offset[0]).hypot(uv_fit.offset[1] - from_file.offset[1]) < 2e-3 * MAS);
+
+    // another reference station, by name; two solutions per calibrator scan
+    let other = Options { reference: Some("la".into()), solint: Some(30.0), ..options() };
+    let halves = phaseref::phaseref(&path, &other).unwrap();
+    assert_eq!((halves.reference, halves.intervals.len()), (1, 34));
+    assert!((halves.intervals[0].stop - halves.intervals[0].start - 20.0).abs() < 1e-6);
+    let fit_halves = fit(&halves, Role::Target, 0);
+    assert!((fit_halves.offset[0] - from_file.offset[0]).abs() < 3.0 * from_file.fisher.sigma[0]);
+
+    // what cannot be done says so
+    use doppio::doppio_core::Error;
+    let fails = |opt: Options| phaseref::phaseref(&path, &opt).unwrap_err();
+    assert!(matches!(fails(Options::new("NOSUCH", "TARGET")), Error::Missing(m) if m.contains("CAL, TARGET, CHECK")));
+    assert!(matches!(fails(Options::new("CAL", "cal")), Error::OutOfRange { .. }));
+    assert!(
+        matches!(fails(Options { reference: Some("XX".into()), ..options() }), Error::Missing(m) if m.contains("MK, LA"))
+    );
+    assert!(matches!(fails(Options { bands: vec![2], ..options() }), Error::Parse { .. }));
+    assert!(matches!(fails(Options { polarization: Polarization::Product(-2), ..options() }), Error::Missing(_)));
+    assert!(
+        matches!(phaseref::phaseref(&out, &options()), Err(Error::Parse { detail, .. }) if detail.contains("one source"))
+    );
+    assert!(matches!(phaseref::phaseref(scratch.0.join("none.fits"), &options()), Err(Error::Missing(_))));
+}
+
+/// Arrays that say nothing of scans or baselines: the scans the bootstrap would draw are found
+/// from the times alone, and the result says so. Given the scans or the antennas, they are right.
+#[test]
+fn arrays_say_how_their_scans_were_found() {
+    let mut run = array().nod(&Nodding { cycles: 8, ..plan() });
+    run.add_noise(0.5, 2);
+    let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+    let vis = &result.source(Role::Target).unwrap().vis;
+    // each baseline stamps its integrations a little later than the one before
+    let late = |i: usize| 0.01 * f64::from(vis.baseline[i].0 * 8 + vis.baseline[i].1);
+    let time: Vec<f64> = (0..vis.len()).map(|i| vis.time[i] + late(i)).collect();
+    let arrays = |scans| {
+        image::visibilities_from_arrays(&vis.u, &vis.v, &vis.vis, Some(&vis.weight), Some(&time), scans).unwrap()
+    };
+    let (alone, warning) = arrays(image::ArrayScans::default());
+    let warning = warning.unwrap();
+    assert!(warning.contains("from the times alone: 96,") && warning.contains("give scan"), "{warning}");
+    assert_eq!(alone.n_scans(), 96);
+    let (given, warning) = arrays(image::ArrayScans { scan: Some(&vis.scan), ..Default::default() });
+    assert_eq!((given.n_scans(), warning, given.scan == vis.scan), (8, None, true));
+    let (with_antennas, warning) = arrays(image::ArrayScans { baseline: Some(&vis.baseline), ..Default::default() });
+    assert_eq!((with_antennas.n_scans(), warning), (8, None));
+    let (with_gap, warning) = arrays(image::ArrayScans { gap: Some(60.0), ..Default::default() });
+    assert_eq!((with_gap.n_scans(), warning), (8, None));
+    let short = image::visibilities_from_arrays(
+        &vis.u,
+        &vis.v,
+        &vis.vis,
+        None,
+        None,
+        image::ArrayScans { scan: Some(&[1, 2]), ..Default::default() },
+    );
+    assert!(short.is_err());
+}
+
+/// The file the Python tests read (`crates/doppio-py/tests/fixtures/nodding.fits`): four stations
+/// nod for 36 minutes between a 5 Jy calibrator, a target 0.8 mas east and 0.5 mas south of its
+/// phase center and a check source at its own, with clocks tens of ns off. Written anew with
+/// `DOPPIO_WRITE_FIXTURES=1`. (`tools/scrub_personal_data.py` reads binary files too: the seed of
+/// the noise is one whose bytes it takes for nothing.)
+#[test]
+fn the_fixture_of_the_python_tests() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../doppio-py/tests/fixtures/nodding.fits");
+    let truth = [0.8 * MAS, -0.5 * MAS];
+    if std::env::var_os("DOPPIO_WRITE_FIXTURES").is_some() {
+        let mut plan = Nodding { cycles: 6, integration: 20.0, channels: 8, ..Default::default() };
+        plan.sources[0].flux = 5.0;
+        plan.sources[1].offset = truth;
+        let mut run = Array::at(&[(19.8, -155.5), (35.8, -106.2), (17.8, -64.6), (48.1, -119.7)]).nod(&plan);
+        run.corrupt(&StationErrors {
+            clock: vec![0.0, 31e-9, -18e-9, 7e-9],
+            clock_rate: vec![0.0, 9e-13, -4e-13, 2.5e-13],
+            ..Default::default()
+        });
+        run.add_noise(0.1, 10);
+        let (tables, vis) = phaseref::synthetic_idi(&run, &STATIONS[..4], start());
+        std::fs::write(&path, idi::write(&tables, &vis)).unwrap();
+    }
+    let result = phaseref::phaseref(&path, &options()).unwrap();
+    assert_eq!((result.stations.len(), result.intervals.len(), result.outcomes()), (4, 13, [13 * 2 * 3, 0, 0]));
+    assert_eq!(result.connection().connected, 12 * 2 * 3);
+    let target = result.source(Role::Target).unwrap();
+    assert_eq!((target.vis.len(), target.info.scans, target.left_out.uncalibrated()), (6 * 6 * 6 * 2, 6, 0));
+    let found = fit(&result, Role::Target, 0);
+    for (k, truth) in truth.iter().enumerate() {
+        assert!(
+            (found.offset[k] - *truth).abs() < 3.0 * found.fisher.sigma[k],
+            "{:?} {:?}",
+            found.offset,
+            found.fisher
+        );
+    }
+}
