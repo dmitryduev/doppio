@@ -1,6 +1,6 @@
 # What you can do with it
 
-Eleven jobs, from "when can we see it" to "does my correlator agree with SFXC". Each has the question,
+Twelve jobs, from "when can we see it" to "does my correlator agree with SFXC". Each has the question,
 the command, a few lines of what came back, what the answer does not establish, and where the detail
 is. The [README](../README.md) has the short version; agents have [their own page](AGENT.md).
 
@@ -20,9 +20,9 @@ ln -s raw/n24l2.vix n24l2.vix; ln -s raw/n24l2_cm_no0004.vdif cm.vdif; ln -s raw
 | before the observation | with a schedule | with recordings | with correlator output |
 |---|---|---|---|
 | [Plan an observation](#plan-an-observation) | [Predict delays, pointings and uvw](#predict-delays-pointings-and-uvw) | [Check a recording](#check-a-recording) | [Fit the fringes](#fit-the-fringes) |
-| | [Predict a carrier frequency](#predict-a-carrier-frequency) | [Correlate and watch the fringe](#correlate-and-watch-the-fringe) | [Compare with SFXC](#compare-with-sfxc) |
-| | [Write the delay tables for SFXC](#write-the-delay-tables-for-sfxc) | [Find a station clock offset](#find-a-station-clock-offset) | [Bring back an old answer](#bring-back-an-old-answer) |
-| | | [Track a spacecraft carrier](#track-a-spacecraft-carrier) | |
+| | [Predict a carrier frequency](#predict-a-carrier-frequency) | [Correlate and watch the fringe](#correlate-and-watch-the-fringe) | [Image a source and measure its position](#image-a-source-and-measure-its-position) |
+| | [Write the delay tables for SFXC](#write-the-delay-tables-for-sfxc) | [Find a station clock offset](#find-a-station-clock-offset) | [Compare with SFXC](#compare-with-sfxc) |
+| | | [Track a spacecraft carrier](#track-a-spacecraft-carrier) | [Bring back an old answer](#bring-back-an-old-answer) |
 
 ## Plan an observation
 
@@ -305,6 +305,39 @@ delay model in place of the correlator's. SFXC `.cor` is not read directly yet. 
 holds while the phase moves by less than a quarter turn between kept points, and gives a wrong turn
 without warning beyond. More: [`doppio fringe`](CLI.md#fringe),
 [against frifit](VERIFICATION.md#fringe-fitting-frifit-gr035-t6-zc-2013-12-28).
+
+## Image a source and measure its position
+
+*The visibilities are calibrated. What does the source look like, where is it, and how sure is that?*
+
+```
+$ doppio image 2200+420.u.2019_06_13.uvf --npix 1024 --cell 0.1 -o bllac.fits
+visibilities  44344 (64 flagged in the file), 9 scans, longest baseline 386.1 Mlambda
+beam          1.1655 x 0.6794 mas at -33.3 deg
+peak          1.4648 Jy/beam at east -0.0021, north -0.0060 mas
+rms           61.367 mJy/beam over the dirty image (sidelobes included); thermal 0.131 mJy/beam from the weights
+$ doppio position 2200+420.u.2019_06_13.uvf
+offset east   -0.00044 mas  +- 0.00021 (Fisher), 0.00251 (bootstrap)
+offset north  -0.00525 mas  +- 0.00026 (Fisher), 0.00371 (bootstrap)
+flux          1.4648 Jy  +- 0.0009 (Fisher), 0.0207 (bootstrap)
+chi2          reduced 42.605 with the weights of the file; the Fisher errors are scaled to 1
+```
+
+(BL Lac at 15 GHz on the VLBA, 2019-06-13: the calibrated visibilities the
+[MOJAVE](https://www.cv.nrao.edu/MOJAVE/) survey publishes, 1.2 MB, not in the repository. Run on
+2026-12-21 with a release build, 0.05 s and 0.11 s; some lines cut.)
+
+![BL Lac at 15 GHz: the dirty beam, the dirty image, and the image with the fitted point source taken out, which leaves the jet to the south](verification/bllac_dirty.png)
+
+The survey's CLEAN image of the same file has a beam of 1.163 x 0.645 mas at -33.8 deg, a peak of
+1.441 Jy/beam at the phase center and a noise of 0.131 mJy/beam. The image here is the dirty one,
+sidelobes and all: there is no deconvolution yet. The position is fitted to the visibilities, not
+read off the image, and its two errors answer different questions. Fisher assumes a point source in
+white noise; the scan bootstrap does not, and with a jet in the data (third panel, chi^2 of 43) it
+is twelve times larger: believe it. Both are statistical. For a phase-referenced spacecraft the
+reference dominates (delay error times the separation from the calibrator, ionosphere, calibrator
+position and structure), and that is not in them. More: [`doppio image`](CLI.md#image),
+[`doppio position`](CLI.md#position), [from Python](PYTHON.md#imaging-and-positions).
 
 ## Bring back an old answer
 

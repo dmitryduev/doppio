@@ -604,6 +604,32 @@ t = doppio.fringe("crates/doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5", 
 pyarrow.table(t).select(["scan", "delay", "phase_connected", "snr"])
 ```
 
+## Imaging and positions
+
+`doppio.image(...)` and `doppio.position(...)` do what [`doppio image`](CLI.md#image) and
+[`doppio position`](CLI.md#position) do, on a calibrated UVFITS or FITS-IDI file or on arrays.
+
+```python
+im = doppio.image("2200+420.u.2019_06_13.uvf", npix=1024, cell_mas=0.1)
+im.image, im.beam                   # numpy, [iy, ix]: north up, east to the left, center at [512, 512]
+im.peak, im.peak_offset_mas         # 1.4648 Jy/beam at (-0.0021, -0.0060) mas east, north
+im.restoring_beam                   # (1.1655, 0.6794, -33.3): major, minor [mas], angle [deg]
+im.write_fits("bllac.fits")         # or output=..., beam_output=... in the call
+
+fit = doppio.position("2200+420.u.2019_06_13.uvf", bootstrap=200)
+fit.offset_mas, fit.sigma_mas, fit.bootstrap_sigma_mas, fit.ellipse_mas, fit.flux, fit.chi2_reduced
+
+# arrays: u, v in wavelengths, vis in Jy; a source (l, m) east and north has the phase -2 pi (u l + v m)
+fit = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time)
+```
+
+`weighting`, `robust`, `method`, `precision`, `polarization`, `source`, `bands` and `scan_gap` are
+the options of the command line; `model="gaussian"` fits a circular Gaussian and fills `fwhm_mas`.
+`weight` is `1 / sigma^2` (all 1 without it); `time` [s] only splits the visibilities into scans
+for the bootstrap (one scan without it, and then no bootstrap worth the name). `summary` is the
+report of `--json`. The errors are statistical: see the command. An image made from arrays has no
+phase center, so `write_fits` refuses it.
+
 ## Configuration
 
 `config` is `None` (the defaults: the correct modern physics), a mapping, TOML text, or the path
@@ -799,6 +825,11 @@ ssssssss................ssss                                             [100%]
 * `tests/test_fringe.py` (always): `fringe` on the GR035 calibrator of the repository, with frifit's
   defects (ten fringes, one flagged, the first line of frifit's delay file) and without (none
   flagged, the same delays), and the Parquet file with its three inputs read back by pyarrow.
+
+* `tests/test_image.py` (always): `image` and `position` on arrays made in the test (the peak
+  pixel, the offset within three sigma, bootstrap against Fisher, lists and single precision) and
+  on a UVFITS file the Rust tests wrote (`tests/fixtures/synth.uvf`), the FITS output, and the
+  mistakes.
 
 Regenerate the reference when the physics or the data behind it change (the test then fails and
 says so):

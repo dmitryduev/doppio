@@ -19,6 +19,7 @@ doppio-io.workspace = true
 doppio-data.workspace = true
 doppio-model.workspace = true
 doppio-fringe.workspace = true
+doppio-image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

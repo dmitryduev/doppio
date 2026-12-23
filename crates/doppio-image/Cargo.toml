@@ -1,0 +1,18 @@
+[package]
+name = "doppio-image"
+description = "doppio imaging: visibility sets, weighting, dirty image and beam (direct transform and gridded NUFFT behind a backend trait), restoring beam, point-source position from the visibilities"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+doppio-core.workspace = true
+rayon.workspace = true
+rustfft.workspace = true
+
+[lints]
+workspace = true

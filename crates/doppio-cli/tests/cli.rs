@@ -88,9 +88,21 @@ fn cat<'a>(parts: &[&[&'a str]]) -> Vec<&'a str> {
 #[test]
 fn help_names_every_command_and_the_exit_codes() {
     let help = expect(0, &["--help"]).out;
-    for word in
-        ["data", "delay", "doppler", "pointing", "uvw", "sfxc", "plan", "info", "museum", "config", "Exit codes"]
-    {
+    for word in [
+        "data",
+        "delay",
+        "doppler",
+        "pointing",
+        "uvw",
+        "sfxc",
+        "image",
+        "position",
+        "plan",
+        "info",
+        "museum",
+        "config",
+        "Exit codes",
+    ] {
         assert!(help.contains(word), "--help lacks {word:?}");
     }
     assert!(!help.lines().any(|l| l.trim_start().starts_with("tui")));
@@ -107,6 +119,8 @@ fn help_names_every_command_and_the_exit_codes() {
         &["pointing"],
         &["uvw"],
         &["sfxc"],
+        &["image"],
+        &["position"],
         &["plan"],
         &["info", "station"],
         &["info", "source"],
@@ -303,6 +317,7 @@ fn fringe_reads_fits_idi() {
         baseline: vec![(1, 2); 60],
         source: vec![1; 60],
         inttim: vec![1.0; 60],
+        uvw: Vec::new(),
         weight: vec![1.0; 60],
         data: (0..60).flat_map(|_| spectrum(&mut noise)).collect(),
     };
@@ -356,6 +371,133 @@ fn fringe_reads_fits_idi() {
     let other = out.join("not.FITS");
     std::fs::write(&other, "SIMPLE").unwrap();
     assert!(expect(2, &["fringe", path(&other)]).err.contains("not.FITS"));
+}
+
+/// `doppio image` and `doppio position` on a UVFITS file made here: a 1.5 Jy source 0.2 mas east
+/// and 0.1 mas south of the phase center, ten antennas, noise.
+#[test]
+fn image_and_position_of_a_uvfits_file() {
+    use doppio::doppio_image::synth::{Coverage, add_noise, observe};
+    use doppio::doppio_io::FitsImage;
+    use doppio::doppio_io::idi::Band;
+    use doppio::doppio_io::uvfits::{Uvfits, write};
+    let mas = std::f64::consts::PI / 180.0 / 3600e3;
+    let (freq, truth) = (15.3e9, [0.2, -0.1]);
+    let mut vis = observe(&Coverage::default(), 31);
+    vis.add_point(1.5, truth[0] * mas, truth[1] * mas);
+    add_noise(&mut vis, 0.05, 32);
+    let day = Epoch::<Utc>::from_ymd(2019, 6, 13, 0.0);
+    let uv = Uvfits {
+        object: "SYNTH".into(),
+        telescope: "TEST".into(),
+        ra: 5.0,
+        dec: 0.6,
+        stokes: vec![-2],
+        n_chan: 1,
+        bands: vec![Band { freq, ch_width: 32e6, bandwidth: 32e6, sideband: 1 }],
+        antennas: (1..=10).map(|no| (no, format!("A{no:02}"))).collect(),
+        time: vis.time.iter().map(|t| day.shift(*t)).collect(),
+        baseline: vis.baseline.iter().map(|b| (i32::from(b.0), i32::from(b.1))).collect(),
+        // seconds, with the sign of the format
+        uvw: (0..vis.len()).map(|i| [-vis.u[i] / freq, -vis.v[i] / freq, -vis.w[i] / freq]).collect(),
+        inttim: vec![30.0; vis.len()],
+        source: vec![0; vis.len()],
+        data: (0..vis.len()).map(|i| [vis.vis[i].re as f32, vis.vis[i].im as f32, vis.weight[i] as f32]).collect(),
+    };
+    let out = scratch("image");
+    let file = out.join("synth.uvf");
+    std::fs::write(&file, write(&uv)).unwrap();
+    let file = path(&file);
+
+    let run = expect(0, &["image", file]);
+    for line in [
+        "source        SYNTH  19h05m54.9354157s 34d22'38.883748\"",
+        "data          UVFITS, I, 10 antennas, 15.3000 to 15.3000 GHz, 2019-06-13T00:00:00.000",
+        "visibilities  4320 (0 flagged in the file), 24 scans, longest baseline 399.9 Mlambda",
+        "image         512 x 512 pixels of 0.0860 mas, natural weighting, nufft",
+        "beam          ",
+        "peak          1.4989 Jy/beam at east +0.1995, north -0.1003 mas",
+        "rms           ",
+    ] {
+        assert!(run.out.contains(line), "no {line:?} in\n{}", run.out);
+    }
+    assert!(run.err.contains("imaged in"), "{}", run.err);
+    assert_eq!(expect(0, &["image", file, "-q"]).err, "");
+
+    let (image, beam) = (out.join("dirty.fits"), out.join("beam.fits"));
+    let args = ["--json", "image", file, "--npix", "256", "--cell", "0.05", "--weighting", "robust", "--robust", "-1"];
+    let report =
+        json(&expect(0, &cat(&[&args, &["-o", path(&image), "--beam-output", path(&beam), "--method", "direct"]])).out);
+    assert_eq!((&report["input"]["format"], &report["input"]["visibilities"]), (&json("\"UVFITS\""), &json("4320")));
+    assert_eq!(
+        (&report["image"]["method"], &report["image"]["weighting"]),
+        (&json("\"direct\""), &json("\"robust -1\""))
+    );
+    let peak = &report["peak"];
+    let near = |value: &Value, expected: f64, tolerance: f64| (value.as_f64().unwrap() - expected).abs() < tolerance;
+    assert!(near(&peak["east_mas"], truth[0], 0.01) && near(&peak["north_mas"], truth[1], 0.01), "{peak}");
+    assert!(near(&peak["jy_per_beam"], 1.5, 0.02), "{peak}");
+    assert!(near(&report["image"]["cell_mas"], 0.05, 1e-12));
+    assert_eq!(report["provenance"]["doppio_version"], json(&format!("{:?}", env!("CARGO_PKG_VERSION"))));
+    assert_eq!(report["provenance"]["inputs"][0]["sha256"].as_str().unwrap().len(), 64);
+    assert_eq!(report["output"].as_str().unwrap(), path(&image));
+    // the files: the image with its coordinates and the beam fitted to the other file's plane
+    let dirty = FitsImage::read(&mut &std::fs::read(&image).unwrap()[..]).unwrap();
+    assert_eq!((dirty.nx, dirty.ny, dirty.crpix, dirty.object.as_str()), (256, 256, [129.0, 129.0], "SYNTH"));
+    assert!(
+        (dirty.cdelt[1] / (0.05 * mas) - 1.0).abs() < 1e-12 && dirty.cdelt[0] < 0.0 && (dirty.ra - 5.0).abs() < 1e-14
+    );
+    let major = dirty.beam.unwrap().0 / mas;
+    assert!(near(&report["beam"]["major_mas"], major, 1e-9) && (0.2..1.0).contains(&major), "{major}");
+    let lobe = FitsImage::read(&mut &std::fs::read(&beam).unwrap()[..]).unwrap();
+    assert_eq!(lobe.data[128 * 256 + 128], 1.0);
+    // the source is east of the center: left of it in the image, and below
+    let brightest = (0..256 * 256).max_by(|a, b| dirty.data[*a].total_cmp(&dirty.data[*b])).unwrap();
+    assert_eq!((brightest % 256, brightest / 256), (124, 126));
+
+    // the position: within its errors, which the bootstrap confirms
+    let run = expect(0, &["position", file]);
+    for line in [
+        "model         point source",
+        "offset east   +0.",
+        "offset north  -0.",
+        "(bootstrap)",
+        "error ellipse ",
+        "position      19h05m54.9354",
+        "flux          1.",
+        "chi2          reduced ",
+    ] {
+        assert!(run.out.contains(line), "no {line:?} in\n{}", run.out);
+    }
+    assert!(run.err.contains("statistical errors") && run.err.contains("fitted in"), "{}", run.err);
+    let fit = json(&expect(0, &["--json", "position", file, "--bootstrap", "300", "--seed", "7", "-q"]).out);
+    for (axis, expected) in [("east_mas", truth[0]), ("north_mas", truth[1])] {
+        let (sigma, boot) = (fit["fisher"][axis].as_f64().unwrap(), fit["bootstrap"][axis].as_f64().unwrap());
+        assert!(near(&fit["offset"][axis], expected, 3.0 * sigma), "{axis}: {} +- {sigma}", fit["offset"][axis]);
+        assert!(sigma < 0.002 && (0.6..1.6).contains(&(boot / sigma)), "{sigma} {boot}");
+    }
+    assert!(near(&fit["chi2_reduced"], 1.0, 0.1) && near(&fit["flux_jy"], 1.5, 0.01));
+    assert_eq!(
+        (&fit["model"], &fit["bootstrap_replicates"], &fit["fwhm_mas"]),
+        (&json("\"point\""), &json("300"), &Value::Null)
+    );
+    assert!(fit["systematics"].as_str().unwrap().contains("not included"));
+    assert!(fit["position"]["ra"].as_str().unwrap().starts_with("19h05m54.9354"));
+    let gaussian = json(&expect(0, &["--json", "position", file, "--model", "gaussian", "--bootstrap", "0", "-q"]).out);
+    assert_eq!((&gaussian["model"], &gaussian["bootstrap"]), (&json("\"gaussian\""), &Value::Null));
+    assert!(gaussian["fwhm_mas"].as_f64().is_none_or(|w| w < 0.05), "{gaussian}");
+
+    // mistakes
+    assert!(expect(2, &["image", file, "--cell", "5"]).err.contains("aliased"));
+    assert!(expect(2, &["image", file, "--npix", "2"]).err.contains("8 to 16384"));
+    assert!(expect(2, &["image", file, "--band", "3"]).err.contains("bands 0 to 0"));
+    assert!(expect(3, &["image", file, "--polarization", "RR"]).err.contains("[-2]"));
+    expect(2, &["image", file, "--polarization", "Q"]);
+    assert!(expect(3, &["image", file, "--polarisation", "RR"]).err.contains("[-2]"));
+    assert!(expect(3, &["position", path(&out.join("none.uvf"))]).err.contains("none.uvf"));
+    let other = out.join("not.uvf");
+    std::fs::write(&other, "SIMPLE").unwrap();
+    assert!(expect(2, &["image", path(&other)]).err.contains("not.uvf"));
 }
 
 #[test]

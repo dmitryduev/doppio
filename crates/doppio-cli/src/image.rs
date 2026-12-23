@@ -1,0 +1,364 @@
+//! `doppio image` and `doppio position`: calibrated visibilities (UVFITS, FITS-IDI) to a dirty
+//! image with its beam, and to the position of a compact source with its statistical error.
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use clap::{Args, ValueEnum};
+use doppio::doppio_core::Error;
+use doppio::doppio_image::{DirtyImage, ImageOptions, MAS, VisSet};
+use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
+use doppio::image::{
+    self, FitOptions, ImageProvenance, Method, Model, Plane, Polarization, Precision, Selection, VisInfo, Weighting,
+};
+
+use crate::output::{self, Progress};
+use crate::{Global, usage};
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum WeightingArg {
+    /// The data weights: lowest noise
+    Natural,
+    /// Every sampled uv cell counts the same: narrowest beam
+    Uniform,
+    /// Between the two, by --robust
+    Robust,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum MethodArg {
+    /// The direct transform for small sets, the NUFFT for large ones
+    Auto,
+    /// Every visibility at every pixel: exact, slow
+    Direct,
+    /// Gridding and one FFT
+    Nufft,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum PrecisionArg {
+    F64,
+    F32,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ModelArg {
+    /// Offset and flux
+    Point,
+    /// Offset, flux and the width of a circular Gaussian
+    Gaussian,
+}
+
+/// What both commands take: the file, what to read of it and the image.
+#[derive(Args)]
+struct Common {
+    /// Calibrated visibilities: a UVFITS file of one source, or a FITS-IDI file
+    #[arg(value_name = "FILE")]
+    file: PathBuf,
+    /// Source of a FITS-IDI file that has several
+    #[arg(long, value_name = "NAME")]
+    source: Option<String>,
+    /// I (the mean of the parallel hands), or one product: RR, LL, XX, YY, ...
+    // `doppio fringe` spells its option --polarisation: both are taken here
+    #[arg(long, alias = "polarisation", default_value = "I", value_name = "PRODUCT", value_parser = polarization)]
+    polarization: Polarization,
+    /// Bands (IFs) to read, counted from 0 [default: all]
+    #[arg(long, value_delimiter = ',', value_name = "N")]
+    band: Vec<usize>,
+    /// Seconds without data that end a scan [default: three integrations, 5 s or more]
+    #[arg(long, value_name = "S", value_parser = crate::products::positive)]
+    scan_gap: Option<f64>,
+    /// Pixels along one side of the image
+    #[arg(long, default_value_t = 512, value_name = "N")]
+    npix: usize,
+    /// Pixel size [mas] [default: a sixth of the fringe spacing of the longest baseline]
+    #[arg(long, value_name = "MAS", value_parser = crate::products::positive)]
+    cell: Option<f64>,
+    /// Weighting of the visibilities in the image
+    #[arg(long, value_enum, default_value = "natural")]
+    weighting: WeightingArg,
+    /// Robustness of --weighting robust: -2 is close to uniform, 2 close to natural
+    #[arg(long, default_value_t = 0.0, value_name = "R", allow_negative_numbers = true)]
+    robust: f64,
+    /// How the image is computed
+    #[arg(long, value_enum, default_value = "auto")]
+    method: MethodArg,
+    /// Floating-point type of the NUFFT grid
+    #[arg(long, value_enum, default_value = "f64")]
+    precision: PrecisionArg,
+}
+
+fn polarization(text: &str) -> Result<Polarization, String> {
+    Polarization::parse(text).ok_or_else(|| "one of I, RR, LL, RL, LR, XX, YY, XY, YX expected".to_string())
+}
+
+#[derive(Args)]
+#[command(after_help = "\
+Examples:
+  doppio image 2200+420.u.2019_06_13.uvf                  beam, peak and rms of the dirty image
+  doppio image cal.uvf -o cal.fits --beam-output beam.fits --npix 1024 --cell 0.1
+  doppio image cal.uvf --weighting robust --robust 0 --json
+  doppio image exp.FITS --source J2202+4216 --polarization RR --band 0,1
+
+The image is the dirty one: the Fourier transform of the weighted visibilities, with the
+sidelobes of the array in it. Its peak is in Jy per beam; the beam is the elliptical Gaussian
+fitted to the main lobe of the dirty beam (FWHM, position angle from north through east). The
+rms is a robust one over the whole image, sidelobes included; the thermal noise is what the
+weights predict if they are 1/sigma^2 in Jy.
+
+FILE is a UVFITS file of one calibrated source (AIPS, Difmap, CASA; what surveys publish) or
+a FITS-IDI file. A FITS-IDI file straight from a correlator is not calibrated.")]
+pub struct Image {
+    #[command(flatten)]
+    common: Common,
+    /// Write the dirty image as a FITS file (tangent-plane WCS about the phase center)
+    #[arg(short, long, value_name = "FITS")]
+    output: Option<PathBuf>,
+    /// Write the dirty beam as a FITS file
+    #[arg(long, value_name = "FITS")]
+    beam_output: Option<PathBuf>,
+}
+
+#[derive(Args)]
+#[command(after_help = "\
+Examples:
+  doppio position target.uvf                              offset from the phase center, errors
+  doppio position target.uvf --model gaussian --bootstrap 1000 --json
+  doppio position exp.FITS --source SC0100 --cell 0.05 --npix 1024
+
+A point source (or a circular Gaussian) is fitted to the visibilities themselves, in double
+precision, from the peak of the dirty image. Offsets are from the phase center of the file:
+east is d(RA) cos(Dec), north is d(Dec).
+
+Two one-sigma errors are given. Fisher: from the fit's normal matrix, with the weights scaled
+so that the reduced chi^2 is 1. Bootstrap: the spread of the fit over scans drawn with
+replacement, which also sees errors that the visibilities of a scan share. Both are
+statistical: the systematic errors of phase referencing (delay error times the separation
+from the calibrator, ionosphere, the calibrator's position and structure) are not in them.
+A reduced chi^2 far above 1 means the weights are not 1/sigma^2 or the source is not a point.")]
+pub struct Position {
+    #[command(flatten)]
+    common: Common,
+    /// What is fitted
+    #[arg(long, value_enum, default_value = "point")]
+    model: ModelArg,
+    /// Bootstrap replicates over scans; 0: none
+    #[arg(long, default_value_t = 200, value_name = "N")]
+    bootstrap: usize,
+    /// Seed of the bootstrap
+    #[arg(long, default_value_t = 1, value_name = "N")]
+    seed: u64,
+}
+
+impl Common {
+    fn options(&self) -> ImageOptions {
+        ImageOptions {
+            n: self.npix,
+            cell: self.cell.map(|mas| mas * MAS),
+            weighting: match self.weighting {
+                WeightingArg::Natural => Weighting::Natural,
+                WeightingArg::Uniform => Weighting::Uniform,
+                WeightingArg::Robust => Weighting::Robust(self.robust),
+            },
+            method: match self.method {
+                MethodArg::Auto => Method::Auto,
+                MethodArg::Direct => Method::Direct,
+                MethodArg::Nufft => Method::Nufft,
+            },
+            precision: match self.precision {
+                PrecisionArg::F64 => Precision::F64,
+                PrecisionArg::F32 => Precision::F32,
+            },
+            tolerance: None,
+        }
+    }
+
+    /// Read the file and make the dirty image.
+    fn image(&self, global: &Global) -> anyhow::Result<(VisSet, VisInfo, DirtyImage, ImageOptions)> {
+        let select = Selection {
+            polarization: self.polarization,
+            source: self.source.clone(),
+            bands: self.band.clone(),
+            scan_gap: self.scan_gap,
+        };
+        let name = self.file.file_name().map_or("file".into(), |n| n.to_string_lossy().into_owned());
+        let (vis, info) = {
+            let _progress = Progress::start(global.quiet, format!("reading {name}"));
+            image::read_visibilities(&self.file, &select)?
+        };
+        let opt = self.options();
+        let _progress = Progress::start(global.quiet, format!("imaging {} visibilities", vis.len()));
+        // a cell or a size that cannot be is the caller's mistake
+        let dirty = image::dirty_image(&vis, &opt).map_err(|e| match e {
+            Error::OutOfRange { .. } => usage(e.to_string()),
+            other => other.into(),
+        })?;
+        Ok((vis, info, dirty, opt))
+    }
+}
+
+/// The lines both commands start with: what was read, and the image made of it.
+fn describe(out: &mut impl Write, vis: &VisSet, info: &VisInfo, dirty: &DirtyImage) -> std::io::Result<()> {
+    let ghz = |f: f64| f / 1e9;
+    writeln!(out, "source        {}  {} {}", info.source, format_ra_vex(info.ra, 7), format_dec_vex(info.dec, 6))?;
+    writeln!(
+        out,
+        "data          {}, {}, {} antennas, {:.4} to {:.4} GHz, {} to {}",
+        info.format,
+        info.polarization.name(),
+        info.antennas.len(),
+        ghz(info.frequency[0]),
+        ghz(info.frequency[1]),
+        output::stamp(info.start),
+        output::stamp(info.stop)
+    )?;
+    writeln!(
+        out,
+        "visibilities  {} ({} flagged in the file), {} scans, longest baseline {:.1} Mlambda",
+        vis.len(),
+        info.flagged,
+        info.scans,
+        vis.uv_max() / 1e6
+    )?;
+    writeln!(
+        out,
+        "image         {} x {} pixels of {:.4} mas, {} weighting, {}",
+        dirty.n,
+        dirty.n,
+        dirty.cell / MAS,
+        dirty.weighting,
+        dirty.method
+    )?;
+    match dirty.restoring {
+        Some(b) => writeln!(
+            out,
+            "beam          {:.4} x {:.4} mas at {:.1} deg",
+            b.major / MAS,
+            b.minor / MAS,
+            b.pa.to_degrees()
+        ),
+        None => writeln!(out, "beam          no main lobe to fit"),
+    }
+}
+
+/// Decimals that show two digits of an error given in mas.
+fn decimals(sigma_mas: f64) -> usize {
+    if sigma_mas > 0.0 && sigma_mas.is_finite() {
+        (1.0 - sigma_mas.log10().floor()).clamp(3.0, 9.0) as usize
+    } else {
+        4
+    }
+}
+
+pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
+    let started = Instant::now();
+    let (vis, info, dirty, opt) = args.common.image(global)?;
+    let provenance = ImageProvenance::new(Some(&info), format!("{opt:?}"));
+    for (path, plane) in [(&args.output, Plane::Image), (&args.beam_output, Plane::Beam)] {
+        if let Some(path) = path {
+            let bytes =
+                image::fits(&dirty, &info, plane, &provenance).write(&format!("doppio {}", env!("CARGO_PKG_VERSION")));
+            std::fs::write(path, bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", path.display()))?;
+        }
+    }
+    let mut out = output::stdout();
+    if global.json {
+        let mut report = image::image_report(Some(&info), &vis, &dirty, &provenance);
+        report["output"] = serde_json::json!(args.output.as_ref().map(|p| p.display().to_string()));
+        report["beam_output"] = serde_json::json!(args.beam_output.as_ref().map(|p| p.display().to_string()));
+        writeln!(out, "{report}")?;
+    } else {
+        describe(&mut out, &vis, &info, &dirty)?;
+        writeln!(
+            out,
+            "peak          {:.4} Jy/beam at east {:+.4}, north {:+.4} mas",
+            dirty.peak.value,
+            dirty.peak.l / MAS,
+            dirty.peak.m / MAS
+        )?;
+        writeln!(
+            out,
+            "rms           {:.3} mJy/beam over the dirty image (sidelobes included); thermal {:.3} mJy/beam from the weights",
+            dirty.rms * 1e3,
+            dirty.noise * 1e3
+        )?;
+    }
+    out.flush()?;
+    if !global.quiet {
+        for path in [&args.output, &args.beam_output].into_iter().flatten() {
+            eprintln!("wrote {}", path.display());
+        }
+        eprintln!("{}: imaged in {:.2} s", info.input.path, started.elapsed().as_secs_f64());
+    }
+    Ok(0)
+}
+
+pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
+    let started = Instant::now();
+    let (vis, info, dirty, opt) = args.common.image(global)?;
+    let fit_options = FitOptions {
+        model: match args.model {
+            ModelArg::Point => Model::Point,
+            ModelArg::Gaussian => Model::Gaussian,
+        },
+        bootstrap: args.bootstrap,
+        seed: args.seed,
+        ..Default::default()
+    };
+    let fit = {
+        let _progress = Progress::start(global.quiet, format!("fitting {} visibilities", vis.len()));
+        image::fit_source(&vis, [dirty.peak.l, dirty.peak.m], dirty.peak.value, &fit_options)?
+    };
+    let provenance = ImageProvenance::new(Some(&info), format!("{opt:?} {fit_options:?}"));
+    let mut out = output::stdout();
+    if global.json {
+        writeln!(out, "{}", image::position_report(Some(&info), &vis, &dirty, &fit, &provenance))?;
+    } else {
+        describe(&mut out, &vis, &info, &dirty)?;
+        let model = match fit.model {
+            Model::Point => "point source".to_string(),
+            Model::Gaussian => match (fit.fwhm, fit.fwhm_sigma) {
+                (Some(w), Some(s)) => format!("circular Gaussian, FWHM {:.4} +- {:.4} mas", w / MAS, s / MAS),
+                _ => "circular Gaussian, not resolved (FWHM 0)".to_string(),
+            },
+        };
+        writeln!(out, "model         {model}")?;
+        let boot = fit.bootstrap.as_ref();
+        for (k, axis) in ["east ", "north"].iter().enumerate() {
+            let sigma = fit.fisher.sigma[k] / MAS;
+            let d = decimals(sigma);
+            let boot = boot.map_or(String::new(), |b| format!(", {:.d$} (bootstrap)", b.sigma[k] / MAS));
+            writeln!(out, "offset {axis}  {:+.d$} mas  +- {sigma:.d$} (Fisher){boot}", fit.offset[k] / MAS)?;
+        }
+        let ellipse = |e: &image::Errors, name: &str| {
+            let d = decimals(e.minor / MAS);
+            format!("{:.d$} x {:.d$} mas at {:.1} deg ({name})", e.major / MAS, e.minor / MAS, e.pa.to_degrees())
+        };
+        let boot_ellipse = boot.map_or(String::new(), |b| format!(", {}", ellipse(b, "bootstrap")));
+        writeln!(out, "error ellipse {}{boot_ellipse}", ellipse(&fit.fisher, "Fisher"))?;
+        let (ra, dec) = image::sky_position(info.ra, info.dec, fit.offset[0], fit.offset[1]);
+        writeln!(out, "position      {} {}", format_ra_vex(ra, 8), format_dec_vex(dec, 7))?;
+        let boot_flux = boot.map_or(String::new(), |b| format!(", {:.4} (bootstrap)", b.flux));
+        writeln!(out, "flux          {:.4} Jy  +- {:.4} (Fisher){boot_flux}", fit.flux, fit.fisher.flux)?;
+        writeln!(
+            out,
+            "chi2          reduced {:.3} with the weights of the file; the Fisher errors are scaled to 1",
+            fit.chi2_reduced
+        )?;
+    }
+    out.flush()?;
+    if !global.quiet {
+        if args.bootstrap > 0 && fit.bootstrap.is_none() {
+            eprintln!("no bootstrap: it draws scans, and the data have {}", fit.scans);
+        } else if fit.replicates < args.bootstrap {
+            eprintln!("bootstrap: {} of {} replicates converged", fit.replicates, args.bootstrap);
+        }
+        eprintln!(
+            "one-sigma statistical errors; not in them: delay error times the separation from the calibrator, \
+             ionosphere, calibrator position and structure"
+        );
+        eprintln!("{}: fitted in {:.2} s", info.input.path, started.elapsed().as_secs_f64());
+    }
+    Ok(0)
+}

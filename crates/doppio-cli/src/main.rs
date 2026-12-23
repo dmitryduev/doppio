@@ -11,6 +11,7 @@ mod cor_reference;
 mod correlate;
 mod data;
 mod fringe;
+mod image;
 mod info;
 mod museum;
 mod output;
@@ -53,6 +54,8 @@ Examples:
   doppio doppler gr035.vix --spacecraft mex --near-field 'M36*' --uplink ramp.mex --count 10
   doppio plan juice --network EVN --from 2027-03-01 --to 2027-03-02 -o juice.vex
   doppio fringe T6Zc.MEX.sub5 --vex gr035.vix   residual delays and phases of correlated spectra
+  doppio image cal.uvf -o cal.fits           dirty image and beam of calibrated visibilities
+  doppio position target.uvf                 where a compact source is, with its errors
   doppio museum                              what pypride got wrong, and how to switch it on
 
 Results go to stdout, notes and progress to stderr. `doppio <command> --help` has more examples.",
@@ -163,6 +166,10 @@ enum Command {
     Fx(correlate::Fx),
     /// Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
     Fringe(fringe::Fringe),
+    /// Dirty image and beam of calibrated visibilities (UVFITS, FITS-IDI)
+    Image(image::Image),
+    /// Position of a compact source from its visibilities, with statistical errors
+    Position(image::Position),
     /// Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
     Plan(plan::Plan),
     /// Look things up: a station, a source, a solar-system body, a VEX experiment, a delay table
@@ -295,6 +302,8 @@ fn run(cli: &Cli) -> anyhow::Result<u8> {
         Command::Correlate(args) => correlate::run(global, args),
         Command::Fx(args) => correlate::run_fx(global, args),
         Command::Fringe(args) => fringe::run(global, args),
+        Command::Image(args) => image::run_image(global, args),
+        Command::Position(args) => image::run_position(global, args),
         Command::Plan(args) => plan::run(global, args),
         Command::Info(command) => info::run(global, command),
         Command::Museum(args) => museum::run(global, args),
@@ -349,7 +358,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 28);
+        assert_eq!(leaves, 30);
     }
 
     #[test]

@@ -22,7 +22,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 
 use doppio_core::{Epoch, Error, Result, Utc};
 
-const BLOCK: usize = 2880;
+pub(crate) const BLOCK: usize = 2880;
 
 fn bad(detail: impl Into<String>) -> Error {
     Error::parse("FITS-IDI", detail)
@@ -130,6 +130,9 @@ pub struct Visibilities {
     pub source: Vec<i32>,
     /// Integration time [s].
     pub inttim: Vec<f32>,
+    /// Baseline projection `(u, v, w)` of each row [s], as the file's `UU`, `VV`, `WW` columns give
+    /// it; empty when the file has none.
+    pub uvw: Vec<[f64; 3]>,
     /// Row-major `rows x n_band`.
     pub weight: Vec<f32>,
     /// Row-major `rows x n_band x n_chan`, channels as stored (see [`Band::sideband`]).
@@ -149,11 +152,11 @@ impl Visibilities {
 
 /// Keywords of one header: (name, value without quotes and comment), in order.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Header(Vec<(String, String)>);
+pub(crate) struct Header(pub(crate) Vec<(String, String)>);
 
 impl Header {
     /// The next header of `r`, which stands at a block boundary; `None` at the end of the file.
-    fn read(r: &mut impl Read) -> Result<Option<Header>> {
+    pub(crate) fn read(r: &mut impl Read) -> Result<Option<Header>> {
         let mut keys = Vec::new();
         let mut block = [0u8; BLOCK];
         for first in [true].into_iter().chain(std::iter::repeat(false)) {
@@ -205,29 +208,31 @@ impl Header {
         unreachable!("the loop above ends by returning")
     }
 
-    fn get(&self, key: &str) -> Option<&str> {
+    pub(crate) fn get(&self, key: &str) -> Option<&str> {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
     }
-    fn text(&self, key: &str) -> Result<&str> {
+    pub(crate) fn text(&self, key: &str) -> Result<&str> {
         self.get(key).ok_or_else(|| bad(format!("no {key} in a header")))
     }
-    fn float(&self, key: &str) -> Result<f64> {
+    pub(crate) fn float(&self, key: &str) -> Result<f64> {
         // Fortran writes 1.0D+03
         let text = self.text(key)?;
         text.replace(['D', 'd'], "E").parse().map_err(|_| bad(format!("{key} = {text}: not a number")))
     }
-    fn count(&self, key: &str) -> Result<usize> {
+    pub(crate) fn count(&self, key: &str) -> Result<usize> {
         let text = self.text(key)?;
         text.parse().map_err(|_| bad(format!("{key} = {text}: not a count")))
     }
     /// Bytes of data after this header, without the padding to a block.
-    fn data_len(&self) -> Result<u64> {
+    pub(crate) fn data_len(&self) -> Result<u64> {
         let axes = self.count("NAXIS")?;
         if axes == 0 {
             return Ok(0);
         }
+        // random groups (UVFITS): the first axis has no length and does not count
+        let first = if self.get("GROUPS") == Some("T") && self.count("NAXIS1")? == 0 { 2 } else { 1 };
         let mut cells = 1u64;
-        for i in 1..=axes {
+        for i in first..=axes {
             cells = cells.checked_mul(self.count(&format!("NAXIS{i}"))? as u64).ok_or_else(|| bad("NAXIS overflow"))?;
         }
         let extra = self.get("PCOUNT").map_or(Ok(0), |_| self.count("PCOUNT"))? as u64;
@@ -254,16 +259,16 @@ fn width(kind: char) -> Option<usize> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Column {
-    name: String,
-    kind: char,
-    repeat: usize,
-    offset: usize,
+pub(crate) struct Column {
+    pub(crate) name: String,
+    pub(crate) kind: char,
+    pub(crate) repeat: usize,
+    pub(crate) offset: usize,
 }
 
 impl Column {
     /// Element `i` of the column in `row` as a number: `E`, `D`, `I`, `J`, `K`, `B`.
-    fn num(&self, row: &[u8], i: usize) -> f64 {
+    pub(crate) fn num(&self, row: &[u8], i: usize) -> f64 {
         let at = self.offset + i * width(self.kind).unwrap_or(1);
         match self.kind {
             'E' => f64::from(f32::from_be_bytes(row[at..at + 4].try_into().unwrap())),
@@ -274,27 +279,27 @@ impl Column {
             _ => f64::from(row[at]),
         }
     }
-    fn nums(&self, row: &[u8]) -> Vec<f64> {
+    pub(crate) fn nums(&self, row: &[u8]) -> Vec<f64> {
         (0..self.repeat).map(|i| self.num(row, i)).collect()
     }
-    fn text(&self, row: &[u8]) -> String {
+    pub(crate) fn text(&self, row: &[u8]) -> String {
         String::from_utf8_lossy(&row[self.offset..self.offset + self.repeat]).trim_end_matches(['\0', ' ']).to_string()
     }
 }
 
 /// A binary table: its header, its columns and where its rows are.
 #[derive(Clone, Debug, PartialEq)]
-struct Table {
-    name: String,
-    header: Header,
-    columns: Vec<Column>,
-    row_len: usize,
-    rows: usize,
-    data_at: u64,
+pub(crate) struct Table {
+    pub(crate) name: String,
+    pub(crate) header: Header,
+    pub(crate) columns: Vec<Column>,
+    pub(crate) row_len: usize,
+    pub(crate) rows: usize,
+    pub(crate) data_at: u64,
 }
 
 impl Table {
-    fn new(header: Header, data_at: u64) -> Result<Table> {
+    pub(crate) fn new(header: Header, data_at: u64) -> Result<Table> {
         let name = header.get("EXTNAME").unwrap_or("").to_string();
         let (row_len, rows) = (header.count("NAXIS1")?, header.count("NAXIS2")?);
         let mut columns = Vec::new();
@@ -324,14 +329,14 @@ impl Table {
         }
         Ok(Table { name, header, columns, row_len, rows, data_at })
     }
-    fn find(&self, name: &str) -> Option<&Column> {
+    pub(crate) fn find(&self, name: &str) -> Option<&Column> {
         self.columns.iter().find(|c| c.name == name)
     }
-    fn column(&self, name: &str) -> Result<&Column> {
+    pub(crate) fn column(&self, name: &str) -> Result<&Column> {
         self.find(name).ok_or_else(|| bad(format!("{}: no column {name}", self.name)))
     }
     /// A numeric column that holds `n` values or more per row.
-    fn numbers(&self, name: &str, n: usize) -> Result<&Column> {
+    pub(crate) fn numbers(&self, name: &str, n: usize) -> Result<&Column> {
         let c = self.column(name)?;
         if !"EDIJKB".contains(c.kind) || c.repeat < n {
             return Err(bad(format!("{}: column {name} is {}{}, {n} numbers expected", self.name, c.repeat, c.kind)));
@@ -339,7 +344,7 @@ impl Table {
         Ok(c)
     }
     /// All rows, for a table that is small.
-    fn load<R: Read + Seek>(&self, r: &mut R) -> Result<Vec<u8>> {
+    pub(crate) fn load<R: Read + Seek>(&self, r: &mut R) -> Result<Vec<u8>> {
         let bytes = self.rows.checked_mul(self.row_len).filter(|n| *n <= 1 << 30);
         let bytes = bytes.ok_or_else(|| bad(format!("{}: {} rows are too many to hold", self.name, self.rows)))?;
         let mut data = vec![0u8; bytes];
@@ -604,15 +609,25 @@ impl Idi {
             baseline: Vec::new(),
             source: Vec::new(),
             inttim: Vec::new(),
+            uvw: Vec::new(),
             weight: Vec::new(),
             data: Vec::new(),
         };
+        // UU, VV, WW, or UU---SIN and the like
+        let uvw_of = |t: &Table| -> Option<[Column; 3]> {
+            let find = |axis: &str| {
+                t.columns.iter().find(|c| c.name.starts_with(axis) && "ED".contains(c.kind) && c.repeat >= 1)
+            };
+            Some([find("UU")?.clone(), find("VV")?.clone(), find("WW")?.clone()])
+        };
+        let with_uvw = self.uv.iter().all(|uv| uvw_of(&uv.table).is_some());
         let mut r = BufReader::with_capacity(1 << 20, r);
         for uv in &self.uv {
             let t = &uv.table;
             let (date, time, baseline) = (t.column("DATE")?, t.column("TIME")?, t.column("BASELINE")?);
             let source = t.column("SOURCE").or_else(|_| t.column("SOURCE_ID"))?;
             let (inttim, weight, flux) = (t.column("INTTIM")?, t.column("WEIGHT")?, t.column("FLUX")?);
+            let uvw = uvw_of(t).filter(|_| with_uvw);
             let [s_complex, s_stokes, s_chan, s_band] = uv.strides;
             let float = |row: &[u8], at: usize| f32::from_be_bytes(row[at..at + 4].try_into().unwrap());
             r.seek(SeekFrom::Start(t.data_at))?;
@@ -630,6 +645,9 @@ impl Idi {
                 out.baseline.push((a1, a2));
                 out.source.push(src);
                 out.inttim.push(inttim.num(&row, 0) as f32);
+                if let Some(columns) = &uvw {
+                    out.uvw.push([0, 1, 2].map(|k| columns[k].num(&row, 0)));
+                }
                 for band in 0..n_band {
                     out.weight.push(float(&row, weight.offset + 4 * (band * n_stokes + stokes)));
                     let first = s_band * band + s_stokes * stokes;
@@ -647,7 +665,13 @@ impl Idi {
 }
 
 /// One binary table being written: `columns` are (name, TFORM), `rows` its bytes.
-fn put_table(out: &mut Vec<u8>, name: &str, keys: &[(String, String)], columns: &[(&str, String)], rows: &[u8]) {
+pub(crate) fn put_table(
+    out: &mut Vec<u8>,
+    name: &str,
+    keys: &[(String, String)],
+    columns: &[(&str, String)],
+    rows: &[u8],
+) {
     let row_len: usize = columns
         .iter()
         .map(|(_, form)| {
@@ -676,8 +700,12 @@ fn put_table(out: &mut Vec<u8>, name: &str, keys: &[(String, String)], columns: 
     out.resize(out.len().div_ceil(BLOCK) * BLOCK, 0);
 }
 
-fn put_header(out: &mut Vec<u8>, cards: &[(String, String)]) {
+pub(crate) fn put_header(out: &mut Vec<u8>, cards: &[(String, String)]) {
     for (key, value) in cards {
+        if key == "HISTORY" {
+            out.extend(format!("{:<80.80}", format!("HISTORY {value}")).as_bytes());
+            continue;
+        }
         // a string starts in column 11, a number ends in column 30
         let value = if value.starts_with('\'') { format!("{value:<20}") } else { format!("{value:>20}") };
         out.extend(format!("{:<80}", format!("{key:<8}= {value}")).as_bytes());
@@ -786,6 +814,7 @@ pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
     }
 
     let mut rows = Vec::new();
+    let with_uvw = vis.rows() > 0 && vis.uvw.len() == vis.rows();
     for i in 0..vis.rows() {
         let t = vis.time[i];
         rows.extend((2_400_000.5 + f64::from(t.day())).to_be_bytes());
@@ -793,6 +822,9 @@ pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
         rows.extend((vis.baseline[i].0 * 256 + vis.baseline[i].1).to_be_bytes());
         rows.extend(vis.source[i].to_be_bytes());
         rows.extend(vis.inttim[i].to_be_bytes());
+        if let Some(uvw) = vis.uvw.get(i).filter(|_| with_uvw) {
+            rows.extend(uvw.iter().flat_map(|x| x.to_be_bytes()));
+        }
         rows.extend(vis.weight[i * n_band..(i + 1) * n_band].iter().flat_map(|w| w.to_be_bytes()));
         let spectra = &vis.data[i * n_band * vis.n_chan..(i + 1) * n_band * vis.n_chan];
         rows.extend(spectra.iter().flat_map(|v| [v[0].to_be_bytes(), v[1].to_be_bytes()]).flatten());
@@ -804,15 +836,17 @@ pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
         uv.push((format!("MAXIS{}", i + 1), n.to_string()));
         uv.push((format!("CTYPE{}", i + 1), format!("'{name}'")));
     }
-    let columns = [
+    let mut columns = vec![
         ("DATE", "1D".to_string()),
         ("TIME", "1D".into()),
         ("BASELINE", "1J".into()),
         ("SOURCE", "1J".into()),
         ("INTTIM", "1E".into()),
-        ("WEIGHT", format!("{n_band}E")),
-        ("FLUX", format!("{}E", 2 * idi.n_chan * n_band)),
     ];
+    if with_uvw {
+        columns.extend([("UU", "1D".to_string()), ("VV", "1D".into()), ("WW", "1D".into())]);
+    }
+    columns.extend([("WEIGHT", format!("{n_band}E")), ("FLUX", format!("{}E", 2 * idi.n_chan * n_band))]);
     put_table(&mut out, "UV_DATA", &uv, &columns, &rows);
     out
 }
@@ -869,6 +903,7 @@ mod tests {
             baseline: (0..rows).map(|i| if i % 2 == 0 { (1, 2) } else { (1, 1) }).collect(),
             source: (0..rows).map(|i| 1 + i / 3).collect(),
             inttim: vec![2.0; rows as usize],
+            uvw: (0..rows).map(|i| [1e-3 * f64::from(i), -2e-3, 0.5e-3 * f64::from(i)]).collect(),
             weight: (0..2 * rows).map(|i| 0.5 + i as f32 / 32.0).collect(),
             data: (0..8 * rows).map(|i| [i as f32, -0.5 * i as f32]).collect(),
         };

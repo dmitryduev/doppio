@@ -10,7 +10,7 @@ How to use it: [CLI.md](CLI.md), [PYTHON.md](PYTHON.md). What it was checked aga
 
 ## Crates
 
-One workspace (`Cargo.toml`, Rust 1.92, edition 2024), fourteen crates under `crates/`.
+One workspace (`Cargo.toml`, Rust 1.92, edition 2024), fifteen crates under `crates/`.
 
 | crate | owns | workspace dependencies | notable external ones |
 |---|---|---|---|
@@ -19,12 +19,13 @@ One workspace (`Cargo.toml`, Rust 1.92, edition 2024), fourteen crates under `cr
 | `doppio-ephem` | DAF/SPK reader (types 1, 2, 3, 8, 9, 12, 13, 18, 19, 21), kernel pool, GMs, time ephemeris, tabulated and Kepler orbits | core | sofars |
 | `doppio-station` | station and source catalogs (ITRF2020, ICRF3 and fallbacks), solid tide, pole tide, ocean loading, antenna models (axis offset, thermal and gravitational deformation), geodesy, az/el | core | - |
 | `doppio-media` | troposphere (VMF3 site-wise and gridded, VMF1, GPT3 and older mapping functions), ionosphere (IONEX maps), solar plasma, refraction | core | flate2, newtua-lzw-z |
-| `doppio-io` | two-bit VDIF and Mark 5B, VEX recording layouts, SFXC `.cor` and `.del` tables, FITS-IDI correlator output, uplink ramp tables, DSN ODF, ESA level-2 Doppler, PRIDE Fdets | core | - |
+| `doppio-io` | two-bit VDIF and Mark 5B, VEX recording layouts, SFXC `.cor` and `.del` tables, FITS-IDI correlator output, UVFITS visibilities, FITS images, uplink ramp tables, DSN ODF, ESA level-2 Doppler, PRIDE Fdets | core | - |
 | `doppio-data` | the data store: download, manifest with SHA-256, resource registry (EOP, kernels, ESA orbit kernels, IONEX, VMF, catalogs), packs | core | ureq, sha2, serde |
 | `doppio-model` | light-time solver, far-field (consensus) and near-field delay, Doppler, station clocks, pointing, uvw | core | - |
 | `doppio-fringe` | FX correlation and narrow-band tracking, fringe fitting of correlated spectra (lag transform, peak, SNR), outlier flagging, phase connection (wrapped Kalman filter), the phase-referenced astrometric solve (dirty image, ambiguities, least squares, Gaussian fit); frifit's defects as switches; feature `gpu`: the dirty image on the GPU | core | rustfft, wgpu and cudarc (both optional backends) |
+| `doppio-image` | calibrated visibilities to a dirty image and a position: the visibility set, natural, uniform and robust weighting, the direct transform and a non-uniform FFT (FINUFFT's kernel; grid, degrid and FFT behind a `Backend` trait with a CPU implementation, generic over `f32`/`f64`, coordinates prepared in `f64`), the fitted beam, the point-source and Gaussian fit to the visibilities with Fisher and scan-bootstrap errors | core | rustfft, rayon |
 | `doppio-validate` | readers of netCDF-3, vgosDB and NGS files, a least-squares fit, the Calc "stage A" check; under `examples/`, the verification experiments | core (the examples: the pipeline) | - |
-| `doppio` | the pipeline: configuration, legacy-defect registry, `Context`, the observation-level calls, experiment tables (Arrow), Parquet with provenance, `.del` writer, fringe tables from spectra and a schedule or from a FITS-IDI file, re-referenced to doppio's model on request | core, earth, ephem, station, media, io, data, model, fringe | arrow, parquet, rayon, toml |
+| `doppio` | the pipeline: configuration, legacy-defect registry, `Context`, the observation-level calls, experiment tables (Arrow), Parquet with provenance, `.del` writer, fringe tables from spectra and a schedule or from a FITS-IDI file, re-referenced to doppio's model on request, UVFITS and FITS-IDI files to a visibility set, an image and a position | core, earth, ephem, station, media, io, data, model, fringe, image | arrow, parquet, rayon, toml |
 | `doppio-cli` | the binary `doppio` | doppio | clap, anyhow |
 | `doppio-py` | the Python package `doppio` (a `cdylib`, built with maturin) | doppio | pyo3, numpy, pyo3-arrow |
 | `doppio-tui` | the binary `crema`, a terminal UI: with a VEX file its scene is computed by the pipeline, without one it shows a built-in synthetic scene (badged DEMO) | doppio | ratatui, crossterm |
@@ -38,6 +39,7 @@ doppio-core -----+-- doppio-media ----+---- doppio ----+-- doppio-cli   (doppio)
                  +-- doppio-data -----+                +-- doppio-tui   (crema)
                  +-- doppio-model ----+
                  +-- doppio-fringe ---+
+                 +-- doppio-image ----+
                  +-- doppio-validate   (readers and fit; its examples run the pipeline)
 ```
 
@@ -206,7 +208,7 @@ every file that entered it.
 ## Layout
 
 ```
-crates/                 the fourteen crates
+crates/                 the fifteen crates
 crates/*/data           bundled catalogs and tables (see REFERENCES.md)
 crates/*/tests/data     real-data samples used by the tests
 crates/*/tests/fixtures oracle output (JSON)
