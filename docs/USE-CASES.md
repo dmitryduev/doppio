@@ -319,13 +319,16 @@ rms           61.367 mJy/beam over the dirty image (sidelobes included); thermal
 $ doppio position 2200+420.u.2019_06_13.uvf
 offset east   -0.00044 mas  +- 0.00021 (Fisher), 0.00251 (bootstrap)
 offset north  -0.00525 mas  +- 0.00026 (Fisher), 0.00371 (bootstrap)
+reference     the phase center of the data, 22h02m43.2913709s 42d16'39.979870" (J2000): ...
+epoch         2019-06-13T19:52:54.880: the mean time of the visibilities by their weights, in the time system of the file
+lobes         1121 maxima of the likelihood in the field of 45.59 mas, 5 fitted; the best stands alone
 flux          1.4648 Jy  +- 0.0009 (Fisher), 0.0207 (bootstrap)
 chi2          reduced 42.605 with the weights of the file; the Fisher errors are scaled to 1
 ```
 
 (BL Lac at 15 GHz on the VLBA, 2019-06-13: the calibrated visibilities the
 [MOJAVE](https://www.cv.nrao.edu/MOJAVE/) survey publishes, 1.2 MB, not in the repository. Run on
-2026-12-21 with a release build, 0.05 s and 0.11 s; some lines cut.)
+2026-12-21 with a release build, 0.05 s and 0.16 s; some lines cut.)
 
 ![BL Lac at 15 GHz: the dirty beam, the dirty image, and the image with the fitted point source taken out, which leaves the jet to the south](verification/bllac_dirty.png)
 
@@ -334,7 +337,9 @@ The survey's CLEAN image of the same file has a beam of 1.163 x 0.645 mas at -33
 sidelobes and all: there is no deconvolution yet. The position is fitted to the visibilities, not
 read off the image, and its two errors answer different questions. Fisher assumes a point source in
 white noise; the scan bootstrap does not, and with a jet in the data (third panel, chi^2 of 43) it
-is twelve times larger: believe it. Both are statistical. For a phase-referenced spacecraft the
+is twelve times larger: believe it. The offset is counted from the phase center of the data, at
+the mean time of the visibilities; with nine antennas no other lobe of the likelihood comes
+close, and with three the output says `AMBIGUOUS` and lists them. Both errors are statistical. For a phase-referenced spacecraft the
 reference dominates (delay error times the separation from the calibrator, ionosphere, calibrator
 position and structure), and that is not in them. More: [`doppio image`](CLI.md#image),
 [`doppio position`](CLI.md#position), [from Python](PYTHON.md#imaging-and-positions).

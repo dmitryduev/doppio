@@ -12,7 +12,21 @@
   non-uniform FFT (grid, degrid, FFT behind a backend trait; CPU, `f32` and `f64`), beam fit,
   visibility-domain fit.
 - `doppio_io::uvfits` (random-groups UVFITS, read and write) and `doppio_io::fits_image` (2-D FITS
-  images with a tangent-plane WCS).
+  images with a tangent-plane WCS). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/66)
+- `doppio position` protects against the wrong lobe: it fits from the highest maxima of the
+  likelihood in the field (`--lobes N`, and every one that could compete), lists them with their
+  `delta chi2` and likelihood ratio against the best and their share of the scan resamplings, and
+  marks the result `AMBIGUOUS` (`"ambiguous": true` in `--json`, `Position.ambiguous` in Python)
+  when the best does not stand alone. The output names what the offset is from (`reference`: the
+  phase center of the data, with its frame) and when (`epoch`). Warnings (`warnings` in `--json`
+  and in Python) tell of a bootstrap over fewer than 5 scans, of replicates that failed, and of a
+  file without a phase center. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/68)
+- The UVFITS reader applies `BSCALE`/`BZERO`, takes the IF frequencies of the `AIPS FQ` row that
+  `FREQSEL` names and the phase center of a numbered source from `AIPS SU`; FITS images carry the
+  frame the data state. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/68)
+- `doppio_image::synth`: stations on the Earth following a source (`Array`, `Track`), with clock,
+  zenith-delay, ionosphere and phase-slip errors per station (`StationErrors`), for tests of
+  calibration. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/68)
 
 ## Changed
 

@@ -89,18 +89,36 @@ impl VisSet {
         self.u.iter().zip(&self.v).map(|(u, v)| u.hypot(*v)).fold(0.0, f64::max)
     }
 
+    /// The typical step between two integrations [s]: the median of the steps in time of one
+    /// baseline in one band, over all of them. The times of different baselines are not compared:
+    /// stamps a few milliseconds apart are one integration, not a step. `None` where no baseline
+    /// has two times.
+    pub fn typical_step(&self) -> Option<f64> {
+        let mut order: Vec<usize> = (0..self.len()).collect();
+        let key = |i: usize| (self.baseline[i], self.band[i]);
+        order.sort_by(|a, b| key(*a).cmp(&key(*b)).then(self.time[*a].total_cmp(&self.time[*b])));
+        let pairs = order.windows(2).filter(|p| key(p[0]) == key(p[1]));
+        // half a millisecond: the resolution of a UVFITS time
+        let mut steps: Vec<f64> = pairs.map(|p| self.time[p[1]] - self.time[p[0]]).filter(|d| *d > 5e-4).collect();
+        steps.sort_by(f64::total_cmp);
+        steps.get(steps.len() / 2).copied()
+    }
+
+    /// The gap [s] that ends a scan where none is given: three times the integration, and 5 s or
+    /// more. The integration is the larger of what the file states (`integration` [s], 0 for
+    /// nothing) and [`VisSet::typical_step`]: averaged data keep the integration time they were
+    /// recorded with.
+    pub fn scan_gap(&self, integration: f64) -> f64 {
+        let step = self.typical_step().unwrap_or(0.0).max(if integration.is_finite() { integration } else { 0.0 });
+        (3.0 * step).max(5.0)
+    }
+
     /// Number scans in time order: a new one starts where the data stop for more than `gap`
-    /// seconds. `None`: three times the shortest step between two times of the set, and 5 s or more.
-    /// Returns the number of scans.
+    /// seconds. `None`: [`VisSet::scan_gap`] with no stated integration. Returns the number of scans.
     pub fn assign_scans(&mut self, gap: Option<f64>) -> usize {
         let mut order: Vec<usize> = (0..self.len()).collect();
         order.sort_by(|a, b| self.time[*a].total_cmp(&self.time[*b]));
-        let gap = gap.unwrap_or_else(|| {
-            let steps = order.windows(2).map(|p| self.time[p[1]] - self.time[p[0]]);
-            // half a millisecond: the resolution of a UVFITS time
-            let shortest = steps.filter(|d| *d > 5e-4).fold(f64::INFINITY, f64::min);
-            if shortest.is_finite() { (3.0 * shortest).max(5.0) } else { 5.0 }
-        });
+        let gap = gap.unwrap_or_else(|| self.scan_gap(0.0));
         let (mut scan, mut last) = (0u32, f64::NAN);
         for i in order {
             if self.time[i] - last > gap {
@@ -145,5 +163,29 @@ mod tests {
         set.weight[3] = 0.0;
         assert!(set.check().is_err());
         assert!(VisSet::default().check().is_err());
+    }
+
+    /// Time stamps of one baseline 5 ms off those of the others do not make every integration a
+    /// scan: the step is counted along a baseline.
+    #[test]
+    fn scans_survive_time_stamps_that_differ_between_baselines() {
+        let mut set = VisSet::default();
+        for scan in 0..24 {
+            for i in 0..4 {
+                for (k, pair) in [(1, 2), (1, 3), (2, 3)].into_iter().enumerate() {
+                    let late = if k == 2 { 0.005 } else { 0.0 };
+                    let time = 600.0 * f64::from(scan) + 30.0 * f64::from(i) + late;
+                    set.push([1.0, 2.0, 0.0], Complex::new(1.0, 0.0), 1.0, time, pair, 0);
+                }
+            }
+        }
+        assert!((set.typical_step().unwrap() - 30.0).abs() < 1e-9);
+        assert_eq!((set.scan_gap(0.0), set.scan_gap(2.0), set.scan_gap(60.0)), (90.0, 90.0, 180.0));
+        assert_eq!(set.assign_scans(None), 24);
+        assert!(set.scan.iter().enumerate().all(|(i, s)| *s as usize == i / 12));
+        // one time per baseline: no step to go by, 5 s
+        let mut single = VisSet::default();
+        single.push([1.0, 2.0, 0.0], Complex::new(1.0, 0.0), 1.0, 0.0, (1, 2), 0);
+        assert_eq!((single.typical_step(), single.scan_gap(0.0)), (None, 5.0));
     }
 }

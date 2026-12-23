@@ -12,7 +12,7 @@
 //!
 //! Total intensity is `(RR + LL) / 2` (or `(XX + YY) / 2`) where both hands are there, and the one
 //! hand that is where the other is flagged. Baseline projections are taken from the file, times
-//! the frequency; nothing is computed from a station catalogue.
+//! the frequency; nothing is computed from a station catalog.
 //!
 //! Sign. Both formats follow AIPS: with the `(u, v)` of the file, a source `(l, m)` east and north
 //! of the phase center has the phase `+2 pi (u l + v m)`. [`doppio_image`] and
@@ -27,18 +27,19 @@ use std::path::Path;
 
 use doppio_core::{Epoch, Error, Result, Utc};
 use doppio_image::{Complex, MAS};
-use doppio_io::idi::Idi;
+use doppio_io::idi::{Idi, Source};
 use doppio_io::text::{format_dec_vex, format_ra_vex};
-use doppio_io::uvfits::{Uvfits, is_uvfits};
+use doppio_io::uvfits::{Uvfits, equinox_of, frame_name, is_uvfits};
 use doppio_io::{FitsImage, fits_image};
 use serde_json::{Value, json};
 
 use crate::fringe::InputFile;
 use crate::idi::input_file;
 
+pub use doppio_image::fit::{AMBIGUOUS_RATIO, AMBIGUOUS_SHARE, FEW_SCANS, MAX_DROPPED};
 pub use doppio_image::{
-    Beam, DirtyImage, Errors, FitOptions, ImageOptions, Method, Model, Peak, PositionFit, Precision, VisSet, Weighting,
-    dirty_image, fit_position, fit_source,
+    Beam, DirtyImage, Errors, FitOptions, ImageOptions, Lobe, LobeSearch, Method, Model, Peak, PositionFit, Precision,
+    VisSet, Weighting, dirty_image, fit_position, fit_source, locate,
 };
 
 /// Which polarization is imaged.
@@ -84,15 +85,23 @@ pub struct Selection {
     pub scan_gap: Option<f64>,
 }
 
+/// The frame of a file that names none.
+const NO_FRAME: &str = "not stated in the file";
+
 /// What a visibility set was read from.
 #[derive(Clone, Debug)]
 pub struct VisInfo {
     /// `"UVFITS"` or `"FITS-IDI"`.
     pub format: &'static str,
     pub source: String,
-    /// The phase center [rad].
+    /// The phase center [rad], as the file gives it.
     pub ra: f64,
     pub dec: f64,
+    /// What the file says of the frame of those coordinates: `"J2000"`, `"B1950"`, ..., or
+    /// that it does not say.
+    pub frame: String,
+    /// The equinox of that frame [yr]; `None` where the file states none.
+    pub equinox: Option<f64>,
     pub polarization: Polarization,
     /// Names of the antennas with data (numbers where the file has no names).
     pub antennas: Vec<String>,
@@ -101,9 +110,13 @@ pub struct VisInfo {
     /// First and last time, in the time system of the file.
     pub start: Epoch<Utc>,
     pub stop: Epoch<Utc>,
+    /// The mean time of the visibilities, by their weights: the epoch of a position fitted to them.
+    pub epoch: Epoch<Utc>,
     /// Visibilities of the selection that were flagged in the file and left out.
     pub flagged: usize,
     pub scans: usize,
+    /// What the file leaves in doubt, in words for whoever uses the result.
+    pub warnings: Vec<String>,
     pub input: InputFile,
 }
 
@@ -142,7 +155,93 @@ fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
         let detail = format!("band {bad}: the file has bands 0 to {}", n.saturating_sub(1));
         return Err(Error::parse(path.display().to_string(), detail));
     }
+    // a band read twice would count every visibility twice and shrink the errors
+    if let Some((_, twice)) = selected.iter().enumerate().find(|(i, b)| selected[..*i].contains(b)) {
+        return Err(Error::parse(path.display().to_string(), format!("band {twice} is named twice")));
+    }
     Ok(if selected.is_empty() { (0..n).collect() } else { selected.to_vec() })
+}
+
+/// The median of the values above zero; 0 where there is none.
+fn median_positive(values: impl Iterator<Item = f64>) -> f64 {
+    let mut values: Vec<f64> = values.filter(|x| *x > 0.0 && x.is_finite()).collect();
+    values.sort_by(f64::total_cmp);
+    values.get(values.len() / 2).copied().unwrap_or(0.0)
+}
+
+/// The source of a UVFITS file that is read: the number its groups carry (`None`: all groups),
+/// where its phase center is, and what the file leaves in doubt.
+struct Chosen {
+    id: Option<i32>,
+    name: String,
+    ra: f64,
+    dec: f64,
+    frame: String,
+    warning: Option<String>,
+}
+
+/// Which source of a UVFITS file `wanted` is, or the one it holds. Where the groups are numbered
+/// (the `SOURCE` parameter) the position is that of the `AIPS SU` table; otherwise that of the
+/// `RA` and `DEC` axes of the header, and the table's when those read zero.
+fn uvfits_source(uv: &Uvfits, wanted: Option<&str>, path: &Path) -> Result<Chosen> {
+    let file = path.display().to_string();
+    let mut ids = uv.source.clone();
+    ids.sort_unstable();
+    ids.dedup();
+    let numbered = ids.iter().any(|id| *id != 0);
+    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+    let known = || match uv.sources.as_slice() {
+        [] => uv.object.clone(),
+        sources => sources.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", "),
+    };
+    let row: Option<&Source> = match wanted {
+        Some(name) => match uv.sources.iter().find(|s| same(&s.name, name)) {
+            Some(source) => Some(source),
+            None if same(&uv.object, name) && ids.len() <= 1 => uv.sources.iter().find(|s| ids.contains(&s.id)),
+            None => return Err(Error::Missing(format!("UVFITS source {name}: {file} has {}", known()))),
+        },
+        None => match ids.as_slice() {
+            [only] if numbered => uv.sources.iter().find(|s| s.id == *only),
+            [] | [_] => match uv.sources.as_slice() {
+                [only] => Some(only),
+                _ => None,
+            },
+            _ if uv.sources.is_empty() => {
+                let detail = format!("{} sources and no AIPS SU table to name them: split one out first", ids.len());
+                return Err(Error::parse(file, detail));
+            }
+            _ => {
+                let detail = format!("the file has several sources ({}): name the one to image", known());
+                return Err(Error::parse(file, detail));
+            }
+        },
+    };
+    let stated = |frame: String| if frame.trim().is_empty() { NO_FRAME.to_string() } else { frame.trim().to_string() };
+    let header = stated(frame_name(uv.equinox.unwrap_or(0.0)));
+    let unset = uv.ra == 0.0 && uv.dec == 0.0;
+    Ok(match row {
+        Some(s) if numbered || unset => Chosen {
+            id: numbered.then_some(s.id),
+            name: s.name.clone(),
+            ra: s.ra,
+            dec: s.dec,
+            frame: if s.equinox.trim().is_empty() { header } else { stated(s.equinox.clone()) },
+            warning: None,
+        },
+        _ => Chosen {
+            id: (numbered && ids.len() == 1).then(|| ids[0]),
+            name: uv.object.clone(),
+            ra: uv.ra,
+            dec: uv.dec,
+            frame: header,
+            warning: unset.then(|| {
+                format!(
+                    "the phase center of {file} reads RA 0, Dec 0 and no AIPS SU table gives the source: \
+                     the offsets hold, a sky position made of them does not"
+                )
+            }),
+        },
+    })
 }
 
 /// Read the calibrated visibilities of one source from a UVFITS or FITS-IDI file.
@@ -164,24 +263,17 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
             // seconds to wavelengths, and the sign of the module documentation
             set.push(uvw.map(|x| -x * freq), vis.0, vis.1, time, (pair.0 as u16, pair.1 as u16), band as u16);
         };
-    let (format, source, ra, dec, names, day0);
+    let (format, source, ra, dec, frame, names, day0, integration);
+    let mut warnings = Vec::new();
     if is_uvfits(&mut file).map_err(named)? {
         let uv = Uvfits::read(&mut file).map_err(named)?;
-        let mut sources: Vec<i32> = uv.source.clone();
-        sources.sort_unstable();
-        sources.dedup();
-        if sources.len() > 1 {
-            return Err(Error::parse(
-                path.display().to_string(),
-                format!("a multi-source UVFITS file ({} sources): split one source out first", sources.len()),
-            ));
-        }
+        let chosen = uvfits_source(&uv, select.source.as_deref(), path)?;
         let picked = products(&uv.stokes, select.polarization, path)?;
         let bands = bands_of(&select.bands, uv.bands.len(), path)?;
         day0 = uv.time.first().map_or(0, |t| t.day());
         for row in 0..uv.rows() {
             let (a, b) = uv.baseline[row];
-            if a == b {
+            if a == b || chosen.id.is_some_and(|id| uv.source[row] != id) {
                 continue;
             }
             let time = uv.time[row].since(Epoch::new(day0, 0.0));
@@ -195,7 +287,9 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                 }
             }
         }
-        (format, source, ra, dec) = ("UVFITS", uv.object.clone(), uv.ra, uv.dec);
+        integration = median_positive(uv.inttim.iter().map(|t| f64::from(*t)));
+        (format, source, ra, dec, frame) = ("UVFITS", chosen.name, chosen.ra, chosen.dec, chosen.frame);
+        warnings.extend(chosen.warning);
         names = uv.antennas.clone();
     } else {
         let idi = Idi::read(&mut file).map_err(named)?;
@@ -249,7 +343,9 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                 }
             }
         }
+        integration = median_positive(first.inttim.iter().map(|t| f64::from(*t)));
         (format, source, ra, dec) = ("FITS-IDI", chosen.name.clone(), chosen.ra, chosen.dec);
+        frame = if chosen.equinox.trim().is_empty() { NO_FRAME.to_string() } else { chosen.equinox.trim().to_string() };
         names = idi.antennas.iter().map(|a| (a.no, a.name.clone())).collect();
     }
     if set.is_empty() {
@@ -259,7 +355,10 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         )));
     }
     set.mjd0 = day0;
-    let scans = set.assign_scans(select.scan_gap);
+    // the integration time the file states, and the step of the data where that is longer
+    let scans = set.assign_scans(Some(select.scan_gap.unwrap_or_else(|| set.scan_gap(integration))));
+    let weight: f64 = set.weight.iter().sum();
+    let mean = set.time.iter().zip(&set.weight).map(|(t, w)| t * w).sum::<f64>() / weight;
     let (first, last) = set.time.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| (a.min(*t), b.max(*t)));
     let antennas = seen
         .iter()
@@ -270,13 +369,17 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         source,
         ra,
         dec,
+        equinox: equinox_of(&frame),
+        frame,
         polarization: select.polarization,
         antennas,
         frequency,
         start: Epoch::new(day0, 0.0).shift(first),
         stop: Epoch::new(day0, 0.0).shift(last),
+        epoch: Epoch::new(day0, 0.0).shift(mean),
         flagged,
         scans,
+        warnings,
         input: input_file(path)?,
     };
     Ok((set, info))
@@ -355,6 +458,7 @@ pub fn fits(image: &DirtyImage, info: &VisInfo, plane: Plane, provenance: &Image
         ra: info.ra,
         dec: info.dec,
         crpix: [(n / 2 + 1) as f64; 2],
+        equinox: info.equinox,
         cdelt: [-image.cell, image.cell],
         unit: "JY/BEAM".into(),
         object: info.source.clone(),
@@ -418,6 +522,7 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
         },
         "rms_jy_per_beam": image.rms,
         "noise_jy_per_beam": image.noise,
+        "warnings": info.map_or(Vec::new(), |info| info.warnings.clone()),
         "provenance": provenance,
     })
 }
@@ -430,6 +535,43 @@ fn errors_json(e: &Errors) -> Value {
         "ellipse": {"major_mas": e.major / MAS, "minor_mas": e.minor / MAS, "pa_deg": e.pa.to_degrees()},
         "flux_jy": e.flux,
     })
+}
+
+/// What the phase center of a data set stands for: the reference of every offset.
+pub const REFERENCE_MEANING: &str = "the direction the data were correlated and calibrated to: the catalog coordinates of a natural source; for a spacecraft the trajectory given to the correlator, which the coordinates only label";
+
+/// What to know before a fitted position is used, each in a sentence: what the file leaves in
+/// doubt, lobes that compete, a bootstrap over too few scans or with replicates that failed.
+pub fn position_warnings(info: Option<&VisInfo>, fit: &PositionFit) -> Vec<String> {
+    let mut warnings = info.map_or(Vec::new(), |info| info.warnings.clone());
+    if let Some(search) = fit.lobes.as_ref().filter(|search| search.ambiguous) {
+        let unfitted = match search.unfitted {
+            0 => String::new(),
+            n => format!(", {n} could not be fitted"),
+        };
+        warnings.push(format!(
+            "the position is ambiguous: the data do not single out one lobe ({} other fit nearly as well{unfitted}); \
+             a wider field shows more of them, more stations, time or bandwidth remove them",
+            search.competing
+        ));
+    }
+    let asked = fit.replicates + fit.dropped;
+    if fit.dropped > 0 && fit.bootstrap.is_none() {
+        warnings.push(format!(
+            "no bootstrap errors: {} of {asked} replicates did not converge, and the rest are a selected sample",
+            fit.dropped
+        ));
+    } else if fit.dropped > 0 {
+        warnings.push(format!("{} of {asked} bootstrap replicates did not converge and are left out", fit.dropped));
+    }
+    if fit.bootstrap.is_some() && fit.scans < FEW_SCANS {
+        warnings.push(format!(
+            "the bootstrap draws from {} scans: with fewer than {FEW_SCANS} its errors come out low; \
+             take the larger of the Fisher and the bootstrap error",
+            fit.scans
+        ));
+    }
+    warnings
 }
 
 /// The report of `doppio position`. `offset` is from the phase center, east (`d RA cos Dec`) and
@@ -449,19 +591,72 @@ pub fn position_report(
             "dec": format_dec_vex(dec, 7),
             "ra_deg": ra.to_degrees(),
             "dec_deg": dec.to_degrees(),
+            "frame": info.frame,
+        })
+    });
+    // what the offset is counted from, and when
+    let reference = match info {
+        Some(info) => json!({
+            "is": "the phase center of the data",
+            "meaning": REFERENCE_MEANING,
+            "ra": format_ra_vex(info.ra, 7),
+            "dec": format_dec_vex(info.dec, 6),
+            "ra_deg": info.ra.to_degrees(),
+            "dec_deg": info.dec.to_degrees(),
+            "frame": info.frame,
+        }),
+        None => json!({"is": "the phase center of the arrays", "meaning": REFERENCE_MEANING}),
+    };
+    let epoch = info.map(|info| {
+        json!({
+            "mean": info.epoch.to_string(),
+            "start": info.start.to_string(),
+            "stop": info.stop.to_string(),
+            "is": "the mean time of the visibilities by their weights, in the time system of the file",
+        })
+    });
+    let lobes = fit.lobes.as_ref().map(|search| {
+        let lobe = |l: &Lobe| {
+            json!({
+                "east_mas": l.offset[0] / MAS,
+                "north_mas": l.offset[1] / MAS,
+                "flux_jy": l.flux,
+                "delta_chi2": l.delta_chi2,
+                "likelihood_ratio": l.likelihood_ratio,
+                "bootstrap_share": l.share,
+            })
+        };
+        json!({
+            "field_mas": search.field / MAS,
+            "maxima": search.maxima,
+            "fitted": search.lobes.len(),
+            "competing": search.competing,
+            "ambiguous": search.ambiguous,
+            "limits": {"likelihood_ratio": AMBIGUOUS_RATIO, "bootstrap_share": AMBIGUOUS_SHARE},
+            "lobes": search.lobes.iter().map(lobe).collect::<Vec<_>>(),
         })
     });
     json!({
         "input": input_json(info, vis),
         "model": match fit.model { Model::Point => "point", Model::Gaussian => "gaussian" },
-        "offset": {"east_mas": fit.offset[0] / MAS, "north_mas": fit.offset[1] / MAS},
+        "reference": reference,
+        "epoch": epoch,
+        "offset": {
+            "east_mas": fit.offset[0] / MAS,
+            "north_mas": fit.offset[1] / MAS,
+            "is": "east = d RA cos Dec, north = d Dec, from the reference, in the tangent plane there",
+        },
         "position": position,
+        "ambiguous": fit.lobes.as_ref().map(|search| search.ambiguous),
+        "lobes": lobes,
         "flux_jy": fit.flux,
         "fwhm_mas": fit.fwhm.map(|w| w / MAS),
         "fwhm_sigma_mas": fit.fwhm_sigma.map(|w| w / MAS),
         "fisher": errors_json(&fit.fisher),
         "bootstrap": fit.bootstrap.as_ref().map(errors_json),
         "bootstrap_replicates": fit.replicates,
+        "bootstrap_dropped": fit.dropped,
+        "warnings": position_warnings(info, fit),
         "chi2_reduced": fit.chi2_reduced,
         "iterations": fit.iterations,
         "beam": beam_json(image.restoring),

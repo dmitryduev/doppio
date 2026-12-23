@@ -47,9 +47,15 @@ def test_arrays():
     assert fit.flux == pytest.approx(2.0, abs=4 * fit.flux_sigma) and fit.chi2_reduced == pytest.approx(1, abs=0.1)
     assert fit.fwhm_mas is None and fit.ellipse_mas[0] >= fit.ellipse_mas[1]
     assert fit.summary["position"] is None and fit.summary["bootstrap_replicates"] == 200
+    # no other lobe is in the running, and the offset is from the phase center of the arrays
+    assert fit.ambiguous is False and fit.summary["lobes"]["competing"] == 0
+    assert (fit.lobes[0]["east_mas"], fit.lobes[0]["bootstrap_share"]) == (fit.offset_mas[0], 1.0)
+    assert fit.summary["reference"]["is"] == "the phase center of the arrays" and fit.summary["epoch"] is None
     # lists and no weights; single precision images the same source
     plain = doppio.position(u=list(u), v=list(v), vis=list(vis), bootstrap=0)
     assert plain.offset_mas == pytest.approx(fit.offset_mas, abs=1e-9) and plain.bootstrap_sigma_mas is None
+    alone = doppio.position(u=u, v=v, vis=vis, lobes=1, bootstrap=0)
+    assert alone.ambiguous is None and alone.lobes == [] and alone.summary["lobes"] is None
     single = doppio.image(u=u, v=v, vis=vis, npix=256, cell_mas=0.05, precision="f32", method="nufft")
     assert np.abs(single.image - image.image).max() < 1e-4
 
@@ -68,9 +74,34 @@ def test_file(tmp_path):
     for got, sigma, expected in zip(fit.offset_mas, fit.sigma_mas, TRUTH):
         assert abs(got - expected) < 3 * sigma
     assert fit.summary["position"]["ra"].startswith("19h05m54.93") and "east" in repr(fit)
+    reference, epoch = fit.summary["reference"], fit.summary["epoch"]
+    assert (reference["is"], reference["frame"]) == ("the phase center of the data", "J2000")
+    assert "spacecraft" in reference["meaning"] and epoch["start"] < epoch["mean"] < epoch["stop"]
+    assert fit.ambiguous is False
     assert len(fit.summary["provenance"]["inputs"][0]["sha256"]) == 64
     wide = doppio.position(SYNTH, model="gaussian", bootstrap=0)
     assert wide.fwhm_mas is None or wide.fwhm_mas < 0.1
+
+
+def test_three_stations_are_ambiguous():
+    """Three stations for five minutes: many lobes fit nearly as well, and the result says so."""
+    lat, lon = np.radians([[19.8, 35.8, 17.8], [-155.5, -106.2, -64.6]])
+    xyz = 6371e3 * np.array([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+    dec, hour_angle = np.radians(30), np.radians(106.2) + 2 * np.pi / 86164.1 * 30 * np.arange(10)
+    u, v = [], []
+    for a, b in [(0, 1), (0, 2), (1, 2)]:
+        x, y, z = xyz[:, b] - xyz[:, a]
+        u.append(x * np.sin(hour_angle) + y * np.cos(hour_angle))
+        v.append(-x * np.sin(dec) * np.cos(hour_angle) + y * np.sin(dec) * np.sin(hour_angle) + z * np.cos(dec))
+    u, v = np.concatenate(u) * 8.4e9 / 299792458, np.concatenate(v) * 8.4e9 / 299792458
+    rng = np.random.default_rng(3)
+    vis = np.exp(-2j * np.pi * (u * 0.6 + v * -0.4) * MAS) + rng.normal(0, 0.2, 30) + 1j * rng.normal(0, 0.2, 30)
+    fit = doppio.position(u=u, v=v, vis=vis, weight=np.full(30, 25.0), npix=64)
+    assert fit.ambiguous is True and fit.summary["lobes"]["competing"] >= 1 and fit.bootstrap_sigma_mas is None
+    competing = fit.lobes[: fit.summary["lobes"]["competing"] + 1]
+    assert all(lobe["likelihood_ratio"] > 0.01 for lobe in competing) and competing[0]["delta_chi2"] == 0
+    # the source is one of them
+    assert min(np.hypot(lobe["east_mas"] - 0.6, lobe["north_mas"] + 0.4) for lobe in competing) < 0.1
 
 
 def test_mistakes(tmp_path):
@@ -93,3 +124,25 @@ def test_mistakes(tmp_path):
         doppio.image(SYNTH, polarization="XX")
     with pytest.raises(doppio.MissingError):
         doppio.image(tmp_path / "none.uvf")
+    # input that would be passed over in silence
+    with pytest.raises(ValueError, match="band 0 is named twice"):
+        doppio.position(SYNTH, bands=[0, 0])
+    with pytest.raises(doppio.MissingError, match="UVFITS source NOSUCH"):
+        doppio.image(SYNTH, source="NOSUCH")
+    with pytest.raises(ValueError, match="robustness"):
+        doppio.image(u=u, v=v, vis=vis, weighting="robust", robust=float("nan"))
+
+
+def test_gaussian_on_a_point_source_and_few_scans():
+    """A Gaussian fitted to a point source converges with every bootstrap replicate; a bootstrap
+    over fewer than five scans carries a warning."""
+    fit = doppio.position(SYNTH, model="gaussian", bootstrap=100)
+    assert fit.offset_mas == pytest.approx(TRUTH, abs=0.01) and fit.ambiguous is False
+    assert (fit.summary["bootstrap_replicates"], fit.summary["bootstrap_dropped"]) == (100, 0)
+    assert fit.warnings == [] and fit.bootstrap_sigma_mas is not None
+    assert doppio.image(SYNTH).summary["warnings"] == []
+
+    u, v, vis, weight, time = observe(0.2, -0.1, n=400, scans=4)
+    few = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time, bootstrap=50)
+    assert few.summary["input"]["scans"] == 4 and len(few.warnings) == 1
+    assert "draws from 4 scans" in few.warnings[0] and few.summary["warnings"] == few.warnings

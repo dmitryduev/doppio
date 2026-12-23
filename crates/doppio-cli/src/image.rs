@@ -10,7 +10,8 @@ use doppio::doppio_core::Error;
 use doppio::doppio_image::{DirtyImage, ImageOptions, MAS, VisSet};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::image::{
-    self, FitOptions, ImageProvenance, Method, Model, Plane, Polarization, Precision, Selection, VisInfo, Weighting,
+    self, FitOptions, ImageProvenance, LobeSearch, Method, Model, Plane, Polarization, Precision, Selection, VisInfo,
+    Weighting,
 };
 
 use crate::output::{self, Progress};
@@ -56,7 +57,7 @@ struct Common {
     /// Calibrated visibilities: a UVFITS file of one source, or a FITS-IDI file
     #[arg(value_name = "FILE")]
     file: PathBuf,
-    /// Source of a FITS-IDI file that has several
+    /// Source to read, of a file that has several
     #[arg(long, value_name = "NAME")]
     source: Option<String>,
     /// I (the mean of the parallel hands), or one product: RR, LL, XX, YY, ...
@@ -79,7 +80,7 @@ struct Common {
     #[arg(long, value_enum, default_value = "natural")]
     weighting: WeightingArg,
     /// Robustness of --weighting robust: -2 is close to uniform, 2 close to natural
-    #[arg(long, default_value_t = 0.0, value_name = "R", allow_negative_numbers = true)]
+    #[arg(long, default_value_t = 0.0, value_name = "R", allow_negative_numbers = true, value_parser = finite)]
     robust: f64,
     /// How the image is computed
     #[arg(long, value_enum, default_value = "auto")]
@@ -87,6 +88,14 @@ struct Common {
     /// Floating-point type of the NUFFT grid
     #[arg(long, value_enum, default_value = "f64")]
     precision: PrecisionArg,
+}
+
+fn finite(text: &str) -> Result<f64, String> {
+    match text.trim().parse::<f64>() {
+        Ok(x) if x.is_finite() => Ok(x),
+        Ok(x) => Err(format!("{x} is not a number to weight by")),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 fn polarization(text: &str) -> Result<Polarization, String> {
@@ -136,7 +145,14 @@ so that the reduced chi^2 is 1. Bootstrap: the spread of the fit over scans draw
 replacement, which also sees errors that the visibilities of a scan share. Both are
 statistical: the systematic errors of phase referencing (delay error times the separation
 from the calibrator, ionosphere, the calibrator's position and structure) are not in them.
-A reduced chi^2 far above 1 means the weights are not 1/sigma^2 or the source is not a point.")]
+A reduced chi^2 far above 1 means the weights are not 1/sigma^2 or the source is not a point.
+
+The offsets are from the phase center of the data (`reference`), east as d RA cos Dec and north
+as d Dec, at the mean time of the visibilities (`epoch`). With few stations the likelihood has
+many maxima over the sky. The fit starts from the highest in the field of the image (--npix
+times --cell); the others are fitted too and listed with how much worse they are, and the result
+is marked AMBIGUOUS when one of them is more than 1 % as likely as the best or wins more than
+5 % of the scan resamplings.")]
 pub struct Position {
     #[command(flatten)]
     common: Common,
@@ -149,6 +165,9 @@ pub struct Position {
     /// Seed of the bootstrap
     #[arg(long, default_value_t = 1, value_name = "N")]
     seed: u64,
+    /// Maxima of the likelihood to fit and compare at least; 1: the highest only, no comparison
+    #[arg(long, default_value_t = 5, value_name = "N")]
+    lobes: usize,
 }
 
 impl Common {
@@ -174,8 +193,8 @@ impl Common {
         }
     }
 
-    /// Read the file and make the dirty image.
-    fn image(&self, global: &Global) -> anyhow::Result<(VisSet, VisInfo, DirtyImage, ImageOptions)> {
+    /// Read the file.
+    fn read(&self, global: &Global) -> anyhow::Result<(VisSet, VisInfo)> {
         let select = Selection {
             polarization: self.polarization,
             source: self.source.clone(),
@@ -183,19 +202,62 @@ impl Common {
             scan_gap: self.scan_gap,
         };
         let name = self.file.file_name().map_or("file".into(), |n| n.to_string_lossy().into_owned());
-        let (vis, info) = {
-            let _progress = Progress::start(global.quiet, format!("reading {name}"));
-            image::read_visibilities(&self.file, &select)?
-        };
-        let opt = self.options();
-        let _progress = Progress::start(global.quiet, format!("imaging {} visibilities", vis.len()));
-        // a cell or a size that cannot be is the caller's mistake
-        let dirty = image::dirty_image(&vis, &opt).map_err(|e| match e {
-            Error::OutOfRange { .. } => usage(e.to_string()),
-            other => other.into(),
-        })?;
-        Ok((vis, info, dirty, opt))
+        let _progress = Progress::start(global.quiet, format!("reading {name}"));
+        Ok(image::read_visibilities(&self.file, &select)?)
     }
+}
+
+/// A cell or a size that cannot be is the caller's mistake.
+fn mistake(e: Error) -> anyhow::Error {
+    match e {
+        Error::OutOfRange { .. } => usage(e.to_string()),
+        other => other.into(),
+    }
+}
+
+/// How likely a lobe is against the best one: two digits, or the power of ten.
+fn ratio(r: f64) -> String {
+    if r >= 0.01 { format!("{r:.2}") } else { format!("{r:.0e}") }
+}
+
+/// The other maxima of the likelihood: every lobe that competes with the best (five at most),
+/// or the next best when none does.
+fn lobes(out: &mut impl Write, search: &LobeSearch) -> std::io::Result<()> {
+    let verdict = match search.competing {
+        0 => "the best stands alone".to_string(),
+        1 => "AMBIGUOUS: another lobe fits nearly as well".to_string(),
+        n => format!("AMBIGUOUS: {n} other lobes fit nearly as well"),
+    };
+    writeln!(
+        out,
+        "lobes         {} maxima of the likelihood in the field of {:.2} mas, {} fitted; {verdict}",
+        search.maxima,
+        search.field / MAS,
+        search.lobes.len()
+    )?;
+    for lobe in search.lobes.iter().skip(1).take(search.competing.clamp(1, 5)) {
+        let place = format!("east {:+.4}, north {:+.4} mas", lobe.offset[0] / MAS, lobe.offset[1] / MAS);
+        let share =
+            lobe.share.map_or(String::new(), |s| format!(", the best in {:.0} % of the resamplings", 100.0 * s));
+        if search.competing > 0 {
+            let likely = ratio(lobe.likelihood_ratio);
+            writeln!(
+                out,
+                "              {place}: delta chi2 {:.2}, {likely} as likely as the best{share}",
+                lobe.delta_chi2
+            )?;
+        } else if lobe.delta_chi2 < 1e4 {
+            let likely = ratio(lobe.likelihood_ratio);
+            writeln!(
+                out,
+                "              the next, {place}: delta chi2 {:.1}, {likely} as likely as the best",
+                lobe.delta_chi2
+            )?;
+        } else {
+            writeln!(out, "              the next, {place}: delta chi2 {:.1e}", lobe.delta_chi2)?;
+        }
+    }
+    Ok(())
 }
 
 /// The lines both commands start with: what was read, and the image made of it.
@@ -253,7 +315,12 @@ fn decimals(sigma_mas: f64) -> usize {
 
 pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     let started = Instant::now();
-    let (vis, info, dirty, opt) = args.common.image(global)?;
+    let (vis, info) = args.common.read(global)?;
+    let opt = args.common.options();
+    let dirty = {
+        let _progress = Progress::start(global.quiet, format!("imaging {} visibilities", vis.len()));
+        image::dirty_image(&vis, &opt).map_err(mistake)?
+    };
     let provenance = ImageProvenance::new(Some(&info), format!("{opt:?}"));
     for (path, plane) in [(&args.output, Plane::Image), (&args.beam_output, Plane::Beam)] {
         if let Some(path) = path {
@@ -286,6 +353,7 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     }
     out.flush()?;
     if !global.quiet {
+        info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
         for path in [&args.output, &args.beam_output].into_iter().flatten() {
             eprintln!("wrote {}", path.display());
         }
@@ -296,7 +364,8 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
 
 pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
     let started = Instant::now();
-    let (vis, info, dirty, opt) = args.common.image(global)?;
+    let (vis, info) = args.common.read(global)?;
+    let opt = args.common.options();
     let fit_options = FitOptions {
         model: match args.model {
             ModelArg::Point => Model::Point,
@@ -304,11 +373,12 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
         },
         bootstrap: args.bootstrap,
         seed: args.seed,
+        lobes: args.lobes,
         ..Default::default()
     };
-    let fit = {
+    let (dirty, fit) = {
         let _progress = Progress::start(global.quiet, format!("fitting {} visibilities", vis.len()));
-        image::fit_source(&vis, [dirty.peak.l, dirty.peak.m], dirty.peak.value, &fit_options)?
+        image::locate(&vis, &opt, &fit_options).map_err(mistake)?
     };
     let provenance = ImageProvenance::new(Some(&info), format!("{opt:?} {fit_options:?}"));
     let mut out = output::stdout();
@@ -338,7 +408,31 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
         let boot_ellipse = boot.map_or(String::new(), |b| format!(", {}", ellipse(b, "bootstrap")));
         writeln!(out, "error ellipse {}{boot_ellipse}", ellipse(&fit.fisher, "Fisher"))?;
         let (ra, dec) = image::sky_position(info.ra, info.dec, fit.offset[0], fit.offset[1]);
-        writeln!(out, "position      {} {}", format_ra_vex(ra, 8), format_dec_vex(dec, 7))?;
+        writeln!(
+            out,
+            "position      {} {}  (the reference plus the offset)",
+            format_ra_vex(ra, 8),
+            format_dec_vex(dec, 7)
+        )?;
+        writeln!(
+            out,
+            "reference     the phase center of the data, {} {} ({}): the catalog coordinates of a natural source;",
+            format_ra_vex(info.ra, 7),
+            format_dec_vex(info.dec, 6),
+            info.frame
+        )?;
+        writeln!(
+            out,
+            "              for a spacecraft the trajectory given to the correlator, which the coordinates only label"
+        )?;
+        writeln!(
+            out,
+            "epoch         {}: the mean time of the visibilities by their weights, in the time system of the file",
+            info.epoch.to_string().trim_end_matches(" UTC")
+        )?;
+        if let Some(search) = &fit.lobes {
+            lobes(&mut out, search)?;
+        }
         let boot_flux = boot.map_or(String::new(), |b| format!(", {:.4} (bootstrap)", b.flux));
         writeln!(out, "flux          {:.4} Jy  +- {:.4} (Fisher){boot_flux}", fit.flux, fit.fisher.flux)?;
         writeln!(
@@ -346,14 +440,24 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
             "chi2          reduced {:.3} with the weights of the file; the Fisher errors are scaled to 1",
             fit.chi2_reduced
         )?;
+        // what the bootstrap errors stand on
+        let asked = fit.replicates + fit.dropped;
+        if asked > 0 {
+            let kept = if fit.dropped > 0 { format!("{} of {asked}", fit.replicates) } else { asked.to_string() };
+            let verdict = match (&fit.bootstrap, fit.scans < image::FEW_SCANS) {
+                (None, _) => ": TOO MANY FAILED, no bootstrap errors",
+                (Some(_), true) => ": FEW SCANS, the bootstrap errors are low",
+                (Some(_), false) => "",
+            };
+            writeln!(out, "bootstrap     {kept} replicates over {} scans{verdict}", fit.scans)?;
+        }
     }
     out.flush()?;
     if !global.quiet {
-        if args.bootstrap > 0 && fit.bootstrap.is_none() {
+        if args.bootstrap > 0 && fit.replicates + fit.dropped == 0 {
             eprintln!("no bootstrap: it draws scans, and the data have {}", fit.scans);
-        } else if fit.replicates < args.bootstrap {
-            eprintln!("bootstrap: {} of {} replicates converged", fit.replicates, args.bootstrap);
         }
+        image::position_warnings(Some(&info), &fit).iter().for_each(|warning| eprintln!("warning: {warning}"));
         eprintln!(
             "one-sigma statistical errors; not in them: delay error times the separation from the calibrator, \
              ionosphere, calibrator position and structure"
