@@ -47,7 +47,7 @@ in [what you can do with it](USE-CASES.md).
 
 | the question | run | read | before you answer |
 |---|---|---|---|
-| When can an array see a spacecraft, and what calibrates it? | `doppio plan SC --stations A,B,.. --from T --to T --json` | `windows[]`, `calibrators[]`, `scans[]`, `setup`, `notes` | the notes: template set-up, undocumented carrier, estimated SEFDs ([planning](AGENT-PLANNING.md)) |
+| When can an array see a spacecraft, and what calibrates it? | `doppio plan SC --stations A,B,.. --from T --to T --json` | `windows[]`, `calibrators[]`, `scans[]`, `setup`, `notes` | the notes: template setup, undocumented carrier, estimated SEFDs ([planning](AGENT-PLANNING.md)) |
 | What does a VEX file contain? | `doppio info experiment VEX --json` | `stations`, `sources`, `modes`, `scans`, `start`, `stop` | station clocks are listed in the table view |
 | What delay, pointing or uvw should a station see? | `doppio delay\|pointing\|uvw VEX --scan S --stations A,B --json` | per row: `delay`, `geometric`, `troposphere`, `ionosphere`, `clock`, `near_field`, `el` | `near_field` is true for the spacecraft rows; `clock` is reported, never added to `delay` |
 | What carrier frequency arrives? | `doppio doppler VEX --spacecraft SC --near-field PAT --uplink .. \| --downlink HZ --json` | `frequency`, `vacuum`, `tx_station`, light times | the link is the real one (uplink history, turnaround); a count must not span a clock change |
@@ -73,7 +73,7 @@ in [what you can do with it](USE-CASES.md).
 - **JSON.** Product tables (`delay`, `doppler`, `pointing`, `uvw`, `fringe`) print JSON Lines, one
   object per row, SI units, the epoch as `mjd` and `sec`. Everything else prints one document.
   `-o FILE` writes Parquet for the tables and JSON for the correlator.
-- **Units.** Seconds, hertz, radians, metres. `residual_s` of 3.3e-8 is 33 ns. Elevations in JSON are
+- **Units.** Seconds, hertz, radians, meters. `residual_s` of 3.3e-8 is 33 ns. Elevations in JSON are
   radians; the tables for people print degrees.
 - **Provenance.** Parquet metadata, `EXP.provenance.json` and the `provenance` object of a correlator
   report hold the configuration, every data file with its SHA-256 and URL, the kinds of
@@ -115,7 +115,7 @@ doppio delay n24l2.vix --scan No0004 --stations Cm,De --step 60 --json -q | head
   configuration). Without `--near-field` the target is computed as a quasar and only a note says so.
   Check `near_field` in the rows.
 - Doppler needs the link: `--uplink TABLE`, `--uplink HZ --tx STATION` or `--downlink HZ`, and
-  `--turnaround`. Never substitute the planning band centre for a confirmed transmitter frequency.
+  `--turnaround`. Never substitute the planning band center for a confirmed transmitter frequency.
 - Clocks follow the VEX `$CLOCK` entry valid at each row. A counted Doppler row that spans a clock
   change is an error: shorten the count.
 - The planetary ephemeris is `[ephemeris] planets` (`de440s` by default; `de432s`, `de421`, `de405`
@@ -339,9 +339,9 @@ SHA-256, with the tolerance fixed before the comparison.
 
 | what | where doppio says it | what the agent does |
 |---|---|---|
-| Anything about a plan: set-up, carrier, stations, date, calibrator | `setup`, `notes`, `calibrators[]` of the plan | proposes with reasons; the table in [planning](AGENT-PLANNING.md#what-the-agent-must-not-decide-alone) lists each case |
+| Anything about a plan: setup, carrier, stations, date, calibrator | `setup`, `notes`, `calibrators[]` of the plan | proposes with reasons; the table in [planning](AGENT-PLANNING.md#what-the-agent-must-not-decide-alone) lists each case |
 | Which VEX sources are the spacecraft | a note when targets are computed as quasars; `near_field` in the rows | asks, or shows the source list of `doppio info experiment` |
-| The uplink, turnaround and transmitter frequency | `link` in a tone report; the Doppler options | uses what the station and mission logs say; never the planning band centre |
+| The uplink, turnaround and transmitter frequency | `link` in a tone report; the Doppler options | uses what the station and mission logs say; never the planning band center |
 | Which thread is which hand and sideband | `recordings[]`, `polarizations`, `sideband` in a report | verifies against the station logs; says so when it could not |
 | A station clock correction | `stations[].residual_s` and `joint.status` | reports the candidate, its sign rule and the controls; edits nothing |
 | Which delay model a result should use | `model`, `del_sha256`, the notes | runs both where it matters and reports both |
@@ -399,7 +399,7 @@ Rules.
   call a line or a fringe a detection without its controls, and do not claim a spacecraft from a
   source label.
 - Keep failed and inconclusive checks with the successful ones. "Untested" is not "pass".
-- Do not decide for the scientist: the frequency set-up, the carrier, the link, which stations
+- Do not decide for the scientist: the frequency setup, the carrier, the link, which stations
   are available, the date, the calibrator, the delay model, who may see the data.
 - A fresh output directory per run, outside the repository. Recordings and what is derived from
   them stay on this machine unless the scientist says otherwise.

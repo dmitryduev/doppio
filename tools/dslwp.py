@@ -15,7 +15,7 @@ from astropy.utils import iers
 from fetch_dslwp import ORBIT_SHA, ORBIT_SIZE, PACKETS
 from n24l2 import verify
 
-# ITRS metres from the WGS84 geodetic coordinates in the observers' GMAT script.
+# ITRS meters from the WGS84 geodetic coordinates in the observers' GMAT script.
 SITES = {
     "Dw": ("dwingeloo", [3839332.951, 430390.282, 5057946.473]),
     "Sh": ("shahe", [-2158760.014, 4381397.917, 4088008.373]),

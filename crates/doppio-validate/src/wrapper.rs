@@ -52,7 +52,7 @@ fn name_tags(path: &Path) -> (u32, String, String) {
 
 impl Wrapper {
     /// The newest wrapper of a session directory: highest `_V<nnn>`, then kind `all` (the complete
-    /// manifest) over partial ones (`ngs`), then the IVS copy over an analysis centre's, then by name.
+    /// manifest) over partial ones (`ngs`), then the IVS copy over an analysis center's, then by name.
     pub fn newest(dir: impl AsRef<Path>) -> Result<PathBuf> {
         let dir = dir.as_ref();
         let listing = std::fs::read_dir(dir).map_err(|e| Error::Other(format!("{}: {e}", dir.display())))?;

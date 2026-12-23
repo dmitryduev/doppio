@@ -17,7 +17,7 @@ compute to find out?
 1. **The south pole is the wrong place for the sources VLBI people care about, and the right place for sources it
    cannot image.** A polar site sees only southern ecliptic latitudes. BL Lac, 3C 273, M87, OJ 287, 3C 84, 3C 454.3 and
    AO 0235+164 never rise there (smooth sphere, 2028: the margins for the near-ecliptic ones are 2-3 deg, the size of
-   the 18.6-year swing of the lunar pole and of the horizon dip of a site a kilometre or two high). What it sees all
+   the 18.6-year swing of the lunar pole and of the horizon dip of a site a kilometer or two high). What it sees all
    month (ecliptic latitude below about -15 deg) has a projected baseline that never drops below 10-28 Earth
    diameters, 13 to 34 times the longest Earth baseline, and with that hole in the (u, v) plane the image improves
    little or not at all (0454-234: fidelity 0.57 without the Moon, 0.56-0.62 with it over all lunar elements and
@@ -44,7 +44,7 @@ compute to find out?
    week or a month an equal double is told from a single component down to 4-7 uas instead of about 200 uas
    (confirmed by an independent fit; thermal noise only, so optimistic on both sides). For a near-plane source that
    is the median over position angle, the worst angle being 23-31 uas; and at 8.4 GHz these separations are inside
-   the predicted scattering disc of 7-11 uas.
+   the predicted scattering disk of 7-11 uas.
 5. Among the hardware choices, going from a LOVEX-class 4.2 m to a 12 m dish matters; 12 m to 25 m, system temperature
    40 to 90 K and bandwidth above 512 MHz barely do. For detection and for the double test near side, far side and
    orbit are equivalent; for imaging they are not (they see different halves of the month, and the far side needs a
@@ -75,7 +75,7 @@ angles scale as 8.4/nu (self-absorbed conical jet: flat spectrum, constant T_b),
 source is the same at every frequency and frequency acts only through SEFD and coherence time. That is an assumption.
 
 **Data.** One scan of one coherent integration every 15 min. Thermal noise from the SEFDs (VLBA: NRAO OSS table 5.1;
-EVN: EVN status table II; system efficiency 0.7), dual polarisation, 2-bit. Earth-Earth visibilities get an extra 1 %
+EVN: EVN status table II; system efficiency 0.7), dual polarization, 2-bit. Earth-Earth visibilities get an extra 1 %
 of their amplitude as noise, a stand-in for non-closing errors (an assumed number). Coherent integration is
 min(300 s, the time in which the LOVEX passive maser gives 1 rad): 300, 168, 80, 21 s at 8.4, 15, 22, 43 GHz.
 
@@ -84,13 +84,13 @@ it is in practice where it is solved against the model: the likelihood keeps the
 differences between Earth stations at the same time, nothing else. A lunar scan is used only if the antenna is
 detected: SNR >= 7 with all Earth stations stacked (computed from the noise-free visibilities).
 
-**Imager.** Regularised maximum likelihood on the lines of `labs/jets/jets.py` (image = theta^2, direct Fourier
-transform, l1 + total squared variation, L-BFGS; `forward`, `regularisers`, `ncc`, `device` are imported from it,
+**Imager.** Regularized maximum likelihood on the lines of `labs/jets/jets.py` (image = theta^2, direct Fourier
+transform, l1 + total squared variation, L-BFGS; `forward`, `regularizers`, `ncc`, `device` are imported from it,
 read-only), 256 x 256 pixels of 5 uas x (8.4/nu). Earth-only first; Earth + Moon starts from that image and is then
 restarted from a blurred copy of its best result (3, 6, 12, 6, 3 pixels): once always, and again while the reduced
 chi-squared of the lunar data is above 1.1. The image with the lowest lunar chi-squared is kept (the truth plays no
-part). Fidelity = normalised cross-correlation (NCC) with the truth, both convolved to 20 uas x (8.4/nu), about one
-fringe spacing of the longest baseline, maximised over a shift. A lunar chi-squared well above 1 means the fit did not
+part). Fidelity = normalized cross-correlation (NCC) with the truth, both convolved to 20 uas x (8.4/nu), about one
+fringe spacing of the longest baseline, maximized over a shift. A lunar chi-squared well above 1 means the fit did not
 converge and the image should not be believed; such cases are listed in `out/sweep_summary.json`.
 
 **Double test.** An equal double (0.3 Jy in total, each component at the design's T_b) against the best single
@@ -98,7 +98,7 @@ elliptical Gaussian, on the same (u, v) points, noise and lunar-phase treatment.
 delta chi-squared >= 25. Reported: the smallest such separation, median and worst over six position angles.
 
 **Campaigns.** One month = a sidereal month from 2028-03-01. One pass and one week are 1 and 7 days placed on the
-passage: centred on the detected lunar scan with the shortest projected baseline and shifted to stay inside the
+passage: centered on the detected lunar scan with the shortest projected baseline and shifted to stay inside the
 month. For a source near the lunar orbit plane that is when the Moon goes through the point opposite the source
 (near side) or through the source (far side) and the projected baseline turns through all position angles within
 a day or two. The first version of this study took the day and the week with the most detected lunar scans; for
@@ -111,7 +111,7 @@ was wrong (see Imaging).
 Kunming and Nanshan, and the orbit as period ~24 h, periselene ~300 km, inclination ~118.2 deg. (It prints "aposelene
 about 160,000 km"; a 24 h period with that periselene gives 15 727 km by Kepler's third law, so 16 000 km is meant.)
 
-| epoch (UTC) | paper | source elevation Tm / Km / Ur | Moon-source angle | station to Moon centre | reachable from the published orbit |
+| epoch (UTC) | paper | source elevation Tm / Km / Ur | Moon-source angle | station to Moon center | reachable from the published orbit |
 |---|---|---|---|---|---|
 | 2024-10-18 13:30-13:50 | ~0.37 D | 45.7 / 29.5 / 18.4 deg | 2.5 deg | 0.89 / 0.82 / 0.78 D | 0.00-1.35 D |
 | 2025-01-23 10:20-10:40 | ~5.5 D | 75.7 / 72.4 / 51.9 deg | 171.4 deg | 4.80 / 4.66 / 4.72 D | 4.36-5.92 D |
@@ -121,7 +121,7 @@ about 160,000 km"; a 24 h period with that periselene gives 15 727 km by Kepler'
 the range the published orbit allows. That is as far as it goes: the node and the mean anomaly of Queqiao-2 are not
 published, so I scanned both, and I assumed the perilune is at the northern end of the orbit (apolune over the south,
 argument of perilune 90 deg; with either end allowed the ranges are 0.00-2.25 and 3.70-5.92 D). The satellite sits up
-to 17 465 km (1.37 D) from the Moon's centre, so this checks the Earth-Moon-source-time geometry to +-1.4 D and does
+to 17 465 km (1.37 D) from the Moon's center, so this checks the Earth-Moon-source-time geometry to +-1.4 D and does
 not check the orbit propagation. 8.6 % (October) and 68.5 % (January) of the allowed orbit positions give the quoted
 value on all three baselines. The third detection (Chang'e-6 near Sun-Earth L2, "about 12 D") cannot be reproduced:
 its position is not given.
@@ -137,8 +137,8 @@ achieving is fringes on AO 0235+164 in 300 s of integration with 64 MHz at ~0.37
 quotes no signal-to-noise ratio and no correlated flux density, and says of its own table that "such estimates are
 usually excessively optimistic". So 512 MHz and 300 s, which this study assumes throughout, have been used in flight,
 on a projected baseline 5.5 times shorter than the Earth-Moon distance; the noise level itself is unvalidated. This
-study's convention (two polarisations, efficiency 0.7) gives a noise 1.74 times lower than the paper's (one
-polarisation, 1/eta = 1.7566) for the same SEFDs, bandwidth and time.
+study's convention (two polarizations, efficiency 0.7) gives a noise 1.74 times lower than the paper's (one
+polarization, 1/eta = 1.7566) for the same SEFDs, bandwidth and time.
 
 **Imager, Earth only, first.** The same truth 20 times larger (0.3-7 mas, which the VLBA does resolve), one VLBA pass,
 1399 visibilities: chi-squared 0.81, flux 1.41 of 1.39 Jy, NCC 0.9999 at the nominal beam and 0.9985 at half of it.
@@ -153,8 +153,8 @@ runs. The superseded outputs of the first version are in `out/superseded/` and `
 
 - **Geometry** (`check.py geometry`): Earth and Moon from astropy with jplephem on DE440s, lunar orientation from the
   IAU analytic series (constants as printed in `pck00011.tpc`), no SPICE and no line of `geom.py`. Projected
-  baselines of 3C 279, BL Lac and 0454-234 on 2028-03-01 00:00, 03-10 12:00 and 03-20 06:00 UTC, geocentre to Moon
-  centre: 8.855, 15.314, 31.103; 25.238, 20.626, 29.846; 27.342, 28.066, 27.725 D; Mauna Kea to the site at 89.5 S:
+  baselines of 3C 279, BL Lac and 0454-234 on 2028-03-01 00:00, 03-10 12:00 and 03-20 06:00 UTC, geocenter to Moon
+  center: 8.855, 15.314, 31.103; 25.238, 20.626, 29.846; 27.342, 28.066, 27.725 D; Mauna Kea to the site at 89.5 S:
   8.798, 15.262, 31.601; 25.016, 20.109, 30.356; 26.783, 27.658, 28.198 D. `geom.py` gives the same to 0.1 km. The
   zenith of the polar site agrees to 0.002 deg (analytic series against the DE440 orientation); astropy's built-in
   lunar theory is 15 km from DE440s. In the month of 655.7 h a site at 89.5 S on a smooth sphere has 0454-234
@@ -162,12 +162,12 @@ runs. The superseded outputs of the first version are in `out/superseded/` and `
   for no hour above 5 deg; 1334-127 for all of it at 3.6-4.7 deg; AO 0235+164, OJ 287, 3C 273 and BL Lac never.
 - **LOVEX** (the paper read again in full): dates, stations, bandwidths, "~0.37" and "~5.5 Earth diameters", the
   orbit and tables 2-4 are as quoted here. My numbers for the two sessions: Moon 2.52 deg and 171.39 deg from
-  AO 0235+164, stations to Moon centre 0.89 / 0.82 / 0.78 D and 4.80 / 4.66 / 4.72 D, elevations 45.7 / 29.5 / 18.4
-  and 75.7 / 72.4 / 51.9 deg; a 24 h orbit with a 300 km perilune reaches 17 464 km (1.37 D) from the centre. All as
+  AO 0235+164, stations to Moon center 0.89 / 0.82 / 0.78 D and 4.80 / 4.66 / 4.72 D, elevations 45.7 / 29.5 / 18.4
+  and 75.7 / 72.4 / 51.9 deg; a 24 h orbit with a 300 km perilune reaches 17 464 km (1.37 D) from the center. All as
   in the table above, so the published baselines are reachable and the check stays as weak as stated: a search of
   JPL Horizons for "Queqiao" returns nothing, so the orbiter's position cannot be tested.
 - **Sensitivity** (`check.py sens`, by hand): 12 m at 60 % is 67.86 m^2, 40 K gives 1628 Jy; with a 327 Jy VLBA
-  dish, 512 MHz, 300 s, two polarisations and efficiency 0.7 the noise is 1.330 mJy, 7 sigma is 9.31 mJy, and the
+  dish, 512 MHz, 300 s, two polarizations and efficiency 0.7 the noise is 1.330 mJy, 7 sigma is 9.31 mJy, and the
   least brightness temperature at 384 400 km is 4.25x10^12 K; 10^12 K gives at most 2.188 mJy. Units and factors
   are right. What is assumed against what LOVEX reports is under Validation and under Sensitivity below.
 - **Double test** (`check.py double`): my own fit of a single elliptical Gaussian, float64, L-BFGS to convergence
@@ -178,7 +178,7 @@ runs. The superseded outputs of the first version are in `out/superseded/` and `
   different truth, an unequal double of 0.2 and 0.1 Jy, both 15 uas across: 6.5 uas (worst 31) against 150 uas
   (worst 305) for the Earth alone. With noise, at 40 deg where delta chi-squared is expected to be 61 for 12 uas,
   five seeds give 32, 61, 52, 52 and 58; a single component fitted to itself gives -21 to -1. So the threshold of 25
-  is where a double is recognised about half the time, and it is never crossed by noise. The gain is real and of
+  is where a double is recognized about half the time, and it is never crossed by noise. The gain is real and of
   the stated size, for thermal noise and perfectly calibrated Earth phases.
 - **Imaging** (`check.py imaging`): the default design (3C 279, near side, one month) with six new noise seeds gives
   NCC 0.56-0.57 for the Earth alone and 0.98, 0.98, 0.97, 0.97, 0.96, 0.92 with the Moon, all converged. (With the
@@ -186,10 +186,10 @@ runs. The superseded outputs of the first version are in `out/superseded/` and `
   restarts took it to 0.97.) A different truth, an unequal double 80 uas apart with no extended emission, four
   seeds: 0.68-0.70 -> 1.00. The same double on 0454-234 from the pole, two seeds: 0.68-0.69 -> 0.72-0.75; the study
   truth there, a new seed: 0.56 -> 0.57. The difference is therefore far outside the scatter between seeds (0.01
-  without the Moon, 0.02 with it, one seed at 0.92) for a source near the orbit plane, and small or nil for a ring.
-- **Is the Earth-only image given a fair chance?** Same regularisation weights, same Earth data and noise. Given
+  without the Moon, 0.02 with it, one seed at 0.92) for a source near the orbit plane, and small or zero for a ring.
+- **Is the Earth-only image given a fair chance?** Same regularization weights, same Earth data and noise. Given
   the same three rounds as the lunar fit it scores 0.568 instead of 0.567 (study truth) and 0.75 instead of 0.68
-  (double truth); with regularisation ten times weaker or stronger 0.56-0.57 (0.67-0.69). The truth itself scores
+  (double truth); with regularization ten times weaker or stronger 0.56-0.57 (0.67-0.69). The truth itself scores
   0.50 when smoothed to 150 uas and 0.62 at 100 uas, so the Earth-only image (0.56) is worth a resolution of about
   125 uas, a seventh of the 850 uas fringe spacing: it is already super-resolving hard. The noise is not the same
   in one respect: Earth baselines carry 1 % of non-closing error and lunar ones none. Giving the lunar baselines
@@ -204,9 +204,9 @@ runs. The superseded outputs of the first version are in `out/superseded/` and `
 ### Geometry (out/uv_coverage.png, out/geometry.json)
 
 Month from 2028-03-01. "lat. orbit" is the angle to the Moon's orbital plane that month (the node regresses in
-18.6 years, so it moves by up to +-5 deg for a given source). |B| is the geocentre - Moon-centre projected baseline.
+18.6 years, so it moves by up to +-5 deg for a given source). |B| is the geocenter - Moon-center projected baseline.
 Gap = shortest lunar projection / longest Earth baseline. The last five columns are the fraction of the month the
-element sees the source (in brackets: highest elevation at the site).
+element sees the source (in parentheses: highest elevation at the site).
 
 | source | ecl. lat. | lat. orbit | \|B\| (D) | gap | pole 89.5 S | 84 S, 0 E | near side | far side | orbiter |
 |---|---|---|---|---|---|---|---|---|---|
@@ -234,8 +234,8 @@ element sees the source (in brackets: highest elevation at the site).
   Yarragadee) cover the polar sources 0.82-1.00 of the month.
 - **Topography is ignored, and at the pole that is the whole question for ecliptic sources.** On a smooth sphere the
   pole "sees" 3C 279 all month at 0.8-1.8 deg elevation and 1334-127 at 3.6-4.7 deg. A 5 deg horizon mask removes both
-  (sweep: with the mask the source never rises). Real polar terrain has relief of kilometres; whether a rim site has a clear
-  horizon towards the ecliptic at a given azimuth needs a terrain model, which this study does not have. A dish
+  (sweep: with the mask the source never rises). Real polar terrain has relief of kilometers; whether a rim site has a clear
+  horizon toward the ecliptic at a given azimuth needs a terrain model, which this study does not have. A dish
   pointed at 1-5 deg elevation also looks at warm regolith (LOVEX takes 235 K for the Moon at X band).
 - A site at 84 S on the near-side meridian (the edge of the zone in which NASA placed its Artemis III candidate
   regions, all within 6 deg of the pole) sees the ecliptic sources for 0.31-0.74 of the month at 3-10 deg elevation.
@@ -264,7 +264,7 @@ element sees the source (in brackets: highest elevation at the site).
 
   These are floors, reached by a component of the ideal size (about half a fringe spacing, a few mJy). A core of
   0.26 Jy must exceed 1.6x10^13, 9.8x10^12 and 8.4x10^12 K (three rows, stacked VLBA) to be seen at the full distance,
-  and 4.4x10^11, 2.7x10^11, 2.3x10^11 K at 5 D. With LOVEX's own convention (single polarisation, 1/eta = 1.7566)
+  and 4.4x10^11, 2.7x10^11, 2.3x10^11 K at 5 D. With LOVEX's own convention (single polarization, 1/eta = 1.7566)
   LOVEX-Tianma needs 1.6x10^13 K at the full distance, 5.3x10^11 K at 5.5 D and 6.8x10^9 K at 0.37 D (64 MHz): its two
   published detections are on the easy side by construction.
 - RadioAstron: 3C 273 on baselines up to 171 000 km, structure down to 26 uas, T_b > 10^13 K (Kovalev et al. 2016); at
@@ -273,16 +273,16 @@ element sees the source (in brackets: highest elevation at the site).
   (Gomez et al. 2016). Two-thirds of a complete sample of strong AGN were detected on ground-space baselines (Kovalev
   et al. 2020). The Earth-Moon distance is 2.2 times the 3C 273 baseline, so the same 10^13 K gives 22 mJy instead of
   111 mJy. The inverse-Compton limit is 10^11.5 K; everything above is Doppler boosting or not understood.
-- What can exist at tens of microarcseconds at centimetre wavelengths: only emission at >= 10^12 K in the observer's
+- What can exist at tens of microarcseconds at centimeter wavelengths: only emission at >= 10^12 K in the observer's
   frame, that is Doppler-boosted synchrotron cores of blazars, and refractive scattering substructure, which mimics
   them and grows as lambda^2. Scattering is not simulated here, and at 8.4 GHz it should have been. Johnson et al.
   (2016) take the NE2001 prediction for the line of sight to 3C 273, which they call typical of extragalactic
   sources away from the Galactic plane: 0.75 mas at 1 GHz, scaling as lambda^2 to lambda^2.2. That is a scattering
-  disc of 7-11 uas at 8.4 GHz and a phase coherence length of 260 000-400 000 km, the Earth-Moon distance itself
+  disk of 7-11 uas at 8.4 GHz and a phase coherence length of 260 000-400 000 km, the Earth-Moon distance itself
   (`check.py sens`). The ensemble-average visibility of a point source at 384 400 km is then multiplied by 0.34-0.62
   at 8.4 GHz, 0.72-0.87 at 15 GHz, 0.86-0.93 at 22 GHz and 0.96-0.98 at 43 GHz, before any refractive substructure.
   The correlated-flux ceilings above are that much lower at 8.4 GHz, the 15 uas core of the truth model is blurred
-  to 16-18 uas, and the separations of 4-7 uas quoted for the double test are inside the scattering disc. This is a
+  to 16-18 uas, and the separations of 4-7 uas quoted for the double test are inside the scattering disk. This is a
   model prediction for one line of sight, not a measurement; it argues for 22 GHz, where the clock is the problem.
 - **The brightness temperature that makes the Moon useful also lets the source change within the month.** With the
   10^11.5 K limit, 2x10^13 K observed needs a Doppler factor delta/(1+z) of 63 (20 if the intrinsic limit is taken
@@ -296,9 +296,9 @@ element sees the source (in brackets: highest elevation at the site).
 - **A black-hole shadow at 8 GHz is not on the table**: the emission near a horizon is optically thick at 8 GHz and
   orders of magnitude below 10^12 K, and Sgr A* is scatter-broadened to 17.5 mas at 8.4 GHz (1.38 mas x lambda_cm^2,
   Johnson et al. 2018), a thousand fringe spacings.
-- Data volume: 2 x bandwidth x 2 bit x 2 polarisations = 0.51, 4.1, 16.4 Gbit/s at 64, 512, 2048 MHz, that is 0.23,
+- Data volume: 2 x bandwidth x 2 bit x 2 polarizations = 0.51, 4.1, 16.4 Gbit/s at 64, 512, 2048 MHz, that is 0.23,
   1.84, 7.37 TB per hour of recording. LOVEX itself samples at most 2048 Msps and stores at 2048 Mbit/s (its table 2),
-  half of the 4.1 Gbit/s this study assumes at 512 MHz: at 2 bits it can record one polarisation of 512 MHz, not two.
+  half of the 4.1 Gbit/s this study assumes at 512 MHz: at 2 bits it can record one polarization of 512 MHz, not two.
   Its 4 Tbit store holds 33 min at its own top rate (16 min at 4.1 Gbit/s); its 500 Mbit/s downlink needs 4.1 h per
   recorded hour at 2.05 Gbit/s and 8.2 h at 4.1 Gbit/s. A month on 0454-234 from the pole in this study's mode
   (1693 scans of 300 s = 141 h) is 260 TB, 48 days of that downlink. The downlink, not the dish, sizes the mission.
@@ -306,9 +306,9 @@ element sees the source (in brackets: highest elevation at the site).
   sqrt(tau)) gives 1 rad after 558, 168, 80, 21 s at 8.4, 15, 22, 43 GHz. For 300 s one needs sigma_y(300 s) <
   6.3x10^-14, 3.5x10^-14, 2.4x10^-14, 1.2x10^-14. No atmosphere on the lunar end.
 - Position: on Mauna Kea - lunar pole the delay rate reaches 5.0 us/s and the fringe rate 42 kHz at 8.4 GHz; (u, v)
-  moves at up to 1.5 km/s. One metre along the line of sight is 3.3 ns. For a surface site the only unknown is a
+  moves at up to 1.5 km/s. One meter along the line of sight is 3.3 ns. For a surface site the only unknown is a
   constant vector in the lunar frame, and it enters the rate through the lunar rotation (2.66x10^-6 rad/s): 7 m of
-  site error gives 1 rad in 300 s at 8.4 GHz (2.7 m at 22 GHz, 1.4 m at 43 GHz). So a few metres a priori are enough
+  site error gives 1 rad in 300 s at 8.4 GHz (2.7 m at 22 GHz, 1.4 m at 43 GHz). So a few meters a priori are enough
   to correlate without a search, and the fringes then refine it. An orbiter has no such luxury (the LOVEX correlator
   searches +-10 ms of delay). How well the lunar ephemeris and orientation themselves predict the site is not
   examined here.
@@ -316,7 +316,7 @@ element sees the source (in brackets: highest elevation at the site).
 ### Imaging (out/triptych_*.png, out/moon_month.mp4)
 
 VLBA + a 12 m / 40 K dish, 8.4 GHz, 512 MHz, core at 2x10^13 K. NCC at 20 uas; double = smallest separation told from
-a single component (median over position angle, worst angle in brackets); Earth only is 317, 267, 200 uas.
+a single component (median over position angle, worst angle in parentheses); Earth only is 317, 267, 200 uas.
 
 | case | campaign | lunar scans, \|B\| | NCC Earth -> + Moon | + Moon, knot moving 1 uas/day | double (uas) |
 |---|---|---|---|---|---|
@@ -334,7 +334,7 @@ a single component (median over position angle, worst angle in brackets); Earth 
   two noise seeds): the last 2 days 0.88 and 0.91; 3 days 0.74 (stopped at chi-squared 1.19) and 0.92; 4 days 0.96
   and 0.95; 5 days 0.96 and 0.96; 7 days 0.93 and 0.95; 10 days 0.95 and 0.95. Four or five days are as good as the
   month. Away from the passage a pass is a fan beam, because the Earth-Moon direction turns only 13 deg a day: one
-  day centred on the passage 0.77 and 0.78 (position angles over 180 deg, |B| 2.6-4.8 D); a day earlier 0.71 and
+  day centered on the passage 0.77 and 0.78 (position angles over 180 deg, |B| 2.6-4.8 D); a day earlier 0.71 and
   0.74 (29 deg, 3.4-9.3 D); two days earlier 0.61 and 0.61 (7 deg, 9-15 D); four days earlier 0.56 and 0.59 (2 deg,
   21-25 D), which is the Earth alone.
   The first version of this study placed its pass and its week by the number of detected scans (days 0-1, |B|
@@ -355,9 +355,9 @@ a single component (median over position angle, worst angle in brackets); Earth 
 - A LOVEX-class 4.2 m dish in a Queqiao-2-like orbit with the VLBA, one month on 3C 279: lunar antenna detected in 87 %
   of scans (2x10^13 K) or 20 % (2x10^12 K), NCC 0.56 -> 0.97 and 0.75 -> 0.99. With the noise of LOVEX's own
   convention (1.74 times higher on the lunar baselines) detection falls to 73 % and 16 % and the images stay at 0.97
-  and 0.99 (`check.py imaging`). This assumes two polarisations of 512 MHz at 2 bits, twice what LOVEX's recorder
+  and 0.99 (`check.py imaging`). This assumes two polarizations of 512 MHz at 2 bits, twice what LOVEX's recorder
   takes, perfect calibration, and 1519 scans of 300 s (127 h, 0.93 Pbit at LOVEX's own 2.05 Gbit/s, 233 fills of
-  its 4 Tbit store and 22 days of its downlink). In this idealised simulation the dish and receiver that exist
+  its 4 Tbit store and 22 days of its downlink). In this idealized simulation the dish and receiver that exist
   could image a near-ecliptic blazar, as the LOVEX paper argues for AO 0235+164; the data path that exists could not.
 
 ### The sweep (out/sweep_*.png, out/sweep.jsonl, out/sweep_summary.json)
@@ -401,10 +401,10 @@ per design, is the uncertainty of any statement here about imaging far from the 
 
 Convergence: after the restarts 16 of the 215 designs end with a lunar chi-squared above 1.2 (`not_converged` in
 `out/sweep_summary.json`). Twelve are one-day passes on the passage, ten of them with the 25 m dish, at 1.2-2.2:
-under-fitted at very high signal-to-noise on short projections, with NCC like their neighbours. Four are month-long:
+under-fitted at very high signal-to-noise on short projections, with NCC like their neighbors. Four are month-long:
 1334-127 with a core at 2x10^12 K from orbit with the 12 and 25 m dishes (chi-squared 5.2 and 14.6, NCC 0.76 ->
 0.57-0.59, worse than without the Moon; with the 4.2 m dish 0.76 -> 0.69 at 1.2) and from the near side with 25 m
-(1.9), and 3C 84 below (1.5). The orbiter cases are failures of the optimiser, not results; more restarts did not
+(1.9), and 3C 84 below (1.5). The orbiter cases are failures of the optimizer, not results; more restarts did not
 cure them, and neither did a float32-safe rewriting of the lunar term (tried, no change, not kept). (With the
 single restart of the first version of this study 23 designs were above 1.2, including every source 17-20 deg off
 the plane.)
@@ -414,7 +414,7 @@ One change at a time (default: detected 1.00, double 200 -> 4.9 uas, NCC 0.56 ->
 - one week on the passage instead of a month: double 6.5 uas, NCC 0.93; one day: 48 uas, 0.78.
 - 15 / 22 / 43 GHz: detected 0.99 / 0.96 / 0.82 (coherence 168 / 80 / 21 s), double 3.6 / 2.5 / 1.7 uas, NCC 0.97 /
   0.98 / 0.96 at the scaled resolution. A clock ten times better restores 300 s and detection 1.00 / 0.99 at 22 /
-  43 GHz (the Earth's troposphere, which would then limit, is not modelled).
+  43 GHz (the Earth's troposphere, which would then limit, is not modeled).
 - 64 MHz: detected 0.96, double 6.5 uas. 2048 MHz: no change. System temperature 90 K: double 6.5 uas.
 - EVN, EVN + VLBA instead of VLBA: Earth-only double 172, 129 uas and NCC 0.63, 0.67; with the Moon 4.9 uas and 0.97,
   0.97. A better Earth array narrows the Moon's margin a little; it does not replace it.
@@ -448,7 +448,7 @@ is free (a month for 13 sources and 5 elements in 3 s of CPU); the cost is L-BFG
    within about 10 deg of the lunar orbit plane in the years of observation (shortest projection below about 5 D),
    and campaigns of a few days on the passage: once a month per source from a near-side or far-side site, twice
    from orbit. A month is not needed, and a short campaign is also the answer to a source that moves. It is not an
-   answer to a source whose compact flux changes from day to day: that needs amplitudes modelled in time, which was
+   answer to a source whose compact flux changes from day to day: that needs amplitudes modeled in time, which was
    not tried.
 3. Size the dish for the brightness temperatures one believes in. 4.2 m reaches 7.5x10^12 K at the full distance with
    the whole VLBA, 12 m reaches 1.35x10^12 K, 25 m only 6.5x10^11 K: 12 m is the knee.
@@ -456,7 +456,7 @@ is free (a month for 13 sources and 5 elements in 3 s of CPU); the cost is L-BFG
 5. A LOVEX-class maser is enough at 8.4 GHz, marginal at 15 GHz, limiting at 22 and 43 GHz. But 8.4 GHz is where
    interstellar scattering is predicted to reach the Earth-Moon baseline; the frequency choice is between the clock
    and the scattering, and this study has simulated only the clock.
-6. Know the site to a few metres before the first fringe search; a surface site then needs no orbit determination.
+6. Know the site to a few meters before the first fringe search; a surface site then needs no orbit determination.
 7. Before any of this, a terrain horizon mask for the candidate sites: it decides whether a polar dish has an
    ecliptic sky at all.
 
@@ -475,22 +475,22 @@ is free (a month for 13 sources and 5 elements in 3 s of CPU); the cost is L-BFG
 - **Detection** is computed from the noise-free visibilities with all Earth stations stacked, at known delay and rate.
   For an orbiter the search raises the threshold.
 - **The double test** is against one alternative (a single elliptical Gaussian) and is defined on expected, not
-  realised, chi-squared; the check with noise covered one case.
+  realized, chi-squared; the check with noise covered one case.
 - **The imager.** The lunar term is not convex. With restarts 199 of 215 designs end at a lunar chi-squared below
   1.2; the others are described above, and three of them are outright failures. Where the coverage does not
   determine the image (a ring, or days away from the passage) the result moves by +-0.07 with nothing but more Earth
   data, and by up to 0.18 between lunar elements, at a good chi-squared; one noise seed per design in the sweep;
-  regularisation weights fixed after the Earth-only check and not tuned. MPS and CPU give slightly different images,
+  regularization weights fixed after the Earth-only check and not tuned. MPS and CPU give slightly different images,
   and two MPS runs of the same design differ by up to 0.02.
 - **Short campaigns** of 2-10 days were tried for 3C 279 from the near side only, two noise seeds, and those windows
-  end at the end of the simulated month, a day after the passage, rather than being centred on it. The three-day
+  end at the end of the simulated month, a day after the passage, rather than being centered on it. The three-day
   case stopped at 0.74 for one seed. Their success leans on the same super-resolution as everything else here: one
   day on the passage has no projection longer than 4.8 D (a fringe of 110 uas) and is scored at 20 uas.
 - **Variability** was tried in four forms on one design (a knot moving, a flux drift, a stand-in for scintillation
   with an assumed 5 % and two days, a wrong lunar amplitude scale), all with static imaging of a month. Nothing
   time-dependent was attempted, and flux changes were not tried on the short campaigns.
-- **Bandwidth.** One (u, v) point per scan at the band centre. 512 MHz is 6 % of 8.4 GHz: a visibility averaged over
-  the band is washed out beyond about 300 uas from the phase centre at the longest projections, so real data would
+- **Bandwidth.** One (u, v) point per scan at the band center. 512 MHz is 6 % of 8.4 GHz: a visibility averaged over
+  the band is washed out beyond about 300 uas from the phase center at the longest projections, so real data would
   have to be imaged channel by channel; 2048 MHz more so.
 - **Geometry.** Smooth sphere, no terrain. No Sun avoidance, no thermal or power constraints through the lunar night,
   no pointing limits for the orbiter (Queqiao-2's antenna is body-fixed), two-body orbit. UT1-UTC and polar motion

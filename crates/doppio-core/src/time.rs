@@ -51,7 +51,7 @@ pub struct Epoch<S: Scale> {
 }
 
 impl<S: Scale> Epoch<S> {
-    /// MJD day number plus seconds since 0h of that day (any real value; normalised to [0, 86400)).
+    /// MJD day number plus seconds since 0h of that day (any real value; normalized to [0, 86400)).
     /// UTC only: on a day that ends with a leap second, seconds in [86400, 86401) are kept as the
     /// label 23:59:60.x. Day numbers saturate at the i32 range (offsets beyond 5.9e6 years).
     pub fn new(day: i32, sec: f64) -> Self {
@@ -61,7 +61,7 @@ impl<S: Scale> Epoch<S> {
         let shift = (sec / DAY).floor();
         Epoch { day: day.saturating_add(shift as i32), sec: sec - shift * DAY, _scale: PhantomData }
     }
-    /// From a single-f64 MJD (lossy: ~0.6 us). Fine for catalogue epochs, not for observations.
+    /// From a single-f64 MJD (lossy: ~0.6 us). Fine for catalog epochs, not for observations.
     pub fn from_mjd(mjd: f64) -> Self {
         let day = mjd.floor();
         Self::new(day as i32, (mjd - day) * DAY)

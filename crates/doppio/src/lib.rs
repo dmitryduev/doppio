@@ -21,8 +21,8 @@
 //! let ctx = Context::new(config, t0, t0.shift(86_400.0))?;
 //!
 //! // 3. ask: every answer is a struct with each contribution reported separately
-//! let (geocentre, onsala, mex) = (ctx.geocentre(), ctx.observer("ONSALA60")?, ctx.target("mex")?);
-//! let d = ctx.delay(&geocentre, &onsala, &mex, t0.shift(3600.0), Some(8.42e9))?;
+//! let (geocenter, onsala, mex) = (ctx.geocenter(), ctx.observer("ONSALA60")?, ctx.target("mex")?);
+//! let d = ctx.delay(&geocenter, &onsala, &mex, t0.shift(3600.0), Some(8.42e9))?;
 //! println!("delay {:.6} us = geometric {:.6} us + troposphere {:.1} ps + ionosphere {:.1} ps ...",
 //!     d.total * 1e6, d.geometric * 1e6, d.troposphere * 1e12, d.ionosphere * 1e12);
 //! # Ok(()) }
@@ -34,11 +34,11 @@
 //!   is the correct physics; `[legacy] enable = ["double-shapiro", ...]` or [`Config::legacy`]
 //!   switch pypride's defects back on, one by one, from the registry [`legacy::DEFECTS`].
 //! * [`Context`]: resolves and loads what a UTC span needs through the `doppio_data` store:
-//!   leap seconds first, then EOP, kernels, station and source catalogues, troposphere and
+//!   leap seconds first, then EOP, kernels, station and source catalogs, troposphere and
 //!   ionosphere tables per day. Missing data is an error that names the file and its URL. With
 //!   [`Context::builder`] a caller injects any provider instead (ephemeris, Earth orientation,
 //!   EOP series, stations, spacecraft worldlines, media tables): that is how the tests run offline.
-//! * Observation level, on a [`Context`]: [`Context::observer`] / [`Context::geocentre`],
+//! * Observation level, on a [`Context`]: [`Context::observer`] / [`Context::geocenter`],
 //!   [`Context::target`] (spacecraft, planets, then radio sources), and
 //!   [`Context::delay`] -> [`Delay`], [`Context::doppler`] -> [`Doppler`],
 //!   [`Context::pointing`] -> [`Pointing`], [`Context::uvw`].
@@ -62,7 +62,7 @@
 //!
 //! SI units. Epochs are typed and two-part (`Epoch<Utc>`); tables store them as `mjd` (Int32) and
 //! `sec` (Float64). A delay is `tau = t2 - t1` for the wavefront that reaches station 1 at the
-//! given UTC; with the geocentre as station 1 this is SFXC's convention. A natural source uses
+//! given UTC; with the geocenter as station 1 this is SFXC's convention. A natural source uses
 //! the IERS consensus model, a body with a worldline the light-time (near-field) model. Per-station
 //! terms are arrival-time increments; a baseline term is `station 2 - station 1`. Dispersive
 //! terms are reported with the group sign in delays ([`Delay::phase_delay`] flips them) and
@@ -70,7 +70,7 @@
 //!
 //! ## Honesty
 //!
-//! Nothing is silently zero: a term that is not modelled is `None` (null in tables), a station
+//! Nothing is silently zero: a term that is not modeled is `None` (null in tables), a station
 //! without ocean-loading coefficients runs without them and is named in the [`Provenance`], a
 //! troposphere that fell back to the gridded product or to the climatology says so. Ocean-loading coefficients are the
 //! TPXO7.2 set bundled from pypride (225 stations) unless `[stations] blq` names another file.
@@ -99,7 +99,7 @@ pub use {
 
 pub use arrow_array::RecordBatch;
 pub use config::{Config, SpacecraftConfig, StationOverride};
-pub use context::{Context, ContextBuilder, EopKinds, FileUse, Provenance, station_catalogue};
+pub use context::{Context, ContextBuilder, EopKinds, FileUse, Provenance, station_catalog};
 pub use observe::{Delay, DelayModel, Doppler, LegTerms, Link, Observer, Pointing, StationTerms, Target};
 pub use plan::{ObservingPlan, plan_observation};
 pub use products::{

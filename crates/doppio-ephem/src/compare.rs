@@ -5,9 +5,9 @@ use doppio_core::{Body, Epoch, Result, Tdb, Vec3};
 
 use crate::kernels::Kernels;
 
-/// Geometric (no light time, no aberration) ICRF unit vector from the geocentre to `body` at `tdb`,
+/// Geometric (no light time, no aberration) ICRF unit vector from the geocenter to `body` at `tdb`,
 /// with the body's barycentric position taken from `body_eph` and the Earth's from `earth_eph`.
-/// Passing two different pools reproduces a mixed-ephemeris a priori (e.g. an SSB-centred
+/// Passing two different pools reproduces a mixed-ephemeris a priori (e.g. an SSB-centered
 /// spacecraft orbit built on DE405 combined with the Earth of DE421).
 pub fn geocentric_direction(body: Body, body_eph: &Kernels, earth_eph: &Kernels, tdb: Epoch<Tdb>) -> Result<Vec3> {
     let b = body_eph.state(body, Body::SSB, tdb)?.pos;

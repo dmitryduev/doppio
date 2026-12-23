@@ -8,7 +8,7 @@
 //! header (header_size bytes)
 //!   legacy:  char[2] station, NUL
 //!   v0, v1:  int32 version (0 | 1), int32 n_padding_seconds, char[2] station, NUL
-//! per scan and phase centre:
+//! per scan and phase center:
 //!   v0, v1:  char[81] scan name   (80 chars NUL padded + NUL)
 //!   all:     char[81] source name (80 chars padded with blanks, or NULs, + NUL)
 //!            int32 MJD of the UTC day the scan block starts in
@@ -17,13 +17,13 @@
 //! ```
 //!
 //! * `t`: seconds since 0h UTC of the scan's MJD (keeps growing past 86400 across midnight);
-//!   the time tag is the arrival of the wavefront at the geocentre (the correlator's phase centre).
-//! * `delay = t_station - t_geocentre` [s]: positive when the wavefront reaches the station after
-//!   the geocentre. SFXC adds the station clock model on top of it.
-//! * `u, v, w` [m] in the far field: the station-to-geocentre vector projected on east (increasing
+//!   the time tag is the arrival of the wavefront at the geocenter (the correlator's phase center).
+//! * `delay = t_station - t_geocenter` [s]: positive when the wavefront reaches the station after
+//!   the geocenter. SFXC adds the station clock model on top of it.
+//! * `u, v, w` [m] in the far field: the station-to-geocenter vector projected on east (increasing
 //!   right ascension), north and the source direction, so `w = c * delay` to the size of the
 //!   aberration (1e-4). That is what SFXC's own generator writes: Calc's `UVW/m` is its baseline
-//!   `site 1 - site 2` projected (`cuvm.f`, `csitu.f`), and the generator makes the geocentre site 1
+//!   `site 1 - site 2` projected (`cuvm.f`, `csitu.f`), and the generator makes the geocenter site 1
 //!   and the station site 2 (`generate_delay_model_calc.c`). The correlator interpolates the three
 //!   columns and writes them per station into its output; it applies no sign of its own
 //!   (`uvw_model.cc`, `correlation_core.cc`). pypride wrote the same: `c * (dtau/dRA / cos Dec,
@@ -38,7 +38,7 @@ use doppio_core::{Epoch, Error, Result, Utc};
 const NAME_LEN: usize = 80;
 const ROW_BYTES: usize = 56;
 
-/// Header flavour of a `.del` file.
+/// Header flavor of a `.del` file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DelFormat {
     /// 3-byte header, no scan names: what legacy pypride writes (`struct '<i2sx'`).
@@ -50,22 +50,22 @@ pub enum DelFormat {
     V1 { n_padding: i32 },
 }
 
-/// One scan block (one phase centre of one scan), struct-of-arrays.
+/// One scan block (one phase center of one scan), struct-of-arrays.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DelScan {
     /// Scan name (`"No0001"`); empty in [`DelFormat::Legacy`] files, which have no such field.
     pub scan: String,
-    /// Source (phase centre) name, at most 80 bytes.
+    /// Source (phase center) name, at most 80 bytes.
     pub source: String,
     /// MJD of the UTC day that `time` counts from.
     pub mjd: i32,
     /// Seconds since 0h UTC of `mjd`.
     pub time: Vec<f64>,
-    /// Components of the vector station -> geocentre [m] (see the module documentation).
+    /// Components of the vector station -> geocenter [m] (see the module documentation).
     pub u: Vec<f64>,
     pub v: Vec<f64>,
     pub w: Vec<f64>,
-    /// `t_station - t_geocentre` [s].
+    /// `t_station - t_geocenter` [s].
     pub delay: Vec<f64>,
     /// Extra phase [rad].
     pub phase: Vec<f64>,
@@ -205,7 +205,7 @@ impl DelTable {
         Ok(table)
     }
 
-    /// Serialise the table. Fails if it cannot be represented: station code not two ASCII
+    /// Serialize the table. Fails if it cannot be represented: station code not two ASCII
     /// characters, a name longer than 80 bytes, invalid rows (see [`DelScan::validate_rows`]), a scan name in a legacy
     /// table, negative padding, or a data row with `t == 0` and `delay == 0` (the reader would take
     /// it for the end of the scan: shift the scan's `mjd` back by one day or drop the row).

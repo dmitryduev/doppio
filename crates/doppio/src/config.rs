@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::legacy;
 
-/// What a run computes with: models, data choices, legacy switches. Serialised as TOML (without
+/// What a run computes with: models, data choices, legacy switches. Serialized as TOML (without
 /// `[data]`, see [`Config::recorded_toml`]) into the provenance of every product. What a table was
 /// computed for (experiment, plan, reference station, link, count) is not here: it is the
 /// `doppio.product` metadata of the table. The VEX and uplink files themselves are not recorded.
@@ -46,7 +46,7 @@ pub struct DataConfig {
     pub offline: bool,
 }
 
-/// `[ephemeris]`: ONE planetary ephemeris per run (never mix barycentres of different DE versions).
+/// `[ephemeris]`: ONE planetary ephemeris per run (never mix barycenters of different DE versions).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EphemerisConfig {
@@ -58,11 +58,11 @@ pub struct EphemerisConfig {
     /// satellite ephemerides, extra bodies. Paths as for `planets`. A file that also carries
     /// barycentric planetary segments is refused unless `allow_ssb_mixing` is set.
     pub extra: Vec<String>,
-    /// Accept SSB-centred spacecraft segments and more than one file with barycentric planets.
+    /// Accept SSB-centered spacecraft segments and more than one file with barycentric planets.
     pub allow_ssb_mixing: bool,
-    /// LEGACY `single-f64-jd`: ephemeris epoch as one f64 Julian date (40 us quantisation).
+    /// LEGACY `single-f64-jd`: ephemeris epoch as one f64 Julian date (40 us quantization).
     pub legacy_single_f64_jd: bool,
-    /// LEGACY `planet-centre-barycentre`: a planet centre without a segment is its barycentre.
+    /// LEGACY `planet-centre-barycentre`: a planet center without a segment is its barycenter.
     pub legacy_planet_center_is_barycenter: bool,
     /// LEGACY `lagrange-tables`: 9-point Lagrange on each component of tabulated orbits
     /// (`horizons` / `oem` spacecraft) instead of Hermite interpolation.
@@ -107,7 +107,7 @@ pub struct SpacecraftConfig {
     /// Orbit source 2: an ESA SPICE Service mission (`mex`, `vex`, `juice`, `mpo`, `tgo`,
     /// `rosetta`): the orbit SPKs covering the time span are selected and fetched.
     pub mission: Option<String>,
-    /// Orbit source 3: a JPL Horizons vector table (CSV, TDB, ICRF, geometric, about a body centre).
+    /// Orbit source 3: a JPL Horizons vector table (CSV, TDB, ICRF, geometric, about a body center).
     pub horizons: Option<String>,
     /// Orbit source 4: a CCSDS OEM file (KVN).
     pub oem: Option<String>,
@@ -223,27 +223,27 @@ impl EopConfig {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum StationCatalogue {
-    /// The embedded catalogue of doppio-station (ITRF2020-u2024, RFC and legacy fallbacks). Where
-    /// the data store has the SCHED locations catalogue (it is fetched, not shipped), that one
+pub enum StationCatalogKind {
+    /// The embedded catalog of doppio-station (ITRF2020-u2024, RFC and legacy fallbacks). Where
+    /// the data store has the SCHED locations catalog (it is fetched, not shipped), that one
     /// supplies positions missing from all three tiers, ahead of VEX coordinates. It also
     /// replaces the map position of Dwingeloo in the legacy rows.
     #[default]
     Builtin,
-    /// Coordinates from the SCHED locations catalogue for matching station names (the entry
-    /// valid at the epoch), for a like-for-like run against software that reads that catalogue;
-    /// antenna parameters stay those of the builtin catalogue. The file must be in the store.
+    /// Coordinates from the SCHED locations catalog for matching station names (the entry
+    /// valid at the epoch), for a like-for-like run against software that reads that catalog;
+    /// antenna parameters stay those of the builtin catalog. The file must be in the store.
     Sched,
     /// Coordinates from the pypride `glo.sit` / `glo.vel` (bundled) wherever they have the
-    /// station; antenna parameters stay those of the builtin catalogue.
+    /// station; antenna parameters stay those of the builtin catalog.
     LegacyGlo,
 }
 
-/// `[[stations.override]]`: coordinates that replace the catalogue's for one station.
+/// `[[stations.override]]`: coordinates that replace the catalog's for one station.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StationOverride {
-    /// Catalogue name, alias or code. An unknown name adds a new station (no antenna terms).
+    /// Catalog name, alias or code. An unknown name adds a new station (no antenna terms).
     pub name: String,
     /// ITRS position [m] at `epoch`.
     pub position: [f64; 3],
@@ -255,16 +255,24 @@ pub struct StationOverride {
     pub epoch: String,
 }
 
+/// A recorded key with the other spelling a file may use for it (the serde aliases of this file).
+fn spellings(key: &str) -> [&str; 2] {
+    [key, if key == "catalogue" { "catalog" } else { key }]
+}
+
 fn j2000_date() -> String {
     "2000-01-01".into()
 }
 
-/// `[stations]`: catalogue, coordinate overrides and site displacements.
+/// `[stations]`: catalog, coordinate overrides and site displacements.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StationsConfig {
-    pub catalogue: StationCatalogue,
-    /// LEGACY `site-epoch-2000` (with `catalogue = "legacy-glo"`): every `glo.sit` row at 2000.0.
+    /// Which station catalog: `catalog` or `catalogue` in a file. It is recorded as `catalogue`,
+    /// as up to 0.4.0, so that the hash of a configuration is the one earlier products carry.
+    #[serde(rename = "catalogue", alias = "catalog")]
+    pub catalog: StationCatalogKind,
+    /// LEGACY `site-epoch-2000` (with `catalog = "legacy-glo"`): every `glo.sit` row at 2000.0.
     pub legacy_site_epoch_2000: bool,
     /// Solid Earth tides (IERS 2010).
     pub solid_tide: bool,
@@ -284,22 +292,22 @@ pub struct StationsConfig {
     pub legacy_frozen_tide_rate: bool,
     /// LEGACY `thermal-sign`: thermal deformation with the opposite sign.
     pub legacy_thermal_sign: bool,
-    /// SPK kernels with ground stations (centre 399; frame ITRF93, or its alias EARTH_FIXED): the
+    /// SPK kernels with ground stations (center 399; frame ITRF93, or its alias EARTH_FIXED): the
     /// DSN and ESTRACK station kernels. `earthstns` is NAIF's generic DSN kernel, fetched into
     /// `kernels/`; anything else is a path (absolute, or relative to the data store). A later file
-    /// takes precedence. A kernel adds the stations the catalogue lacks and leaves the others as
-    /// the catalogue has them. (These options are recorded only when set: a configuration
+    /// takes precedence. A kernel adds the stations the catalog lacks and leaves the others as
+    /// the catalog has them. (These options are recorded only when set: a configuration
     /// without them keeps the SHA-256 it had before they existed.)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kernels: Vec<String>,
-    /// Stations whose catalogue coordinates the kernels replace (catalogue name, alias or code).
+    /// Stations whose catalog coordinates the kernels replace (catalog name, alias or code).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub prefer_kernel: Vec<String>,
     /// Acknowledge that the supplied frame kernels bind EARTH_FIXED to ITRF93.
     /// Without this, reject that ambiguous alias. No frame kernel is loaded here.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub earth_fixed_is_itrf93: bool,
-    /// Extra names: alias -> catalogue name (e.g. a VEX `site_name` the catalogue does not know).
+    /// Extra names: alias -> catalog name (e.g. a VEX `site_name` the catalog does not know).
     pub aliases: BTreeMap<String, String>,
     /// Coordinate overrides.
     #[serde(rename = "override")]
@@ -309,7 +317,7 @@ pub struct StationsConfig {
 impl Default for StationsConfig {
     fn default() -> Self {
         StationsConfig {
-            catalogue: StationCatalogue::Builtin,
+            catalog: StationCatalogKind::Builtin,
             legacy_site_epoch_2000: false,
             solid_tide: true,
             pole_tide: true,
@@ -442,7 +450,7 @@ impl MediaConfig {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StationClock {
-    /// Station clocks realise TT (masers steered to UTC).
+    /// Station clocks realize TT (masers steered to UTC).
     #[default]
     Tt,
     /// Ideal proper-time clocks in the geopotential with J2.
@@ -468,9 +476,9 @@ pub struct ModelConfig {
     pub gamma: f64,
     /// Convergence threshold of the light-time iteration [s].
     pub light_time_tol: f64,
-    /// NAIF ids of the gravitating bodies (potential at the geocentre, Shapiro terms, proper time).
+    /// NAIF ids of the gravitating bodies (potential at the geocenter, Shapiro terms, proper time).
     pub bodies: Vec<i32>,
-    /// What the station frequency standards realise (Doppler only).
+    /// What the station frequency standards realize (Doppler only).
     pub clock: StationClock,
     /// Which far-field delay is the geometric term of natural sources.
     pub far_field: FarField,
@@ -537,7 +545,7 @@ pub struct LegacyConfig {
     /// Defect ids in force, in the order they were applied (of mutually exclusive ids the last one
     /// wins). Applied to the other sections when the configuration is loaded
     /// ([`Config::from_toml`]) or through [`Config::enable_legacy`], and nowhere else: a switch
-    /// changed afterwards against its id is refused by [`Config::validate`].
+    /// changed afterward against its id is refused by [`Config::validate`].
     pub enable: Vec<String>,
     /// LEGACY `dec-sign`: VEX source declinations in (-1 deg, 0) lose their sign.
     pub dec_sign: bool,
@@ -580,7 +588,7 @@ impl Config {
     pub fn enable_legacy(&mut self, id: &str) -> Result<()> {
         let d = legacy::defect(id)?;
         (d.apply)(self);
-        self.legacy.enable.retain(|e| e != d.id);
+        self.legacy.enable.retain(|e| e != d.id && e != id);
         self.legacy.enable.push(d.id.to_string());
         Ok(())
     }
@@ -592,7 +600,9 @@ impl Config {
         let bad = |e: toml::de::Error| Error::parse("configuration (TOML)", e.to_string());
         let file: toml::Table = toml::from_str(text).map_err(bad)?;
         let config: Config = toml::from_str(text).map_err(bad)?;
-        config.apply_legacy(|section, key| file.get(section).is_some_and(|s| s.get(key).is_some()))
+        config.apply_legacy(|section, key| {
+            file.get(section).is_some_and(|s| spellings(key).iter().any(|k| s.get(k).is_some()))
+        })
     }
 
     /// [`Config::from_toml`] for the same structure as JSON (how a Python mapping arrives).
@@ -600,7 +610,9 @@ impl Config {
         let bad = |e: serde_json::Error| Error::parse("configuration", e.to_string());
         let given: serde_json::Value = serde_json::from_str(text).map_err(bad)?;
         let config: Config = serde_json::from_str(text).map_err(bad)?;
-        config.apply_legacy(|section, key| given.get(section).is_some_and(|s| s.get(key).is_some()))
+        config.apply_legacy(|section, key| {
+            given.get(section).is_some_and(|s| spellings(key).iter().any(|k| s.get(k).is_some()))
+        })
     }
 
     /// Apply `legacy.enable` to a freshly parsed configuration and validate. `explicit(section,
@@ -691,8 +703,8 @@ impl Config {
         if self.model.bodies.is_empty() || self.model.light_time_tol.is_nan() || self.model.light_time_tol <= 0.0 {
             return bad("[model]: bodies must not be empty and light_time_tol must be positive".into());
         }
-        if self.stations.legacy_site_epoch_2000 && self.stations.catalogue != StationCatalogue::LegacyGlo {
-            return bad("[stations]: legacy_site_epoch_2000 needs catalogue = \"legacy-glo\"".into());
+        if self.stations.legacy_site_epoch_2000 && self.stations.catalog != StationCatalogKind::LegacyGlo {
+            return bad("[stations]: legacy_site_epoch_2000 needs catalog = \"legacy-glo\"".into());
         }
         if self.stations.kernels.is_empty() && !self.stations.prefer_kernel.is_empty() {
             return bad(
@@ -749,7 +761,7 @@ mod tests {
         let example_text = include_str!("../config.example.toml");
         for line in Config::default().to_toml().lines().filter(|l| l.contains(" = ")) {
             let key = line.split(" = ").next().unwrap();
-            assert!(example_text.contains(key), "example lacks `{key}`");
+            assert!(spellings(key).iter().any(|k| example_text.contains(k)), "example lacks `{key}`");
         }
         let mut c = Config::legacy();
         c.spacecraft.push(SpacecraftConfig { name: "mex".into(), mission: Some("mex".into()), ..Default::default() });
@@ -828,6 +840,30 @@ mod tests {
             ("de421", "ephemeris-de421")
         );
         assert_eq!(Config::from_toml(&c.to_toml()).unwrap(), c);
+    }
+
+    /// `[stations] catalog` and `catalogue` are one key. The record keeps the spelling of 0.4.0, and
+    /// with it the hash that products of 0.4.0 carry for the same configuration.
+    #[test]
+    fn catalog_in_either_spelling() {
+        let load = |key: &str| Config::from_toml(&format!("[stations]\n{key} = \"sched\""));
+        let (new, old) = (load("catalog").unwrap(), load("catalogue").unwrap());
+        assert_eq!((new.stations.catalog, &new), (StationCatalogKind::Sched, &old));
+        assert!(new.to_toml().contains("\ncatalogue = \"sched\"\n") && !new.to_toml().contains("catalog = "));
+        assert!(Config::from_toml("[stations]\ncatalog = \"sched\"\ncatalogue = \"sched\"").is_err());
+        let json = Config::from_json(r#"{"stations": {"catalog": "legacy-glo"}}"#).unwrap();
+        assert_eq!(json.stations.catalog, StationCatalogKind::LegacyGlo);
+        // beside the legacy id that sets it, the key is refused under either name
+        for key in ["catalog", "catalogue"] {
+            let text = format!("[stations]\n{key} = \"builtin\"\n[legacy]\nenable = [\"site-epoch-2000\"]");
+            let Err(Error::Parse { detail, .. }) = Config::from_toml(&text) else { panic!("{key} beside the id") };
+            assert!(detail.contains("site-epoch-2000"), "{detail}");
+        }
+        assert_eq!(
+            Config::default().sha256(),
+            "7038d5de6b3197a9b04c73187a6b6fb0291564b564d8aad117ab9069d86c1d1d",
+            "the default configuration no longer has the hash of 0.4.0"
+        );
     }
 
     /// Regression: the hash depended on the store path and on `offline`.

@@ -4,7 +4,7 @@
     .venv/bin/python -I tools/oracle/media_refraction.py
 
 * A, B from erfa.refco (pyerfa) at a radio wavelength (8.4 GHz = 35 690 um) for random meteorology.
-  erfa.refco takes the relative humidity; the fixture also carries the corresponding water-vapour
+  erfa.refco takes the relative humidity; the fixture also carries the corresponding water-vapor
   pressure (the saturation formula of the same routine, re-typed here) because the Rust API takes it.
 * The exact bending for those A, B: the root Z_obs of  Z_obs + A tan Z_obs + B tan^3 Z_obs = Z_vacuum
   found with scipy.optimize.brentq (the Rust code takes one Newton step instead).

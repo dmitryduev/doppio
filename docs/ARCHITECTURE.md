@@ -17,10 +17,10 @@ One workspace (`Cargo.toml`, Rust 1.92, edition 2024), fourteen crates under `cr
 | `doppio-core` | constants, `Vec3`/`Mat3`, the typed two-part `Epoch<S>`, the leap-second table, `Body`, `Ramp`, the cross-crate traits (`Ephemeris`, `EarthOrientation`, `GroundSite`, `Worldline`), `Error` | - | thiserror |
 | `doppio-earth` | EOP series (C04, finals2000A) and their interpolation, zonal tides, sub-daily EOP and libration, IAU 2006/2000A, the ITRS to GCRS rotation and its exact rate | core | sofars |
 | `doppio-ephem` | DAF/SPK reader (types 1, 2, 3, 8, 9, 12, 13, 18, 19, 21), kernel pool, GMs, time ephemeris, tabulated and Kepler orbits | core | sofars |
-| `doppio-station` | station and source catalogues (ITRF2020, ICRF3 and fallbacks), solid tide, pole tide, ocean loading, antenna models (axis offset, thermal and gravitational deformation), geodesy, az/el | core | - |
+| `doppio-station` | station and source catalogs (ITRF2020, ICRF3 and fallbacks), solid tide, pole tide, ocean loading, antenna models (axis offset, thermal and gravitational deformation), geodesy, az/el | core | - |
 | `doppio-media` | troposphere (VMF3 site-wise and gridded, VMF1, GPT3 and older mapping functions), ionosphere (IONEX maps), solar plasma, refraction | core | flate2, newtua-lzw-z |
 | `doppio-io` | two-bit VDIF and Mark 5B, VEX recording layouts, SFXC `.cor` and `.del` tables, FITS-IDI correlator output, uplink ramp tables, DSN ODF, ESA level-2 Doppler, PRIDE Fdets | core | - |
-| `doppio-data` | the data store: download, manifest with SHA-256, resource registry (EOP, kernels, ESA orbit kernels, IONEX, VMF, catalogues), packs | core | ureq, sha2, serde |
+| `doppio-data` | the data store: download, manifest with SHA-256, resource registry (EOP, kernels, ESA orbit kernels, IONEX, VMF, catalogs), packs | core | ureq, sha2, serde |
 | `doppio-model` | light-time solver, far-field (consensus) and near-field delay, Doppler, station clocks, pointing, uvw | core | - |
 | `doppio-fringe` | FX correlation and narrow-band tracking, fringe fitting of correlated spectra (lag transform, peak, SNR), outlier flagging, phase connection (wrapped Kalman filter), the phase-referenced astrometric solve (dirty image, ambiguities, least squares, Gaussian fit); frifit's defects as switches; feature `gpu`: the dirty image on the GPU | core | rustfft, wgpu and cudarc (both optional backends) |
 | `doppio-validate` | readers of netCDF-3, vgosDB and NGS files, a least-squares fit, the Calc "stage A" check; under `examples/`, the verification experiments | core (the examples: the pipeline) | - |
@@ -64,7 +64,7 @@ The path of `doppio delay`, `doppio sfxc` and of the experiment calls of the Pyt
    `[[spacecraft]]` tables: an ESA mission name, SPK files, a Horizons table or a CCSDS OEM file.
 3. **Load.** `Context::new(config, t0, t1)` resolves what the span needs through `doppio_data::Store`
    (`$DOPPIO_DATA`, else `~/.doppio`): leap seconds first, then planetary and spacecraft kernels, EOP, the
-   station and source catalogues with ocean-loading coefficients, and troposphere and ionosphere tables per
+   station and source catalogs with ocean-loading coefficients, and troposphere and ionosphere tables per
    day. A missing file is an error that names the file, the store and the URL; with `DOPPIO_OFFLINE=1`
    nothing is fetched. `Context::builder` takes any provider from the caller instead (this is how the
    offline tests run on an analytic solar system). Building an observer for a station missing from the
@@ -73,7 +73,7 @@ The path of `doppio delay`, `doppio sfxc` and of the experiment calls of the Pyt
    VEX sources are near-field targets (`("M36*", "mex")` or `("@target", "mex")` for all sources
    marked `source_type = target`). Every other source is a far-field source at its VEX coordinates.
 5. **Compute.** `doppio::delays`, `doppler`, `pointings`, `uvw` (and `delays_against`, `uvw_against` for a
-   reference station other than the geocentre) evaluate the observation-level call for every row of
+   reference station other than the geocenter) evaluate the observation-level call for every row of
    scans x stations x epochs in parallel (rayon) and return one Arrow `RecordBatch`: `mjd` (Int32), `sec`
    (Float64), scan, station, source, then one nullable Float64 column per contribution.
 6. **Write.** `doppio::write_parquet` stores the table with its `Provenance` in the file metadata (the
@@ -81,19 +81,19 @@ The path of `doppio delay`, `doppio sfxc` and of the experiment calls of the Pyt
    of EOP rows used, the stations that ran without a model). What the table was computed for (product, experiment,
    plan, link, count) is its own schema metadata `doppio.product`. `doppio::write_del` writes one SFXC delay table
    per station; its delay column leaves the dispersive terms out unless `Dispersive::Group` or `Phase` asks for them,
-   its u, v, w run from the station to the geocentre as SFXC's generator has them (minus the table's), and
+   its u, v, w run from the station to the geocenter as SFXC's generator has them (minus the table's), and
    `doppio::del_doppler_phase` fills the phase column of the spacecraft scans on request.
 
-The observation level is usable on its own: `Context::observer` / `Context::geocentre`, `Context::target`
+The observation level is usable on its own: `Context::observer` / `Context::geocenter`, `Context::target`
 (a spacecraft of the configuration, a solar-system body, then a radio source) and `Context::delay`,
 `Context::doppler`, `Context::pointing`, `Context::uvw`. Each returns a struct with every contribution
-separate (`Delay`, `StationTerms`, `Doppler`, `LegTerms`, `Pointing`). A term that is not modelled is
+separate (`Delay`, `StationTerms`, `Doppler`, `LegTerms`, `Pointing`). A term that is not modeled is
 `None` (null in a table), never zero.
 
 What `Context::delay` does for one row:
 
 * the reference epoch is the UTC at which the wavefront reaches station 1, converted to TT and TDB;
-* each station becomes a `Site` (catalogue position and velocity, solid tide, pole tide, ocean loading) and,
+* each station becomes a `Site` (catalog position and velocity, solid tide, pole tide, ocean loading) and,
   through the Earth orientation, a GCRS state;
 * a natural source goes through the far-field model (IERS consensus formula plus three higher-order terms;
   `far_field = "consensus"` gives the bare formula), a target with a worldline through the light-time
@@ -114,7 +114,7 @@ and solves light-time equations in the BCRS with the gravitational delay *inside
 near-field delay is the difference of two down-leg solutions sharing one emission event, evaluated
 differentially so that f64 round-off stays at the femtosecond level; the far-field delay is the IERS
 consensus model. Doppler is the exact time derivative of the light-time equation (instantaneous) or its
-quadrature over the count interval (what a closed-loop receiver measures). Station clocks realise TT.
+quadrature over the count interval (what a closed-loop receiver measures). Station clocks realize TT.
 Media, antenna and clock terms are separate, individually reportable contributions added by the pipeline.
 
 ## Time scales and the epoch type
@@ -131,7 +131,7 @@ Media, antenna and clock terms are separate, individually reportable contributio
   store before anything else is loaded.
 * Conversions: `Utc -> Tai -> Tt` by the table and the constant 32.184 s; `Tt -> Tdb` by the `Ephemeris`
   trait (`tdb_minus_tt`: the time-ephemeris segment of the kernel if one is loaded, else the Fairhead and
-  Bretagnon series); `Utc -> Ut1` by the EOP series. Station clocks realise TT.
+  Bretagnon series); `Utc -> Ut1` by the EOP series. Station clocks realize TT.
 * Tables store an epoch as `mjd` and `sec`. `Epoch::parse` accepts ISO strings and VEX epochs
   (`2013y363d07h09m00s`).
 * Delays and light times are plain `f64` seconds formed from *differences of light times*, never from
@@ -140,11 +140,11 @@ Media, antenna and clock terms are separate, individually reportable contributio
 
 ## Conventions (binding)
 
-* **Units**: SI only: metres, seconds, radians, hertz. Convert at the parser, never later.
-* **Frames**: BCRS (ICRF axes, origin at the solar-system barycentre, TDB-compatible) for everything
+* **Units**: SI only: meters, seconds, radians, hertz. Convert at the parser, never later.
+* **Frames**: BCRS (ICRF axes, origin at the solar-system barycenter, TDB-compatible) for everything
   barycentric; GCRS and ITRS station coordinates are TT-compatible (ITRF scale). One planetary ephemeris
-  per run: barycentres of different DE versions are about 100 km apart and must never be mixed.
-* **Signs**: delay `tau = t2 - t1` (arrival at station 2 minus arrival at station 1); with the geocentre as
+  per run: barycenters of different DE versions are about 100 km apart and must never be mixed.
+* **Signs**: delay `tau = t2 - t1` (arrival at station 2 minus arrival at station 1); with the geocenter as
   station 1 this is the convention of SFXC. Per-station terms are arrival-time increments; a baseline term
   is station 2 minus station 1. Dispersive terms carry the group sign in a delay and the phase sign in
   Doppler.
@@ -207,7 +207,7 @@ every file that entered it.
 
 ```
 crates/                 the fourteen crates
-crates/*/data           bundled catalogues and tables (see REFERENCES.md)
+crates/*/data           bundled catalogs and tables (see REFERENCES.md)
 crates/*/tests/data     real-data samples used by the tests
 crates/*/tests/fixtures oracle output (JSON)
 docs/                   this file, CLI.md, PYTHON.md, VERIFICATION.md, verification/

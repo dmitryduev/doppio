@@ -28,7 +28,7 @@ $ doppio --config juice.toml plan juice --network EVN --from 2027-03-22T18:04 --
  "scans":110,"baseline_hours":615.5210027100271,"weakest":{"stations":["Mh","D0"],"snr":94.57342826255869,
  "estimated":false},"carrier_documented":false}
 $ doppio --config juice.toml plan juice --network NOPE --from 2027-03-22T18:04 --to 2027-03-22T22:09 --json -q; echo "exit $?"
-error: missing antennas of the network "NOPE": the planner station catalogue has no such network
+error: missing antennas of the network "NOPE": the planner station catalog has no such network
 exit 3
 ```
 
@@ -69,8 +69,8 @@ Python and in the two files.
 | `--duration` | `duration_h` | hours, an upper limit |
 | `--calibrator`, `--doppler-only` | `calibrator`, `doppler_only` | name; true / false |
 
-An absent key is the planner's default; a misspelt key is an error. What comes back is SI
-(radians, seconds, metres, hertz) and Jy.
+An absent key is the planner's default; a misspelled key is an error. What comes back is SI
+(radians, seconds, meters, hertz) and Jy.
 
 ## The loop
 
@@ -93,7 +93,7 @@ each time the target has moved half the search radius, and for every calibrator 
 closest approach, refined minute by minute where an hour is too coarse.
 
 ```
-(a) JUICE from the geocentre, 2027-02-15T00:00:00 .. 2027-03-28T23:00:00, orbit from horizons:-28
+(a) JUICE from the geocenter, 2027-02-15T00:00:00 .. 2027-03-28T23:00:00, orbit from horizons:-28
     note: EOP predictions without dX, dY: celestial pole offsets taken as zero (< 0.3 mas)
     note: Earth orientation: 46 of the daily values used are IERS predictions
     note: planning context: troposphere from the GPT3 climatology, no ionosphere
@@ -201,8 +201,8 @@ network has the calibrator in beam.
      2027-03-11 19:28 UTC with 3 to 8 of 8 antennas up, 4.7 h on the target, beam 0.80 mas (baselines reach 0.27
      as far north-south as east-west), Sun 163 deg away; rule-of-thumb position error 1 uas. Gives up: 58
      antenna-hours where proposal e has 6 antenna-hours; 162 baseline-hours where proposal c has 1264
-     baseline-hours. Mind: TEMPLATE frequency set-up (8 x 16 MHz at 8425.000 MHz): the stations' real set-up is
-     yours to give; no downlink carrier on record for JUICE: planned at the band centre; EOP predictions without
+     baseline-hours. Mind: TEMPLATE frequency setup (8 x 16 MHz at 8425.000 MHz): the stations' real setup is
+     yours to give; no downlink carrier on record for JUICE: planned at the band center; EOP predictions without
      dX, dY: celestial pole offsets taken as zero (< 0.3 mas); Earth orientation: 6 of the daily values used are
      IERS predictions.
 
@@ -260,7 +260,7 @@ Proposal b in the file, as the terminal reads it (keys reordered here, some left
 
 The request is exactly what was planned, plus the name of the calibrator the planner ranked first
 (so that an edit elsewhere keeps it; the test suite checks that naming it changes nothing). The
-claims are the figures of that plan; the first thirteen are spelt as crema spells the numbers it
+claims are the figures of that plan; the first thirteen are spelled as crema spells the numbers it
 recomputes and checks (`numbers` in `crates/doppio-tui/src/explore/plan.rs`, as it stood when
 this was written). The command line
 of the first section is this request: its baseline-hours, scans and SNR are the claims to the
@@ -315,8 +315,8 @@ waiting for juice/plans.decision.json ...
     2027-03-22 18:04-22:09 UTC, EVN (20 antennas), as decided, J1207-0106
     4.1 h, 20 antennas, J1207-0106 at 0.26 deg, SNR 95 on Mh-D0, beam 0.72 mas, 2 uas (rule of thumb)
     VEX: juice/plans.b.vex  (110 scans; near field 'JUIC*=juice')
-    mind: TEMPLATE frequency set-up (8 x 16 MHz at 8425.000 MHz): the stations' real set-up is yours to give
-    mind: no downlink carrier on record for JUICE: planned at the band centre
+    mind: TEMPLATE frequency setup (8 x 16 MHz at 8425.000 MHz): the stations' real setup is yours to give
+    mind: no downlink carrier on record for JUICE: planned at the band center
     mind: EOP predictions without dX, dY: celestial pole offsets taken as zero (< 0.3 mas)
     mind: Earth orientation: 5 of the daily values used are IERS predictions
     the plan is the one proposed: every figure claimed is reproduced
@@ -330,17 +330,17 @@ request as decided, says what changed and what it costs in the same figures, and
 only what followed from the old request (the calibrator ranking; for another array, the
 placement of the window). The second run of this guide, Mars Express in December 2013, shows it.
 The scientist took proposal e (25 December, J1232-0224) and moved it four days, to the night of
-the Phobos fly-by, leaving the calibrator as proposed:
+the Phobos flyby, leaving the calibrator as proposed:
 
 ```
 $ examples/agent_plan.py --act mex/plans.json
 (e) decision of 2026-11-24T08:40:00: proposal e (2013-12-25 01:30-05:30 UTC, the whole EVN (20 antennas), densest hours, J1232-0224), edited
-    note: the night of the Phobos fly-by
+    note: the night of the Phobos flyby
     2013-12-29 01:10-05:10 UTC, EVN (20 antennas), as decided, J1232-0224
     4.0 h, 20 antennas, J1232-0224 at 2.20 deg, SNR 119 on Mh-D0, beam 0.72 mas, 16 uas (rule of thumb)
     VEX: mex/plans.e.vex  (108 scans; near field 'MEX*=mex')
-    mind: TEMPLATE frequency set-up (8 x 16 MHz at 8420.432 MHz): the stations' real set-up is yours to give
-    mind: calibrator J1232-0224 on thin evidence: only 0.33 of its flux is unresolved on long baselines (catalogue flux densities are medians, not today's)
+    mind: TEMPLATE frequency setup (8 x 16 MHz at 8420.432 MHz): the stations' real setup is yours to give
+    mind: calibrator J1232-0224 on thin evidence: only 0.33 of its flux is unresolved on long baselines (catalog flux densities are medians, not today's)
     changed against proposal e: from, to
       calibrator: 0.40 mm at 1.13 deg and SNR 119 -> 0.77 mm at 2.20 deg and SNR 119
       coverage: 637 baseline-hours -> 632 baseline-hours
@@ -383,7 +383,7 @@ $ examples/agent_plan.py mex --from 2013-12-20 --days 11 --out mex/plans.json
 Geometry alone prefers the night of 29/30 December and the evening of the 30th, when J1243-0218
 (0.078 Jy) is 0.54 to 0.05 deg from the spacecraft, and for the calibrator of the real experiment
 its closest approach on 25 December (1.13 deg), which is proposal e. The date of the real
-experiment was set by the fly-by, which the search was not told. The range stops on 30 December
+experiment was set by the flyby, which the search was not told. The range stops on 30 December
 because a range that touches the 31st asks for the orbit kernel of January, which is not in the
 store; J1243-0218 is still approaching there, and the output says so. Restricted to the two days
 of the experiment
@@ -400,12 +400,12 @@ words, with the proposal it belongs to, and not to settle it.
 
 | what | where doppio says it | what the agent does |
 |---|---|---|
-| The frequency set-up is a TEMPLATE | always: `setup`, and the header of the VEX file (eight 16 MHz channels, RCP, 2-bit, placeholders for LO, IF, BBC) | never calls the VEX file a schedule to observe with; asks for the mode the stations will record |
-| No downlink carrier on record | `setup.carrier_documented` is false; note "no downlink carrier on record ... planned for the centre of the deep-space allocation" | asks for the carrier; says the plan stands at the band centre |
+| The frequency setup is a TEMPLATE | always: `setup`, and the header of the VEX file (eight 16 MHz channels, RCP, 2-bit, placeholders for LO, IF, BBC) | never calls the VEX file a schedule to observe with; asks for the mode the stations will record |
+| No downlink carrier on record | `setup.carrier_documented` is false; note "no downlink carrier on record ... planned for the center of the deep-space allocation" | asks for the carrier; says the plan stands at the band center |
 | SEFD estimated from the dish | `stations[].sefd_estimated`, `snr.*.estimated`; note "SEFD estimated from the dish diameter (50 K, 50 % efficiency)" | names the stations; does not use an SNR that rests on them as evidence that a calibrator is detected |
 | Target too close to the Earth | note starting `TOO CLOSE FOR THIS PLAN` (the stations do not share the geocentric direction: the Moon, Earth orbiters) | does not propose the plan (the example rejects it); says that visibility holds and pointings and calibrator choices do not |
 | Earth orientation is a stand-in | notes starting `PLANNING GRADE`, or "... of the daily values used are IERS predictions" | says the plan is fit for visibility and pointing, not for correlation |
-| Calibrator on thin evidence | `calibrators[].detectable` false or `snr.weakest.snr` near 7; `icrf3` false; `flux_unresolved` well below `flux_total`; `nobs` of the cone search small; `in_beam` | says which of these holds; keeps the second-ranked calibrator in view (the plan lists them all); remembers that catalogue flux densities are medians |
+| Calibrator on thin evidence | `calibrators[].detectable` false or `snr.weakest.snr` near 7; `icrf3` false; `flux_unresolved` well below `flux_total`; `nobs` of the cone search small; `in_beam` | says which of these holds; keeps the second-ranked calibrator in view (the plan lists them all); remembers that catalog flux densities are medians |
 | Scans lost, target drifting | notes "... scans dropped", "the target moves ... shorten the cycle" | passes them on with the proposal |
 | What doppio does not know | station availability and network policy; the SNR of the spacecraft signal (the rule-of-thumb precision is the calibrator's alone); the weather | says so; does not rank on them |
 
@@ -429,7 +429,7 @@ doppio.complete_request(request), doppio.write_proposals(path, {...}),
 doppio.read_decision(doppio.decision_path(path)). Requests use the keys spacecraft, stations,
 network, from, to, band, min_elevation_deg, min_sun_deg, max_separation_deg, min_flux_jy,
 cycle_s, min_stations, duration_h, calibrator, slew_s, doppler_only. Results are SI (radians,
-seconds, metres, hertz) and Jy. examples/agent_plan.py does the whole search; read it, run it,
+seconds, meters, hertz) and Jy. examples/agent_plan.py does the whole search; read it, run it,
 or do the same by hand.
 
 Method.
@@ -455,13 +455,13 @@ Method.
 Rules.
 - Every number you state comes from a doppio result of this session. No number from memory, no
   rounding into a nicer one, no score of your own.
-- Read `notes` of every plan and pass on what matters: TEMPLATE frequency set-up (always), no
+- Read `notes` of every plan and pass on what matters: TEMPLATE frequency setup (always), no
   carrier on record, SEFDs estimated from dish diameters, TOO CLOSE FOR THIS PLAN, PLANNING
   GRADE, Earth-orientation predictions, scans dropped. Never propose a plan that says TOO CLOSE.
 - Say what a calibrator choice rests on: its SNR on the weakest baseline against the limit of
-  7, whether its position is ICRF3, how much of its flux is unresolved. Catalogue flux densities
+  7, whether its position is ICRF3, how much of its flux is unresolved. Catalog flux densities
   are medians.
-- Do not decide for the scientist: the frequency set-up, the carrier, which stations are
+- Do not decide for the scientist: the frequency setup, the carrier, which stations are
   available, the date, the calibrator. Propose, with reasons.
 - A VEX file from the planner is a plan, not a schedule to observe with. Say so each time you
   hand one over.

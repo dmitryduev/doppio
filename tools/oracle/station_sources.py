@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Oracle for the doppio-station source catalogue: an independent reading of the raw ICRF3 S/X
+"""Oracle for the doppio-station source catalog: an independent reading of the raw ICRF3 S/X
 file with astropy (Angle parsing, sexagesimal -> radians), and the galactic-aberration proper
-motion in its classical component form (mu_alpha*, mu_delta) with the Galactic centre direction
+motion in its classical component form (mu_alpha*, mu_delta) with the Galactic center direction
 taken from astropy's Galactic -> ICRS transformation.
 
 Output: crates/doppio-station/tests/fixtures/sources.json

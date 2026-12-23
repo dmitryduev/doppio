@@ -41,7 +41,7 @@ pub struct HorizonsBody {
 }
 
 /// The spacecraft of a major-body list: the rows with a negative id, minus the fictitious
-/// impactors of planetary-defence exercises (`(simulation)`). Columns are located from the dashed
+/// impactors of planetary-defense exercises (`(simulation)`). Columns are located from the dashed
 /// ruler under the table header; names longer than the 35-character column come truncated.
 pub fn parse_spacecraft(text: &str) -> Result<Vec<HorizonsBody>> {
     let bad = |d: &str| Error::parse("Horizons major-body list", d);
@@ -92,8 +92,8 @@ fn epoch((day, min): (i32, u32)) -> Epoch<Tdb> {
 ///
 /// Whole-minute steps on purpose: the reader takes the epochs from the calendar column, which is
 /// exact only for round seconds, and a table on a regular grid keeps the velocity of the Hermite
-/// interpolant (the derivative of the position polynomial) free of node jitter. The centre is the
-/// geocentre: the table then carries Horizons' own Earth-to-spacecraft vector, so what a ground
+/// interpolant (the derivative of the position polynomial) free of node jitter. The center is the
+/// geocenter: the table then carries Horizons' own Earth-to-spacecraft vector, so what a ground
 /// station sees does not depend on which planetary ephemeris the run loads (the price is 16
 /// digits on a geocentric distance: 0.1 mm at 5 au).
 pub fn vectors(id: i32, start: Epoch<Tdb>, stop: Epoch<Tdb>, step_min: u32) -> Resource {

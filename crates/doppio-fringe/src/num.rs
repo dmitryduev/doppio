@@ -118,7 +118,7 @@ pub fn cheb_row(x: f64, deg: usize, row: &mut [f64]) {
 }
 
 /// Clenshaw evaluation of a Chebyshev series (`chebval`, numpy's recurrence and rounding; not
-/// `doppio_core::interp::chebyshev`, which sums forwards: the cross-validation of `connect` picks a
+/// `doppio_core::interp::chebyshev`, which sums forward: the cross-validation of `connect` picks a
 /// degree by comparing sums of these values, as frifit's did).
 pub fn chebval(x: f64, c: &[f64]) -> f64 {
     match c.len() {

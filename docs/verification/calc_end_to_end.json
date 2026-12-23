@@ -17,7 +17,7 @@
           "rms": 1.78928,
           "sd": 0.380885
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000511743,
           "mean": -0.000140407,
           "n": 19,
@@ -40,7 +40,7 @@
           "rms": 0.0177799,
           "sd": 0.00392702
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000541234,
           "mean": -0.000143514,
           "n": 19,
@@ -63,7 +63,7 @@
           "rms": 0.000248276,
           "sd": 0.000246094
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000539499,
           "mean": -0.000141269,
           "n": 19,
@@ -86,7 +86,7 @@
           "rms": 17894.0,
           "sd": 3807.73
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.327635,
           "mean": 0.029921,
           "n": 19,
@@ -109,7 +109,7 @@
           "rms": 178.94,
           "sd": 38.0775
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00301148,
           "mean": 0.000158336,
           "n": 19,
@@ -1150,7 +1150,7 @@
           "rms": 0.870012,
           "sd": 0.410862
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000324393,
           "mean": -0.000118666,
           "n": 31,
@@ -1173,7 +1173,7 @@
           "rms": 0.0088269,
           "sd": 0.0041577
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000300107,
           "mean": -0.000118882,
           "n": 31,
@@ -1196,7 +1196,7 @@
           "rms": 0.000226642,
           "sd": 0.000116213
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000300107,
           "mean": -0.000118639,
           "n": 31,
@@ -1219,7 +1219,7 @@
           "rms": 8698.84,
           "sd": 4108.13
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.269675,
           "mean": 0.00276512,
           "n": 31,
@@ -1242,7 +1242,7 @@
           "rms": 86.9885,
           "sd": 41.0814
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00300454,
           "mean": -0.0000927797,
           "n": 31,
@@ -2291,7 +2291,7 @@
           "rms": 1.13486,
           "sd": 1.13117
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00953231,
           "mean": -1.27389e-6,
           "n": 3161,
@@ -2314,7 +2314,7 @@
           "rms": 0.0113757,
           "sd": 0.0113392
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00954445,
           "mean": -3.38134e-6,
           "n": 3161,
@@ -2337,7 +2337,7 @@
           "rms": 0.000431571,
           "sd": 0.000431532
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00954185,
           "mean": -3.34032e-6,
           "n": 3161,
@@ -2360,7 +2360,7 @@
           "rms": 11348.4,
           "sd": 11311.5
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.444731,
           "mean": 0.0200525,
           "n": 3161,
@@ -2383,7 +2383,7 @@
           "rms": 113.484,
           "sd": 113.115
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00885923,
           "mean": 0.000197357,
           "n": 3161,
@@ -4000,7 +4000,7 @@
           "rms": 0.785626,
           "sd": 0.777392
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00452069,
           "mean": 0.0000361974,
           "n": 3091,
@@ -4023,7 +4023,7 @@
           "rms": 0.00789873,
           "sd": 0.0078117
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00448599,
           "mean": 0.0000352773,
           "n": 3091,
@@ -4046,7 +4046,7 @@
           "rms": 0.000291694,
           "sd": 0.000287963
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00448253,
           "mean": 0.0000353467,
           "n": 3091,
@@ -4069,7 +4069,7 @@
           "rms": 7855.88,
           "sd": 7773.59
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.440644,
           "mean": 0.00904748,
           "n": 3091,
@@ -4092,7 +4092,7 @@
           "rms": 78.5588,
           "sd": 77.7359
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00849668,
           "mean": 0.000125312,
           "n": 3091,
@@ -5250,7 +5250,7 @@
           "rms": 0.793873,
           "sd": 0.66481
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000225514,
           "mean": -0.0000421206,
           "n": 42,
@@ -5273,7 +5273,7 @@
           "rms": 0.00793464,
           "sd": 0.0066161
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000267147,
           "mean": -0.0000421096,
           "n": 42,
@@ -5296,7 +5296,7 @@
           "rms": 0.000121983,
           "sd": 0.0000878953
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.000260209,
           "mean": -0.0000415443,
           "n": 42,
@@ -5319,7 +5319,7 @@
           "rms": 7938.78,
           "sd": 6648.43
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.425649,
           "mean": -0.000648754,
           "n": 42,
@@ -5342,7 +5342,7 @@
           "rms": 79.3878,
           "sd": 66.4842
         },
-        "minus_far_field_towards_the_source_as_seen_ps": {
+        "minus_far_field_toward_the_source_as_seen_ps": {
           "max": 0.00407313,
           "mean": -0.0000430932,
           "n": 42,

@@ -8,7 +8,7 @@ expression: "export::text(&export::frame(&app, 160, 48))"
 │  spacecraft       Mars Express ││ from         an agent · 2013-12-27 09:00:00 UTC                                                                            │
 │  band                        X ││                                                                                                                            │
 │  from         2013-12-28 18:00 ││ ▸ a        evening, as it comes                                                              ✗ 1 of 4 claims contradicted  │
-│  range                     5 h ││   b        Doppler only                                                                ✗ no plan: no calibrator catalogue  │
+│  range                     5 h ││   b        Doppler only                                                                  ✗ no plan: no calibrator catalog  │
 │  observe           each window ││                                                                                                                            │
 │  elevation ≥               10° ││── a · evening, as it comes ────────────────────────────────────────────────────────────────────────────────────────────────│
 │  Sun ≥                     10° ││ Six southern and eastern stations see it together in the evening.                                                          │
@@ -49,4 +49,4 @@ expression: "export::text(&export::frame(&app, 160, 48))"
 │· Cn CARNUSTY               5 m ││                                                                                                                            │
 │· 65 DSS65                 34 m ││ p P the next / the one before · enter takes it into the request · e writes the VEX file and the decision                   │
 ╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ▸ ×1      2013-12-28 19:00:00 UTC  ✗ proposal b: no calibrator catalogue  ━━━━━━━━━━●── h l change  x pick  o open  space play  ←→ time  0 now  ? help  q quit
+ ▸ ×1      2013-12-28 19:00:00 UTC  ✗ proposal b: no calibrator catalog  ━━━━━━━━━━━●─── h l change  x pick  o open  space play  ←→ time  0 now  ? help  q quit

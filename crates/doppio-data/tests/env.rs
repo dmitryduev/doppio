@@ -7,7 +7,7 @@ use common::{Http, Scratch};
 use doppio_data::{Kind, Resource, Store};
 
 #[test]
-fn store_open_honours_doppio_data_and_doppio_offline() {
+fn store_open_honors_doppio_data_and_doppio_offline() {
     let (http, dir) = (Http::start(), Scratch::new("env"));
     http.body("/file.txt", b"content\n");
     let r = Resource::new(http.url("/file.txt"), "sub/file.txt", Kind::Text);

@@ -62,7 +62,7 @@ fn intensive_typed_view_matches_oracle() {
         (fx["nobs"].as_u64().unwrap() as usize, fx["nscan"].as_u64().unwrap() as usize)
     );
 
-    // catalogues and per-station scan tables
+    // catalogs and per-station scan tables
     let stations = fx["stations"].as_array().unwrap();
     assert_eq!(s.stations.len(), stations.len());
     for (st, w) in s.stations.iter().zip(stations) {
@@ -269,7 +269,7 @@ fn intensive_concrete_values() {
         assert!((omega.norm() - 7.292115e-5).abs() < 1e-11, "{:e}", omega.norm());
         assert!((omega.unit() - Vec3::new(xys[0], xys[1], 1.0).unit()).norm() < 1e-6);
     }
-    // station-based terms normalised to their physical sign (this db2vgosDB session stores -1 x)
+    // station-based terms normalized to their physical sign (this db2vgosDB session stores -1 x)
     assert_eq!(s.station_sign, -1.0);
     let kokee = &s.stations[0];
     assert_eq!(kokee.trop_dry.value[0], 8.444427099321187e-09);

@@ -139,7 +139,7 @@ def eop_at(rows, day, sec, legacy=False):
     rows: {mjd: dict(xp, yp, ut1_utc, lod, dx, dy)} in SI units. Returns dict(xp, yp, ut1_tai, lod,
     dx, dy). Default: 4-point Lagrange over elapsed TAI seconds of x, y, dX, dY, LOD and of
     UT1R - TAI (zonal tides removed at the nodes and restored at the epoch). legacy: UT1 - UTC is
-    interpolated over the UTC MJD, no regularisation (pypride eop_iers).
+    interpolated over the UTC MJD, no regularization (pypride eop_iers).
     """
     mjds = sorted(rows)
     i0 = min(max(day - mjds[0] - 1, 0), len(mjds) - 4)
@@ -160,7 +160,7 @@ def eop_at(rows, day, sec, legacy=False):
 
 
 def norm(day, sec):
-    """Normalise (day, sec) to 0 <= sec < 86400."""
+    """Normalize (day, sec) to 0 <= sec < 86400."""
     k = math.floor(sec / DAY)
     return int(day + k), sec - k * DAY
 

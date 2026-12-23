@@ -5,7 +5,7 @@
 //! this crate reads no files. Conventions (binding, see `docs/ARCHITECTURE.md`): SI units; BCRS
 //! quantities TDB-compatible, GCRS station coordinates TT-compatible; a delay is
 //! `tau = t2 - t1` in TT, time-tagged by the arrival of the wavefront at station 1 on that
-//! station's clock; station clocks realise TT unless a [`Clock`] says otherwise.
+//! station's clock; station clocks realize TT unless a [`Clock`] says otherwise.
 //!
 //! | module | what |
 //! |---|---|
@@ -45,5 +45,5 @@ pub use lighttime::{LightTime, solve_emission, solve_reception};
 pub use nearfield::{NearFieldDelay, near_field_delay, sekido_fukushima_delay};
 pub use options::ModelOptions;
 pub use pointing::{Pointing, aberrate, point_at, point_at_source};
-pub use terrestrial::{EphemerisBody, Geocenter, Geocentre, StationEvent, Terrestrial, geocenter};
+pub use terrestrial::{EphemerisBody, Geocenter, GeocenterSite, StationEvent, Terrestrial, geocenter};
 pub use uvw::{DelayPartials, delay_partials, uvw};

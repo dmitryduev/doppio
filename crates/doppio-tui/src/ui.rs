@@ -195,7 +195,7 @@ pub fn activity(app: &App, width: u16) -> Option<(String, Style)> {
     Some((format!("{} {label}{more}", SPIN[(app.anim * 10.0) as usize % 10]), theme::fg(theme::CREMA)))
 }
 
-/// The footer row: play state, speed (with its sign: the clock can run backwards) and the clock on the left, then
+/// The footer row: play state, speed (with its sign: the clock can run backward) and the clock on the left, then
 /// what runs in the background ([`activity`]); key hints `(rank, key, word)` on the right, this screen's own
 /// first (the highest rank goes while space is short); between them a scrub bar of at least 10 cells with its
 /// knob at fraction `at`.
@@ -271,7 +271,7 @@ fn help(app: &App, buf: &mut Buffer, area: Rect) {
         ("←  →", "scrub time (Shift: ×10; Home / End: the ends; 0: now)"),
         ("↑  ↓", "select a station, defect or row"),
         ("r", "swap the selected and the reference station"),
-        ("enter", "maximise the main view, esc to restore"),
+        ("enter", "maximize the main view, esc to restore"),
         ("mouse", "wheel scrubs, click a tab"),
         ("?", "this help; any key closes it"),
         ("q", "quit"),

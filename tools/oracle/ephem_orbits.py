@@ -15,8 +15,8 @@ Writes crates/doppio-ephem/tests/fixtures/orbits.json and tests/data/vex_em081c_
               approximation, 30 us off). Both files are parsed back with the independent `oem` Python package
               to check that they are valid OEMs. Truth: CSPICE at intermediate TDB epochs.
   esoc_nodes  the raw ESOC orbit nodes (epochs, states) of VEX during EM081c (2011-03-28T08:00..12:30 TDB), in a
-              stretch of the same evening that ESOC cut into many short blocks, at the VEX pericentre of that
-              day and at the MEX pericentre of 2013-12-29, read from the type 18/19 packets, plus CSPICE truth
+              stretch of the same evening that ESOC cut into many short blocks, at the VEX pericenter of that
+              day and at the MEX pericenter of 2013-12-29, read from the type 18/19 packets, plus CSPICE truth
               between the nodes: quantifies what the legacy 9-point Lagrange interpolation of these nodes costs.
 
 Run:  .venv/bin/python -I tools/oracle/ephem_orbits.py     (needs $DOPPIO_DATA/kernels)
@@ -76,7 +76,7 @@ def kepler():
 
 
 def fetch_horizons_table(path):
-    """The committed 1-minute table: MEX wrt Mars centre, ICRF, geometric, TDB, km and km/s, CSV.
+    """The committed 1-minute table: MEX wrt Mars center, ICRF, geometric, TDB, km and km/s, CSV.
     (The 2-hourly tables horizons_mex_20131229.txt, horizons_vex_20110328.txt and horizons_earth_ssb.txt
     in tests/data were fetched the same way with COMMAND -41/-248/399, CENTER 500@499/500@299/500@0.)"""
     q = {"format": "text", "COMMAND": "'-41'", "OBJ_DATA": "'NO'", "MAKE_EPHEM": "'YES'", "EPHEM_TYPE": "'VECTORS'",
@@ -223,7 +223,7 @@ def esoc_nodes():
     lo, hi = ET_20110328 + 19 * 3600, ET_20110328 + 22 * 3600
     case("VEX 2011-03-28T19:00..22:00 TDB, short ESOC blocks incl. block edges", 299, -248,
          [nodes_of(s["data"]) for s in vex if s["t0"] >= lo and s["t1"] <= hi], 0)
-    # VEX pericentre passage of the same day (fastest dynamics): 60 nodes around the minimum radius
+    # VEX pericenter passage of the same day (fastest dynamics): 60 nodes around the minimum radius
     best = None
     for s in vex:
         if s["t1"] < ET_20110328 or s["t0"] > ET_20110328 + 86400:
@@ -235,7 +235,7 @@ def esoc_nodes():
                 best = (r, dd, i)
     r, dd, i = best
     case(f"VEX pericentre 2011-03-28 (r = {r:.0f} km)", 299, -248, [nodes_of(dd, i - 30, i + 30)], 5)
-    # MEX: 60 nodes around the 2013-12-29 01:23 TDB pericentre (GR035)
+    # MEX: 60 nodes around the 2013-12-29 01:23 TDB pericenter (GR035)
     seg = read_segments(MEX)[0]
     d = seg["data"]
     n = int(d[-1])

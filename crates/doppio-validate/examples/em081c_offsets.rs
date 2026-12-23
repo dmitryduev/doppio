@@ -2,7 +2,7 @@
 //! offset of Duev et al. 2012 (A&A 541, A43, Fig. 10: X ~ +0.05 km, Y ~ +1.2 km on the sky)?
 //!
 //! The experiment is rebuilt from its VEX file. For every candidate cause the phase delays
-//! (geocentre -> station) of the spacecraft and of the phase-reference calibrator J2211-1328 are
+//! (geocenter -> station) of the spacecraft and of the phase-reference calibrator J2211-1328 are
 //! computed with the reference model (DE440, ITRF2020, 20 C04, VMF3, CODE maps, final ESOC orbit,
 //! ICRF3 calibrator position) and with the candidate model. The change of the differential delay,
 //! `D = d(tau_sc) - d(tau_cal)`, is fitted per epoch over the stations of the array with the
@@ -21,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use doppio::config::{IonosphereModel, StationCatalogue, TroposphereModel};
+use doppio::config::{IonosphereModel, StationCatalogKind, TroposphereModel};
 use doppio::doppio_ephem::{KernelBody, Kernels, TableOptions, TabulatedOrbit, compare};
 use doppio::doppio_io::Experiment;
 use doppio::doppio_model::uvw::sky_basis;
@@ -40,7 +40,7 @@ const N: usize = CODES.len();
 /// VEX X-band carrier [Hz] (7 MHz into the 8411.99 MHz band, Fig. 7 of the paper).
 const CARRIER: f64 = 8.419e9;
 const ORBIT: &str = "esa/VENUS-EXPRESS/spk/ORVV_T19_110301000000_00357.BSP";
-/// Fig. 10, centre of the 3-sigma ellipse of the full time range, read by eye
+/// Fig. 10, center of the 3-sigma ellipse of the full time range, read by eye
 /// (.notes/paper-2012.md sec. 3): (X, Y) [km], taken as measured minus a priori, +Y north.
 const PUBLISHED_KM: [f64; 2] = [0.05, 1.2];
 /// "Best-calibrated" time range of Fig. 10 [UTC hours], read by eye.
@@ -66,7 +66,7 @@ fn scheduled(o: &Obs, i: usize) -> bool {
     o.scheduled[i]
 }
 
-/// The array of Fig. 9 of the paper (20-minute images centred on 09:05, 09:30, 09:55, 10:20,
+/// The array of Fig. 9 of the paper (20-minute images centered on 09:05, 09:30, 09:55, 10:20,
 /// 10:45): Ys joined with the 15th scan, Sv is gone in the 09:55 image, Mh in the 10:20 one, Zc in
 /// the 10:45 one. A station counts until the start of the first image without it.
 fn fig9(o: &Obs, i: usize) -> bool {
@@ -80,7 +80,7 @@ fn fig9(o: &Obs, i: usize) -> bool {
         }
 }
 
-/// Phase delays geocentre -> station [s] of one model, per epoch and station.
+/// Phase delays geocenter -> station [s] of one model, per epoch and station.
 struct Run {
     sc: Vec<[f64; N]>,
     cal: Vec<[f64; N]>,
@@ -126,7 +126,7 @@ impl Worldline for Shifted {
 
 struct Job {
     obs: Vec<Obs>,
-    /// Catalogue names of `CODES`.
+    /// Catalog names of `CODES`.
     sites: Vec<String>,
     span: (Epoch<Utc>, Epoch<Utc>),
     store: PathBuf,
@@ -149,7 +149,7 @@ fn pool(store: &Path, planets: &str) -> Result<Kernels> {
 }
 
 /// One block of a raw ESOC Flight Dynamics orbit file (excerpt written by
-/// tools/oracle/em081c_esoc_orbits.py) as a Venus-centred table. Records are
+/// tools/oracle/em081c_esoc_orbits.py) as a Venus-centered table. Records are
 /// `epoch(TDB) x y z vx vy vz` [km, km/s]; the indented lines between them are derivative
 /// records and are skipped, as pypride did.
 fn esoc_orbit(version: &str, eph: Arc<dyn Ephemeris>) -> Result<TabulatedOrbit> {
@@ -187,7 +187,7 @@ impl Job {
     // ponytail: the calibrator model is evaluated at the spacecraft epochs, not at its own scans
     // 2 minutes away and interpolated: exact for the smooth model differences fitted here.
     fn delays(&self, ctx: &Context, sc: &Target, cal: &Target, f: f64, group: bool) -> Result<(Run, Geometry)> {
-        let gc = ctx.geocentre();
+        let gc = ctx.geocenter();
         let stations = self.sites.iter().map(|s| ctx.observer(s)).collect::<Result<Vec<_>>>()?;
         let mut run = Run { sc: Vec::new(), cal: Vec::new(), gpt3: Vec::new() };
         let mut g = Geometry { jac: Vec::new(), rho: Vec::new(), el: Vec::new(), tropo: Vec::new() };
@@ -247,7 +247,7 @@ struct Offset {
     scans: Vec<[f64; 2]>,
 }
 
-/// Fit `d` [s] (per epoch and station, geocentre -> station) with the Jacobian, per epoch over
+/// Fit `d` [s] (per epoch and station, geocenter -> station) with the Jacobian, per epoch over
 /// the stations `array` admits, and return the offset `o = -s` (see the module doc). The mean
 /// over the stations is removed from delays and partials: that is the unweighted fit of all
 /// baselines of eq. 33 (sum over i<j of (x_j - x_i)^2 = n * sum over i of (x_i - mean)^2).
@@ -304,7 +304,7 @@ fn in_2012(id: &str) -> &'static str {
         "eop-c04-14" => "no: released in 2017 (pypride only)",
         "single-f64-jd" => "unknown: a detail of the ephemeris reader",
         "planet-centre-barycentre" => "yes, and exact for Venus",
-        "site-epoch-2000" => "catalogue possible; the epoch defect unlikely (eq. 2 names 1997.0 and 2000.0)",
+        "site-epoch-2000" => "catalog possible; the epoch defect unlikely (eq. 2 names 1997.0 and 2000.0)",
         "ionex-igs" => "yes: the paper names IGS maps",
         "tropo-vmf1" => "no for EM081c (ECMWF ray tracing was used); VMF1 is the paper's other option",
         _ => "possible: not described in the paper",
@@ -343,7 +343,7 @@ fn main() -> Result<()> {
     let (vex, cal) = (job.target(&ctx, &Sc::Mission)?, ctx.target("2208-137")?);
     let (reference, g) = job.delays(&ctx, &vex, &cal, CARRIER, false)?;
     let mid = obs[n_obs / 2].utc;
-    let p = ctx.pointing(&ctx.geocentre(), &vex, mid, false)?;
+    let p = ctx.pointing(&ctx.geocenter(), &vex, mid, false)?;
     let Target::Source { k: k_cal, .. } = &cal else { return Err(Error::Other("calibrator is not a source".into())) };
     let angle = |a: Vec3, b: Vec3| a.cross(b).norm().atan2(a.dot(b));
     let separation = angle(Vec3::from_lon_lat(p.ra, p.dec), *k_cal);
@@ -353,7 +353,7 @@ fn main() -> Result<()> {
     for scan in exp.scans.iter().filter(|s| s.sources[0].starts_with('V')) {
         let (source, at) = (exp.source(&scan.sources[0])?, scan.start.shift(60.0));
         for (k, body) in [&venus, &vex].into_iter().enumerate() {
-            let q = ctx.pointing(&ctx.geocentre(), body, at, false)?;
+            let q = ctx.pointing(&ctx.geocenter(), body, at, false)?;
             let d = angle(Vec3::from_lon_lat(source.ra, source.dec), Vec3::from_lon_lat(q.ra, q.dec));
             pointing[k] = pointing[k].max(d / ARCSEC);
         }
@@ -370,7 +370,7 @@ fn main() -> Result<()> {
         obs[n_obs - 1].utc
     );
     println!(
-        "VEX at {mid}: RA {:.5} h, Dec {:.5} deg (astrometric, geocentre), {:.4} au, 1 mas = {:.1} m; calibrator \
+        "VEX at {mid}: RA {:.5} h, Dec {:.5} deg (astrometric, geocenter), {:.4} au, 1 mas = {:.1} m; calibrator \
          {:.3} deg away",
         p.ra / DEG / 15.0,
         p.dec / DEG,
@@ -528,12 +528,12 @@ fn main() -> Result<()> {
         }
     }
 
-    let glo = |c: &mut Config| c.stations.catalogue = StationCatalogue::LegacyGlo;
-    let catalogue = "possible: the catalogue is not named";
+    let glo = |c: &mut Config| c.stations.catalog = StationCatalogKind::LegacyGlo;
+    let catalog = "possible: the catalog is not named";
     add(
         "stations",
         "pypride glo.sit coordinates (2005-2008 solutions) at their own epochs",
-        catalogue,
+        catalog,
         vary(&glo, Sc::Mission),
     );
 
@@ -581,8 +581,8 @@ fn main() -> Result<()> {
             south(22.0, 11.0, 24.0994725, 13.0, 28.0, 9.723984),
             "possible: what a correlator model takes",
         ),
-        ("calibrator at ICRF3 K", south(22.0, 11.0, 24.09945317, 13.0, 28.0, 9.7237947), "no: catalogue scatter"),
-        ("calibrator at ICRF3 X/Ka", south(22.0, 11.0, 24.09943653, 13.0, 28.0, 9.7240441), "no: catalogue scatter"),
+        ("calibrator at ICRF3 K", south(22.0, 11.0, 24.09945317, 13.0, 28.0, 9.7237947), "no: catalog scatter"),
+        ("calibrator at ICRF3 X/Ka", south(22.0, 11.0, 24.09943653, 13.0, 28.0, 9.7240441), "no: catalog scatter"),
     ] {
         add("calibrator", cause, when, change(base(), Sc::Mission, Some(position), CARRIER, false));
     }
@@ -599,7 +599,7 @@ fn main() -> Result<()> {
     }
 
     // two model chains: the calibrator correlated with its own delay model (a correlator model on
-    // the station coordinates of the VEX file), the spacecraft modelled with another catalogue.
+    // the station coordinates of the VEX file), the spacecraft modeled with another catalog.
     // The calibrator delays of one run are paired with the spacecraft delays of another.
     let chain = "speculative: the paper does not say which model the calibrator was correlated with";
     let pair = |sc: Result<Change>, cal: Result<Change>| Ok((sc?.0, cal?.1, Vec::new()));
@@ -740,7 +740,7 @@ fn main() -> Result<()> {
             "reanalysis_km": round(km), "reanalysis_if_fig10_sign_reversed_mas": round(v)}));
     }
 
-    // planetary-ephemeris term alone at the three EM081 epochs (Venus centre, geometric)
+    // planetary-ephemeris term alone at the three EM081 epochs (Venus center, geometric)
     let [k405, k421, k440] = ["de405", "de421", "de440s"].map(|de| pool(&job.store, de));
     let (k405, k421, k440) = (k405?, k421?, k440?);
     println!(
@@ -773,7 +773,7 @@ fn main() -> Result<()> {
             target_only: the cause in the spacecraft chain alone. Mean of per-epoch fits over the Fig. 9 array.",
         "reference": {"ephemeris": prov.ephemeris, "config_sha256": prov.config_sha256,
             "files": prov.files.iter().map(|f| f.path.clone()).collect::<Vec<_>>(),
-            "calibrator": "ICRF3 S/X 2208-137", "carrier_hz": CARRIER, "observable": "phase delay, geocentre -> station",
+            "calibrator": "ICRF3 S/X 2208-137", "carrier_hz": CARRIER, "observable": "phase delay, geocenter -> station",
             "stations_on_gpt3": prov.stations_on_gpt3, "stations_without_ocean_loading": prov.stations_without_ocean_loading,
             "stations_without_axis_offset": prov.stations_without_axis_offset},
         "geometry": {"epochs": n_obs, "scans": obs[n_obs - 1].scan + 1, "mid_utc": mid.to_string(),
@@ -790,7 +790,7 @@ fn main() -> Result<()> {
         "scenario_members": {"geometry": geometry, "pypride_media": pypride_media},
         "additivity": {"scenario_g405_mas": g405.map(round), "sum_of_members_mas": round(sum)},
         "reanalysis": reanalysis,
-        "ephemeris_term_venus_centre_mas": directions,
+        "ephemeris_term_venus_center_mas": directions,
     });
     let path = root.join("docs/verification/em081c_offsets.json");
     std::fs::create_dir_all(path.parent().unwrap())?;

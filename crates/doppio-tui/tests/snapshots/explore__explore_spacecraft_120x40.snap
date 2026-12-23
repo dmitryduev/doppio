@@ -25,7 +25,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │● Psyche             NASA ││                    .               ·         ││ antenna      1.6 m high-gain dish        │
 │● Europa Clipper     NASA ││.   .        ·✦                 ✦             ││ downlink     X 8420.432 MHz · S 2296.482 │
 │● OSIRIS-APEX        NASA ││           ∙                                  ││              MHz                         │
-│● Lunar Reconnaissa… NASA ││          .                                   ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 │
+│● Lunar Reconnaissa… NASA ││          .                                   ││ turnaround   S↑S↓ 240/221 · S↑X↓ 880/221 │
 │● Hayabusa2          JAXA ││.                                             ││              · X↑S↓ 240/749 · X↑X↓       │
 │● Martian Moons eXp… JAXA ││                       ·   .                  ││              880/749                     │
 │● Tianwen-1          CNSA ││      ∙            .    .                     ││ ephemeris    esa:MEX, horizons:-41       │
@@ -38,7 +38,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                          ││   .                                          ││ network                                  │
 │                          ││      ·                                       ││                                          │
 │                          ││                                              ││ PRIDE near-field VLBI and Doppler        │
-│                          ││                  ·                  ·        ││ tracking of the Phobos fly-by of         │
+│                          ││                  ·                  ·        ││ tracking of the Phobos flyby of          │
 │                          ││      .                    ✦                  ││ 2013-12-28/29, EVN experiment GR035      │
 ╰──────────────────────────╯╰──────────────────────────────────────────────╯╰──────────────────────────────────────────╯
  ▸ ×1      2013-12-29 07:00:00 UTC  ✗ there is no data store: no ephemeris …  ━━━━●─────────── v V view  ? help  q quit

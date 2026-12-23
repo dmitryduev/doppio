@@ -12,7 +12,7 @@ use doppio_core::{
     Body, EarthOrientation, Ephemeris, Epoch, Error, GroundSite, Mat3, Result, Rotation, State, Tdb, Tt, Vec3,
 };
 use doppio_station::pole_tide::{mean_pole_2010, pole_tide, pole_tide_legacy, secular_pole};
-use doppio_station::{DisplacementOptions, Geocentre, Site, Station, StationCatalog};
+use doppio_station::{DisplacementOptions, GeocenterSite, Site, Station, StationCatalog};
 
 /// One-way X-band Doppler [mHz] of a line-of-sight velocity [m/s].
 const MHZ_PER_M_S: f64 = 8.4e9 / C * 1e3;
@@ -29,7 +29,7 @@ struct Spin {
 impl EarthOrientation for Spin {
     fn rotation(&self, tt: Epoch<Tt>) -> Result<Rotation> {
         let (s, c) = (self.omega * (tt - self.t0)).sin_cos();
-        // ITRS axes turned eastwards by the rotation angle, and the time derivative of that
+        // ITRS axes turned eastward by the rotation angle, and the time derivative of that
         let rz = Mat3([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]);
         let drz = Mat3([[-s, -c, 0.0], [c, -s, 0.0], [0.0, 0.0, 0.0]]) * self.omega;
         Ok(Rotation { m: self.m0 * rz, dm: self.m0 * drz })
@@ -138,7 +138,7 @@ impl Ephemeris for Table {
     }
 }
 
-fn catalogue() -> StationCatalog {
+fn catalog() -> StationCatalog {
     let mut cat = StationCatalog::builtin().unwrap();
     assert_eq!(cat.apply_blq(&test_data("tpxo72_sample.blq")).unwrap(), 20);
     cat
@@ -166,11 +166,11 @@ fn derivative(mut p: impl FnMut(Epoch<Tt>) -> Vec3, t: Epoch<Tt>, h: f64) -> Vec
 ///     numerical derivative is good to ~3e-10 m/s (round-off) + 7e-11 (truncation): tolerance
 ///     1e-9 m/s = 0.03 uHz at X band - 4 orders below the tidal rate that pypride dropped.
 /// (b) Displacement rates alone (numbers of 0.1 m, round-off 1e-17): the solid-tide rate is itself
-///     a +-5 s central difference with linearised body motion, good to a few 1e-12 m/s;
+///     a +-5 s central difference with linearized body motion, good to a few 1e-12 m/s;
 ///     tolerance 2e-11 m/s. The ocean-loading rate is analytic: 1e-12 m/s.
 #[test]
 fn velocity_is_derivative_of_position() {
-    let cat = catalogue();
+    let cat = catalog();
     let (eop, eph) = (mock_spin(), Arc::new(Circular));
     let (mut worst, mut worst_tide, mut worst_otl, mut max_tide_rate): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0);
     let mut largest = [0.0f64; 3];
@@ -207,10 +207,10 @@ fn velocity_is_derivative_of_position() {
 }
 
 /// Each displacement is individually switchable, a missing BLQ is an error rather than a silent
-/// zero, and the geocentre is at rest.
+/// zero, and the geocenter is at rest.
 #[test]
 fn options_and_failure_modes() {
-    let cat = catalogue();
+    let cat = catalog();
     let (eop, eph) = (mock_spin(), Arc::new(Circular));
     let tt = Epoch::<Tt>::from_ymd(2013, 12, 29, 40_000.0);
     let st = cat.get("WETTZELL").unwrap().clone();
@@ -228,7 +228,7 @@ fn options_and_failure_modes() {
         assert_eq!(pick(&one), pick(&d));
         assert_eq!(one.total(), pick(&d));
     }
-    // all off: the GCRS state is the rotated catalogue position
+    // all off: the GCRS state is the rotated catalog position
     let bare = Site::new(st.clone(), eop.clone(), eph.clone(), off).unwrap();
     let rot = eop.rotation(tt).unwrap();
     let cat_state = st.itrs_state(tt).unwrap();
@@ -246,8 +246,8 @@ fn options_and_failure_modes() {
     let dss15 = Site::new(cat.get("DSS15").unwrap().clone(), eop.clone(), eph.clone(), off).unwrap();
     assert!(dss15.gcrs_state(tt).is_err());
 
-    assert_eq!(Geocentre.gcrs_state(tt).unwrap(), State::default());
-    let sites: Vec<Box<dyn GroundSite>> = vec![Box::new(Geocentre), Box::new(all)];
+    assert_eq!(GeocenterSite.gcrs_state(tt).unwrap(), State::default());
+    let sites: Vec<Box<dyn GroundSite>> = vec![Box::new(GeocenterSite), Box::new(all)];
     assert!(sites[1].gcrs_state(tt).unwrap().pos.norm() > 6.3e6);
 }
 
@@ -264,13 +264,13 @@ fn real_day() -> (Arc<Spin>, Arc<Table>) {
 }
 
 /// `legacy_frozen_tide_rate` with the real Sun and Moon (DE440s) on 2013-12-29, the day of the
-/// GR035 Phobos fly-by experiment: pypride's station velocity lacked the Earth-fixed rate of the
+/// GR035 Phobos flyby experiment: pypride's station velocity lacked the Earth-fixed rate of the
 /// step-1 solid tide. Printed per station: the largest tidal rate and the largest velocity error
 /// over the day, as m/s and as one-way X-band Doppler for a source at the zenith (the rate is
 /// almost purely radial).
 #[test]
 fn legacy_frozen_tide_rate_size() {
-    let cat = catalogue();
+    let cat = catalog();
     let (eop, eph) = real_day();
     let legacy = DisplacementOptions { legacy_frozen_tide_rate: true, ocean_loading: false, ..Default::default() };
     let correct = DisplacementOptions { ocean_loading: false, ..Default::default() };
@@ -383,7 +383,7 @@ fn legacy_pole_tide_size() {
 /// error vector over 24 h per station.
 #[test]
 fn legacy_otl_en_swap_size() {
-    let cat = catalogue();
+    let cat = catalog();
     let (eop, eph) = real_day();
     let base = DisplacementOptions { solid_tide: false, pole_tide: false, ..Default::default() };
     let mut overall: f64 = 0.0;

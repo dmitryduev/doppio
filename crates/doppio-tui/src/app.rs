@@ -70,7 +70,7 @@ impl Screen {
             Screen::Observables => {
                 "Delay of the selected baseline and Doppler of the selected station, and the fringes."
             }
-            Screen::Uv => "The uv coverage as it accumulates, and the beam it synthesises.",
+            Screen::Uv => "The uv coverage as it accumulates, and the beam it synthesizes.",
             Screen::Museum => {
                 "Every defect of the legacy software, and what it does to this experiment, station by station."
             }
@@ -83,7 +83,7 @@ impl Screen {
         match self {
             Screen::Mission => &[
                 ("z", "span", "timeline over the whole window / 6 h around now"),
-                ("t", "colours", "colour the timeline by elevation / by what the station is scheduled on"),
+                ("t", "colors", "color the timeline by elevation / by what the station is scheduled on"),
                 ("enter", "tracks", "timeline and elevation tracks on the full screen"),
             ],
             Screen::Orrery => &[
@@ -194,7 +194,7 @@ pub struct App {
     /// Per-screen zoom level and overlay mode.
     pub zoom: [usize; SCREENS],
     pub mode: [usize; SCREENS],
-    /// Main visual maximised.
+    /// Main visual maximized.
     pub focus: bool,
     pub help: bool,
     pub quit: bool,
@@ -656,7 +656,7 @@ mod tests {
         assert_eq!(seen[19], -14_400.0, "the ladder ends");
         app.t = 1000.0;
         app.tick(0.01);
-        assert_eq!(app.t, 1000.0 - 144.0, "time runs backwards");
+        assert_eq!(app.t, 1000.0 - 144.0, "time runs backward");
         for _ in 0..7 {
             press(&mut app, KeyCode::Char(']'));
         }

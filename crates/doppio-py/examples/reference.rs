@@ -21,8 +21,8 @@ const UPLINK: f64 = 7_166_445_042.992;
 const TURNAROUND: f64 = 880.0 / 749.0;
 const COUNT: f64 = 10.0;
 
-/// `(name, value)` pairs as a JSON object of bit patterns; `None` (not modelled) and NaN (the
-/// direction at the geocentre), which Python sees alike in an array, as null.
+/// `(name, value)` pairs as a JSON object of bit patterns; `None` (not modeled) and NaN (the
+/// direction at the geocenter), which Python sees alike in an array, as null.
 fn bits(fields: &[(&str, Option<f64>)]) -> Value {
     let hex = |x: f64| Value::String(format!("{:016x}", x.to_bits()));
     let value = |x: Option<f64>| x.filter(|x| !x.is_nan()).map_or(Value::Null, hex);
@@ -102,12 +102,12 @@ fn main() -> Result<()> {
     config.spacecraft.push(SpacecraftConfig { name: "mex".into(), mission: Some("mex".into()), ..Default::default() });
     let ctx = Context::new(config, Epoch::parse(START)?, Epoch::parse(STOP)?)?;
     let utc: Epoch<Utc> = Epoch::parse(UTC)?;
-    let (geocentre, hart, onsala, nno) =
-        (ctx.geocentre(), ctx.observer("HARTRAO")?, ctx.observer("ONSALA60")?, ctx.observer("NWNORCIA")?);
+    let (geocenter, hart, onsala, nno) =
+        (ctx.geocenter(), ctx.observer("HARTRAO")?, ctx.observer("ONSALA60")?, ctx.observer("NWNORCIA")?);
     let (mex, quasar) = (ctx.target("mex")?, ctx.target("0923+392")?);
 
     let mut cases = Map::new();
-    cases.insert("delay_near_field".into(), delay(&ctx.delay(&geocentre, &hart, &mex, utc, Some(FREQUENCY))?));
+    cases.insert("delay_near_field".into(), delay(&ctx.delay(&geocenter, &hart, &mex, utc, Some(FREQUENCY))?));
     cases.insert("delay_far_field".into(), delay(&ctx.delay(&onsala, &hart, &quasar, utc, Some(FREQUENCY))?));
 
     let b = ctx.uvw(&onsala, &hart, &mex, utc)?;

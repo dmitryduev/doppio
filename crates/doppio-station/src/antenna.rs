@@ -36,7 +36,7 @@ pub fn axis_offset_projection(mount: Mount, lat: f64, az: f64, el: f64) -> f64 {
 }
 
 /// Axis-offset delay [s] (arrival-time increment at the station, see the module docs):
-/// `-(AO/c) sqrt(1 - (s.f)^2)`. For a positive offset the moving axis is displaced towards the
+/// `-(AO/c) sqrt(1 - (s.f)^2)`. For a positive offset the moving axis is displaced toward the
 /// source, so the wavefront arrives EARLIER than at the reference point (the invariant point on
 /// the fixed axis): the term is negative. `axis_offset` [m], `lat` geodetic latitude [rad],
 /// `az`/`el` [rad].
@@ -109,7 +109,7 @@ pub struct GravityDeformation {
 
 impl GravityDeformation {
     /// Excess delay [s] at elevation `el` [rad]; elevations outside the table are an error.
-    // ponytail: 4-point Lagrange through the neighbouring nodes instead of a global cubic spline.
+    // ponytail: 4-point Lagrange through the neighboring nodes instead of a global cubic spline.
     // The IVS tables are sampled every degree so that interpolation error stays < 0.25 ps; the two
     // interpolants differ by < 0.01 ps there (tested against scipy's CubicSpline).
     pub fn delay(&self, el: f64) -> Result<f64> {

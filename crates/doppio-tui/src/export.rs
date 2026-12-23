@@ -32,7 +32,7 @@ pub fn text(buf: &Buffer) -> String {
     out
 }
 
-/// RGB of a cell colour: as it is, or what the fallback palette shows, or `default` for a colour left unset.
+/// RGB of a cell color: as it is, or what the fallback palette shows, or `default` for a color left unset.
 fn rgb(c: Color, default: Color) -> (u8, u8, u8) {
     match (c, default) {
         (Color::Rgb(r, g, b), _) => (r, g, b),
@@ -91,7 +91,7 @@ pub fn svg(buf: &Buffer) -> String {
                     writeln!(out, "<rect x=\"{rx}\" y=\"{top}\" width=\"{rw}\" height=\"{CH}\" fill=\"{}\"/>", hex(bg));
             }
         }
-        // Foregrounds: geometry per colour run, text for the rest.
+        // Foregrounds: geometry per color run, text for the rest.
         let mut x = 0;
         while x < row.len() {
             let fg = rgb(row[x].fg, theme::TEXT);

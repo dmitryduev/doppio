@@ -48,7 +48,7 @@ fn typed_view_matches_oracle() {
                 (s(&os["code"]), s(&os["site_name"]), s(&os["site_id"]))
             );
             for (k, x) in st.position.to_array().iter().enumerate() {
-                assert_eq!(*x, f(&os["position"][k]), "{what} position"); // metres as written: exact
+                assert_eq!(*x, f(&os["position"][k]), "{what} position"); // meters as written: exact
             }
             match st.velocity {
                 Some(v) => (0..3).for_each(|k| close_rel(v.to_array()[k], f(&os["velocity"][k]), REL, &what)),
@@ -172,7 +172,7 @@ fn concrete_values() {
     assert_eq!(on.position_epoch.unwrap().day(), 51544);
     assert_eq!((on.axis_type.clone(), on.axis_offset), (AxisType::AzEl, -0.00770));
     assert!(on.clocks.is_empty() && e.eop.is_empty());
-    // the Venus Express phase centre of the first target scan: -11d43'44.1" must stay negative
+    // the Venus Express phase center of the first target scan: -11d43'44.1" must stay negative
     let v = e.source("V0853").unwrap();
     assert!(v.dec < 0.0 && (v.dec.to_degrees() + 11.728916666666667).abs() < 1e-12);
     // two frequency setups, same sky frequencies, different BBC patching
@@ -182,7 +182,7 @@ fn concrete_values() {
     assert_eq!((a.channels[0].bbc.as_str(), b.channels[0].bbc.as_str()), ("BBC01", "BBC05"));
     assert!(e.setup("vex.x", "Xx").is_err());
 
-    // --- GR035: Mars Express Phobos fly-by, 2013-12-28/29 (Duev et al. 2016), CRLF line ends
+    // --- GR035: Mars Express Phobos flyby, 2013-12-28/29 (Duev et al. 2016), CRLF line ends
     let raw = text("GR035.vix");
     assert!(raw.contains("\r\n"));
     let vex = Vex::parse(&raw).unwrap();
@@ -218,7 +218,7 @@ fn concrete_values() {
     close_rel(zc.rate, 9.183409810066223e-13, 1e-15, "Zc rate");
     close_rel(e.station("Hh").unwrap().clocks[0].rate, 4.58e-13, 1e-15, "Hh rate");
     close_rel(e.station("Ur").unwrap().clocks[0].offset, 1.000_005_857, 1e-15, "Ur offset"); // 1 s off + 5.857 us
-    // clock model at the fly-by, 53 min after the reference epoch: offset + rate * 3180 s
+    // clock model at the flyby, 53 min after the reference epoch: offset + rate * 3180 s
     let zc_station = e.station("Zc").unwrap();
     let at_flyby = zc_station.clock(utc("2013-12-29T07:09:00")).unwrap().at(utc("2013-12-29T07:09:00"));
     close(at_flyby, 216.2818e-6 + 9.183409810066223e-13 * 3180.0, 1e-18, "Zc clock at 07:09");

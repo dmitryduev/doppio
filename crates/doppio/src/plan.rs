@@ -1,22 +1,22 @@
 //! The observation planner: from a spacecraft of the [`library`], an array and a time range to
 //! visibility windows, calibrators, a scan-by-scan schedule and a VEX file, all as plain data
-//! ([`ObservingPlan`], serialisable to JSON).
+//! ([`ObservingPlan`], serializable to JSON).
 //!
 //! * Visibility: each station's own pointing ([`Context::pointing`]) is sampled every two
 //!   minutes and every rise and set refined to a second. A station is "up" above the larger of
 //!   the requested minimum elevation and its own lower limit, below its upper limit, above its
 //!   horizon mask and, for an equatorial mount, inside its hour-angle and declination travel,
-//!   where the planner station catalogue has those. Candidate windows are the stretches in which
+//!   where the planner station catalog has those. Candidate windows are the stretches in which
 //!   at least `min_stations` stations are up and the Sun is far enough; they are ranked by
 //!   baseline-hours (see [`Window`]).
-//! * Calibrators: the catalogue is searched along the track of the target during the chosen
+//! * Calibrators: the catalog is searched along the track of the target during the chosen
 //!   window, see [`PhaseCalibrator`] and [`FringeFinder`] for the ranking and the numbers.
 //! * Schedule: a fringe-finder scan at the start and every 90 minutes, and in between the
 //!   calibrator and the target in turn; a station is in a scan only if it reaches the source at
 //!   its start and at its end; the gap before a scan is the longest slew of the stations in it
 //!   (slew rates where known, a fixed allowance otherwise). [`Request::doppler_only`] schedules
 //!   the target alone.
-//! * [`ObservingPlan::vex`] writes the schedule as VEX 1.5 with a TEMPLATE frequency set-up;
+//! * [`ObservingPlan::vex`] writes the schedule as VEX 1.5 with a TEMPLATE frequency setup;
 //!   the target is one source per scan, as in PRIDE schedules, so that the near-field pattern
 //!   of the products ([`ObservingPlan::near_field`]) maps them back to the spacecraft.
 //!
@@ -51,7 +51,7 @@ const GRID: f64 = 120.0;
 /// Every this many samples the (u, v) of each station is computed for the window ranking.
 const UV_EVERY: usize = 10;
 /// Shortest gap between two scans [s]: room for acceleration and settling, which the station
-/// catalogue does not give.
+/// catalog does not give.
 const MIN_GAP: f64 = 10.0;
 /// A fringe finder at the start and then about this often [s].
 const FRINGE_FINDER_EVERY: f64 = 5400.0;
@@ -64,7 +64,7 @@ const FRINGE_FINDERS: usize = 5;
 /// One-scan baseline SNR from which a source counts as detected (the planner's choice: the
 /// customary fringe-fit threshold).
 pub const DETECTION_SNR: f64 = 7.0;
-/// VLBI system efficiency in the baseline sensitivity (quantisation and other losses): the value
+/// VLBI system efficiency in the baseline sensitivity (quantization and other losses): the value
 /// of the EVN tools as quoted by the VLBA Observational Status Summary, which itself uses 0.8,
 /// <https://science.nrao.edu/facilities/vlba/docs/manuals/oss/bsln-sens>.
 pub const SYSTEM_EFFICIENCY: f64 = 0.7;
@@ -87,9 +87,9 @@ fn debug<T: std::fmt::Debug, S: Serializer>(v: &Option<T>, s: S) -> std::result:
 pub struct Request {
     /// Library name of the spacecraft: slug, name, Horizons alias or id.
     pub spacecraft: String,
-    /// Stations by catalogue name, alias or code ...
+    /// Stations by catalog name, alias or code ...
     pub stations: Vec<String>,
-    /// ... and/or every antenna of a network of the planner station catalogue (`EVN`, `VLBA`,
+    /// ... and/or every antenna of a network of the planner station catalog (`EVN`, `VLBA`,
     /// `LBA`, ...) that has a receiver in the band.
     pub network: Option<String>,
     #[serde(serialize_with = "iso")]
@@ -115,7 +115,7 @@ pub struct Request {
     /// The observation to place is at most this long: a stretch that is shorter is a window as it
     /// is, and a note says so when that window is chosen. `None`: each window as long as it lasts.
     pub duration: Option<f64>,
-    /// Schedule this phase calibrator (catalogue name) instead of the best-ranked one.
+    /// Schedule this phase calibrator (catalog name) instead of the best-ranked one.
     pub calibrator: Option<String>,
     /// Gap for a station without known slew rates; doubled around a fringe finder. Default 30 s
     /// (GR035 left 30 s and 60 s).
@@ -157,8 +157,8 @@ pub fn default_cycle(frequency: f64) -> f64 {
     ((30.0 * 8.4e9 / frequency).round() * 10.0).clamp(120.0, 600.0)
 }
 
-/// The frequency set-up of the plan: a TEMPLATE. One continuum mode, that of GR035 (eight 16 MHz
-/// upper-sideband channels, right circular polarisation, 2-bit samples at 32 Ms/s), moved so
+/// The frequency setup of the plan: a TEMPLATE. One continuum mode, that of GR035 (eight 16 MHz
+/// upper-sideband channels, right circular polarization, 2-bit samples at 32 Ms/s), moved so
 /// that the carrier of the spacecraft falls in the middle of the fifth channel. LO, IF and BBC
 /// assignments differ per station and are not known here.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -168,7 +168,7 @@ pub struct Setup {
     pub band: String,
     /// Downlink carrier the plan is made for [Hz] ...
     pub carrier: f64,
-    /// ... on record for the spacecraft (else the centre of the deep-space allocation of the band).
+    /// ... on record for the spacecraft (else the center of the deep-space allocation of the band).
     pub carrier_documented: bool,
     /// Lower edge of each channel [Hz].
     pub channels: Vec<f64>,
@@ -177,7 +177,7 @@ pub struct Setup {
     /// Samples per second.
     pub sample_rate: f64,
     pub bits: u32,
-    pub polarisation: char,
+    pub polarization: char,
     /// Placeholder first LO [Hz]: 252 MHz below the first channel, as at the EVN stations in GR035.
     pub lo: f64,
 }
@@ -194,11 +194,11 @@ impl Setup {
             bandwidth: 16e6,
             sample_rate: 32e6,
             bits: 2,
-            polarisation: 'R',
+            polarization: 'R',
             lo: first - 252e6,
         }
     }
-    /// Recorded bandwidth of one polarisation [Hz].
+    /// Recorded bandwidth of one polarization [Hz].
     pub fn total_bandwidth(&self) -> f64 {
         self.bandwidth * self.channels.len() as f64
     }
@@ -226,7 +226,7 @@ impl Interval {
 /// A station of the plan. Angles in rad, lengths in m.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlannedStation {
-    /// Catalogue name (`EFLSBERG`).
+    /// Catalog name (`EFLSBERG`).
     pub name: String,
     /// Two-letter code, unique within the plan.
     pub code: String,
@@ -234,7 +234,7 @@ pub struct PlannedStation {
     pub lon: f64,
     pub lat: f64,
     pub height: f64,
-    /// ITRF position [m], velocity [m/s] and their epoch (MJD) from the station catalogue.
+    /// ITRF position [m], velocity [m/s] and their epoch (MJD) from the station catalog.
     pub position: [f64; 3],
     pub velocity: [f64; 3],
     pub position_epoch: f64,
@@ -244,13 +244,13 @@ pub struct PlannedStation {
     pub diameter: Option<f64>,
     /// SEFD [Jy] at the carrier ...
     pub sefd: Option<f64>,
-    /// ... which is an estimate from the dish diameter (50 K, 50 % efficiency), not a catalogue value.
+    /// ... which is an estimate from the dish diameter (50 K, 50 % efficiency), not a catalog value.
     pub sefd_estimated: bool,
     /// The lower elevation limit applied: the larger of the request's and the station's own.
     pub min_elevation: f64,
     /// The station's own upper elevation limit, if known.
     pub max_elevation: Option<f64>,
-    /// The planner station catalogue has limits for this antenna (else only the request's applies).
+    /// The planner station catalog has limits for this antenna (else only the request's applies).
     pub own_limits: bool,
     /// Slew rates [rad/s] of the first (azimuth or hour angle) and second axis, if known.
     pub slew: Option<(f64, f64)>,
@@ -260,7 +260,7 @@ pub struct PlannedStation {
     pub elevation: Vec<f64>,
 }
 
-/// The target as seen from the geocentre at one epoch of the visibility grid.
+/// The target as seen from the geocenter at one epoch of the visibility grid.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct TrackPoint {
     #[serde(serialize_with = "iso")]
@@ -302,7 +302,7 @@ pub struct Window {
 }
 
 /// Expected SNR of one scan on one baseline: `eta S sqrt(2 B t) / sqrt(SEFD_1 SEFD_2)` with the
-/// unresolved flux density S, the recorded bandwidth B of one polarisation, the scan length t
+/// unresolved flux density S, the recorded bandwidth B of one polarization, the scan length t
 /// and [`SYSTEM_EFFICIENCY`] (VLBA Observational Status Summary, baseline sensitivity).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct BaselineSnr {
@@ -425,7 +425,7 @@ pub struct PlannedScan {
     pub stations: Vec<ScanStation>,
 }
 
-/// (u, v, w) [m] of a station against the geocentre at the middle of a target scan; a baseline
+/// (u, v, w) [m] of a station against the geocenter at the middle of a target scan; a baseline
 /// is the difference of two stations of the same scan.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct UvPoint {
@@ -479,7 +479,7 @@ pub struct ObservingPlan {
     pub orbit: Option<SpacecraftConfig>,
     pub setup: Setup,
     pub stations: Vec<PlannedStation>,
-    /// The target from the geocentre over the requested range, on the visibility grid.
+    /// The target from the geocenter over the requested range, on the visibility grid.
     pub track: Vec<TrackPoint>,
     /// Candidate windows, best first.
     pub windows: Vec<Window>,
@@ -560,7 +560,7 @@ impl Dish<'_> {
     }
 
     /// Seconds to move between two directions (az, el): from the slew rates, else `allowance`.
-    // ponytail: the shorter way round in azimuth and no acceleration; the cable wrap can force
+    // ponytail: the shorter way around in azimuth and no acceleration; the cable wrap can force
     // the long way. Model the wrap (axis1 limits) if schedules with large slews get tight.
     fn slew(&self, from: (f64, f64), to: (f64, f64), allowance: f64) -> f64 {
         let Some((r1, r2)) = self.rates() else { return allowance };
@@ -611,8 +611,8 @@ fn up_intervals(
     Ok(out)
 }
 
-/// Two-letter codes, unique within the plan: the planner catalogue's, else the station
-/// catalogue's, else the first two letters of the name; a clash gets a letter and a digit.
+/// Two-letter codes, unique within the plan: the planner catalog's, else the station
+/// catalog's, else the first two letters of the name; a clash gets a letter and a digit.
 fn codes(stations: &[StationPlan<'_>]) -> Vec<String> {
     let mut used: Vec<String> = Vec::new();
     for sp in stations {
@@ -690,10 +690,10 @@ fn rfc_band(band: &str) -> Result<(Band, Option<String>)> {
     }
 }
 
-/// The stations of a request out of the planning view of a catalogue ([`library::plan_stations`]):
-/// those named (catalogue name, alias or code; also the planner catalogue's names) and those of
+/// The stations of a request out of the planning view of a catalog ([`library::plan_stations`]):
+/// those named (catalog name, alias or code; also the planner catalog's names) and those of
 /// the network that are in service and have a receiver at `frequency` [Hz]. An antenna that the
-/// catalogue has under two names (latest positions within a metre, the rule of
+/// catalog has under two names (latest positions within a meter, the rule of
 /// `doppio_station::planning::join`) is taken once, under the name that comes first. The notes
 /// say which antennas were left out.
 pub fn select_stations<'a>(
@@ -714,7 +714,7 @@ pub fn select_stations<'a>(
             None => out.push(*sp),
             Some(first) if first.station.name != sp.station.name => {
                 let note = format!(
-                    "{} lies within a metre of {}: one antenna under two names, planned once as {}",
+                    "{} lies within a meter of {}: one antenna under two names, planned once as {}",
                     sp.station.name, first.station.name, first.station.name
                 );
                 if !notes.contains(&note) {
@@ -732,7 +732,7 @@ pub fn select_stations<'a>(
         };
         let listed = |sp: &&StationPlan| sp.info.is_some_and(|i| is(&i.code) || is(&i.name) || is(&i.sched_name));
         let found = all.iter().find(named).or_else(|| all.iter().find(listed));
-        add(found.ok_or_else(|| Error::Missing(format!("station {name:?} in the station catalogue")))?);
+        add(found.ok_or_else(|| Error::Missing(format!("station {name:?} in the station catalog")))?);
     }
     if let Some(network) = &request.network {
         let member =
@@ -740,7 +740,7 @@ pub fn select_stations<'a>(
         let members: Vec<&StationPlan> = all.iter().filter(member).collect();
         if members.is_empty() {
             return Err(Error::Missing(format!(
-                "antennas of the network {network:?}: the planner station catalogue has no such network"
+                "antennas of the network {network:?}: the planner station catalog has no such network"
             )));
         }
         let (mut out_of_band, mut unplaced) = (Vec::new(), Vec::new());
@@ -765,7 +765,7 @@ pub fn select_stations<'a>(
         }
         if !out_of_band.is_empty() {
             notes.push(format!(
-                "{network} antennas without a catalogue SEFD at {:.1} GHz, left out: {}",
+                "{network} antennas without a catalog SEFD at {:.1} GHz, left out: {}",
                 frequency / 1e9,
                 out_of_band.join(", ")
             ));
@@ -837,7 +837,7 @@ impl Scheduler<'_> {
 }
 
 /// Plan an observation of `craft` (found in `ctx` under its slug) with `stations` (see
-/// [`select_stations`]; they must be stations of `ctx`) and the calibrator catalogue, in a
+/// [`select_stations`]; they must be stations of `ctx`) and the calibrator catalog, in a
 /// context that spans `request.from .. request.to`. [`plan_observation`] does all of that from a
 /// data store.
 pub fn plan(
@@ -862,7 +862,7 @@ pub fn plan(
         return Err(bad("no stations"));
     }
     let (band, band_note) = rfc_band(&request.band)?;
-    let nominal = library::band_centre(&request.band).ok_or_else(|| bad("unknown band"))?;
+    let nominal = library::band_center(&request.band).ok_or_else(|| bad("unknown band"))?;
     let documented = craft.downlink(&request.band);
     let setup = Setup::template(&craft.slug, &request.band, documented.unwrap_or(nominal), documented.is_some());
     let (frequency, wavelength) = (setup.carrier, C / setup.carrier);
@@ -875,14 +875,14 @@ pub fn plan(
     let mut notes: Vec<String> = band_note.into_iter().collect();
     if documented.is_none() {
         notes.push(format!(
-            "no downlink carrier on record for {} at {} band: planned for the centre of the deep-space \
+            "no downlink carrier on record for {} at {} band: planned for the center of the deep-space \
              allocation, {:.1} MHz",
             craft.name,
             request.band,
             nominal / 1e6
         ));
     }
-    let (target, sun, geocentre) = (ctx.target(&craft.slug)?, ctx.target("sun")?, ctx.geocentre());
+    let (target, sun, geocenter) = (ctx.target(&craft.slug)?, ctx.target("sun")?, ctx.geocenter());
 
     // --- stations
     let codes = codes(stations);
@@ -925,7 +925,7 @@ pub fn plan(
     };
     for (what, list) in [
         (
-            "SEFD estimated from the dish diameter (50 K, 50 % efficiency), not a catalogue value",
+            "SEFD estimated from the dish diameter (50 K, 50 % efficiency), not a catalog value",
             names(&|s| s.sefd_estimated),
         ),
         ("no SEFD (dish diameter unknown): left out of the SNR", names(&|s| s.sefd.is_none())),
@@ -952,7 +952,7 @@ pub fn plan(
                 el.push(e);
                 ok.push(dish.reaches(az, e));
                 if k % UV_EVERY == 0 {
-                    let b = ok[k].then(|| ctx.uvw(&geocentre, &dish.obs, &target, at(k))).transpose()?;
+                    let b = ok[k].then(|| ctx.uvw(&geocenter, &dish.obs, &target, at(k))).transpose()?;
                     uv.push(b.map(|b| (b.x, b.y)));
                 }
             }
@@ -967,12 +967,12 @@ pub fn plan(
         coarse.push(uv);
     }
 
-    // --- the target and the Sun from the geocentre
+    // --- the target and the Sun from the geocenter
     let sky: Vec<(f64, f64, Option<f64>, Vec3, Vec3)> = (0..n)
         .into_par_iter()
         .map(|k| {
             let (p, s) =
-                (ctx.pointing(&geocentre, &target, at(k), false)?, ctx.pointing(&geocentre, &sun, at(k), false)?);
+                (ctx.pointing(&geocenter, &target, at(k), false)?, ctx.pointing(&geocenter, &sun, at(k), false)?);
             Ok((p.ra, p.dec, p.light_time, Vec3::from_lon_lat(p.ra, p.dec), Vec3::from_lon_lat(s.ra, s.dec)))
         })
         .collect::<Result<_>>()?;
@@ -1135,7 +1135,7 @@ pub fn plan(
         let c = calibrators
             .iter()
             .find(is)
-            .ok_or_else(|| Error::Missing(format!("source {name:?} in the calibrator catalogue")))?;
+            .ok_or_else(|| Error::Missing(format!("source {name:?} in the calibrator catalog")))?;
         found.insert(&c.name, c);
     }
     let separation = |c: &Calibrator, k: usize| angle(c.direction(), dir(k));
@@ -1245,7 +1245,7 @@ pub fn plan(
         // the name is known only once the scan is placed
         if let Some(i) = s.add("", &target, Kind::Target, length)? {
             let scan = &mut s.scans[i];
-            let p = ctx.pointing(&geocentre, &target, scan.start.shift(0.5 * length), false)?;
+            let p = ctx.pointing(&geocenter, &target, scan.start.shift(0.5 * length), false)?;
             let (h, m, _) = scan.start.hms();
             scan.source = format!("{prefix}{:03}-{h:02}{m:02}", scan.start.day_of_year());
             sources.push(PlannedSource { name: scan.source.clone(), kind: Kind::Target, ra: p.ra, dec: p.dec });
@@ -1343,7 +1343,7 @@ pub fn plan(
         let first = out.uv.len();
         for st in &scan.stations {
             let dish = &dishes[codes.iter().position(|c| *c == st.code).expect("a station of the plan")];
-            let b = ctx.uvw(&geocentre, &dish.obs, &target, scan.start.shift(0.5 * scan.length))?;
+            let b = ctx.uvw(&geocenter, &dish.obs, &target, scan.start.shift(0.5 * scan.length))?;
             out.uv.push(UvPoint { scan: i, code: st.code.clone(), u: b.x, v: b.y, w: b.z });
         }
         for (j, p) in out.uv[first..].iter().enumerate() {
@@ -1388,8 +1388,8 @@ fn hide_store_path(note: &str, store: &Store) -> String {
 /// Plan from the data store: finds the spacecraft in the [`library`], obtains its orbit (unless
 /// `config` already has a `[[spacecraft]]` of that name), builds a planning context for the
 /// range (any date: what had to be assumed is in the notes of the plan), loads the calibrator
-/// and the planner station catalogues, and calls [`plan`]. Returns the context too, for whoever
-/// wants to compute more from it. Without the planner station catalogue in the store the plan is
+/// and the planner station catalogs, and calls [`plan`]. Returns the context too, for whoever
+/// wants to compute more from it. Without the planner station catalog in the store the plan is
 /// made with dish-diameter SEFDs, the fixed slew allowance and the requested elevation limit,
 /// and says so.
 pub fn plan_observation(mut config: Config, store: &Store, request: &Request) -> Result<(Context, ObservingPlan)> {
@@ -1397,13 +1397,13 @@ pub fn plan_observation(mut config: Config, store: &Store, request: &Request) ->
     let craft = library::find_spacecraft(&crafts, &request.spacecraft)
         .ok_or_else(|| Error::Missing(format!("spacecraft {:?} in the library", request.spacecraft)))?;
     let (mut notes, mut orbit_source) = (Vec::new(), String::new());
-    // first: a network is defined by this catalogue alone, so its absence ends the plan before
+    // first: a network is defined by this catalog alone, so its absence ends the plan before
     // anything large is fetched
-    let (infos, no_catalogue) = match (library::station_infos(store), &request.network) {
+    let (infos, no_catalog) = match (library::station_infos(store), &request.network) {
         (Ok(infos), _) => (infos, None),
         (Err(e), Some(network)) => {
             return Err(Error::Missing(format!(
-                "the planner station catalogue, which says what the network {network:?} is ({e}); \
+                "the planner station catalog, which says what the network {network:?} is ({e}); \
                  `doppio data fetch plan` fetches it"
             )));
         }
@@ -1418,22 +1418,22 @@ pub fn plan_observation(mut config: Config, store: &Store, request: &Request) ->
     let orbit = config.spacecraft.iter().find(|s| s.name.eq_ignore_ascii_case(&craft.slug)).cloned();
     let (ctx, grade) = library::planning_context(config, store, request.from, request.to)?;
     notes.extend(grade.notes);
-    if let Some(e) = no_catalogue {
+    if let Some(e) = no_catalog {
         notes.push(format!(
-            "planner station catalogue not available ({e}): SEFDs are estimates from dish diameters, no slew \
+            "planner station catalog not available ({e}): SEFDs are estimates from dish diameters, no slew \
              rates, no station elevation limits, no networks"
         ));
     }
     let calibrators = match library::calibrators(store) {
         Ok(list) => list,
         Err(e) if request.doppler_only => {
-            notes.push(format!("calibrator catalogue not available ({e})"));
+            notes.push(format!("calibrator catalog not available ({e})"));
             Vec::new()
         }
         Err(e) => return Err(e),
     };
     let all = library::plan_stations(ctx.stations(), &infos);
-    let carrier = craft.downlink(&request.band).or_else(|| library::band_centre(&request.band));
+    let carrier = craft.downlink(&request.band).or_else(|| library::band_center(&request.band));
     let frequency =
         carrier.ok_or_else(|| Error::parse("band", format!("{:?} is not one of S, X, Ka", request.band)))?;
     let (stations, more) = select_stations(&all, request, frequency)?;
@@ -1446,7 +1446,7 @@ pub fn plan_observation(mut config: Config, store: &Store, request: &Request) ->
     Ok((ctx, out))
 }
 
-/// The target from the geocentre over a long range (weeks), before any array is chosen: where
+/// The target from the geocenter over a long range (weeks), before any array is chosen: where
 /// it is on the sky, how far, how close to the Sun. What a search for the days worth planning
 /// starts from; [`plan_observation`] is then asked about each of them.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -1496,14 +1496,14 @@ pub fn sky_track(
     let orbit = config.spacecraft.iter().find(|s| s.name.eq_ignore_ascii_case(&craft.slug)).cloned();
     let (ctx, grade) = library::planning_context(config, store, from, to)?;
     notes.extend(grade.notes);
-    let (target, sun, geocentre) = (ctx.target(&craft.slug)?, ctx.target("sun")?, ctx.geocentre());
+    let (target, sun, geocenter) = (ctx.target(&craft.slug)?, ctx.target("sun")?, ctx.geocenter());
     let n = (span / step).floor() as usize + 1;
     let at = |k: usize| from.shift(k as f64 * step);
     let sky: Vec<(crate::observe::Pointing, Vec3, Vec3)> = (0..n)
         .into_par_iter()
         .map(|k| {
             let (p, s) =
-                (ctx.pointing(&geocentre, &target, at(k), false)?, ctx.pointing(&geocentre, &sun, at(k), false)?);
+                (ctx.pointing(&geocenter, &target, at(k), false)?, ctx.pointing(&geocenter, &sun, at(k), false)?);
             let (here, sun) = (Vec3::from_lon_lat(p.ra, p.dec), Vec3::from_lon_lat(s.ra, s.dec));
             Ok((p, here, sun))
         })
@@ -1609,7 +1609,7 @@ impl ObservingPlan {
     }
 
     /// The schedule as VEX 1.5 text (see `doppio_io::vex_write` for the blocks). The header says
-    /// what the file is: a plan with a template frequency set-up, not validated against any
+    /// what the file is: a plan with a template frequency setup, not validated against any
     /// station field system.
     pub fn vex(&self) -> String {
         let s = &self.setup;
@@ -1618,13 +1618,13 @@ impl ObservingPlan {
             "NOT VALIDATED against any station field system or correlator: a plan, not a schedule to observe with."
                 .into(),
             format!(
-                "TEMPLATE frequency set-up: {} x {:.0} MHz upper sideband, {}CP, {}-bit, carrier {:.3} MHz{}.",
+                "TEMPLATE frequency setup: {} x {:.0} MHz upper sideband, {}CP, {}-bit, carrier {:.3} MHz{}.",
                 s.channels.len(),
                 s.bandwidth / 1e6,
-                s.polarisation,
+                s.polarization,
                 s.bits,
                 s.carrier / 1e6,
-                if s.carrier_documented { "" } else { " (band centre: no carrier on record)" }
+                if s.carrier_documented { "" } else { " (band center: no carrier on record)" }
             ),
             "LO, IF, BBC and $DAS are placeholders; no $TRACKS/$BITSTREAMS, $PROCEDURES, $CLOCK, $EOP.".into(),
             format!(
@@ -1661,7 +1661,7 @@ impl ObservingPlan {
         header.extend(self.notes.iter().map(|n| format!("note: {n}")));
         let antennas =
             self.stations.iter().map(|s| VexAntenna { code: s.code.clone(), rates: s.slew, diameter: s.diameter });
-        let extra = VexExtra { header, antennas: antennas.collect(), lo: s.lo, polarisation: s.polarisation };
+        let extra = VexExtra { header, antennas: antennas.collect(), lo: s.lo, polarization: s.polarization };
         write_vex(&self.experiment(), &extra)
     }
 }

@@ -68,7 +68,7 @@ DE440 at the geocentric TDB of the scan tags.
 | R11285 | DE421JPL | DE421 | 0.60 m | 1.2e-7 m/s | 0.020 m | 115.6 km, 139 m, 3.6 m |
 | I26324 | DE421JPL | DE421 | 0.60 m | 1.2e-7 m/s | 0.021 m | 115.6 km, 108 m, 3.6 m |
 
-The 2013 Intensive is labelled DE405 (file name and `PepMessage`) but its vectors are DE421: they are
+The 2013 Intensive is labeled DE405 (file name and `PepMessage`) but its vectors are DE421: they are
 1192 m and 2.1e-4 m/s from DE405 (the Calc 11 source switched to DE421 in 2012 while the message string
 it wrote in 2014 still named DE405). The remaining 0.6-0.7 m is, for the three Calc 11 sessions, the
 round-off of a Julian date held in one double (one unit in the last place is 40 us, +-0.6 m at 30 km/s):
@@ -76,16 +76,16 @@ evaluating DE421 at the TDB Julian date rounded to one f64 reproduces Calc's Ear
 It is a per-scan offset of either sign (rms 0.33-0.40 m), not a constant 20-25 us as the first version
 said. The same test does not close the two Calc 10 sessions (1.2 m at most). It does not matter for the
 delay: replacing the matched ephemeris by DE440 changes the delay by at most 0.025 ps (rms at most
-0.010 ps), although the barycentre moves by 117 km; the delay sees the Earth's velocity, not its position.
+0.010 ps), although the barycenter moves by 117 km; the delay sees the Earth's velocity, not its position.
 
 ### Earth orientation
 
 * **X, Y, s.** doppio minus Calc is at most 0.82 uas (rms 0.20-0.63). For Calc 11 this is the
-  difference between two realisations of IAU 2006/2000A: Calc stores the series form (ERFA `xy06`,
+  difference between two realizations of IAU 2006/2000A: Calc stores the series form (ERFA `xy06`,
   `s06`: equal to 1e-6 uas, Python check), doppio uses the matrix form (`xys06a`: 0.48-0.82 uas from
   Calc in the same check). For the Calc 10 sessions (IAU 2000A) the difference is 0.44-0.57 uas; doppio's
   values there equal the ERFA matrix form `xys00a` (referee check), so this too is a sub-microarcsecond
-  difference between two realisations.
+  difference between two realizations.
 * **Calc reads its EOP table with TT as the time argument.** The table (`Solve/CalcERP`) holds USNO
   finals at 0h UTC: six of the first eight rows of R11285 and seven of I26324 match the original run's
   finals2000A snapshot to 0.1 us (median difference 0.00 us; it would be -0.7 to -0.9 us for a table
@@ -118,7 +118,7 @@ rms / max in ps. Rung 0 injects Calc's rotation matrices and uses the matched ep
 | 3: all of the above | 3.35 / 4.25 | 1.15 / 1.48 | 0.55 / 2.04 | 0.31 / 1.23 | 0.76 / 1.19 |
 
 The pipeline fed with Calc's matrices reproduces Calc to 0.15 ps. doppio's own matrix built from
-Calc's EOP values adds at most 0.15 ps (the X, Y, s realisation). The only visible rung is the
+Calc's EOP values adds at most 0.15 ps (the X, Y, s realization). The only visible rung is the
 interpolator. A referee's bare implementation of eq. 11.9 (numpy and SPICE, no doppio) agrees with Calc
 to 0.015-0.029 ps rms and 0.090 ps at most, so most of rung 0 is the three higher-order terms that
 doppio's far-field model adds to the consensus formula (0.017-0.061 ps rms), not a reproduction error.
@@ -127,7 +127,7 @@ term is divided by the denominator of eq. 11.9, as Calc's theoretical has it.
 
 ### Term by term
 
-doppio minus Calc, rms / max in ps; in brackets the rms of Calc's term.
+doppio minus Calc, rms / max in ps; in parentheses the rms of Calc's term.
 
 | term | I11084 (10.02) | I13363 (11.00) | R1618 (10.03) | R11285 (11.02) | I26324 (11.02) |
 |---|---|---|---|---|---|
@@ -194,7 +194,7 @@ pole, -1.1 the EOP interpolator and +0.3 the solid tide.
 ## Stage C
 
 Observed delay = X-band group delay - dual-band ionosphere calibration + (cable 2 - cable 1).
-The sign of the cable calibration was decided by R1618 (hourly parameterisation, doppio model):
+The sign of the cable calibration was decided by R1618 (hourly parameterization, doppio model):
 WRMS 50.30 ps without it, 43.09 ps added, 68.13 ps subtracted. Observations flagged by the analyst
 are left out. Weights: formal errors plus one noise term added in quadrature until the reduced
 chi-square is 1 (Solve's reweighting, one term for all baselines).
@@ -209,11 +209,11 @@ Four computed delays:
 
 Calc's a priori in these databases is crude. ITRF2020 minus Calc's stored coordinates: Kokee 1.01 m
 and Wettzell 0.36 m in I11084; 0.23-0.92 m and 2.83 m (TIGO Concepcion, after the 2010 earthquake)
-in R1618, consistent with catalogue positions at epoch 1997 without velocities; 67 and 27 mm in
+in R1618, consistent with catalog positions at epoch 1997 without velocities; 67 and 27 mm in
 I13363. Solve replaces them at analysis time. Model 2 against models 3 and 4 is therefore the
 comparison of the two models; model 1 shows what doppio's own a priori is worth.
 
-WRMS of the post-fit residuals [ps] (added noise in brackets):
+WRMS of the post-fit residuals [ps] (added noise in parentheses):
 
 | session, parameters | 1 doppio | 2 doppio on Calc's a priori | 3 Calc | 4 Calc + doppio troposphere |
 |---|---|---|---|---|
@@ -255,13 +255,13 @@ What it means:
   little about doppio and must not be quoted as agreement with C04.
 * Zenith wet delay adjustments on top of VMF3 are -10 to +17 mm; on top of Calc's hydrostatic a
   priori they reach 200 mm (Fortaleza).
-* The first R1618 row (quadratic clocks only) shows why the hourly parameterisation is the usual
+* The first R1618 row (quadratic clocks only) shows why the hourly parameterization is the usual
   one; it is listed because the task asked for it.
 
 Limits of this comparison: one noise term instead of baseline-dependent reweighting, no baseline
 clocks (Solve used five in R1618), no EOP or nutation parameters in the 24-hour session, no
-elevation cut-off, no outlier editing beyond the analyst's flags, and the two clock breaks at Westford
-that the R1618 database lists are not modelled. Rows without a noise value in brackets are at the upper
+elevation cutoff, no outlier editing beyond the analyst's flags, and the two clock breaks at Westford
+that the R1618 database lists are not modeled. Rows without a noise value in parentheses are at the upper
 bound of the noise search (1024 ps), so their reduced chi-square is not 1 (with unbounded noise the
 hourly Calc fit gives 1261 ps instead of 1196 ps). These apply to all four models alike. The Calc
 columns were refitted by a referee with independent least squares: 105.8 ps and -845.8 +- 22.0 us
@@ -269,7 +269,7 @@ columns were refitted by a referee with independent least squares: 105.8 ps and 
 
 ## Near field
 
-Every source of a session at distance D on its catalogue direction, through
+Every source of a session at distance D on its catalog direction, through
 `Target::body` (light-time model), minus the far-field delay of the same context. Stage-B geometry
 with tides, all five sessions. The gravitating bodies are frozen outside the session (see open
 issues). rms / max in ps:
@@ -283,7 +283,7 @@ issues). rms / max in ps:
 | 1e14 | 0.0002 / 0.0004 | 0.0002 / 0.0004 | 0.0004 / 0.0096 | 0.0003 / 0.0045 | 0.0001 / 0.0003 |
 
 The difference falls as 1/D (a factor 100.00 +- 0.015 per two decades): it is the parallax of the
-source. Against the far-field delay in the direction in which the geocentre sees the source at
+source. Against the far-field delay in the direction in which the geocenter sees the source at
 distance D, the light-time model agrees to 0.15-0.24 ps rms already at 1e6 au (wavefront curvature)
 and to 0.002 ps at 1e8 au. At 1e14 au the rms is 0.0001-0.0004 ps. The largest single differences
 are -0.0096 ps for a source 7.6 deg from the Sun (solar delay 3758 ps) and -0.0045 ps at 15.2 deg
@@ -331,7 +331,7 @@ rms). A comparison with Calc 11 theoreticals tighter than about 0.5 ps has to em
 
 ## Open
 
-* Ocean pole tide loading is not modelled by doppio (0.4-1.0 ps rms against Calc 11).
+* Ocean pole tide loading is not modeled by doppio (0.4-1.0 ps rms against Calc 11).
 * Solid tide: whether doppio should follow the IERS routine or the equation of the Conventions in the
   diurnal step-2 argument (0.04-0.25 ps rms, growing).
 * The Earth-vector offset of the two Calc 10 sessions (up to 1.2 m) is not reproduced by the rounding that
@@ -384,9 +384,9 @@ near-field terms. Where the verdicts differ, the weaker one is the one this repo
 | B-total-closure: totals of 1.03-11.94 ps rms, closure 2.3e-5 ps | confirmed / confirmed | two differences computed without doppio (pole tide, interpolation) reproduce sign, mean and rms of the totals to 0.1-0.8 ps. The totals are now 1.40, 6.36, 2.37, 8.51, 11.94 ps rms |
 | B-optl: ocean pole tide loading is 0.43-1.03 ps rms in Calc 11 and not in doppio | confirmed / confirmed | read from the databases: 0.593 / 0.756, 0.429 / 1.180, 1.033 / 1.316 ps |
 | C-same-apriori: same a priori and troposphere: WRMS within 0.6 ps, UT1 within 2.0 us, baselines within 2.0 mm | confirmed / confirmed | arithmetic checked; Calc side refitted independently (105.8 ps, 70.4 ps, 42.92 ps); perturbing it with model differences moves WRMS by 0.0-0.26 ps and baselines by up to 1.45 mm |
-| C-independent: independent doppio fits R1618 at 43.09 ps without positions, 41.76 ps with | confirmed / confirmed | doppio-free stand-in: 43.45 and 42.04 ps; I11084 48.3 ps; I13363 70.7 ps. The 1.1 ps over Calc is the ICRF3 catalogue |
+| C-independent: independent doppio fits R1618 at 43.09 ps without positions, 41.76 ps with | confirmed / confirmed | doppio-free stand-in: 43.45 and 42.04 ps; I11084 48.3 ps; I13363 70.7 ps. The 1.1 ps over Calc is the ICRF3 catalog |
 | C-calc-apriori: Calc 10 databases store coordinates 0.23-2.83 m from ITRF2020 | confirmed / confirmed | 1014.7 and 361.0 mm (I11084); 228.1 to 917.9 mm and 2827.0 mm (R1618); rows at 1024 ps of added noise are at the bound of the search |
-| C-calc-apriori-epoch: those coordinates are catalogue positions at epoch 1997 without velocities | confirmed / confirmed | closest approach of the ITRF2020 trajectory at 1996.6-1997.2, misses 3-52 mm; the Calc 11 Intensive sits at 2013.0 |
+| C-calc-apriori-epoch: those coordinates are catalog positions at epoch 1997 without velocities | confirmed / confirmed | closest approach of the ITRF2020 trajectory at 1996.6-1997.2, misses 3-52 mm; the Calc 11 Intensive sits at 2013.0 |
 | C-ut1: independent UT1 adjustments of -44.9 +- 10.0 and -4.4 +- 17.9 us | confirmed / confirmed | stand-in: -42.1 +- 10.0 and +3.3 +- 18.2 us. The I11084 value is 4.5 sigma from 20 C04 and -9.6 us from the database a priori |
 | C-cable: the cable calibration is added (43.09 ps; 50.30 without; 68.13 subtracted) | confirmed / confirmed | own fit with Calc's model: 42.92, 48.70, 64.18 ps |
 | NF-convergence: light-time minus far field falls as 1/D (factor 100.00 +- 0.015 per two decades) | confirmed / confirmed | analytic parallax term at 1e6 au: 17893.8 / 24763.0 ... ps; curvature 0.154-0.244 ps rms at 1e6 au |

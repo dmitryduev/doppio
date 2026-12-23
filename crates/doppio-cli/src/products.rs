@@ -34,7 +34,7 @@ pub struct Select {
     /// `source_type = target` refer to the same spacecraft
     #[arg(long, value_delimiter = ',', value_name = "PATTERN[=TARGET]")]
     pub near_field: Vec<String>,
-    /// Frequency [Hz] of ionosphere and solar plasma [default: centre of the station's channels]
+    /// Frequency [Hz] of ionosphere and solar plasma [default: center of the station's channels]
     #[arg(long, value_name = "HZ", value_parser = positive)]
     pub frequency: Option<f64>,
 }
@@ -70,10 +70,10 @@ pub struct LinkArgs {
     /// line per ramp: start and stop (station UTC, `2013-12-29 03:21:27.0`), f0 [Hz], rate [Hz/s], station
     #[arg(long, value_name = "HZ|FILE")]
     uplink: Option<String>,
-    /// The station that transmits a constant --uplink (catalogue name); two-way where it also receives
+    /// The station that transmits a constant --uplink (catalog name); two-way where it also receives
     #[arg(long, value_name = "STATION", requires = "uplink")]
     tx: Option<String>,
-    /// Transponder turn-around ratio (X/X 880/749, S/S 240/221, S/X 880/221)
+    /// Transponder turnaround ratio (X/X 880/749, S/S 240/221, S/X 880/221)
     #[arg(long, default_value = "880/749", value_name = "RATIO", value_parser = ratio)]
     turnaround: f64,
 }
@@ -83,7 +83,7 @@ pub struct LinkArgs {
 pub struct CountedLink {
     #[command(flatten)]
     link: LinkArgs,
-    /// Count interval [s]: the mean frequency over it, centred on the row epoch [default: instantaneous]
+    /// Count interval [s]: the mean frequency over it, centered on the row epoch [default: instantaneous]
     #[arg(long, value_name = "SECONDS", value_parser = positive)]
     count: Option<f64>,
 }
@@ -136,7 +136,7 @@ impl LinkArgs {
 #[derive(Args)]
 #[command(after_help = "\
 Examples:
-  doppio delay n08c1.vix                    first 20 rows, every station against the geocentre
+  doppio delay n08c1.vix                    first 20 rows, every station against the geocenter
   doppio delay n08c1.vix --scan No0005 --stations Ef,Mc --step 10 -n 0
   doppio delay n08c1.vix --reference Ef -o baselines.parquet
   doppio delay gr035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' --json | jq .delay
@@ -149,8 +149,8 @@ pub struct Delay {
     vex: PathBuf,
     #[command(flatten)]
     select: Select,
-    /// Station 1 of every delay: `geocentre` (the SFXC convention) or a station of the VEX file
-    #[arg(long, default_value = "geocentre", value_name = "geocentre|STATION")]
+    /// Station 1 of every delay: `geocenter` (the SFXC convention) or a station of the VEX file
+    #[arg(long, default_value = "geocenter", value_name = "geocenter|STATION")]
     reference: String,
     #[command(flatten)]
     output: Output,
@@ -207,8 +207,8 @@ pub struct Uvw {
     vex: PathBuf,
     #[command(flatten)]
     select: Select,
-    /// Start of every baseline: `geocentre` or a station of the VEX file
-    #[arg(long, default_value = "geocentre", value_name = "geocentre|STATION")]
+    /// Start of every baseline: `geocenter` or a station of the VEX file
+    #[arg(long, default_value = "geocenter", value_name = "geocenter|STATION")]
     reference: String,
     #[command(flatten)]
     output: Output,
@@ -246,15 +246,15 @@ Examples:
       --doppler-phase 8420769000 --uplink ramp.mex        the carrier held at 8420.769 MHz
 
 One file per station: geocentric delay and (u, v, w) every second, phase 0, amplitude 1, no
-station clock (SFXC applies the VEX $CLOCK itself). u, v, w have the station-to-geocentre
+station clock (SFXC applies the VEX $CLOCK itself). u, v, w have the station-to-geocenter
 sign of SFXC's generator. The delay is geometry, troposphere and
 antenna terms. Ionosphere and solar plasma are left out unless --ionosphere asks for them: a
 correlator applies one delay to the sample shift and to the fringe phase, a dispersive delay
 has opposite signs for the two, and calibration after correlation (TECOR) assumes a model
 without it. --doppler-phase HZ fills the phase column of the spacecraft scans: 2 pi times the
 integral, from the start of each scan, of HZ minus the frequency of the link (--downlink or
---uplink, as for `doppio doppler`) received at the geocentre. SFXC adds the column to its
-fringe-stopping phase for the first phase centre. A spacecraft at a later centre is rejected.
+--uplink, as for `doppio doppler`) received at the geocenter. SFXC adds the column to its
+fringe-stopping phase for the first phase center. A spacecraft at a later center is rejected.
 A link must cover the whole scan at all
 selected stations, including padding, or all of them keep phase zero for that source.
 <EXPERIMENT>.provenance.json beside the tables records the configuration, every data file
@@ -267,7 +267,7 @@ pub struct Sfxc {
     /// Directory for <EXPERIMENT>_<St>.del (created if needed)
     #[arg(short, long, value_name = "DIR")]
     dir: PathBuf,
-    /// Header flavour of the tables
+    /// Header flavor of the tables
     #[arg(long, value_enum, default_value_t = Format::V1)]
     format: Format,
     /// Padding rows [s] before and after each scan (v1 only)
@@ -301,10 +301,10 @@ fn station_code(exp: &Experiment, name: &str) -> anyhow::Result<String> {
     })
 }
 
-/// `None` for the geocentre, else the VEX code of the reference station.
+/// `None` for the geocenter, else the VEX code of the reference station.
 fn reference(exp: &Experiment, name: &str) -> anyhow::Result<Option<String>> {
-    let geocentre = ["geocentre", "geocenter"].iter().any(|g| g.eq_ignore_ascii_case(name));
-    if geocentre { Ok(None) } else { station_code(exp, name).map(Some) }
+    let geocenter = ["geocenter", "geocentre"].iter().any(|g| g.eq_ignore_ascii_case(name));
+    if geocenter { Ok(None) } else { station_code(exp, name).map(Some) }
 }
 
 impl Select {
@@ -376,7 +376,7 @@ pub fn notes(global: &Global, ctx: &Context, summary: &str) {
         }
     }
     for (station, origin) in p.station_coordinates.iter().filter(|(_, origin)| origin.starts_with("VEX")) {
-        eprintln!("note: {station} is not in the station catalogue: {origin}");
+        eprintln!("note: {station} is not in the station catalog: {origin}");
     }
     p.notes.iter().for_each(|note| eprintln!("note: {note}"));
 }
@@ -465,7 +465,7 @@ pub fn delay(global: &Global, args: &Delay) -> anyhow::Result<u8> {
         "{}: {} delays ({near} near field) against {} in {:.1} s",
         exp.name,
         table.num_rows(),
-        reference.as_deref().unwrap_or("the geocentre"),
+        reference.as_deref().unwrap_or("the geocenter"),
         started.elapsed().as_secs_f64()
     );
     let code = deliver(global, &ctx, &table, &show, &args.output, summary, NO_STATION)?;
@@ -548,7 +548,7 @@ pub fn uvw(global: &Global, args: &Uvw) -> anyhow::Result<u8> {
         "{}: {} baselines from {} in {:.1} s",
         exp.name,
         table.num_rows(),
-        reference.as_deref().unwrap_or("the geocentre"),
+        reference.as_deref().unwrap_or("the geocenter"),
         started.elapsed().as_secs_f64()
     );
     deliver(global, &ctx, &table, &show, &args.output, summary, NO_STATION)
@@ -568,7 +568,7 @@ pub fn without_media(mut config: Config, troposphere: bool) -> Config {
     config
 }
 
-/// What SFXC tables of a header flavour are computed with: its padding in the plan, the choice
+/// What SFXC tables of a header flavor are computed with: its padding in the plan, the choice
 /// for the dispersive terms, and a configuration without them when none goes into the tables.
 pub fn for_tables(
     config: Config,
@@ -665,7 +665,7 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
         let left = if without.is_empty() { String::new() } else { format!("; phase 0 in {}", without.join(", ")) };
         record
             .notes
-            .push(format!("phase column: Doppler phase against {reference} Hz at the geocentre, {link:?}{left}"));
+            .push(format!("phase column: Doppler phase against {reference} Hz at the geocenter, {link:?}{left}"));
     }
     let provenance = doppio::file_in(&args.dir, &format!("{}.provenance.json", exp.name))?;
     std::fs::write(&provenance, serde_json::to_string_pretty(&record)?)?;

@@ -2,19 +2,19 @@
 //! eqs. (11.1)-(11.9), plus the three small terms it omits and the light-time model keeps.
 //!
 //! Sign and time tag as everywhere in doppio: `tau = t2 - t1` in TT, for the wavefront that
-//! reaches station 1 at its clock reading `tt1`; `K` is the unit vector from the barycentre to
+//! reaches station 1 at its clock reading `tt1`; `K` is the unit vector from the barycenter to
 //! the source (no aberration, no bending), `b = x2(t1) - x1(t1)` the GCRS baseline.
 
 use doppio_core::constants::{C, R_EARTH};
 use doppio_core::{Body, Epoch, Result, State, Tt, Vec3};
 
-use crate::shapiro::{CENTRE, factor};
+use crate::shapiro::{CENTER, factor};
 use crate::terrestrial::{Geocenter, Terrestrial};
 
 /// Plain-data input of the consensus model (what Calc/Solve call the "a priori" quantities).
 #[derive(Clone, Debug)]
 pub struct FarFieldInput {
-    /// Unit vector barycentre -> source (ICRF).
+    /// Unit vector barycenter -> source (ICRF).
     pub k: Vec3,
     /// GCRS positions of the two stations at the TT of arrival at station 1 [m].
     pub x1: Vec3,
@@ -30,7 +30,7 @@ pub struct FarFieldInput {
     pub bodies: Vec<(Body, f64, State)>,
     /// PPN gamma.
     pub gamma: f64,
-    /// pypride `delay_iers`: drop the Earth's term when either station is the geocentre.
+    /// pypride `delay_iers`: drop the Earth's term when either station is the geocenter.
     pub legacy_earth_shapiro: bool,
 }
 
@@ -67,15 +67,15 @@ pub fn consensus_delay(inp: &FarFieldInput) -> FarFieldDelay {
     let (k, e) = (inp.k, &inp.earth);
     let b = inp.x2 - inp.x1;
     let (kb, c2) = (k.dot(b), C * C);
-    let geocentric = inp.x1.norm() < CENTRE || inp.x2.norm() < CENTRE;
+    let geocentric = inp.x1.norm() < CENTER || inp.x2.norm() < CENTER;
     let gravitational: Vec<(Body, f64)> = inp
         .bodies
         .iter()
         .map(|&(body, gm, s)| {
             let f = factor(gm, inp.gamma);
             if body == Body::EARTH {
-                // eq. (11.5); a station at the geocentre counts as |x| + K.x = R_EARTH (see shapiro.rs)
-                let arg = |x: Vec3| if x.norm() < CENTRE { R_EARTH } else { r_plus_kr(x, k) };
+                // eq. (11.5); a station at the geocenter counts as |x| + K.x = R_EARTH (see shapiro.rs)
+                let arg = |x: Vec3| if x.norm() < CENTER { R_EARTH } else { r_plus_kr(x, k) };
                 let t = if inp.legacy_earth_shapiro && geocentric { 0.0 } else { f * (arg(inp.x1) / arg(inp.x2)).ln() };
                 return (body, t);
             }
@@ -84,7 +84,7 @@ pub fn consensus_delay(inp: &FarFieldInput) -> FarFieldDelay {
             // neglected curvature moves it by < 1e4 m, i.e. < 1e-18 s
             let from_sta = s.pos - (e.pos + inp.x1);
             let dt = (-k.dot(from_sta) / C).min(0.0);
-            let rel = (s.pos + s.vel * dt) - e.pos; // body(t_1J) - geocentre(t1)
+            let rel = (s.pos + s.vel * dt) - e.pos; // body(t_1J) - geocenter(t1)
             let r1 = inp.x1 - rel; // (11.3)
             let r2 = inp.x2 - e.vel * (kb / C) - rel; // (11.4)
             (body, f * (r_plus_kr(r1, k) / r_plus_kr(r2, k)).ln())
@@ -103,7 +103,7 @@ pub fn consensus_delay(inp: &FarFieldInput) -> FarFieldDelay {
     FarFieldDelay { total: consensus + higher_order, consensus, geometric, gravitational, higher_order }
 }
 
-/// Far-field delay between two stations for a source in direction `k` (unit vector barycentre ->
+/// Far-field delay between two stations for a source in direction `k` (unit vector barycenter ->
 /// source), wavefront arriving at station 1 at its clock reading `tt1` (TT).
 pub fn far_field_delay(k: Vec3, sta1: &Terrestrial, sta2: &Terrestrial, tt1: Epoch<Tt>) -> Result<FarFieldDelay> {
     let (eph, opts) = (sta1.eph, sta1.opts);

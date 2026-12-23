@@ -6,7 +6,7 @@
 #
 # RAW holds the N24L2 excerpts as tools/n24l2.py leaves them (346 MB). The store must have what the scan
 # needs (`doppio data fetch ../raw/n24l2.vix`); nothing is fetched here. Pictures are drawn by
-# tools/term_svg.py, in the grid and colours of `crema --export-svg`. Commands run in a scratch directory
+# tools/term_svg.py, in the grid and colors of `crema --export-svg`. Commands run in a scratch directory
 # with short file names, so that neither the titles nor the output carry a path of this machine.
 set -eu
 raw=$(cd "$1" && pwd)

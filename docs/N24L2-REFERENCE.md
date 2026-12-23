@@ -6,7 +6,7 @@ Changing only the delay tables reproduces the Cm–De lag shifts in the first co
 
 ## Replay the observation
 
-Use Bash, Docker with Linux amd64 support, Python 3.9+, curl, shasum and the Rust toolchain for this checkout. Start at the checkout root. The [workshop downloader](../tools/n24l2.py) verifies the public excerpts. The source archive contains [JIVE SFXC commit 0e7d614dd091089cfa31e3cf059693fcfbb64bfb](https://code.jive.eu/JIVE/sfxc/commit/0e7d614dd091089cfa31e3cf059693fcfbb64bfb). Keep the generated tables and provenance because Earth orientation and station catalogues can change.
+Use Bash, Docker with Linux amd64 support, Python 3.9+, curl, shasum and the Rust toolchain for this checkout. Start at the checkout root. The [workshop downloader](../tools/n24l2.py) verifies the public excerpts. The source archive contains [JIVE SFXC commit 0e7d614dd091089cfa31e3cf059693fcfbb64bfb](https://code.jive.eu/JIVE/sfxc/commit/0e7d614dd091089cfa31e3cf059693fcfbb64bfb). Keep the generated tables and provenance because Earth orientation and station catalogs can change.
 
 ```bash
 set -euo pipefail
@@ -122,7 +122,7 @@ These are new SFXC runs on the public recordings. JIVE's printed LL SNRs were 29
 
 With Doppio tables and default FX, LL USB gave SNR 35.7464 at lag +1 and LL LSB gave 45.9616 at +1. Switching only to CALC tables moved USB to 29.9555 at +2 and LSB to 30.7565 at +1. The 256-sample correction then brought both into agreement with the new SFXC run.
 
-At MJD 60453 plus 45,708 s, subtract the Doppio station delays from CALC, then difference Cm minus De. The residuals were −259.32472 ps at Cm and −104.16107 ps at De. Their difference of −155.16365 ps is just 0.00993 of a 15.625 ns lag, but rotates the visibility by −1.6013 rad at USB centre and +1.6325 rad at LSB centre. That changes which sample maximizes the absolute **real** inverse FFT. A one-bin peak change does not imply a one-sample clock error.
+At MJD 60453 plus 45,708 s, subtract the Doppio station delays from CALC, then difference Cm minus De. The residuals were −259.32472 ps at Cm and −104.16107 ps at De. Their difference of −155.16365 ps is just 0.00993 of a 15.625 ns lag, but rotates the visibility by −1.6013 rad at USB center and +1.6325 rad at LSB center. That changes which sample maximizes the absolute **real** inverse FFT. A one-bin peak change does not imply a one-sample clock error.
 
 | Contribution to CALC minus Doppio | Cm minus De in ps |
 |---|---:|

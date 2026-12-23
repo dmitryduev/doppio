@@ -3,7 +3,7 @@ source: crates/doppio-tui/tests/explore.rs
 expression: "export::text(&export::frame(&app, w, h))"
 ---
  crema   1 Spacecraft  2 Sites  3 Plan                                                                                                                           explore · 31 spacecraft · 238 stations
-╭ stations · 238 ────────────────╮╭ stations · centred on the selection ×1 ──────────────────────────────────────────────────────────────────────────────╮╭ EFLSBERG ──────────────────────────────────╮
+╭ stations · 238 ────────────────╮╭ stations · centered on the selection ×1 ─────────────────────────────────────────────────────────────────────────────╮╭ EFLSBERG ──────────────────────────────────╮
 │• Tl TRYSILNO               4 m ││       ∙                 ·                   ⡀⡀⠄⢄⣄⣂⡢⠦⠦⠥⠥⠥⠥⠭⠬⠬⠬⠬⢬⡴⠴⢔⣐⣠⡠⠠⢀⢀             .                 ·             ││ Eb EFLSBERG                                │
 │• Ns NYALE13S              13 m ││                                       ⡀⠄⣄⡢⠥⠓⠒⠍⠉⠅.⠄⠁⠄⣁⣄⠁⠄⠁⠄⠁⠄⠁⢤⠋⠄⠁⠄⠁⠄⠈⠍⠑⠖⠪⠬⢔⣠⠠⢀                                   ·   ││ also         Ef                            │
 │• Nn NYALE13N              13 m ││     ✦                ∙   ✦       ⢀⠠⣐⠬⠜⠒⠍⠁⠍⠉⠍⠓⠄⡁•⣥⢴⢿•⢷⢤⣥⠤⠑⠆⠃⠆⠅⡅⠅⠄⢅⣄⠁⠄⠁⢄⣁⣄⣁⡄⡁⠄⠉⠕⠓⢅⣂⠄⡀                ·                 ││ ids          DOMES 14209S001 · CDP 7203    │

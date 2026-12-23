@@ -8,7 +8,7 @@ offline = false          # never touch the network (also: DOPPIO_OFFLINE=1)
 [ephemeris]
 planets = "de440s"       # de440s | de440 | de440t | de442s | de442 | de432s | de430 | de421 | de405, or an SPK path
 extra = []               # further SPK files, loaded after the planets (later files win)
-allow_ssb_mixing = false # accept SSB-centred spacecraft segments / two files with barycentric planets
+allow_ssb_mixing = false # accept SSB-centered spacecraft segments / two files with barycentric planets
 legacy_single_f64_jd = false               # LEGACY single-f64-jd
 legacy_planet_center_is_barycenter = false # LEGACY planet-centre-barycentre
 legacy_lagrange_tables = false             # LEGACY lagrange-tables (horizons / oem spacecraft)
@@ -25,9 +25,11 @@ legacy_frozen_eop_rate = false        # LEGACY frozen-eop-rate
 legacy_ut1_utc_interpolation = false  # LEGACY ut1-utc-interpolation
 
 [stations]
-catalogue = "builtin"    # builtin (ITRF2020-u2024 + fallbacks, then the SCHED locations catalogue of the store)
-                         # | sched (SCHED coordinates first) | legacy-glo (pypride glo.sit coordinates)
-legacy_site_epoch_2000 = false  # LEGACY site-epoch-2000 (needs catalogue = "legacy-glo")
+catalog = "builtin"      # builtin (ITRF2020-u2024 + fallbacks, then the SCHED locations catalog of the store)
+                         # | sched (SCHED coordinates first) | legacy-glo (pypride glo.sit coordinates).
+                         # Also read as `catalogue`, the name up to 0.4.0: the recorded configuration
+                         # keeps that spelling, so that the hash of a configuration does not change
+legacy_site_epoch_2000 = false  # LEGACY site-epoch-2000 (needs catalog = "legacy-glo")
 solid_tide = true
 pole_tide = true
 ocean_loading = true     # stations without BLQ coefficients run without it and are listed in the provenance
@@ -37,14 +39,14 @@ legacy_otl_en_swap = false      # LEGACY otl-en-swap
 legacy_frozen_tide_rate = false # LEGACY frozen-tide-rate
 legacy_thermal_sign = false     # LEGACY thermal-sign
 kernels = []             # SPK station kernels (DSN, ESTRACK): "earthstns" (NAIF's DSN kernel, fetched) or paths.
-                         # They add the stations the catalogue lacks, e.g. DSS53, DSS54, DSS55
+                         # They add the stations the catalog lacks, e.g. DSS53, DSS54, DSS55
 earth_fixed_is_itrf93 = false  # set only after verifying the EARTH_FIXED binding of the supplied kernels
-prefer_kernel = []       # stations the kernels replace although the catalogue has them, e.g. ["DSS14"]
+prefer_kernel = []       # stations the kernels replace although the catalog has them, e.g. ["DSS14"]
 
-[stations.aliases]       # alias = "catalogue name", e.g. for VEX site names
+[stations.aliases]       # alias = "catalog name", e.g. for VEX site names
 # WARK = "WARK12M"
 
-# [[stations.override]]  # coordinates replacing the catalogue's (an unknown name adds a station)
+# [[stations.override]]  # coordinates replacing the catalog's (an unknown name adds a station)
 # name = "NWNORCIA"
 # position = [-2414067.0, 4907869.0, -3270605.0]   # ITRS [m] at `epoch`
 # velocity = [0.0, 0.0, 0.0]                       # [m/s], default 0
@@ -86,5 +88,5 @@ del_negate_phase = false # LEGACY del-negate-phase
 # mission = "mex"        # ESA SPICE Service: mex | vex | juice | mpo | tgo | rosetta (orbit SPKs fetched for the span)
 # # id = -41             # NAIF id; required with `kernels`, with `mission` the mission's own or left out
 # # kernels = ["esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP"]
-# # horizons = "orbits/mex_horizons.csv"   # JPL Horizons vector table (CSV, TDB, ICRF, about a body centre)
+# # horizons = "orbits/mex_horizons.csv"   # JPL Horizons vector table (CSV, TDB, ICRF, about a body center)
 # # oem = "orbits/mex.oem"                 # CCSDS OEM (KVN)

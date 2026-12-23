@@ -1,6 +1,6 @@
 //! Small interpolation kernels shared across crates.
 
-/// Start index of the `n`-node window of the ascending grid `xs` best centred on `x`
+/// Start index of the `n`-node window of the ascending grid `xs` best centered on `x`
 /// (shifted, not truncated, at the ends). Requires `xs.len() >= n`.
 pub fn window(xs: &[f64], x: f64, n: usize) -> usize {
     let i = xs.partition_point(|&v| v <= x); // first node > x

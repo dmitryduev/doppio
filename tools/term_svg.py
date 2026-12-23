@@ -2,10 +2,10 @@
 
     python tools/term_svg.py OUT.svg [--size 110x30] [--title TEXT]... -- COMMAND [ARGS...]
 
-The picture uses the cell grid and colours of `crema --export-svg`, so both kinds of
+The picture uses the cell grid and colors of `crema --export-svg`, so both kinds of
 terminal picture look alike in the documentation. Only the standard library is needed.
 The emulator understands what line-oriented programs and `doppio fx --live` write:
-carriage return, line feed, cursor up, erase line and SGR colours. Full-screen programs
+carriage return, line feed, cursor up, erase line and SGR colors. Full-screen programs
 need a real terminal emulator. The exit status is that of the command.
 """
 
@@ -28,8 +28,8 @@ BASE = [
 ]
 
 
-def colour(n):
-    """An xterm 256-colour index as a hex colour."""
+def color(n):
+    """An xterm 256-color index as a hex color."""
     if n < 16:
         return BASE[n]
     if n < 232:
@@ -61,7 +61,7 @@ def run(command, cols, rows):
 
 
 def screen(text, cols):
-    """The lines left on an endless terminal, as lists of (character, colour, bold)."""
+    """The lines left on an endless terminal, as lists of (character, color, bold)."""
     lines, row, col, fg, bold = [[]], 0, 0, None, False
     for part in re.split(r"(\x1b\[[0-9;?]*[A-Za-z]|[\r\n])", text):
         if part == "\r":
@@ -89,9 +89,9 @@ def screen(text, cols):
                     elif n == 39:
                         fg = None
                     elif 30 <= n <= 37 or 90 <= n <= 97:
-                        fg = colour(n - 30 if n < 90 else n - 82)
+                        fg = color(n - 30 if n < 90 else n - 82)
                     elif n == 38 and numbers[:1] == [5]:
-                        fg = colour(numbers[1])
+                        fg = color(numbers[1])
                         numbers = numbers[2:]
                     elif n == 38 and numbers[:1] == [2]:
                         fg = "#" + "".join(f"{v:02x}" for v in numbers[1:4])

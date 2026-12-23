@@ -48,7 +48,7 @@ def results():
 
 def register(mean, std, x, y):
     """Put the core at the origin. The core is taken to be the northernmost local maximum above
-    10 % of the peak; MOJAVE centres its maps on the brightest feature, which is the core in all
+    10 % of the peak; MOJAVE centers its maps on the brightest feature, which is the core in all
     epochs but one (1996-02-28, a jet knot). Shifts by whole pixels, only if displaced by > 0.25 mas."""
     c = mean[1:-1, 1:-1]
     loc = (c >= mean[:-2, 1:-1]) & (c >= mean[2:, 1:-1]) & (c >= mean[1:-1, :-2]) & (c >= mean[1:-1, 2:]) & (c > 0.1 * mean.max())
@@ -87,7 +87,7 @@ def load_epochs(rows):
 
 
 def stretch(mean, off):
-    """One colour scale for everything: logarithmic, from the median over epochs of the 99th
+    """One color scale for everything: logarithmic, from the median over epochs of the 99th
     percentile of the off-source pixels (north of +2 mas) to the highest peak of any epoch."""
     return LogNorm(vmin=float(np.median(off)), vmax=float(mean.max()), clip=True)
 
@@ -154,7 +154,7 @@ def jet_movie():
     cb2.ax.tick_params(labelsize=8)
     gap = axi.text(0, 1.6, "", color="orange", ha="center", va="center", fontsize=10, weight="bold")
     fig.text(0.735, 0.90, "BL Lac (2200+420)", fontsize=21, weight="bold")
-    fig.text(0.735, 0.855, "VLBA 15 GHz, MOJAVE visibilities,\nregularised maximum-likelihood images", fontsize=10, va="top", linespacing=1.4)
+    fig.text(0.735, 0.855, "VLBA 15 GHz, MOJAVE visibilities,\nregularized maximum-likelihood images", fontsize=10, va="top", linespacing=1.4)
     tdate = fig.text(0.735, 0.70, "", fontsize=32, weight="bold", family="monospace")
     tnear = fig.text(0.735, 0.655, "", fontsize=10)
     fig.text(0.735, 0.60, f"{len(rows)} epochs; frames between epochs are\nlinear interpolations in time.\n"
@@ -222,7 +222,7 @@ def sheet():
     cb = fig.colorbar(im, cax=fig.add_axes([0.932, 0.07, 0.012, 0.83]))
     cb.set_label(f"Jy / beam (logarithmic stretch, the same for all panels and for the film; {BEAM} mas circular beam)", color="w", fontsize=10)
     cb.ax.tick_params(colors="w")
-    fig.suptitle(f"BL Lac (2200+420), VLBA 15 GHz: regularised maximum-likelihood images from MOJAVE visibilities, shown where S/N > {SNR_FULL:g}. North up, east left, axes in mas.",
+    fig.suptitle(f"BL Lac (2200+420), VLBA 15 GHz: regularized maximum-likelihood images from MOJAVE visibilities, shown where S/N > {SNR_FULL:g}. North up, east left, axes in mas.",
                  color="w", fontsize=13, y=0.965)
     fig.text(0.5, 0.012, jets.CREDIT, fontsize=9, ha="center", color="0.8")
     fig.savefig(os.path.join(jets.OUT, "contact_sheet.png"), dpi=110, facecolor="black")
@@ -379,7 +379,7 @@ def forming(ep=None, steps=100):
     auv.set_aspect("equal")
     auv.set_xlabel("u (million wavelengths)", fontsize=9)
     auv.set_ylabel("v (million wavelengths)", fontsize=9)
-    auv.set_title("(u, v) coverage so far (orange: just added; grey: still to come)", fontsize=11, color="w")
+    auv.set_title("(u, v) coverage so far (orange: just added; gray: still to come)", fontsize=11, color="w")
     im = aim.imshow(crop(imgs[0]), origin="lower", extent=ext, norm=norm, cmap="inferno", interpolation="bilinear")
     afu.imshow(crop(rfull), origin="lower", extent=ext, norm=norm, cmap="inferno", interpolation="bilinear")
     aim.set_title("image from the data so far", fontsize=11, color="w")

@@ -123,6 +123,20 @@ fn help_names_every_command_and_the_exit_codes() {
     assert_eq!(expect(0, &["--version"]).out.trim(), format!("doppio {}", env!("CARGO_PKG_VERSION")));
 }
 
+/// `--reference` takes the geocenter under either spelling: neither is looked up as a station.
+#[test]
+fn reference_is_the_geocenter_in_either_spelling() {
+    let (vex, store) = (sample("em081c.vex"), scratch("reference"));
+    let delay = |name: &str, code| {
+        expect(code, &["--offline", "--data-dir", path(&store), "delay", &vex, "--reference", name]).err
+    };
+    for name in ["geocenter", "geocentre", "Geocenter"] {
+        // not a usage error (2): the run gets as far as the empty store (3)
+        assert!(delay(name, 3).contains("leap seconds"));
+    }
+    assert!(delay("geocentr", 2).contains("is not in the VEX file"));
+}
+
 #[test]
 fn mistakes_exit_with_2_and_say_what_to_do() {
     let vex = sample("em081c.vex");
@@ -323,8 +337,12 @@ fn fringe_reads_fits_idi() {
     assert!(expect(2, &["fringe", file, "--band", "1"]).err.contains("bands 0 to 0"));
     assert!(expect(3, &["fringe", file, "--baseline", "AA-ZZ"]).err.contains("has AA, BB"));
     assert!(expect(3, &["fringe", file, "--source", "MEX"]).err.contains("has CAL"));
-    assert!(expect(3, &["fringe", file, "--polarisation", "LL"]).err.contains("[-1]"));
-    expect(2, &["fringe", file, "--polarisation", "QQ"]);
+    // (the option as 0.4.0 spelled it is the same option)
+    for option in ["--polarization", "--polarisation"] {
+        assert!(expect(3, &["fringe", file, option, "LL"]).err.contains("[-1]"));
+        assert!(expect(0, &["fringe", file, option, "RR", "--band", "0"]).err.contains("synth.AABB.CAL.sub0"));
+        expect(2, &["fringe", file, option, "QQ"]);
+    }
     // doppio's model needs the correlator's to leave: this file has none, which is said before
     // any data is asked for
     let bare = expect(3, &["fringe", file, "--model", "doppio"]);
@@ -820,7 +838,7 @@ fn delay_table_is_the_library_table() {
     let file = dir.join("delays.parquet");
     let run = on_gr035(&store, "delay", &cat(&[&SELECT, &["-o", path(&file)]]));
     assert!(run.out.contains("20 rows, 23 columns"), "{}", run.out);
-    assert!(run.err.contains("20 delays (10 near field) against the geocentre"), "{}", run.err);
+    assert!(run.err.contains("20 delays (10 near field) against the geocenter"), "{}", run.err);
     let (table, provenance) = doppio::read_parquet(&file).unwrap();
     assert_eq!(table, expected);
     assert_eq!(provenance.config_sha256, ctx.config().sha256());
@@ -927,7 +945,7 @@ fn sfxc_delay_tables() {
     // the default: no dispersive terms (and no ionosphere map read, so equal to rounding only)
     for k in 0..121 {
         assert!((table.scans[0].delay[k + 1] - (delay[k] - ionosphere[k])).abs() < 1e-17, "row {k}");
-        // u, v, w from the station to the geocentre, as SFXC's generator has them
+        // u, v, w from the station to the geocenter, as SFXC's generator has them
         assert_eq!(table.scans[0].u[k + 1], -column("u")[k]);
         assert_eq!(table.scans[0].time[k + 1], column("sec")[k]);
     }
@@ -973,7 +991,7 @@ fn sfxc_delay_tables() {
     // phase sign (the `phase_delay` column); an explicit choice wins over the legacy id
     on_gr035(&store, "sfxc", &cat(&[&select, &["--ionosphere", "phase", "--legacy", "iono-group-sign-for-phase"]]));
     assert_eq!(hh().scans[0].delay[1..122], column("phase_delay")[..]);
-    // the other flavours
+    // the other flavors
     let v0 = on_gr035(
         &store,
         "sfxc",
@@ -992,7 +1010,7 @@ fn sfxc_delay_tables() {
 }
 
 /// `sfxc --doppler-phase`: the phase column of the spacecraft scan is 2 pi times the integral
-/// from the scan start of the reference minus the three-way frequency at the geocentre, the same
+/// from the scan start of the reference minus the three-way frequency at the geocenter, the same
 /// in the tables of both stations; the calibrator scan keeps 0.
 #[test]
 fn sfxc_doppler_phase() {
@@ -1011,11 +1029,11 @@ fn sfxc_doppler_phase() {
     let block = &hh.scans[1];
     assert_eq!((block.source.as_str(), &block.phase, block.phase[1]), ("M362-2250", &ur.scans[1].phase, 0.0));
     assert_eq!(block.epoch(1), exp.scans[1].start);
-    // New Norcia was transmitting (the Doppler test above): its ramp, received at the geocentre
+    // New Norcia was transmitting (the Doppler test above): its ramp, received at the geocenter
     let table = UplinkTable::parse(&std::fs::read_to_string(&ramps).unwrap()).unwrap();
     let (tx, uplink) = (ctx.observer("NWNORCIA").unwrap(), table.ramp("NWNORCIA").unwrap());
     let link = doppio::Link::ThreeWay { tx: &tx, uplink: &uplink, turnaround: 880.0 / 749.0 };
-    let (gc, mex) = (ctx.geocentre(), ctx.target("mex").unwrap());
+    let (gc, mex) = (ctx.geocenter(), ctx.target("mex").unwrap());
     let f: Vec<f64> =
         (0..block.len()).map(|k| ctx.doppler(&gc, &mex, &link, block.epoch(k), None).unwrap().vacuum).collect();
     let mut worst = 0.0f64;
@@ -1023,13 +1041,13 @@ fn sfxc_doppler_phase() {
         let rate = (block.phase[k + 1] - block.phase[k - 1]) / 2.0 / std::f64::consts::TAU;
         worst = worst.max((rate - (reference - (f[k - 1] + 4.0 * f[k] + f[k + 1]) / 6.0)).abs());
     }
-    // the geocentre receives 11 kHz below Hartebeesthoek, which sees the spacecraft set: 10.9 kHz
+    // the geocenter receives 11 kHz below Hartebeesthoek, which sees the spacecraft set: 10.9 kHz
     // under the reference at the start, and 0.7 kHz of drift in the 120 s
     println!("phase rate against the geocentric frequency: {worst:.1e} Hz; reference - f = {} Hz", reference - f[1]);
     assert!(worst < 1e-4 && (10_800.0..10_900.0).contains(&(reference - f[1])) && f[121] - f[1] > 600.0);
     // what the column is goes on record, and a one-way carrier fills it too
     let record = std::fs::read_to_string(dir.join("GR035.provenance.json")).unwrap();
-    assert!(record.contains("phase column: Doppler phase against 8420769000 Hz at the geocentre"), "{record}");
+    assert!(record.contains("phase column: Doppler phase against 8420769000 Hz at the geocenter"), "{record}");
     on_gr035(&store, "sfxc", &cat(&[&args, &["--doppler-phase", "8.42e9", "--downlink", "8.42e9"]]));
     assert!(read("Hh").scans[1].phase[122].abs() > 1e6 && read("Hh").scans[0].phase[122] == 0.0);
 }
@@ -1064,7 +1082,7 @@ fn doppler_links() {
     let one = rows(&on_gr035(&store, "doppler", &cat(&[&SELECT, &["--downlink", "8.42e9", "--json"]])).out);
     assert_eq!(one.len(), 10);
     assert!(one.iter().all(|r| r["tx_station"].is_null() && (r["frequency"].as_f64().unwrap() - 8.42e9).abs() < 1e6));
-    // a turn-around ratio of 1 scales the received frequency by 749/880
+    // a turnaround ratio of 1 scales the received frequency by 749/880
     let args = ["--uplink", &ramps, "--turnaround", "1", "--json"];
     let unity = rows(&on_gr035(&store, "doppler", &cat(&[&SELECT, &args])).out);
     let plain = rows(&on_gr035(&store, "doppler", &cat(&[&SELECT, &["--uplink", &ramps, "--json"]])).out);
@@ -1104,7 +1122,7 @@ fn info_body_and_the_real_store() {
     let Some(store) = store() else { return };
     let common = ["--epoch", "2013-12-29T07:16:00", "--data-dir", &store, "--offline", "--json"];
     let mex = json(&expect(0, &cat(&[&["info", "body", "mex", "--spacecraft", "mex"], &common])).out);
-    // the schedule points at 12h40m59.6s, -02d04'55" for the fly-by scan that starts then
+    // the schedule points at 12h40m59.6s, -02d04'55" for the flyby scan that starts then
     let (ra, dec) = (mex["ra_rad"].as_f64().unwrap(), mex["dec_rad"].as_f64().unwrap());
     let arcsec = (1.0f64 / 3600.0).to_radians();
     assert!((ra - (12.0 + 40.0 / 60.0 + 59.6 / 3600.0f64).to_radians() * 15.0).abs() < 20.0 * arcsec, "{ra}");
@@ -1143,11 +1161,7 @@ fn plan_writes_a_schedule_the_pipeline_runs() {
     let plan = ["plan", "mex", "--stations", "Hh,On,Ur,Hb,Ys"];
     let run = expect(0, &cat(&[&plan, &range, &["--json", "-o", path(&vex)], &common]));
     let out = json(&run.out);
-    assert!(
-        run.err.contains("TEMPLATE frequency set-up") && run.err.contains("--near-field 'MEX*=mex'"),
-        "{}",
-        run.err
-    );
+    assert!(run.err.contains("TEMPLATE frequency setup") && run.err.contains("--near-field 'MEX*=mex'"), "{}", run.err);
     assert_eq!((out["slug"].as_str(), out["setup"]["carrier"].as_f64()), (Some("mex"), Some(8_420_432_000.0)));
     let (from, to) = (out["window"]["start"].as_str().unwrap(), out["window"]["stop"].as_str().unwrap());
     let seconds = |t: &str| Epoch::<Utc>::parse(t.trim_end_matches('Z')).unwrap();

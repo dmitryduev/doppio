@@ -527,7 +527,7 @@ def options(argv=None):
         ("shifted", "tone report with a one-second shift at one station"),
         ("far-field", "tone report with plane-wave delays"),
         ("fx", "spacecraft FX report matching the tone epochs"),
-        ("calibrator", "FX on the neighbouring calibrator scan"),
+        ("calibrator", "FX on the neighboring calibrator scan"),
     ]:
         p.add_argument("--" + key, metavar="FILE", help=help_text)
     p.add_argument("--reference", action="append", metavar="FILE", help="repeat for both calibrator model runs")

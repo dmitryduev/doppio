@@ -56,7 +56,7 @@ fn astrometric_direction_matches_mpmath() {
         let (ra, dec) = p.astrometric_radec();
         assert!((Vec3::from_lon_lat(ra, dec) - p.astrometric).norm() < 1e-15);
     }
-    // a far-field source: astrometric = catalogue direction, apparent within 21" of it
+    // a far-field source: astrometric = catalog direction, apparent within 21" of it
     let eph = mex_system();
     let opts = options(&eph);
     let st = site(40.0, 100.0);
@@ -77,7 +77,7 @@ impl Worldline for Shifted<'_> {
 }
 
 /// Near-field Jacobian against central finite differences of the primary delay (target displaced
-/// by +-100 km: c*tau changes by metres, resolved to 1e-9 m; odd-order truncation ~1e-7 relative).
+/// by +-100 km: c*tau changes by meters, resolved to 1e-9 m; odd-order truncation ~1e-7 relative).
 /// Tolerance 2e-6 relative to the largest partial: it covers the neglected dependence of the
 /// gravitational terms on the target position (1e-8) and the truncation.
 #[test]
@@ -86,16 +86,16 @@ fn near_field_jacobian() {
         let opts = options(&eph);
         let (sa, sb) = (site(57.0, 20.0), site(-31.0, 116.0));
         let (ta, tb) = (Terrestrial::new(&sa, &eph, &opts), Terrestrial::new(&sb, &eph, &opts));
-        let gc = Terrestrial::new(&Geocentre, &eph, &opts);
+        let gc = Terrestrial::new(&GeocenterSite, &eph, &opts);
         let tgt = EphemerisBody { eph: &eph, body: sc };
         for hour in [2.0, 11.0] {
             let tt = epoch_tt() + hour * 3600.0;
             for (a, b) in [(&gc, &tb), (&ta, &tb)] {
                 let nf = near_field_delay(&tgt, a, b, tt).unwrap();
-                let geocentre = a.at_tt(tt).unwrap().earth.pos;
-                let part = delay_partials(&nf, geocentre);
-                let rho = (nf.leg1.emitter.pos - geocentre).norm();
-                let (east, north, radial) = sky_basis(nf.leg1.emitter.pos - geocentre);
+                let geocenter = a.at_tt(tt).unwrap().earth.pos;
+                let part = delay_partials(&nf, geocenter);
+                let rho = (nf.leg1.emitter.pos - geocenter).norm();
+                let (east, north, radial) = sky_basis(nf.leg1.emitter.pos - geocenter);
                 let step = if sc == Body::MEX { 1.0e5 } else { 1.0e3 };
                 let fd = |dir: Vec3| {
                     let d = |s: f64| near_field_delay(&Shifted(&tgt, dir * s), a, b, tt).unwrap().total;

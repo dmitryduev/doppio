@@ -4,7 +4,7 @@
 //! `RLT = (1+gamma) GM/c^3 ln[(r_e + r_r + rho + eps)/(r_e + r_r - rho + eps)]`,
 //! with `r_e` the emitter's distance from the body at the emission epoch, `r_r` the receiver's
 //! distance from the body at the reception epoch (each end relative to the body at its own
-//! epoch) and `rho` the length of the difference of these two body-centred vectors.
+//! epoch) and `rho` the length of the difference of these two body-centered vectors.
 //! `eps = (1+gamma) GM/c^2` for the Sun (bending of the path), zero for the other bodies.
 
 use doppio_core::constants::{C, R_EARTH};
@@ -12,9 +12,9 @@ use doppio_core::{Body, Ephemeris, Epoch, Result, State, Tdb, Vec3};
 
 use crate::ModelOptions;
 
-/// An end closer than this to a body's centre [m] is "at the centre" (the geocentre as a station,
-/// a planet centre as a target): the exterior formula is singular there.
-pub(crate) const CENTRE: f64 = 1.0;
+/// An end closer than this to a body's center [m] is "at the center" (the geocenter as a station,
+/// a planet center as a target): the exterior formula is singular there.
+pub(crate) const CENTER: f64 = 1.0;
 
 /// `(1+gamma) GM / c^3` [s].
 pub(crate) fn factor(gm: f64, gamma: f64) -> f64 {
@@ -33,13 +33,13 @@ fn sums(re: Vec3, rr: Vec3) -> (f64, f64) {
 /// One-body relativistic light-time term [s]. `k = (1+gamma) GM/c^3` [s], `eps` [m];
 /// `re`, `rr` [m]: emitter and receiver relative to the body, each at its own epoch.
 ///
-/// An end at the body's centre: the denominator is replaced by the Earth's equatorial radius.
-/// For the Earth this is the convention that makes geocentre-referenced delays close exactly
+/// An end at the body's center: the denominator is replaced by the Earth's equatorial radius.
+/// For the Earth this is the convention that makes geocenter-referenced delays close exactly
 /// (delay(gc->2) - delay(gc->1) = delay(1->2)); for another body it is an arbitrary constant that
 /// cancels in delays. With `legacy_skip` the term is dropped instead (pypride).
 pub fn shapiro_delay(k: f64, eps: f64, re: Vec3, rr: Vec3, legacy_skip: bool) -> f64 {
     let (sp, sm) = sums(re, rr);
-    if re.norm() < CENTRE || rr.norm() < CENTRE {
+    if re.norm() < CENTER || rr.norm() < CENTER {
         return if legacy_skip { 0.0 } else { k * ((sp + eps) / R_EARTH).ln() };
     }
     k * ((sp + eps) / (sm + eps)).ln()
@@ -48,10 +48,10 @@ pub fn shapiro_delay(k: f64, eps: f64, re: Vec3, rr: Vec3, legacy_skip: bool) ->
 /// Partial derivatives `(d RLT/d t_e, d RLT/d t_r)` of the one-body term with respect to the
 /// emission and reception epochs [s/s]. `ve`, `vr`: velocities of the two ends relative to the
 /// body (body velocity at the respective epoch), so that a moving body is handled exactly.
-/// Zero for an end at the body's centre (the regularised term varies by < 1e-17).
+/// Zero for an end at the body's center (the regularized term varies by < 1e-17).
 pub fn shapiro_rates(k: f64, eps: f64, re: Vec3, ve: Vec3, rr: Vec3, vr: Vec3) -> (f64, f64) {
     let (a, b) = (re.norm(), rr.norm());
-    if a < CENTRE || b < CENTRE {
+    if a < CENTER || b < CENTER {
         return (0.0, 0.0);
     }
     let d = rr - re;
@@ -69,7 +69,7 @@ pub fn shapiro_rates(k: f64, eps: f64, re: Vec3, ve: Vec3, rr: Vec3, vr: Vec3) -
 /// `dt_e/dt_r = 1`, with `2GM/c^2` added to the range rates [m/s] instead of the distances [m].
 pub(crate) fn legacy_z_sh(k: f64, re: Vec3, ve: Vec3, rr: Vec3, vr: Vec3) -> f64 {
     let (a, b) = (re.norm(), rr.norm());
-    if a < CENTRE || b < CENTRE {
+    if a < CENTER || b < CENTER {
         return 0.0;
     }
     let eps = k * C; // 2GM/c^2 for every body

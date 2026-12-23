@@ -43,7 +43,7 @@ pub struct VmfSite {
     names: Vec<String>,
     start: Vec<usize>,
     mjd: Vec<f64>,
-    /// ah, aw, zhd [m], zwd [m], pressure [Pa], temperature [K], water vapour pressure [Pa],
+    /// ah, aw, zhd [m], zwd [m], pressure [Pa], temperature [K], water vapor pressure [Pa],
     /// Gn_h, Ge_h, Gn_w, Ge_w [m].
     cols: [Vec<f64>; 11],
 }
@@ -69,7 +69,7 @@ pub struct Meteo {
     pub pressure: f64,
     /// Temperature [K].
     pub temperature: f64,
-    /// Water vapour pressure [Pa].
+    /// Water vapor pressure [Pa].
     pub wvp: f64,
 }
 
@@ -84,7 +84,7 @@ pub struct VmfSample {
 
 impl VmfSite {
     /// Parse `.vmf3_r` or `.v3gr_r` text (several days may be concatenated; all records must be of
-    /// the same flavour).
+    /// the same flavor).
     pub fn parse_vmf3(text: &str) -> Result<Self> {
         Self::parse(text, VmfKind::Vmf3)
     }

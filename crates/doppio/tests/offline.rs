@@ -1,5 +1,5 @@
 //! End to end from data committed in the repository only: the real GR035 schedule (first evening),
-//! real EOP, troposphere and ionosphere tables of 2013-12-28, the builtin station catalogue and
+//! real EOP, troposphere and ionosphere tables of 2013-12-28, the builtin station catalog and
 //! an analytic solar system (`doppio_model::mock`) with a Mars-Express-like orbiter, all injected
 //! through `Context::builder`. No network, no data store.
 
@@ -28,7 +28,7 @@ fn text(rel: &str) -> String {
 }
 
 /// The first evening of GR035 (2013-12-28, 17:40 to midnight UTC): the part the committed
-/// ionosphere maps cover. Ceduna is renamed to something no catalogue knows, so that one station
+/// ionosphere maps cover. Ceduna is renamed to something no catalog knows, so that one station
 /// runs on the coordinates of the VEX file.
 fn gr035_evening() -> Experiment {
     let mut exp = Experiment::parse(&text("doppio-io/tests/data/GR035.vix")).unwrap();
@@ -51,7 +51,7 @@ fn builder(mut config: Config) -> doppio::ContextBuilder {
     let eph = MockEphemeris::solar_system(Epoch::from_ymd(2013, 12, 29, 0.0), 0.983 * AU, 56.7 * DEG, 200.0 * DEG);
     config.model.bodies = eph.gravitating().iter().map(|b| b.0).collect();
     let vmf = text("doppio-media/tests/data/2013362.vmf3_r") + &text("doppio-media/tests/data/2013363.vmf3_r.00h");
-    // offline: with a network the SCHED locations catalogue would be fetched into it
+    // offline: with a network the SCHED locations catalog would be fetched into it
     let mut store = doppio_data::Store::at(Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-store"));
     store.offline = true;
     Context::builder(config)
@@ -151,7 +151,7 @@ fn experiment_to_products() {
     }
 
     // one near-field and one far-field row against direct calls into the physics crates
-    let geocentre = ctx.geocentre();
+    let geocenter = ctx.geocenter();
     let orbiter = ctx.target("-41").unwrap();
     for want_near in [true, false] {
         let i = up
@@ -168,10 +168,10 @@ fn experiment_to_products() {
             let s = exp.source(strs(&delays, "source").value(i)).unwrap();
             Target::source(&s.name, s.ra, s.dec)
         };
-        let d = ctx.delay(&geocentre, &obs, &target, utc, plan.frequency).unwrap();
+        let d = ctx.delay(&geocenter, &obs, &target, utc, plan.frequency).unwrap();
         assert_eq!(d.total, col("delay").value(i));
         assert_eq!((d.uvw.x, d.uvw.y), (col("u").value(i), col("v").value(i)));
-        let (a, b) = (ctx.terrestrial(&geocentre), ctx.terrestrial(&obs));
+        let (a, b) = (ctx.terrestrial(&geocenter), ctx.terrestrial(&obs));
         let direct = match &target {
             Target::Body { worldline, .. } => near_field_delay(worldline.as_ref(), &a, &b, utc.to_tt()).unwrap().total,
             Target::Source { k, .. } => doppio_model::far_field_delay(*k, &a, &b, utc.to_tt()).unwrap().total,
@@ -190,7 +190,7 @@ fn experiment_to_products() {
     let pointings = doppio::pointings(&ctx, &exp, &plan, true).unwrap();
     assert_eq!(pointings.num_rows(), n);
     for &i in up.iter().step_by(53) {
-        // the same direction as in the delay table (there: for the arrival at the geocentre)
+        // the same direction as in the delay table (there: for the arrival at the geocenter)
         assert!((f64s(&pointings, "el").value(i) - col("el").value(i)).abs() < 2e-4);
         let bend = f64s(&pointings, "refraction").value(i);
         assert!(bend > 0.0 && bend < 0.1 * DEG, "bending {bend}");
@@ -203,7 +203,7 @@ fn experiment_to_products() {
     }
 
     // --- Doppler: the schedule has no uplink, so make one: Hobart transmits a ramped carrier for
-    // the first hour and a constant one afterwards (two-way at Hobart, three-way elsewhere)
+    // the first hour and a constant one afterward (two-way at Hobart, three-way elsewhere)
     let seg = |a: f64, b: f64, f0, rate| RampSegment { start: t0.shift(a), end: t0.shift(b), f0, rate };
     let ramp =
         Ramp::new(vec![seg(-7200.0, 3600.0, 7.166e9, 0.5), seg(3600.0, 90_000.0, 7.166e9 + 5400.0, 0.0)]).unwrap();
@@ -252,7 +252,7 @@ fn experiment_to_products() {
     for what in ["leap seconds", "ephemeris", "EOP series", "ionosphere maps"] {
         assert!(provenance.injected.iter().any(|x| x == what), "{what} not recorded as injected");
     }
-    // the station no catalogue knows ran on VEX coordinates, without loading coefficients and on
+    // the station no catalog knows ran on VEX coordinates, without loading coefficients and on
     // the troposphere climatology: all of it is on record. Yamaguchi has its mount and its site
     // troposphere through its alias
     assert!(provenance.station_coordinates["CEDUNA-X"].contains("VEX"));
@@ -285,7 +285,7 @@ fn experiment_to_products() {
         for j in 0..block.len() {
             let i = mine[k];
             assert_eq!(block.epoch(j), epoch(&delays, i));
-            // u, v, w as SFXC's generator writes them: from the station to the geocentre, the
+            // u, v, w as SFXC's generator writes them: from the station to the geocenter, the
             // opposite of the table's baseline, so that w is c times the geometric delay (to the
             // aberration, 1e-4 of an Earth radius, for a far-field source)
             assert_eq!(
@@ -425,8 +425,8 @@ fn tone_checks_self_uplink_clock_at_transmission() {
 }
 
 /// The Doppler phase of SFXC tables: 2 pi times the integral from the scan start of (reference -
-/// frequency received at the geocentre). Its rate, by central differences over the 1-s rows, is
-/// that against the instantaneous prediction at the geocentre; it is zero at the scan start, after
+/// frequency received at the geocenter). Its rate, by central differences over the 1-s rows, is
+/// that against the instantaneous prediction at the geocenter; it is zero at the scan start, after
 /// the padding rows, and the same for every station. A calibrator scan, and a spacecraft scan
 /// that the uplink does not reach to its end, keep phase 0, and the second is named.
 #[test]
@@ -442,8 +442,8 @@ fn doppler_phase_of_del_tables() {
     let (t0, t1) = span(&exp);
     let ctx = context(Config::default(), t0.shift(-5.0), t1.shift(5.0));
     let plan = Plan { step: 1.0, padding: 2.0, stations: vec!["Hb".into(), "Ym".into()], ..plan() };
-    let (gc, hobart, orbiter) = (ctx.geocentre(), ctx.observer("HOBART12").unwrap(), ctx.target("-41").unwrap());
-    // Hobart transmits a ramped carrier whose last cycle reaches the geocentre 30 s into the
+    let (gc, hobart, orbiter) = (ctx.geocenter(), ctx.observer("HOBART12").unwrap(), ctx.target("-41").unwrap());
+    // Hobart transmits a ramped carrier whose last cycle reaches the geocenter 30 s into the
     // second spacecraft scan
     let down = ctx.pointing(&gc, &orbiter, exp.scans[1].start, false).unwrap().light_time.unwrap();
     let (start, end) = (exp.scans[0].start.shift(-7200.0), exp.scans[1].start.shift(30.0 - 2.0 * down));
@@ -482,7 +482,7 @@ fn doppler_phase_of_del_tables() {
     // so the two padding rows before the start hold minus the turns of those 2 s
     let before = 2.0 * reference - (f[0] + 4.0 * f[1] + f[2]) / 3.0;
     assert!((phase[0] / TAU + before).abs() < 1e-4 && before > 200.0, "{} against -{before} turns", phase[0] / TAU);
-    // one-way: the same integral of the transmitted frequency as the geocentre receives it
+    // one-way: the same integral of the transmitted frequency as the geocenter receives it
     let one_way = DopplerLink::OneWay { frequency: 8.42e9 };
     doppio::del_doppler_phase(&ctx, &exp, &plan, &one_way, 8.42e9, &mut tables).unwrap();
     let (phase, at) = (&tables[1].scans[1].phase, tables[1].scans[1].epoch(10));
@@ -495,7 +495,7 @@ fn doppler_phase_of_del_tables() {
     assert!(tables.iter().all(|t| t.scans[1].phase.iter().all(|p| *p == 0.0)));
     assert!(doppio::del_doppler_phase(&ctx, &exp, &plan, &link, f64::NAN, &mut tables).is_err());
 
-    // A correction on a secondary centre would be ignored. Exercise both named and
+    // A correction on a secondary center would be ignored. Exercise both named and
     // legacy tables, and the supported order with the spacecraft first.
     let calibrator = exp.scans[2].sources[0].clone();
     exp.scans.truncate(1);
@@ -515,7 +515,7 @@ fn doppler_phase_of_del_tables() {
             let mut tables = doppio::del_tables(&delays, format, Dispersive::Off).unwrap();
             doppio::del_doppler_phase(&ctx, exp, &plan, &one_way, 8.42e9, &mut tables)
         };
-        assert!(check(&exp).unwrap_err().to_string().contains("first phase centre"));
+        assert!(check(&exp).unwrap_err().to_string().contains("first phase center"));
         exp.scans[0].sources.swap(0, 1);
         assert!(check(&exp).unwrap().is_empty());
         exp.scans[0].sources.swap(0, 1);
@@ -541,7 +541,7 @@ fn tables_say_what_they_are() {
     }
     let near = doppio::delays(&ctx, &exp, &plan).unwrap();
     let far = doppio::delays(&ctx, &exp, &Plan { near_field: Vec::new(), ..plan.clone() }).unwrap();
-    assert!(product(&near).starts_with("delays against the geocentre") && product(&near) != product(&far));
+    assert!(product(&near).starts_with("delays against the geocenter") && product(&near) != product(&far));
     assert!(product(&doppio::delays_against(&ctx, &exp, &plan, "Hb").unwrap()).starts_with("delays against Hb"));
     // Parquet keeps it: in the file metadata and on the table read back
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gr035_counted.parquet");
@@ -599,14 +599,14 @@ fn far_body_converges_to_far_field() {
     config.media.troposphere = doppio::config::TroposphereModel::Off;
     config.media.ionosphere = doppio::config::IonosphereModel::Off;
     let ctx = context(config, t0, t0.shift(7200.0));
-    let (a, b, gc) = (ctx.observer("ONSALA60").unwrap(), ctx.observer("HARTRAO").unwrap(), ctx.geocentre());
+    let (a, b, gc) = (ctx.observer("ONSALA60").unwrap(), ctx.observer("HARTRAO").unwrap(), ctx.geocenter());
     let mut worst = 0.0f64;
     for (ra, dec) in [(0.3, 0.9), (3.3, -0.04), (5.5, 0.4)] {
         let k = Vec3::from_lon_lat(ra, dec);
         let far = Target::source("far", ra, dec);
         for minutes in [0.0, 45.0, 110.0] {
             let utc = t0.shift(minutes * 60.0);
-            // parallax-free: the body sits along k from the geocentre, 1e10 au away
+            // parallax-free: the body sits along k from the geocenter, 1e10 au away
             let tdb = ctx.ephemeris().tdb(utc.to_tt());
             let earth = ctx.ephemeris().state(Body::EARTH, tdb).unwrap().pos;
             let body = Target::body("body", Arc::new(MockFixed(earth + k * (1e10 * AU))));
@@ -633,7 +633,7 @@ fn legacy_switches_reach_the_products() {
     let plan = Plan { step: 60.0, stations: vec!["Hb".into()], frequency: None, ..plan() };
     let table = |config: Config, exp: &Experiment| doppio::delays(&context(config, t0, t1), exp, &plan).unwrap();
     let base = table(Config::default(), &exp);
-    // default frequency: the centre of the station's channels; legacy: the first channel of the mode
+    // default frequency: the center of the station's channels; legacy: the first channel of the mode
     let mut legacy = Config::default();
     legacy.enable_legacy("mode-frequency").unwrap();
     let old = table(legacy, &exp);
@@ -699,6 +699,12 @@ fn padded_delay_tables() {
     assert!(refused(&coarse, DelFormat::V1 { n_padding: 2 }).to_string().contains("doppio.step = 30"));
     let against = doppio::delays_against(&ctx, &exp, &Plan { stations: Vec::new(), ..plan.clone() }, "Hb").unwrap();
     assert!(refused(&against, DelFormat::V0).to_string().contains("doppio.reference = Hb"));
+    // The reference of geocentric delays is recorded as files have always had it, and the American
+    // spelling of the same value is read too.
+    assert_eq!(delays.schema().metadata()[doppio::REFERENCE_KEY], "geocentre");
+    let mut american = delays.clone();
+    american.schema_metadata_mut().insert(doppio::REFERENCE_KEY, "geocenter");
+    assert_eq!(doppio::del_tables(&american, DelFormat::V1 { n_padding: 2 }, Dispersive::Off).unwrap(), tables);
     // ... and so is one that does not say what it is, or has a row inside a leap second (its tag,
     // 86400 s, is also 0 h of the next day)
     let mut bare = delays.clone();
@@ -756,25 +762,25 @@ fn station_options() {
         velocity: [0.0; 3],
         epoch: "2013-12-28".into(),
     });
-    let catalogue = doppio::station_catalogue(&config).unwrap();
-    assert!(catalogue.get("NEWSTN").unwrap().ocean_loading.is_some());
-    assert!(catalogue.get("DSS63").unwrap().ocean_loading.is_some());
-    assert!(catalogue.get("ONSALA60").unwrap().ocean_loading.is_none());
+    let catalog = doppio::station_catalog(&config).unwrap();
+    assert!(catalog.get("NEWSTN").unwrap().ocean_loading.is_some());
+    assert!(catalog.get("DSS63").unwrap().ocean_loading.is_some());
+    assert!(catalog.get("ONSALA60").unwrap().ocean_loading.is_none());
     // switched off altogether, nobody is listed as running without it
     let mut config = Config::default();
     config.stations.ocean_loading = false;
     let ctx = context(config, t0, t0.shift(3600.0));
     assert!(!ctx.observer("ONSALA60").unwrap().site().unwrap().options().ocean_loading);
     assert!(ctx.provenance().stations_without_ocean_loading.is_empty());
-    // targets: spacecraft by NAIF id, planets by name (the mock has only the Mars barycentre), sources
+    // targets: spacecraft by NAIF id, planets by name (the mock has only the Mars barycenter), sources
     assert!(ctx.target("-41").unwrap().is_near_field() && ctx.target("moon").unwrap().is_near_field());
     assert_eq!(ctx.target("mars").unwrap().name(), "Mars barycenter");
     assert!(!ctx.target("3C273B").unwrap().is_near_field() && ctx.target("no such thing").is_err());
 }
 
 /// `[stations] kernels`: stations from an SPK kernel, here the ESTRACK kernel of the ESA SPICE
-/// Service (frame EARTH_FIXED). The catalogue comes first: a kernel adds the stations the
-/// catalogue lacks and replaces only what `prefer_kernel` names, and the coordinates say which
+/// Service (frame EARTH_FIXED). The catalog comes first: a kernel adds the stations the
+/// catalog lacks and replaces only what `prefer_kernel` names, and the coordinates say which
 /// file they are from.
 #[test]
 fn station_kernels() {
@@ -782,21 +788,21 @@ fn station_kernels() {
     let t = Epoch::<Utc>::from_ymd_hms(2013, 12, 28, 23, 30, 0.0);
     let kernel = "doppio-data/tests/data/ESTRACK_V07.BSP";
     let sha256: String = sha2::Sha256::digest(bytes(kernel)).iter().map(|b| format!("{b:02x}")).collect();
-    let catalogue = |kernels: &[PathBuf], prefer: &[&str]| {
+    let catalog = |kernels: &[PathBuf], prefer: &[&str]| {
         let mut config = Config::default();
         config.stations.kernels = kernels.iter().map(|k| k.to_string_lossy().into_owned()).collect();
         config.stations.earth_fixed_is_itrf93 = true;
         config.stations.prefer_kernel = prefer.iter().map(|p| p.to_string()).collect();
-        doppio::station_catalogue(&config)
+        doppio::station_catalog(&config)
     };
     let on = |cat: &doppio_station::StationCatalog, name: &str, t: Epoch<Utc>| {
         cat.get(name).unwrap().itrs_position(t.to_tt()).unwrap()
     };
     let at = |cat: &doppio_station::StationCatalog, name: &str| on(cat, name, t);
-    let builtin = catalogue(&[], &[]).unwrap();
-    let filled = catalogue(&[repo(kernel)], &[]).unwrap();
+    let builtin = catalog(&[], &[]).unwrap();
+    let filled = catalog(&[repo(kernel)], &[]).unwrap();
     // 15 of the 18 stations are new: New Norcia (under its NAIF name), Cebreros and Malargue are
-    // in the catalogue, and stay as they are there
+    // in the catalog, and stay as they are there
     assert_eq!(filled.stations().len(), builtin.stations().len() + 15);
     assert_eq!(filled.get("new_norcia").unwrap().name, "NWNORCIA");
     assert!(["NWNORCIA", "CEBREROS", "MALARGUE"].iter().all(|n| at(&filled, n) == at(&builtin, n)));
@@ -821,23 +827,23 @@ fn station_kernels() {
     let (least, most) = shifts.fold((f64::INFINITY, 0.0f64), |(a, b), d| (a.min(d), b.max(d)));
     assert!((0.065..0.075).contains(&least) && (0.205..0.215).contains(&most), "{least} to {most} m");
 
-    // asked for (by an alias, too), the kernel replaces the catalogue's stations: New Norcia moves
+    // asked for (by an alias, too), the kernel replaces the catalog's stations: New Norcia moves
     // by 3.85 m at this epoch, Cebreros by 0.54 m, Malargue by 22.67 m (22.2 m of it in height:
-    // the kernel has the site at 1550 m, to the metre). Mount, axis offset and loading stay.
-    // New Norcia, which the catalogue moves with the plate and the kernel does not: 3.24 m at
+    // the kernel has the site at 1550 m, to the meter). Mount, axis offset and loading stay.
+    // New Norcia, which the catalog moves with the plate and the kernel does not: 3.24 m at
     // 2000.0, 4.44 m at 2026.0; and 3.86 m from the value adopted for the Doppler experiment
     // (docs/verification/gr035_uplink_stations.json)
-    let replaced = catalogue(&[repo(kernel)], &["NNO", "CEBREROS", "MALARGUE"]).unwrap();
-    for (year, metres) in [(2000, 3.24), (2026, 4.44)] {
+    let replaced = catalog(&[repo(kernel)], &["NNO", "CEBREROS", "MALARGUE"]).unwrap();
+    for (year, meters) in [(2000, 3.24), (2026, 4.44)] {
         let t = Epoch::from_ymd(year, 1, 1, 0.0);
         let moved = (on(&replaced, "NWNORCIA", t) - on(&builtin, "NWNORCIA", t)).norm();
-        assert!((moved - metres).abs() < 0.02, "{year}: {moved} m");
+        assert!((moved - meters).abs() < 0.02, "{year}: {moved} m");
     }
     let adopted = Vec3::new(-2_414_067.594_2, 4_907_869.487_4, -3_270_604.724_5);
     assert!(((at(&replaced, "NWNORCIA") - adopted).norm() - 3.86).abs() < 0.02);
-    for (name, metres) in [("NWNORCIA", 3.85), ("CEBREROS", 0.54), ("MALARGUE", 22.67)] {
+    for (name, meters) in [("NWNORCIA", 3.85), ("CEBREROS", 0.54), ("MALARGUE", 22.67)] {
         let moved = (at(&replaced, name) - at(&builtin, name)).norm();
-        assert!((moved - metres).abs() < 0.02, "{name}: {moved} m");
+        assert!((moved - meters).abs() < 0.02, "{name}: {moved} m");
         let st = replaced.get(name).unwrap();
         assert!(st.provenance.contains(&sha256) && st.provenance.ends_with("; antenna: RFC 2026c axof"));
         assert!(st.mount.is_some() && st.ocean_loading.is_some(), "{name}");
@@ -847,7 +853,7 @@ fn station_kernels() {
     // only the kernel has, against the 35-m one 270 m away (below 0.6 Hz at 2e-8 rad/s x 270 m)
     let mut config = Config::default();
     config.stations.kernels = vec![repo(kernel).to_string_lossy().into_owned()];
-    assert!(doppio::station_catalogue(&config).unwrap_err().to_string().contains("earth_fixed_is_itrf93"));
+    assert!(doppio::station_catalog(&config).unwrap_err().to_string().contains("earth_fixed_is_itrf93"));
     config.stations.earth_fixed_is_itrf93 = true;
     // an alias may name a station that only the kernel has
     config.stations.aliases.insert("NNO2".into(), "NEW_NORCIA2".into());
@@ -868,11 +874,11 @@ fn station_kernels() {
     // refused by name: a station to prefer that no kernel holds, a kernel without a ground
     // station, and a station that does not move at the constant velocity its segment gives
     let message = |r: doppio_core::Result<doppio_station::StationCatalog>| r.unwrap_err().to_string();
-    let missing = message(catalogue(&[repo(kernel)], &["ONSALA60"]));
+    let missing = message(catalog(&[repo(kernel)], &["ONSALA60"]));
     assert!(missing.contains("\"ONSALA60\"") && missing.contains("KOUROU"), "{missing}");
-    let orbit = message(catalogue(&[repo("doppio-ephem/tests/data/mex_t19_excerpt.bsp")], &[]));
+    let orbit = message(catalog(&[repo("doppio-ephem/tests/data/mex_t19_excerpt.bsp")], &[]));
     assert!(orbit.contains("no ground station") && orbit.contains("mex_t19_excerpt.bsp"), "{orbit}");
-    // Kiruna's x [km] is stored twice, at 1950 and at 2050: the second one a metre further out
+    // Kiruna's x [km] is stored twice, at 1950 and at 2050: the second one a meter further out
     let x = 2_251.508_595_564_984_f64;
     let stored: Vec<usize> =
         bytes(kernel).windows(8).enumerate().filter(|(_, w)| *w == x.to_le_bytes()).map(|(i, _)| i).collect();
@@ -883,7 +889,7 @@ fn station_kernels() {
         std::fs::write(&path, kernel).unwrap();
         path
     };
-    let curved = message(catalogue(&[further("curved.bsp", &stored[1..])], &[]));
+    let curved = message(catalog(&[further("curved.bsp", &stored[1..])], &[]));
     assert!(curved.contains("KIRUNA1") && curved.contains("0.500 m"), "{curved}");
 
     // A malformed record must fail before any NaN coordinates reach the terrestrial model.
@@ -891,20 +897,20 @@ fn station_kernels() {
     corrupt[stored[0]..stored[0] + 8].copy_from_slice(&f64::NAN.to_le_bytes());
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("nonfinite-station.bsp");
     std::fs::write(&path, corrupt).unwrap();
-    assert!(message(catalogue(&[path], &[])).contains("non-finite station data"));
+    assert!(message(catalog(&[path], &[])).contains("non-finite station data"));
     let other = doppio_ephem::Spk::from_bytes(kernel, &bytes(kernel)).unwrap();
     assert!(spk.station_state(&other.segments()[0], tdb).is_err());
     assert!(spk.station_state(&spk.segments()[0], doppio_ephem::epoch_from_et(3.0e9)).is_err());
 
     // of two kernels with one station the later one is in force, as in SPICE: Kiruna with both
-    // its x a metre further out
+    // its x a meter further out
     let moved = further("moved.bsp", &stored);
-    let kiruna = |kernels: &[PathBuf]| at(&catalogue(kernels, &[]).unwrap(), "KIRUNA1").x;
+    let kiruna = |kernels: &[PathBuf]| at(&catalog(kernels, &[]).unwrap(), "KIRUNA1").x;
     let first = kiruna(&[repo(kernel)]);
     assert!((kiruna(&[repo(kernel), moved.clone()]) - first - 1.0).abs() < 1e-6);
     assert_eq!(kiruna(&[moved.clone(), repo(kernel)]), first);
 
-    // Two segment names for the same catalogue station. Grouping by raw segment name
+    // Two segment names for the same catalog station. Grouping by raw segment name
     // first would let KIRUNA1 win regardless of the order of the files.
     let mut renamed = std::fs::read(&moved).unwrap();
     let from = renamed.windows(7).rposition(|n| n == b"KIRUNA1").unwrap();
@@ -918,7 +924,7 @@ fn station_kernels() {
         c.stations.aliases.insert(name.into(), "ONSALA60".into());
     }
     c.stations.kernels = vec![repo(kernel).display().to_string(), alias.display().to_string()];
-    let position = |c: &Config| at(&doppio::station_catalogue(c).unwrap(), "ONSALA60").x;
+    let position = |c: &Config| at(&doppio::station_catalog(c).unwrap(), "ONSALA60").x;
     assert!((position(&c) - first - 1.0).abs() < 1e-6);
     c.stations.kernels.push(repo(kernel).display().to_string());
     assert_eq!(position(&c), first);
@@ -933,7 +939,7 @@ fn solar_plasma_terms() {
     config.media.solar_plasma = doppio::config::SolarPlasma::Leblanc;
     config.model.clock = doppio::config::StationClock::ProperJ2;
     let ctx = context(config, t0, t0.shift(3600.0));
-    let (gc, hobart, tianma) = (ctx.geocentre(), ctx.observer("HOBART12").unwrap(), ctx.observer("TIANMA65").unwrap());
+    let (gc, hobart, tianma) = (ctx.geocenter(), ctx.observer("HOBART12").unwrap(), ctx.observer("TIANMA65").unwrap());
     let orbiter = ctx.target("-41").unwrap();
     let d = ctx.delay(&gc, &hobart, &orbiter, t0, Some(8.42e9)).unwrap();
     // 87 deg from the Sun, 1.4 au away: about 1e18 electrons/m^2, 2 ns at X band
@@ -962,7 +968,7 @@ fn solar_plasma_terms() {
     let shift = proper.ratio / steered.ratio - 1.0;
     assert!(shift.abs() > 1e-15 && shift.abs() < 1e-12, "{shift}");
     assert!((f.ratio / tt.doppler(&hobart_tt, &orbiter, &link, t0, None).unwrap().ratio - 1.0).abs() < 1e-15);
-    // Doppler is for bodies only, and the geocentre cannot transmit
+    // Doppler is for bodies only, and the geocenter cannot transmit
     assert!(ctx.doppler(&hobart, &ctx.target("3C273B").unwrap(), &link, t0, None).is_err());
     assert!(ctx.doppler(&gc, &orbiter, &link, t0, None).is_err());
     // a count, a frequency or a ratio that is not a positive number is refused (regression: 0 and
@@ -981,7 +987,7 @@ fn solar_plasma_terms() {
     }
 }
 
-/// The antenna axis offset is part of Doppler: tracking moves the phase centre along the line of
+/// The antenna axis offset is part of Doppler: tracking moves the phase center along the line of
 /// sight. Regression: the term was missing (found against the GR035 detections of the HartRAO 15 m,
 /// offset 1.49 m, whose residuals changed sign at transit).
 #[test]
@@ -1011,7 +1017,7 @@ fn axis_offset_enters_doppler() {
     assert!((down.el_rate - el_rate).abs() < 1e-9, "{} vs {el_rate} rad/s", down.el_rate);
     // ... the ionosphere with the PHASE sign (a growing electron column advances the phase: the
     // received frequency rises with dSTEC/dt) ...
-    let gc = ctx.geocentre();
+    let gc = ctx.geocenter();
     let stec = |dt: f64| ctx.delay(&gc, &ht, &orbiter, t.shift(dt), Some(down.carrier)).unwrap().station2.stec.unwrap();
     let advance = K_ION / down.carrier * (stec(10.0) - stec(-10.0)) / 20.0;
     let iono = down.ionosphere.unwrap();
@@ -1070,7 +1076,7 @@ fn misread_inputs_are_refused() {
 }
 
 /// Only an explicit @target mapping identifies a spacecraft by the VEX experiment type.
-/// Also check that a catalogue station whose
+/// Also check that a catalog station whose
 /// mount no antenna table knows (Pushchino) takes mount and axis offset of the VEX `$ANTENNA` def.
 #[test]
 fn what_the_schedule_says_of_targets_and_mounts() {
@@ -1115,33 +1121,33 @@ fn what_the_schedule_says_of_targets_and_mounts() {
     assert!((axis.value(hb) + 1.5 / C * el.value(hb).cos()).abs() < 1e-15, "{} s", axis.value(hb));
 }
 
-/// The SCHED locations catalogue as a tier, on made-up entries in a store of the test. By default
-/// it adds what the builtin catalogue lacks and replaces only the row of Dwingeloo, which was
-/// read off a map; `catalogue = "sched"` puts its coordinates first, for a station under its own
+/// The SCHED locations catalog as a tier, on made-up entries in a store of the test. By default
+/// it adds what the builtin catalog lacks and replaces only the row of Dwingeloo, which was
+/// read off a map; `catalog = "sched"` puts its coordinates first, for a station under its own
 /// name only. Without the file the default goes
 /// on without it and says so; "sched" is an error that names the file and where it comes from.
 #[test]
 fn sched_locations_tier() {
-    use doppio::config::StationCatalogue::{Builtin, Sched};
+    use doppio::config::StationCatalogKind::{Builtin, Sched};
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sched-store");
     let file = root.join("catalogs/sched_locations.dat");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let entries = "\
  VERSION = \"made up\"
  DBNAME=WETTZELL  X= 4075539.0  Y= 931735.0  Z= 4801629.0  EPOCH=58849  FRAME='not the ITRF' /
- DBNAME=SHANGHAI  X= 1.0  Y= 2.0  Z= 3.0  FRAME='an alias of SESHAN25 in the builtin catalogue' /
+ DBNAME=SHANGHAI  X= 1.0  Y= 2.0  Z= 3.0  FRAME='an alias of SESHAN25 in the builtin catalog' /
  DBNAME=CAMB32  DBCODE=CM  AXISTYPE=ALTAZ  AXISOFF=1.503  X= 3920356.0  Y= 2542.0  Z= 5014284.0  FRAME='new' /
  DBNAME=CAMCOPY  DBCODE=Hh  X= 3920356.1  Y= 2542.0  Z= 5014284.0 /
  DBNAME=DWINGELO  AXISTYPE=ALTAZ  AXISOFF=1.9  X= 3839348.0  Y= 430403.0  Z= 5057990.0  FRAME='a survey' /
 ";
     std::fs::write(&file, entries).unwrap();
-    let catalogue = |choice| {
+    let catalog = |choice| {
         let mut config = Config::default();
         (config.data.dir, config.data.offline) = (root.to_string_lossy().into_owned(), true);
-        config.stations.catalogue = choice;
-        doppio::station_catalogue(&config)
+        config.stations.catalog = choice;
+        doppio::station_catalog(&config)
     };
-    let fill = catalogue(Builtin).unwrap();
+    let fill = catalog(Builtin).unwrap();
     // added, and found by the name that SCHED writes into the VEX file
     let cambridge = fill.get("CAMBG32M").unwrap();
     assert_eq!((cambridge.name.as_str(), cambridge.axis_offset), ("CAMB32", Some(1.503)));
@@ -1153,25 +1159,23 @@ fn sched_locations_tier() {
     let dwingeloo = fill.get("DWINGELO").unwrap();
     assert_eq!(dwingeloo.provenance, "SCHED locations made up (a survey); antenna: SCHED locations");
     assert_eq!((dwingeloo.solutions[0].pos.z, dwingeloo.axis_offset), (5057990.0, Some(1.9)));
-    let first = catalogue(Sched).unwrap();
+    let first = catalog(Sched).unwrap();
     let wettzell = first.get("WETTZELL").unwrap();
     assert!(wettzell.provenance.starts_with("SCHED locations made up (not the ITRF); antenna: IVS"));
     assert_eq!((wettzell.solutions[0].pos.x, wettzell.thermal.is_some()), (4075539.0, true));
     assert!(first.get("SHANGHAI").unwrap().provenance.starts_with("ITRF2020"));
 
     std::fs::remove_file(&file).unwrap();
-    let without = catalogue(Builtin).unwrap();
+    let without = catalog(Builtin).unwrap();
     assert!(without.get("CAMBG32M").is_err() && without.get("DWINGELO").unwrap().provenance.contains("GoogleMaps"));
-    let Err(Error::Missing(message)) = catalogue(Sched) else {
-        panic!("the catalogue that was asked for is not there")
-    };
+    let Err(Error::Missing(message)) = catalog(Sched) else { panic!("the catalog that was asked for is not there") };
     assert!(message.contains("catalogs/sched_locations.dat") && message.contains("github"), "{message}");
     let t0 = Epoch::<Utc>::from_ymd(2013, 12, 28, 0.0);
     let said = context(Config::default(), t0, t0.shift(3600.0)).provenance().notes;
-    assert!(said.iter().any(|note| note.contains("SCHED locations catalogue")), "{said:?}");
+    assert!(said.iter().any(|note| note.contains("SCHED locations catalog")), "{said:?}");
 }
 
-/// A VEX station instead of the geocentre as station 1: the numbers of `Context::delay` and
+/// A VEX station instead of the geocenter as station 1: the numbers of `Context::delay` and
 /// `Context::uvw` on that baseline; the reference's own rows are left out.
 #[test]
 fn products_against_a_reference_station() {
@@ -1210,9 +1214,9 @@ fn products_against_a_reference_station() {
     }
     assert!(checked > 10, "{checked}");
     assert!(doppio::delays_against(&ctx, &exp, &plan, "Xx").is_err());
-    // the catalogue a run uses is available without a context: bundled loading coefficients
-    let catalogue = doppio::station_catalogue(&Config::default()).unwrap();
-    assert!(catalogue.get("HOBART26").unwrap().ocean_loading.is_some());
+    // the catalog a run uses is available without a context: bundled loading coefficients
+    let catalog = doppio::station_catalog(&Config::default()).unwrap();
+    assert!(catalog.get("HOBART26").unwrap().ocean_loading.is_some());
     assert!(Config::REFERENCE_TOML.contains("[ephemeris]"));
 }
 
@@ -1331,14 +1335,14 @@ fn fits_idi_rereferenced_to_doppios_model() {
     let scan = exp.scans.iter().find(both).expect("a scan of Hobart and Yamaguchi");
     let t0 = scan.start;
     let ctx = context(Config::default(), t0.shift(-60.0), t0.shift(300.0));
-    let geocentre = ctx.geocentre();
+    let geocenter = ctx.geocenter();
     let observers = ["Hb", "Ym"].map(|code| ctx.observer(&exp.station(code).unwrap().site_name).unwrap());
     let quasar = exp.source(&scan.sources[0]).unwrap();
-    // source ids 1 (far field), 2 and 3 (two phase centres on the orbiter)
+    // source ids 1 (far field), 2 and 3 (two phase centers on the orbiter)
     let targets =
         [Target::source("QSO", quasar.ra, quasar.dec), ctx.target("-41").unwrap(), ctx.target("-41").unwrap()];
     let ours = |antenna: usize, source: usize, t: Epoch<Utc>| {
-        ctx.delay(&geocentre, &observers[antenna], &targets[source], t, None).unwrap().total
+        ctx.delay(&geocenter, &observers[antenna], &targets[source], t, None).unwrap().total
     };
     const NU: f64 = 8.4e9;
     const LATE: f64 = 3e-9;
@@ -1506,7 +1510,7 @@ fn fits_idi_rereferenced_to_doppios_model() {
     other.correlator = "SFXC".into();
     assert!(matches!(correlator(&other), Err(Error::Parse { .. })));
 
-    // without a schedule, an antenna the catalogue does not know stands where the file puts it
+    // without a schedule, an antenna the catalog does not know stands where the file puts it
     let hobart = observers[0].site().unwrap().station().itrs_state(t0.to_tt()).unwrap().pos;
     let mut unknown = idi.clone();
     unknown.antennas[0] = Antenna { name: "QQ".into(), xyz: [hobart.x, hobart.y, hobart.z], ..antenna(1, "") };
@@ -1515,8 +1519,8 @@ fn fits_idi_rereferenced_to_doppios_model() {
     assert_eq!(data.scans, ["No0001", "No0002", "No0003"]);
     data.rereference(&ctx, None).unwrap();
     assert!(data.stations[0].starts_with("QQ: position of the file"), "{:?}", data.stations);
-    assert!(data.stations[1].ends_with("(catalogue)"), "{:?}", data.stations);
-    // the same place, without what goes with a catalogue entry (the axis offset of Hobart's X-Y
+    assert!(data.stations[1].ends_with("(catalog)"), "{:?}", data.stations);
+    // the same place, without what goes with a catalog entry (the axis offset of Hobart's X-Y
     // mount, ocean loading, thermal deformation): the model moves by 0.5 ns
     let moved = data
         .shift

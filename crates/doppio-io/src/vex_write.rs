@@ -10,8 +10,8 @@
 //!
 //! What the typed view does not hold comes from [`VexExtra`] or is a placeholder, marked as one
 //! in the file: the single `$DAS` def (the disk-recorder def of GR035), the physical IF name and
-//! BBC numbers. The frequency blocks are therefore a template, not a station set-up.
-// ponytail: one $IF def (one LO, one polarisation) per $FREQ def and BBC numbers counted from 1;
+//! BBC numbers. The frequency blocks are therefore a template, not a station setup.
+// ponytail: one $IF def (one LO, one polarization) per $FREQ def and BBC numbers counted from 1;
 // real stations differ in all three, add per-station defs when a field system is to read the file.
 
 use std::fmt::Write;
@@ -45,13 +45,13 @@ pub struct VexExtra {
     pub antennas: Vec<VexAntenna>,
     /// First local oscillator [Hz] of the template `$IF` def.
     pub lo: f64,
-    /// Polarisation of the template `$IF` def: `R` or `L`.
-    pub polarisation: char,
+    /// Polarization of the template `$IF` def: `R` or `L`.
+    pub polarization: char,
 }
 
 impl Default for VexExtra {
     fn default() -> Self {
-        VexExtra { header: Vec::new(), antennas: Vec::new(), lo: 0.0, polarisation: 'R' }
+        VexExtra { header: Vec::new(), antennas: Vec::new(), lo: 0.0, polarization: 'R' }
     }
 }
 
@@ -173,7 +173,7 @@ pub fn write_vex(exp: &Experiment, extra: &VexExtra) -> String {
     w!("{RULE}\n$IF;\n*    TEMPLATE: one IF, the same LO at every station; IF_1 is not a physical IF name");
     for setup in &setups {
         w!("def {}_IF;", setup.name);
-        w!("     if_def = &IF_1 : 1 : {} : {:.2} MHz : U;\nenddef;\n*", extra.polarisation, extra.lo / 1e6);
+        w!("     if_def = &IF_1 : 1 : {} : {:.2} MHz : U;\nenddef;\n*", extra.polarization, extra.lo / 1e6);
     }
     w!("{RULE}\n$BBC;\n*    TEMPLATE: BBC numbers counted from 1");
     for setup in &setups {
@@ -224,7 +224,7 @@ mod tests {
                 diameter: Some(26.0),
             }],
             lo: 8080e6,
-            polarisation: 'R',
+            polarization: 'R',
         };
         let text = write_vex(&a, &extra);
         let b = Experiment::parse(&text).unwrap();

@@ -29,7 +29,7 @@ pub fn uvw(b: Vec3, k: Vec3) -> Vec3 {
 pub struct DelayPartials {
     /// `d(c tau)/d(xi)` [m/m] for a displacement `xi` of the target in the BCRS.
     pub gradient: Vec3,
-    /// `d(c tau)/d(RA cos Dec)` [m/rad]: the target moved east on the sky as seen from the geocentre.
+    /// `d(c tau)/d(RA cos Dec)` [m/rad]: the target moved east on the sky as seen from the geocenter.
     pub d_ra_cosdec: f64,
     /// `d(c tau)/d(Dec)` [m/rad].
     pub d_dec: f64,
@@ -38,7 +38,7 @@ pub struct DelayPartials {
 }
 
 /// Near-field Jacobian for position corrections. Angles and range are the spherical coordinates
-/// of the vector geocentre (at the arrival at station 1) -> target (at emission); `geocentre` is
+/// of the vector geocenter (at the arrival at station 1) -> target (at emission); `geocenter` is
 /// the Earth's BCRS position at that arrival (`StationEvent::earth.pos`).
 ///
 /// Derivation: displacing the target by `xi` changes leg 1 by `-n1.xi/c / (1 - n1.V0/c)` (the
@@ -47,7 +47,7 @@ pub struct DelayPartials {
 /// target -> station i; `tau` follows `D` at the rate of station 2's clock. The dependence of
 /// the gravitational terms on the target position (1e-8 relative) is neglected.
 /// In the far-field limit `d_ra_cosdec -> -u` and `d_dec -> -v` of [`uvw`].
-pub fn delay_partials(nf: &NearFieldDelay, geocentre: Vec3) -> DelayPartials {
+pub fn delay_partials(nf: &NearFieldDelay, geocenter: Vec3) -> DelayPartials {
     let x0 = nf.leg1.emitter.pos;
     let v0 = nf.leg1.emitter.vel / C;
     // n2 - n1 from the small baseline (the difference of two unit vectors is lost in rounding
@@ -61,7 +61,7 @@ pub fn delay_partials(nf: &NearFieldDelay, geocentre: Vec3) -> DelayPartials {
     // n1 (1 - n2.v0)/(1 - n1.v0) - n2 = -(dn + n1 (dn.v0)/(1 - n1.v0))
     let gradient = (dn + n1 * (dn.dot(v0) / (1.0 - n1.dot(v0))))
         * (-(1.0 + nf.tt_rate2_m1) / (1.0 - d2.dot(nf.station2.vel) / (r2 * C)));
-    let from_gc = x0 - geocentre;
+    let from_gc = x0 - geocenter;
     let (east, north, radial) = sky_basis(from_gc);
     let rho = from_gc.norm();
     DelayPartials {

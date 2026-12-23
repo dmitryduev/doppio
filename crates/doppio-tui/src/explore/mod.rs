@@ -1,4 +1,4 @@
-//! Explore mode (`crema` without an experiment): the spacecraft library and the station catalogue, browsable
+//! Explore mode (`crema` without an experiment): the spacecraft library and the station catalog, browsable
 //! before any experiment exists.
 //!
 //! [`Explore`] is plain state like the rest of `App`: the library and the stations (bundled data, upgraded with what
@@ -52,12 +52,12 @@ pub fn solar_half(k: usize) -> f64 {
     2e6 * 10_f64.powf(k.min(SOLAR_ZOOMS - 1) as f64 / 8.0)
 }
 
-/// The closest step of the zoom that still shows everything within `reach` [m] of the centre.
+/// The closest step of the zoom that still shows everything within `reach` [m] of the center.
 pub fn solar_step(reach: f64) -> usize {
     (0..SOLAR_ZOOMS).find(|&k| solar_half(k) >= reach).unwrap_or(SOLAR_ZOOMS - 1)
 }
 
-/// What the solar-system view is centred on (`c`).
+/// What the solar-system view is centered on (`c`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Origin {
     Sun,
@@ -109,13 +109,13 @@ impl Tab {
                  selected station and array see it."
             }
             Tab::Sites => {
-                "Every station of the built-in catalogue: where it is, what it is, what is above its horizon, and \
+                "Every station of the built-in catalog: where it is, what it is, what is above its horizon, and \
                  its baselines to the listed stations."
             }
             Tab::Plan => {
                 "An observation before any VEX file exists: when the array sees the spacecraft, which calibrators \
                  lie along its track, a scan-by-scan schedule and the uv coverage it gives. It is recomputed on \
-                 every change; the precision is a rule of thumb, the frequency set-up of the VEX file a template."
+                 every change; the precision is a rule of thumb, the frequency setup of the VEX file a template."
             }
         }
     }
@@ -125,7 +125,7 @@ impl Tab {
             Tab::Spacecraft => &[
                 ("v V", "view", "card / solar system / sky around it / station sky / uv"),
                 ("z Z", "zoom", "solar system 2000 km … 240 au in 59 steps; sky ±2° … ±45°"),
-                ("c", "centre", "centre on the Sun / Earth / spacecraft / the body it orbits"),
+                ("c", "center", "center on the Sun / Earth / spacecraft / the body it orbits"),
                 ("f", "", "solar system: fit, the zoom follows the spacecraft again"),
                 ("/", "filter", "filter the list as you type (enter keeps, esc clears)"),
             ],
@@ -133,8 +133,8 @@ impl Tab {
                 ("v V", "view", "card / globe / sky of the station / baseline fan"),
                 ("z Z", "zoom", "globe ×1, ×2, ×4"),
                 ("/", "filter", "filter as you type: name, code, country, network"),
-                ("n N", "network", "list one network (planner catalogue: data fetch plan)"),
-                ("a d w s", "", "turn the globe; c centres it on the selection again"),
+                ("n N", "network", "list one network (planner catalog: data fetch plan)"),
+                ("a d w s", "", "turn the globe; c centers it on the selection again"),
             ],
             Tab::Plan => &[
                 ("h l", "change", "change the selected row of the request (H L: by a day, six hours, five degrees)"),
@@ -142,7 +142,7 @@ impl Tab {
                 ("o", "open", "write the VEX file and open it on the nine experiment screens"),
                 ("e", "", "write the VEX file (with proposals: and the decision file)"),
                 ("p P", "", "proposals: next / previous; enter takes it into the request"),
-                ("n N", "", "the array is one network (planner catalogue: data fetch plan)"),
+                ("n N", "", "the array is one network (planner catalog: data fetch plan)"),
                 ("t", "", "start the range at the hour of the clock"),
                 ("v V", "", "summary / visibility / calibrators / schedule / uv coverage and beam"),
                 ("z Z", "", "calibrators: the field; schedule: whole window, 2 h, 30 min from the clock"),
@@ -178,7 +178,7 @@ fn angle(a: V3, b: V3) -> f64 {
     norm(cross(a, b)).atan2(dot(a, b))
 }
 
-/// One station of the built-in catalogue, as shown.
+/// One station of the built-in catalog, as shown.
 pub struct Site {
     pub name: String,
     pub code: String,
@@ -196,11 +196,11 @@ pub struct Site {
     pub provenance: String,
     pub mount: Option<Mount>,
     pub axis_offset: Option<f64>,
-    /// Dish diameter [m]: the planner catalogue's, else that of the IVS antenna information.
+    /// Dish diameter [m]: the planner catalog's, else that of the IVS antenna information.
     pub diameter: Option<f64>,
-    /// Networks, limits, slew rates and SEFDs of the planner catalogue, when the store has it.
+    /// Networks, limits, slew rates and SEFDs of the planner catalog, when the store has it.
     pub info: Option<StationInfo>,
-    /// SEFD at the centres of the S, X and Ka deep-space downlink bands.
+    /// SEFD at the centers of the S, X and Ka deep-space downlink bands.
     pub sefd: [Option<Sefd>; 3],
 }
 
@@ -212,13 +212,13 @@ impl Site {
     pub fn unit(&self) -> V3 {
         lonlat(self.lon, self.lat)
     }
-    /// Lowest elevation at which the station observes [rad]: the catalogue's limit, else the horizon.
+    /// Lowest elevation at which the station observes [rad]: the catalog's limit, else the horizon.
     pub fn limit(&self) -> f64 {
         self.info.as_ref().and_then(StationInfo::elevation_limits).map_or(0.0, |l| l.0)
     }
 }
 
-/// The stations of the built-in catalogue, in catalogue order (the worker indexes them the same way), with the
+/// The stations of the built-in catalog, in catalog order (the worker indexes them the same way), with the
 /// planning metadata `infos` attached; positions at unix time `clock`.
 pub fn sites(infos: &[StationInfo], clock: f64) -> Vec<Site> {
     let Ok(catalog) = StationCatalog::builtin() else { return vec![] };
@@ -246,7 +246,7 @@ pub fn sites(infos: &[StationInfo], clock: f64) -> Vec<Site> {
             axis_offset: st.axis_offset,
             diameter: plan.diameter,
             info: plan.info.cloned(),
-            sefd: BANDS.map(|b| library::band_centre(b).and_then(|f| plan.sefd(f))),
+            sefd: BANDS.map(|b| library::band_center(b).and_then(|f| plan.sefd(f))),
         }
     };
     library::plan_stations(&catalog, infos).iter().map(site).collect()
@@ -307,7 +307,7 @@ pub struct CraftTrack {
     pub source: String,
     /// First and last date of the trajectory JPL Horizons has, where the store knows.
     pub coverage: Option<(String, String)>,
-    /// From the geocentre, on the [`FINE`] grid over 24 h: range at the emission time [m], its rate [m/s], one-way
+    /// From the geocenter, on the [`FINE`] grid over 24 h: range at the emission time [m], its rate [m/s], one-way
     /// light time [s], astrometric right ascension and declination, and the one-way Doppler ratio minus one.
     pub range: Vec<f64>,
     pub range_rate: Vec<f64>,
@@ -364,7 +364,7 @@ pub struct StationTrack {
     pub site: usize,
     pub az: Vec<f64>,
     pub el: Vec<f64>,
-    /// (u, v) of the baseline geocentre -> station [m]; empty when the array is too large for uv coverage.
+    /// (u, v) of the baseline geocenter -> station [m]; empty when the array is too large for uv coverage.
     pub u: Vec<f64>,
     pub v: Vec<f64>,
 }
@@ -507,7 +507,7 @@ pub struct Request {
     pub day: i32,
     /// Slug of the selected spacecraft.
     pub craft: String,
-    /// The selected station and the stations of the array (indices into the built-in catalogue).
+    /// The selected station and the stations of the array (indices into the built-in catalog).
     pub site: usize,
     pub array: Vec<usize>,
     /// The array is small enough for uv coverage.
@@ -602,17 +602,17 @@ pub struct Explore {
     /// Per tab: the view shown, and the zoom level of each of its views.
     pub view: [usize; TABS],
     pub zoom: [[usize; VIEWS]; TABS],
-    /// The Sites globe is centred on the selected station; else on `centre` (east longitude, latitude).
+    /// The Sites globe is centered on the selected station; else on `center` (east longitude, latitude).
     pub follow: bool,
-    pub centre: (f64, f64),
+    pub center: (f64, f64),
     pub track: Option<Track>,
     pub dome: Option<Dome>,
     pub fleet: Option<Fleet>,
-    /// The solar-system view: what it is centred on, and whether its zoom follows the selected spacecraft (`f`;
+    /// The solar-system view: what it is centered on, and whether its zoom follows the selected spacecraft (`f`;
     /// else it is `zoom[0][1]`, a step of [`solar_half`]).
     pub origin: Origin,
     pub fit: bool,
-    /// The network the settings pin, until the planner catalogue is there to take it from.
+    /// The network the settings pin, until the planner catalog is there to take it from.
     pub pin_network: Option<String>,
     /// The Plan tab: what it asks for and what came back.
     pub plan: plan::Planner,
@@ -651,7 +651,7 @@ impl Explore {
             // (the solar system without the fit: the inner planets)
             zoom: [[0, 41, 1, 0, 0, 0], [0; VIEWS], [0; VIEWS]],
             follow: true,
-            centre: (0.0, 0.0),
+            center: (0.0, 0.0),
             track: None,
             dome: None,
             fleet: None,
@@ -733,7 +733,7 @@ impl Explore {
         };
         (0..self.library.len()).filter(|&i| hit(&self.library[i])).collect()
     }
-    /// Indices of the stations of the selected network that pass the filter, in catalogue order.
+    /// Indices of the stations of the selected network that pass the filter, in catalog order.
     pub fn listed_sites(&self) -> Vec<usize> {
         self.sites_matching(&self.filter[1], self.network.as_ref())
     }
@@ -749,7 +749,7 @@ impl Explore {
         };
         (0..self.sites.len()).filter(|&i| hit(&self.sites[i])).collect()
     }
-    /// The networks of the planner catalogue, sorted; empty without it.
+    /// The networks of the planner catalog, sorted; empty without it.
     pub fn networks(&self) -> Vec<String> {
         let mut all: Vec<String> =
             self.sites.iter().filter_map(|s| s.info.as_ref()).flat_map(|i| i.networks.clone()).collect();
@@ -767,17 +767,17 @@ impl Explore {
         array
     }
     /// Downlink frequency [Hz] for Doppler and uv coverage, with where it comes from: the spacecraft's own carrier,
-    /// else the centre of the deep-space allocation of its first band, else of X band.
+    /// else the center of the deep-space allocation of its first band, else of X band.
     pub fn downlink(&self) -> (f64, String) {
         let sc = self.library.get(self.craft);
         let band = sc.and_then(|sc| sc.bands.first()).map_or("X", String::as_str);
-        let centre = library::band_centre(band).unwrap_or(8425e6);
+        let center = library::band_center(band).unwrap_or(8425e6);
         match sc.and_then(|sc| sc.downlink(band)) {
             Some(f) => (f, format!("{band} {:.3} MHz", f / 1e6)),
             None if sc.is_some_and(|sc| !sc.bands.is_empty()) => {
-                (centre, format!("{band}-band centre {:.0} MHz", centre / 1e6))
+                (center, format!("{band}-band center {:.0} MHz", center / 1e6))
             }
-            None => (centre, format!("{:.0} MHz, band unknown", centre / 1e6)),
+            None => (center, format!("{:.0} MHz, band unknown", center / 1e6)),
         }
     }
     /// Folds a reply of the worker into the state.
@@ -805,7 +805,7 @@ impl Explore {
                             self.network = Some(n.clone());
                             plan::take(self, Some(n));
                         }
-                        None => self.notes.push(format!("network {name} (settings) is not in the planner catalogue")),
+                        None => self.notes.push(format!("network {name} (settings) is not in the planner catalog")),
                     }
                 }
                 plan::default_array(self);
@@ -914,8 +914,8 @@ pub fn key(app: &mut App, code: KeyCode, mods: KeyModifiers) {
     let solar = e.tab == Tab::Spacecraft && v == 1;
     let big = mods.contains(KeyModifiers::SHIFT);
     let turn = |e: &mut Explore, lon: f64, lat: f64| {
-        let from = if e.follow { e.sites.get(e.site).map_or((0.0, 0.0), |s| (s.lon, s.lat)) } else { e.centre };
-        e.centre = (from.0 + lon.to_radians(), (from.1 + lat.to_radians()).clamp(-1.57, 1.57));
+        let from = if e.follow { e.sites.get(e.site).map_or((0.0, 0.0), |s| (s.lon, s.lat)) } else { e.center };
+        e.center = (from.0 + lon.to_radians(), (from.1 + lat.to_radians()).clamp(-1.57, 1.57));
         e.follow = false;
     };
     match code {
@@ -1030,7 +1030,7 @@ pub fn render(app: &App, e: &Explore, buf: &mut Buffer, area: Rect) {
             ("[  ]", "slower / faster: ×14400 down through ×0 to ×−14400"),
             ("0", "now, in real time (also Home)"),
             ("←  →", "ten minutes back / on (Shift: a day)"),
-            ("enter", "maximise the main view, esc to restore"),
+            ("enter", "maximize the main view, esc to restore"),
             ("mouse", "wheel moves the clock, click a tab"),
             ("--at", "command line: the clock, --at 2013-12-29T07:00:00"),
             ("?", "this help; any key closes it"),
@@ -1171,7 +1171,7 @@ fn status_mark(status: Status) -> (&'static str, Color) {
     }
 }
 
-/// A sky dome on `c`: zenith in the centre, horizon on the rim, north up and east right as on a compass, with
+/// A sky dome on `c`: zenith in the center, horizon on the rim, north up and east right as on a compass, with
 /// elevation rings at 30 and 60 degrees, the elevation `limit` of the antenna and its horizon mask. Returns the
 /// frame; [`dome_xy`] gives the world coordinates of a direction.
 fn dome(c: &mut Braille, site: &Site) -> Frame2 {

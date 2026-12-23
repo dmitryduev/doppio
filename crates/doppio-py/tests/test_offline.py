@@ -21,7 +21,7 @@ STUB = pathlib.Path(__file__).parents[1] / "doppio.pyi"
 
 def test_module():
     assert doppio.__version__.count(".") >= 2  # tools/smoke_wheel.sh compares it with Cargo.toml
-    assert doppio.GEOCENTRE == "GEOCENTR"
+    assert doppio.GEOCENTER == doppio.GEOCENTRE == "GEOCENTR"  # the second is the name up to 0.4.0
     assert issubclass(doppio.MissingError, LookupError)
     assert all(hasattr(doppio, name) for name in doppio.__all__)
 
@@ -101,7 +101,7 @@ def test_read_uplink():
     for segments in ramps.values():
         for start, stop, f0, rate in segments:
             assert start < stop and 7.1e9 < f0 < 7.2e9 and abs(rate) < 1e4
-    # DSS-14 was ramping during the fly-by
+    # DSS-14 was ramping during the flyby
     assert any(rate != 0.0 for *_, rate in ramps["DSS14"])
 
 

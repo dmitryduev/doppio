@@ -1,4 +1,4 @@
-//! gr035_doppler: observed minus computed Doppler of Mars Express during the Phobos fly-by
+//! gr035_doppler: observed minus computed Doppler of Mars Express during the Phobos flyby
 //! experiment GR035 (2013-12-28/29; Duev et al. 2016, A&A 593, A34), through the whole pipeline.
 //!
 //! Observed: PRIDE frequency detections at Hartebeesthoek 15 m and Urumqi (three-way, 1 s), the
@@ -8,7 +8,7 @@
 //!
 //! usage: DOPPIO_DATA=<store> cargo run -p doppio-validate --example gr035_doppler [-- STRIDE]
 //!   STRIDE (default 5): the variants (legacy defects, model switches) use the observations of
-//!   every STRIDE-th second; the reference, the orbit and barycentre runs, the instantaneous and
+//!   every STRIDE-th second; the reference, the orbit and barycenter runs, the instantaneous and
 //!   count-mean runs, single-f64-jd and the all-defects run use every observation.
 //! Inputs outside the data store: $DOPPIO_VALIDATION_DATA (default <workspace>/.notes/downloads).
 //! Output: docs/verification/gr035_doppler.json; the tables of the report on stdout.
@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use doppio::config::{SolarPlasma, StationCatalogue, StationClock, TroposphereModel};
+use doppio::config::{SolarPlasma, StationCatalogKind, StationClock, TroposphereModel};
 use doppio::doppio_core::{Epoch, Error, Ramp, Result, Utc};
 use doppio::doppio_io::{Fdets, MarsL2, Odf, UplinkTable, odf};
 use doppio::legacy::{Affects, DEFECTS};
@@ -95,11 +95,11 @@ struct Obs {
 /// One data set: a receiving station and its observations.
 struct Set {
     name: &'static str,
-    /// Catalogue name of the receiver.
+    /// Catalog name of the receiver.
     station: &'static str,
     two_way: bool,
     /// PRIDE detections come in scans, each with its own phase polynomial: a scan that contains a
-    /// change of the downlink (uplink hand-over, transponder lock) is unusable as a whole.
+    /// change of the downlink (uplink handover, transponder lock) is unusable as a whole.
     scans: bool,
     /// What the frequency is: the instantaneous value at the time tag (PRIDE: a phase polynomial
     /// evaluated at mid-window; shown by the data, see the report) or the mean over the count.
@@ -206,7 +206,7 @@ struct Run {
 
 impl Run {
     fn new(mut config: Config, clock_rates: &[(&str, f64)]) -> Result<Run> {
-        if config.stations.catalogue == StationCatalogue::LegacyGlo {
+        if config.stations.catalog == StationCatalogKind::LegacyGlo {
             // pypride had only its own glo.sit rows for the uplink stations
             config.stations.overrides.clear();
         }
@@ -257,7 +257,7 @@ enum Count {
     Native,
     /// Instantaneous frequency at the time tag (what pypride predicted).
     Instantaneous,
-    /// Mean over this many seconds centred on the time tag.
+    /// Mean over this many seconds centered on the time tag.
     Fixed(f64),
 }
 
@@ -386,10 +386,10 @@ fn select(set: &Set, preds: &[Option<Pred>]) -> (Vec<bool>, [usize; 3]) {
     let mut outliers = 0;
     for a in 0..ARCS.len() {
         let all: Vec<usize> = (0..n).filter(|&i| used[i] && arc(i) == Some(a)).collect();
-        let centre = median(&all.iter().map(|&i| res(i)).collect::<Vec<_>>());
+        let center = median(&all.iter().map(|&i| res(i)).collect::<Vec<_>>());
         let mut bins: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
         for i in all {
-            if (res(i) - centre).abs() > 0.5 {
+            if (res(i) - center).abs() > 0.5 {
                 used[i] = false;
                 outliers += 1;
                 continue;
@@ -453,13 +453,13 @@ struct Reference<'a> {
     preds: Vec<Vec<Option<Pred>>>,
     /// Observed minus computed [Hz]; NaN without a prediction.
     res: Vec<Vec<f64>>,
-    /// Rate of the predicted frequency [Hz/s] from the neighbouring observations; NaN at the
+    /// Rate of the predicted frequency [Hz/s] from the neighboring observations; NaN at the
     /// ends of a run of consecutive seconds.
     rate: Vec<Vec<f64>>,
     used: Vec<Vec<bool>>,
 }
 
-/// Rate of the predicted frequency at each observation: central difference over its neighbours.
+/// Rate of the predicted frequency at each observation: central difference over its neighbors.
 fn rates(set: &Set, preds: &[Option<Pred>]) -> Vec<f64> {
     let mut out = vec![f64::NAN; set.obs.len()];
     for i in 1..set.obs.len().saturating_sub(1) {
@@ -481,7 +481,7 @@ fn lsq(columns: &[&[f64]], y: &[f64]) -> Vec<(f64, f64)> {
     }
     let means: Vec<f64> = columns.iter().map(|c| mean(c)).collect();
     let my = mean(y);
-    // normal equations of the centred problem, augmented with the right-hand side and the identity
+    // normal equations of the centered problem, augmented with the right-hand side and the identity
     let mut m = vec![vec![0.0; 2 * k + 1]; k];
     for i in 0..n {
         for a in 0..k {
@@ -622,15 +622,15 @@ fn variants() -> Vec<Variant> {
     };
     let legacy = |c: &mut Config, id: &str| c.enable_legacy(id).expect("id of the registry");
     let mut out = vec![
-        // --- item 3: orbit, Mars centre, averaging
+        // --- item 3: orbit, Mars center, averaging
         Variant { full: true, ..v("ROB orbit", "orbit", &rob_orbit) },
         Variant {
             full: true,
-            ..v("ESOC orbit on the Mars-system barycentre", "orbit", &|c| legacy(c, "planet-centre-barycentre"))
+            ..v("ESOC orbit on the Mars-system barycenter", "orbit", &|c| legacy(c, "planet-centre-barycentre"))
         },
         Variant {
             full: true,
-            ..v("ROB orbit on the Mars-system barycentre", "orbit", &|c| {
+            ..v("ROB orbit on the Mars-system barycenter", "orbit", &|c| {
                 rob_orbit(c);
                 legacy(c, "planet-centre-barycentre");
             })
@@ -638,7 +638,7 @@ fn variants() -> Vec<Variant> {
         Variant { count: Count::Instantaneous, full: true, ..v(INSTANTANEOUS, "averaging", &|_| {}) },
         Variant { count: Count::Fixed(1.0), full: true, ..v(MEANS, "averaging", &|_| {}) },
         // --- what the reference leaves out or assumes
-        v("uplink stations at the doppio catalogue coordinates", "model", &|c| c.stations.overrides.clear()),
+        v("uplink stations at the doppio catalog coordinates", "model", &|c| c.stations.overrides.clear()),
         Variant { clocks: &VEX_CLOCK_RATES, ..v("VEX clock rates (Ur; Hh's for Ht)", "model", &|_| {}) },
         v("station clocks as proper time (J2 geopotential)", "model", &|c| c.model.clock = StationClock::ProperJ2),
         v("solar plasma (Leblanc)", "model", &|c| c.media.solar_plasma = SolarPlasma::Leblanc),
@@ -721,21 +721,21 @@ fn main() -> Result<()> {
     let t0 = std::time::Instant::now();
     let reference = Run::new(base_config(), &[])?;
     let prov = reference.ctx.provenance();
-    // how far the catalogue is from the agency coordinates (the third-tier rows of doppio-station)
-    let catalogue = doppio::station_catalogue(&Config::default())?;
+    // how far the catalog is from the agency coordinates (the third-tier rows of doppio-station)
+    let catalog = doppio::station_catalog(&Config::default())?;
     let mut coords = serde_json::Map::new();
     for (name, pos, _) in AGENCY {
-        let station = catalogue.get(name)?;
+        let station = catalog.get(name)?;
         let cat = station.itrs_state(utc("2013-12-29T12:00:00").to_tt())?.pos;
         let d = [cat.x - pos[0], cat.y - pos[1], cat.z - pos[2]];
         let norm = d.iter().map(|v| v * v).sum::<f64>().sqrt();
         println!(
-            "  {name}: doppio catalogue - agency = ({:+.3}, {:+.3}, {:+.3}) m, |d| = {norm:.3} m  [{}]",
+            "  {name}: doppio catalog - agency = ({:+.3}, {:+.3}, {:+.3}) m, |d| = {norm:.3} m  [{}]",
             d[0], d[1], d[2], station.provenance
         );
         coords.insert(
             name.into(),
-            json!({"catalogue_minus_agency_m": d, "norm_m": norm, "catalogue_provenance": station.provenance}),
+            json!({"catalog_minus_agency_m": d, "norm_m": norm, "catalog_provenance": station.provenance}),
         );
     }
     report.insert("uplink_station_coordinates".into(), Value::Object(coords));
@@ -989,7 +989,7 @@ fn main() -> Result<()> {
         }
     }
     for (group, title) in [
-        ("orbit", "orbit and Mars centre: change of O-C, mean (sd) [mHz]"),
+        ("orbit", "orbit and Mars center: change of O-C, mean (sd) [mHz]"),
         ("averaging", "instantaneous or count-averaged prediction: change of O-C, mean (sd) [mHz]"),
         ("model", "model choices: change of O-C, mean (sd) [mHz]"),
         ("legacy", "legacy defects: change of O-C, mean (sd) [mHz]"),

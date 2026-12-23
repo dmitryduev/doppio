@@ -2,10 +2,10 @@
 //!
 //! * [`Station`] / [`StationCatalog`]: ITRF2020 positions with solution intervals and
 //!   post-seismic deformation, mounts, axis offsets, thermal and gravitational deformation
-//!   parameters, with an embedded default catalogue and readers for the raw files.
-//! * [`sched`]: the locations catalogue of NRAO SCHED as stations, for the antennas that those lack.
+//!   parameters, with an embedded default catalog and readers for the raw files.
+//! * [`sched`]: the locations catalog of NRAO SCHED as stations, for the antennas that those lack.
 //! * [`StationInfo`] ([`planning`]): what a planner needs besides the position (dish diameter,
-//!   networks, mount limits, slew rates, SEFD per band), from an external catalogue.
+//!   networks, mount limits, slew rates, SEFD per band), from an external catalog.
 //! * [`Source`] / [`SourceCatalog`]: ICRF3 S/X. [`rfc::Calibrator`]: the Radio Fundamental
 //!   Catalogue with flux densities, and a cone search.
 //! * [`geodesy`]: GRS80 geodetic coordinates, local frame, azimuth/elevation.
@@ -40,6 +40,6 @@ pub mod station;
 
 pub use catalog::StationCatalog;
 pub use planning::StationInfo;
-pub use site::{DisplacementOptions, Displacements, Geocentre, Site};
+pub use site::{DisplacementOptions, Displacements, GeocenterSite, Site};
 pub use source::{Source, SourceCatalog};
 pub use station::{Focus, Mount, Psd, PsdTerm, Solution, Station, Thermal};

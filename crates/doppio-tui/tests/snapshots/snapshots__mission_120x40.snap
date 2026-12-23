@@ -9,7 +9,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ █ ▄ ▐▌▝▘█▀▀ █▜▜▌▟▀█   doppio           ││ Hb ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆───          │                      ───▆▆▆▆▆▆▆▆▆▆│
 │ ▝▀▘ ▀▀  ▝▀▘ ▀ ▝▘▝▀▝▘                   ││ Yg ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆──    │                            ───▆▆▆▆│
 │                                        ││ Ke ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆──       │                         ──▆▆▆▆▆▆▆▆│
-│ experiment Mars Express Phobos fly-by  ││ Ww ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆───               │                 ──▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ experiment Mars Express Phobos flyby   ││ Ww ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆───               │                 ──▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ target     Mars Express (MEX)          ││ Ym ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆───       │                          ──▆▆▆▆▆▆▆│
 │ tracking   3-way X band, 880/749       ││ T6 ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆▆───     │                            ──▆▆▆▆▆│
 │ carrier    ↑ 7166.0  ↓ 8419.3 MHz      ││ Km ─▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆──  │                               ──▆▆│
@@ -39,6 +39,6 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ Sv ▆▆▆▆▆▆▆▆ 24°                        │╭ events ────────────────────────────────────────────────────────────────────╮
 │ Sc ▆▆▆▆▆▆▆ 22°                         ││ 06:02 ▲ AOS Hn (VLBA_HN), az 103°                                          │
 │ Hn ▆▆▆▆ 11°                            ││ 06:02 ◆ MEX out of occultation                                             │
-│                                        ││ next  in 1 h 04 min: PHOBOS FLY-BY, 58 km from its centre                  │
+│                                        ││ next  in 1 h 04 min: PHOBOS FLYBY, 58 km from its center                   │
 ╰────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────╯
- ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━●────── z span  t colours  enter tracks  space play  ←→ scrub  ? help  q quit
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━●────── z span  t colors  enter tracks  space play  ←→ scrub  ? help  q quit

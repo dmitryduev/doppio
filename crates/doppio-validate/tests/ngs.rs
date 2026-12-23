@@ -190,7 +190,7 @@ fn ngs_equals_vgosdb_r1() {
         "13DEC30XA: max |NGS - vgosDB| delay {:.1e} s, rate {:.1e}, iono {:.1e} s; {} of 3161 delay flags differ",
         a.delay, a.rate, a.iono, a.nflag
     );
-    // same database version in both: catalogue and flags agree as well
+    // same database version in both: catalog and flags agree as well
     assert_eq!(a.nflag, 0);
     assert!(a.iono < 0.6e-19, "{:e}", a.iono);
     close(&f.obs.delay_sigma, &pick(&s.obs.delay_sigma, &a.index), 0.6e-14, "delay sigma");

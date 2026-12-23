@@ -8,7 +8,7 @@
 
 use doppio_core::{Error, Result};
 
-use crate::config::{Config, EopSource, IonosphereModel, Nutation, OceanTides, StationCatalogue, TroposphereModel};
+use crate::config::{Config, EopSource, IonosphereModel, Nutation, OceanTides, StationCatalogKind, TroposphereModel};
 
 /// Which observables a defect changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub static DEFECTS: [Defect; 33] = [
         title: "Gravitational delay of all bodies but the Earth counted twice in the near-field (Moyer) delay",
         location: "vintlib.py:16923 (also 16561, 16894-16910)",
         affects: Delay,
-        effect: "+-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)",
+        effect: "+-479 ps diurnal on a geocenter-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)",
         apply: |c| c.model.legacy_double_shapiro = true,
     },
     Defect {
@@ -69,12 +69,12 @@ pub static DEFECTS: [Defect; 33] = [
         title: "Station 2 taken at the GCRS epoch of station 1 (no relativity of simultaneity)",
         location: "vintlib.py:16622-16623 (also 15998, 16413)",
         affects: Delay,
-        effect: "-0.71..+0.66 ps (MEX-like), -1.12..+0.14 ps (VEX-like) geocentre-station; bound 3.3 ps",
+        effect: "-0.71..+0.66 ps (MEX-like), -1.12..+0.14 ps (VEX-like) geocenter-station; bound 3.3 ps",
         apply: |c| c.model.legacy_no_simultaneity = true,
     },
     Defect {
         id: "earth-shapiro",
-        title: "The Earth's own gravitational delay dropped or unregularised",
+        title: "The Earth's own gravitational delay dropped or unregularized",
         location: "vintlib.py:15809-15810, 15867-15868, 16899, 17101",
         affects: Delay,
         effect: "far field with a geocentric station: -18.4 ps at 60 deg elevation; Moyer near field: +328 ps near-constant",
@@ -91,7 +91,7 @@ pub static DEFECTS: [Defect; 33] = [
     // --- Earth orientation (doppio-earth, doppio-data)
     Defect {
         id: "ut1-utc-interpolation",
-        title: "UT1-UTC interpolated across leap seconds, without zonal-tide regularisation",
+        title: "UT1-UTC interpolated across leap seconds, without zonal-tide regularization",
         location: "vintlib.py:2612, 2628",
         affects: Both,
         effect: "0.5 s of UT1 at noon of a leap-second day (356 m at the equator); 0.2-0.5 mm away from leap seconds",
@@ -156,7 +156,7 @@ pub static DEFECTS: [Defect; 33] = [
     // --- ephemerides (doppio-ephem, doppio-data)
     Defect {
         id: "single-f64-jd",
-        title: "Planetary ephemeris queried with the TDB Julian date in a single f64 (40 us quantisation)",
+        title: "Planetary ephemeris queried with the TDB Julian date in a single f64 (40 us quantization)",
         location: "vintflib.f:11838-11839 (call sites e.g. vintlib.py:1072-1091)",
         affects: Both,
         effect: "Earth wrt SSB: 0.61 m max, 0.35 m rms of white noise (DE440, 2013-12-29)",
@@ -164,7 +164,7 @@ pub static DEFECTS: [Defect; 33] = [
     },
     Defect {
         id: "planet-centre-barycentre",
-        title: "Planetocentric ESOC orbits attached to the planetary-system barycentre",
+        title: "Planetocentric ESOC orbits attached to the planetary-system barycenter",
         location: "vintlib.py:1076-1084",
         affects: Both,
         effect: "MEX over GR035: 0.10-0.21 m, up to 39 um/s = +-2.19 mHz two-way X band; zero for Venus",
@@ -175,7 +175,7 @@ pub static DEFECTS: [Defect; 33] = [
         title: "Independent 9-point Lagrange interpolation of each component of tabulated orbits",
         location: "vintlib.py:914-1176 (lagint: vintflib.f:1-76)",
         affects: Both,
-        effect: "on ESOC nodes: <= 3.1e-4 m, 2.3e-7 m/s (5.4 uHz at MEX pericentre); applies to horizons/oem spacecraft only",
+        effect: "on ESOC nodes: <= 3.1e-4 m, 2.3e-7 m/s (5.4 uHz at MEX pericenter); applies to horizons/oem spacecraft only",
         apply: |c| c.ephemeris.legacy_lagrange_tables = true,
     },
     Defect {
@@ -183,7 +183,7 @@ pub static DEFECTS: [Defect; 33] = [
         title: "Planetary ephemeris DE421 (written by ipy/inp.py)",
         location: "inp.cfg [Ephemerides] jpl_eph; vintlib.py:1076-1093",
         affects: Both,
-        effect: "Mars on 2013-12-29: DE440 - DE421 = (+0.21, +0.22) mas in (RA cos Dec, Dec). The switch also changes the Mars-centre convention: NAIF's de421.bsp carries a zero Mars-centre offset, so a planetocentric orbit hangs on the Mars-system barycentre, as under planet-centre-barycentre. GR035 Doppler, arc means: -1.62..+1.66 mHz in all, of which the barycentre convention is -1.59..+1.48 mHz and the ephemeris itself at most 0.3 mHz (docs/verification/gr035_doppler.md)",
+        effect: "Mars on 2013-12-29: DE440 - DE421 = (+0.21, +0.22) mas in (RA cos Dec, Dec). The switch also changes the Mars-center convention: NAIF's de421.bsp carries a zero Mars-center offset, so a planetocentric orbit hangs on the Mars-system barycenter, as under planet-centre-barycentre. GR035 Doppler, arc means: -1.62..+1.66 mHz in all, of which the barycenter convention is -1.59..+1.48 mHz and the ephemeris itself at most 0.3 mHz (docs/verification/gr035_doppler.md)",
         apply: |c| c.ephemeris.planets = "de421".into(),
     },
     Defect {
@@ -191,7 +191,7 @@ pub static DEFECTS: [Defect; 33] = [
         title: "Planetary ephemeris DE405 (pypride default until 2016-06-28; what ESOC orbits are tied to)",
         location: "inp.cfg [Ephemerides] jpl_eph; vintlib.py:1076-1093",
         affects: Both,
-        effect: "Mars on 2013-12-29: DE440 - DE405 = (-0.66, -0.53) mas; Venus 2011-03-28 mixed DE405/DE421: (-0.15, +0.82) mas. The switch also changes the Mars-centre convention: NAIF's de405.bsp carries a zero Mars-centre offset, so a planetocentric orbit hangs on the Mars-system barycentre, as under planet-centre-barycentre. GR035 Doppler, arc means: -1.00..+1.42 mHz in all, of which the barycentre convention is -1.59..+1.48 mHz and the ephemeris itself at most 0.6 mHz (docs/verification/gr035_doppler.md)",
+        effect: "Mars on 2013-12-29: DE440 - DE405 = (-0.66, -0.53) mas; Venus 2011-03-28 mixed DE405/DE421: (-0.15, +0.82) mas. The switch also changes the Mars-center convention: NAIF's de405.bsp carries a zero Mars-center offset, so a planetocentric orbit hangs on the Mars-system barycenter, as under planet-centre-barycentre. GR035 Doppler, arc means: -1.00..+1.42 mHz in all, of which the barycenter convention is -1.59..+1.48 mHz and the ephemeris itself at most 0.6 mHz (docs/verification/gr035_doppler.md)",
         apply: |c| c.ephemeris.planets = "de405".into(),
     },
     // --- stations (doppio-station)
@@ -200,9 +200,9 @@ pub static DEFECTS: [Defect; 33] = [
         title: "Every glo.sit row taken at epoch 2000.0 (ITRF2000 rows are at 1997.0), first row of a name only",
         location: "cats/glo.sit:3; vintlib.py:12898-12908, 12978-12984",
         affects: Both,
-        effect: "stations moved by 5.6 cm median, 21.3 cm max at 2013-12-29 (39 ITRF2000 stations); the catalogue itself puts HART15M 1.6 m and KATH12M 246 m from ITRF2020",
+        effect: "stations moved by 5.6 cm median, 21.3 cm max at 2013-12-29 (39 ITRF2000 stations); the catalog itself puts HART15M 1.6 m and KATH12M 246 m from ITRF2020",
         apply: |c| {
-            c.stations.catalogue = StationCatalogue::LegacyGlo;
+            c.stations.catalog = StationCatalogKind::LegacyGlo;
             c.stations.legacy_site_epoch_2000 = true;
         },
     },
@@ -314,8 +314,13 @@ pub static DEFECTS: [Defect; 33] = [
     },
 ];
 
-/// Look a defect up by id.
+/// Other spellings that are read, with the id each one names. The ids themselves stay as they
+/// are: they are in the recorded configuration, and so in its hash.
+const ALSO: [(&str, &str); 1] = [("planet-center-barycenter", "planet-centre-barycentre")];
+
+/// Look a defect up by id, or by another spelling of it.
 pub fn defect(id: &str) -> Result<&'static Defect> {
+    let id = ALSO.iter().find(|(other, _)| *other == id).map_or(id, |(_, id)| id);
     DEFECTS.iter().find(|d| d.id == id).ok_or_else(|| {
         let known: Vec<&str> = DEFECTS.iter().map(|d| d.id).collect();
         Error::Missing(format!("legacy defect {id:?} (known: {})", known.join(", ")))
@@ -364,5 +369,17 @@ mod tests {
             (1e-8, 1e-13)
         );
         assert!(defect("nope").is_err());
+        // the American spelling names the same defect, and a configuration records the id
+        assert_eq!(defect("planet-center-barycenter").unwrap().id, "planet-centre-barycentre");
+        let id = Config::from_toml("[legacy]\nenable = [\"planet-centre-barycentre\"]").unwrap();
+        assert_eq!(id, Config::from_toml("[legacy]\nenable = [\"planet-center-barycenter\"]").unwrap());
+        assert_eq!(
+            (id.legacy.enable.as_slice(), id.sha256()),
+            (&["planet-centre-barycentre".to_string()][..], {
+                let mut c = Config::default();
+                c.enable_legacy("planet-centre-barycentre").unwrap();
+                c.sha256()
+            })
+        );
     }
 }

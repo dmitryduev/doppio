@@ -21,7 +21,7 @@ fn pool(options: KernelOptions, files: &[&str]) -> Kernels {
     k
 }
 
-/// A spacecraft given directly relative to the SSB is refused (barycentres of DE versions differ by
+/// A spacecraft given directly relative to the SSB is refused (barycenters of DE versions differ by
 /// ~117 km), and so is a second file defining barycentric planetary segments.
 #[test]
 fn ssb_mixing_guard() {
@@ -29,9 +29,9 @@ fn ssb_mixing_guard() {
     let strict = pool(KernelOptions::default(), &["synthetic.bsp"]);
     for center in [Body::SSB, Body::EMB] {
         let e = strict.state(Body(-1600), center, t).unwrap_err();
-        assert!(e.to_string().contains("barycentre"), "{e}");
+        assert!(e.to_string().contains("barycenter"), "{e}");
     }
-    // a planetary body centred on the SSB is of course fine
+    // a planetary body centered on the SSB is of course fine
     assert!(strict.state(Body::EMB, Body::SSB, t).is_ok());
 
     let allow = KernelOptions { allow_ssb_mixing: true, ..Default::default() };
@@ -41,7 +41,7 @@ fn ssb_mixing_guard() {
     let direct = lax.state(Body(-1600), Body::SSB, t).unwrap().pos - lax.state(Body::EMB, Body::SSB, t).unwrap().pos;
     assert!((s.pos - direct).norm() < 1e-3);
 
-    // two files that both define SSB-centred planetary segments
+    // two files that both define SSB-centered planetary segments
     let mut k = pool(KernelOptions::default(), &["synthetic.bsp"]);
     let e = k.load(test_data("synthetic.bsp")).unwrap_err();
     assert!(e.to_string().contains("refusing to mix planetary ephemerides"), "{e}");
@@ -123,7 +123,7 @@ fn legacy_single_f64_jd_on_de440() {
 }
 
 /// `legacy_planet_center_is_barycenter`, offline: an orbit about Mars (499) cannot be tied to the
-/// Mars barycentre (4) without a 499 segment, unless the legacy shortcut is switched on, which
+/// Mars barycenter (4) without a 499 segment, unless the legacy shortcut is switched on, which
 /// then adds exactly nothing.
 #[test]
 fn legacy_planet_center_offline() {
@@ -139,12 +139,12 @@ fn legacy_planet_center_offline() {
         legacy.state(Body::MEX, Body::MARS_BARYCENTER, t).unwrap(),
         good.state(Body::MEX, Body::MARS, t).unwrap()
     );
-    // only planet centres get the shortcut
+    // only planet centers get the shortcut
     assert!(legacy.state(Body::MEX, Body::PHOBOS, t).is_err());
 }
 
 /// The size of that shortcut for Mars Express during GR035 (2013-12-28T18 .. 12-29T18 TDB): Mars'
-/// centre (MAR097, type 3) is 0.10-0.21 m from the system barycentre (Phobos 0.155 m with a 7.65 h
+/// center (MAR097, type 3) is 0.10-0.21 m from the system barycenter (Phobos 0.155 m with a 7.65 h
 /// period, Deimos 0.053 m with 30.3 h) and moves at up to 39 um/s, i.e. up to +-2.2 mHz of two-way
 /// X-band Doppler (2 v f / c), the size of the 2 mHz Doppler noise of the experiment; in direction
 /// it is 0.2 uas (irrelevant).
@@ -165,7 +165,7 @@ fn legacy_planet_center_on_mex() {
     legacy.options.legacy_planet_center_is_barycenter = true;
     legacy.load(&de440).unwrap();
     legacy.load(&mex).unwrap();
-    // without the switch (and without a Mars-centre kernel) the chain MEX -> 499 -> ? is an error
+    // without the switch (and without a Mars-center kernel) the chain MEX -> 499 -> ? is an error
     let mut strict = Kernels::new();
     strict.load(&de440).unwrap();
     strict.load(&mex).unwrap();
@@ -175,7 +175,7 @@ fn legacy_planet_center_on_mex() {
     let (mut rmin, mut rmax, mut vmax, mut chain) = (f64::INFINITY, 0f64, 0f64, 0f64);
     for i in 0..=288 {
         let t = t0 + 300.0 * i as f64;
-        // the offset itself, and its effect on the full chain to the geocentre
+        // the offset itself, and its effect on the full chain to the geocenter
         let offset = good.state(Body::MARS, Body::MARS_BARYCENTER, t).unwrap();
         (rmin, rmax, vmax) = (rmin.min(offset.pos.norm()), rmax.max(offset.pos.norm()), vmax.max(offset.vel.norm()));
         let (a, b) = (good.state(Body::MEX, Body::EARTH, t).unwrap(), legacy.state(Body::MEX, Body::EARTH, t).unwrap());
@@ -194,7 +194,7 @@ fn legacy_planet_center_on_mex() {
 }
 
 /// Real kernels that would silently mix planetary ephemerides under SPICE's "last loaded wins":
-/// DE440 + DE421, and DE440 + MAR097. MAR097 carries its own Sun, Earth, EMB and Mars-barycentre
+/// DE440 + DE421, and DE440 + MAR097. MAR097 carries its own Sun, Earth, EMB and Mars-barycenter
 /// segments from DE424 (stated in its comment area), which equal DE421's to < 1 m and sit 117 km
 /// from DE440's. ESA's `MEX_OPS.TM` loads `DE405.BSP` and then `MAR097_030101_300101_V0001.BSP`,
 /// so a SPICE user of that meta-kernel gets the Earth and Mars of DE424, not of DE405.

@@ -2,7 +2,7 @@
 //! NAIF body ids and the handful of traits that decouple the physics from its data providers.
 //!
 //! Conventions (binding for the whole workspace):
-//! * SI everywhere: metres, seconds, radians, hertz. No km, no days, no arcsec inside the core.
+//! * SI everywhere: meters, seconds, radians, hertz. No km, no days, no arcsec inside the core.
 //! * BCRS quantities are TDB-compatible; GCRS/ITRS station coordinates are TT-compatible (ITRF scale).
 //! * A delay is `tau = t2 - t1` (arrival at station 2 minus arrival at station 1), in seconds.
 //! * Epochs are two-part and typed by time scale ([`Epoch<Tt>`], [`Epoch<Tdb>`], ...): mixing scales
@@ -52,9 +52,9 @@ pub struct Rotation {
 }
 
 /// Solar-system context: barycentric states, GMs and the time ephemeris, all from ONE
-/// self-consistent ephemeris (never mix barycentres of different DE versions).
+/// self-consistent ephemeris (never mix barycenters of different DE versions).
 pub trait Ephemeris: Send + Sync {
-    /// BCRS state of `body` relative to the solar-system barycentre, ICRF axes, at TDB.
+    /// BCRS state of `body` relative to the solar-system barycenter, ICRF axes, at TDB.
     fn state(&self, body: Body, tdb: Epoch<Tdb>) -> Result<State>;
     /// GM [m^3/s^2], TDB-compatible.
     fn gm(&self, body: Body) -> Result<f64>;
@@ -85,8 +85,8 @@ pub trait GroundSite: Send + Sync {
     fn gcrs_state(&self, tt: Epoch<Tt>) -> Result<State>;
 }
 
-/// Anything with a BCRS worldline (spacecraft, planet centre, a station lifted to the BCRS).
+/// Anything with a BCRS worldline (spacecraft, planet center, a station lifted to the BCRS).
 pub trait Worldline: Send + Sync {
-    /// BCRS state relative to the solar-system barycentre at TDB.
+    /// BCRS state relative to the solar-system barycenter at TDB.
     fn state(&self, tdb: Epoch<Tdb>) -> Result<State>;
 }

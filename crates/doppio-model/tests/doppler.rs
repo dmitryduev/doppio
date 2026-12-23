@@ -235,10 +235,10 @@ fn clocks_and_symmetries() {
     // the transmit epoch is earlier than the reception by the round-trip time, on the UTC clocks
     let utc_rx: Epoch<Utc> = tt.to_utc();
     assert!((utc_rx.since(three.utc_tx()) - three.round_trip()).abs() < 3e-11);
-    // the geocentre as receiver: its clock is TT at the geocentre
-    let gc = Terrestrial::new(&Geocentre, &eph, &opts);
+    // the geocenter as receiver: its clock is TT at the geocenter
+    let gc = Terrestrial::new(&GeocenterSite, &eph, &opts);
     let g = three_way(&tx, &sc, &gc, tt).unwrap();
-    assert!(g.rx.is_geocentre() && (g.ratio - three.ratio).abs() < 1e-5 && g.ratio != three.ratio);
+    assert!(g.rx.is_geocenter() && (g.ratio - three.ratio).abs() < 1e-5 && g.ratio != three.ratio);
     // ... whatever clock model is asked for (r = 0 has no geopotential: it used to give -inf, 0 Hz)
     let gp = gc.with_clock(Clock { model: ClockModel::ProperJ2, rate_offset: 0.0 });
     let (one, one_p) = (one_way(&sc, &gc, tt).unwrap().ratio, one_way(&sc, &gp, tt).unwrap().ratio);

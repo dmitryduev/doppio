@@ -208,7 +208,7 @@
    ],
    "norm_m": 0.07641820498794946
   },
-  "DSS63 doppio catalogue (RFC 2026c, VLBI, aligned to ITRF2020)": {
+  "DSS63 doppio catalog (RFC 2026c, VLBI, aligned to ITRF2020)": {
    "enu_m": [
     -0.028338223414394646,
     -0.0010703940557266842,
@@ -232,7 +232,7 @@
    ],
    "norm_m": 0.02872098130579785
   },
-  "DSS14 pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalogue": {
+  "DSS14 pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalog": {
    "enu_m": [
     -0.031690457444185666,
     -0.012008288635507777,
@@ -256,7 +256,7 @@
    ],
    "norm_m": 0.04930287757018692
   },
-  "NWNORCIA pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalogue": {
+  "NWNORCIA pypride glo.sit + glo.vel (epoch 2000.0) = doppio catalog": {
    "enu_m": [
     -0.02454245891876952,
     0.02287259462164198,

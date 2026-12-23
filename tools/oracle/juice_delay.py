@@ -5,7 +5,7 @@ https://doi.org/10.5194/angeo-44-1501-2026. The minute grid samples the
 whole interval, including times when antennas could be on a calibrator.
 Follow juice_doppler.py for setup, then run python juice_delay.py KERNEL_DIR.
 
-For one wavefront received at the geocentre at UTC t, compare the differences
+For one wavefront received at the geocenter at UTC t, compare the differences
 of station arrival times with Doppio's geometric delays. Independent CSPICE
 CN reception uses linear station motion and first-order TT simultaneity.
 It omits gravity and higher-order relativistic terms and treats the fixed
@@ -31,7 +31,7 @@ from numpy.linalg import norm
 
 
 def arrival(ray, x, v):
-    """Station minus geocentre in seconds for one emission event, in km and km/s."""
+    """Station minus geocenter in seconds for one emission event, in km and km/s."""
     tau = np.zeros(len(x))
     for _ in range(3):
         y = x + tau[:, None] * v
@@ -74,7 +74,7 @@ def compute(folder):
     jd.verify(folder)
     ctx, kernels, files = jd.setup(folder, "de432s.bsp")
     model = np.array(
-        [[ctx.delay(doppio.GEOCENTRE, site, "JUICE", t).geometric for site in jd.SITES] for t in jd.TIMES]
+        [[ctx.delay(doppio.GEOCENTER, site, "JUICE", t).geometric for site in jd.SITES] for t in jd.TIMES]
     )
     with sp.KernelPool(kernels):
         control, effect, angles = zip(*(reference(sp.str2et(t)) for t in jd.TIMES))

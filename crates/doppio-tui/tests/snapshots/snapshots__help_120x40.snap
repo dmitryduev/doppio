@@ -9,7 +9,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ █ ▄ ▐▌▝▘█▀▀ █▜▜▌▟▀█   doppio           ││ Hb ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆───          │                      ───▆▆▆▆▆▆▆▆▆▆│
 │ ▝▀▘ ▀▀  ▝▀▘ ▀ ▝▘▝▀▝▘                   ││ Yg ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆──    │                            ───▆▆▆▆│
 │                                        ││ Ke ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆▆──       │                         ──▆▆▆▆▆▆▆▆│
-│ experiment Mars Express Phobos fly-by  ││ Ww ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆───               │                 ──▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ experiment Mars Express Phobos flyby   ││ Ww ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆───               │                 ──▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ target     Mars Express (MEX)          ││ Ym ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▂▂▆▆▆▆▆▆▆▆▆▆───       │                          ──▆▆▆▆▆▆▆│
 │ tracking   3-way X ban╭ help ────────────────────────────────────────────────────────────────╮                ──▆▆▆▆▆│
 │ carrier    ↑ 7166.0  ↓│                                                                      │                   ──▆▆│
@@ -18,7 +18,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                       │                                                                      │                       │
 ╰───────────────────────│  this screen · Mission                                               │                       │
 ╭ live ─────────────────│  z         timeline over the whole window / 6 h around now           │                       │
-│ range      1.39231 au │  t         colour the timeline by elevation / by what the station is │──                     │
+│ range      1.39231 au │  t         color the timeline by elevation / by what the station is s│──                     │
 │ light time 11 min 34.8│  enter     timeline and elevation tracks on the full screen          │                       │
 │ range rate -20.587 km/│                                                                      │───                    │
 │ pointing   12h40m55.3s│  everywhere                                                          │───                    │
@@ -28,7 +28,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ altitude   634 km abov│  ←  →      scrub time (Shift: ×10; Home / End: the ends; 0: now)     │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆───    │
 │ Phobos     10184 km aw│  ↑  ↓      select a station, defect or row                           │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆── │
 │ on target  10 of 29 te│  r         swap the selected and the reference station               │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
-│ target up  at 10, by e│  enter     maximise the main view, esc to restore                    │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
+│ target up  at 10, by e│  enter     maximize the main view, esc to restore                    │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ Hh ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ │  mouse     wheel scrubs, click a tab                                 │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ Ys ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 47│  ?         this help; any key closes it                              │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
 │ Mc ▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 42° │  q         quit                                                      │▆▆▆▆▆▆▂▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆│
@@ -39,6 +39,6 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ Sv ▆▆▆▆▆▆▆▆ 24°                        │╭ events ────────────────────────────────────────────────────────────────────╮
 │ Sc ▆▆▆▆▆▆▆ 22°                         ││ 06:02 ▲ AOS Hn (VLBA_HN), az 103°                                          │
 │ Hn ▆▆▆▆ 11°                            ││ 06:02 ◆ MEX out of occultation                                             │
-│                                        ││ next  in 1 h 04 min: PHOBOS FLY-BY, 58 km from its centre                  │
+│                                        ││ next  in 1 h 04 min: PHOBOS FLYBY, 58 km from its center                   │
 ╰────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────╯
- ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━●────── z span  t colours  enter tracks  space play  ←→ scrub  ? help  q quit
+ ▸ ×300    2013-12-29 06:05:00 UTC  ━━━━━━━●────── z span  t colors  enter tracks  space play  ←→ scrub  ? help  q quit

@@ -297,7 +297,7 @@ impl<R: Read + Seek> Reader<R> {
 }
 
 // The conventional Mark 5B fill word can occur by chance in noise. Require
-// a pair and test neighbours even just outside the requested time interval.
+// a pair and test neighbors even just outside the requested time interval.
 fn mask_fill(payload: &[u8], channels: u16, skip: usize, samples: &mut Samples, out: usize, n: usize) {
     let per_word = 16 / usize::from(channels);
     let fill = |word: usize| payload.get(word * 4..word * 4 + 4) == Some(&0x1122_3344_u32.to_le_bytes()[..]);

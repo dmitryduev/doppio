@@ -61,7 +61,7 @@ fn first_rows() {
 }
 
 /// PRIDE detections against the DSN's own Doppler of the same signal, with no model in between.
-/// During the fly-by Hartebeesthoek (three-way) and DSS-63 (two-way, ODF) received the same downlink
+/// During the flyby Hartebeesthoek (three-way) and DSS-63 (two-way, ODF) received the same downlink
 /// of the same DSS-63 uplink. The difference of the two sky frequencies is the slowly varying
 /// difference of the two stations' topocentric Doppler (about -6.1 kHz) plus the noise that is not
 /// common; whatever the spacecraft and the uplink do cancels, but only if the two series are aligned

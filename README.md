@@ -64,7 +64,7 @@ $ doppio delay GR035.vix --scan No0122,No0123 --stations Hh --step 60 --spacecra
 ...
 2013-12-28T22:52:00.000  No0123  Hh       M362-2250   -0.002991793643916    49198.0     974.0  -22315.5         1.03    8.082
 ...
-GR035: 6 delays (3 near field) against the geocentre in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
+GR035: 6 delays (3 near field) against the geocenter in 0.0 s; ephemeris de440s, EOP rows final 4 / rapid 0 / predicted 0
 ```
 
 Tables for people, `--json` or Parquet for machines, and the same model in Python:
@@ -73,7 +73,7 @@ Tables for people, `--json` or Parquet for machines, and the same model in Pytho
 import doppio
 ctx = doppio.Context({"spacecraft": [{"name": "mex", "mission": "mex"}]},
                      start="2013-12-28T17:40:00", stop="2013-12-29T18:30:00")
-d = ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
+d = ctx.delay(doppio.GEOCENTER, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
 d.total, d.troposphere        # -0.0160315931449569 s, of which 9687.9 ps of troposphere
 ```
 

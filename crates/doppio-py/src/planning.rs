@@ -5,7 +5,7 @@
 //! Plain data both ways. A request is a mapping and/or keyword arguments in the vocabulary of
 //! `doppio plan` and of the proposals files (`doppio::proposals::RequestSpec`: degrees, hours,
 //! seconds, Jy). What comes back is what `doppio plan --json` prints, as dicts and lists: SI
-//! units (radians, seconds, metres, hertz), flux densities in Jy.
+//! units (radians, seconds, meters, hertz), flux densities in Jy.
 
 use std::path::PathBuf;
 
@@ -84,7 +84,7 @@ pub fn complete_request<'py>(
 /// track, and a scan-by-scan schedule (`doppio plan`). Returns the whole plan as plain data, what
 /// `doppio plan --json` prints: `request`, `setup`, `stations`, `track`, `windows`, `window`,
 /// `calibrators`, `calibrator`, `fringe_finders`, `sources`, `scans`, `uv`, `precision`, `notes`.
-/// `vex` writes the schedule as VEX 1.5 (a TEMPLATE frequency set-up, see `notes`).
+/// `vex` writes the schedule as VEX 1.5 (a TEMPLATE frequency setup, see `notes`).
 #[pyfunction]
 #[pyo3(signature = (request=None, *, vex=None, config=None, **fields))]
 pub fn plan<'py>(
@@ -210,20 +210,20 @@ pub fn calibrators<'py>(
 }
 
 /// Planning metadata of the antennas the planner knows (the EVN Observation Planner station
-/// catalogue joined to doppio's): `station` (the name a request takes), `name` and `code` of the
-/// planner catalogue, `networks`, `country`, `diameter` [m], `mount`, `position` [m, ITRF, as
+/// catalog joined to doppio's): `station` (the name a request takes), `name` and `code` of the
+/// planner catalog, `networks`, `country`, `diameter` [m], `mount`, `position` [m, ITRF, as
 /// listed], `elevation_limits` [rad], `slew` [rad/s, both axes], `decommissioned`, and `sefd`
-/// [Jy] at the centre of each deep-space band (`BAND_CENTRE`; `None`: no receiver listed).
+/// [Jy] at the center of each deep-space band (`BAND_CENTER`; `None`: no receiver listed).
 #[pyfunction]
 #[pyo3(signature = (*, config=None))]
 pub fn stations<'py>(py: Python<'py>, config: Option<&Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>> {
     let config = config_from(config)?;
     let list = || {
         let infos = library::station_infos(&store(&config)?)?;
-        let catalog = doppio::station_catalogue(&config)?;
+        let catalog = doppio::station_catalog(&config)?;
         let entry = |sp: &library::StationPlan| {
             let info = sp.info?;
-            let sefd = |band: &str| library::band_centre(band).and_then(|f| info.tabulated_sefd(f));
+            let sefd = |band: &str| library::band_center(band).and_then(|f| info.tabulated_sefd(f));
             Some(json!({
                 "station": sp.station.name, "name": info.name, "code": info.code, "networks": info.networks,
                 "country": info.country, "diameter": sp.diameter, "mount": info.mount.map(|m| format!("{m:?}")),
@@ -297,12 +297,12 @@ pub fn decision_path(proposals: PathBuf) -> PathBuf {
     Decision::path_for(proposals)
 }
 
-/// The centres of the deep-space downlink allocations [Hz], the planner's carrier for a
+/// The centers of the deep-space downlink allocations [Hz], the planner's carrier for a
 /// spacecraft without one on record.
-pub fn band_centres(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
+pub fn band_centers(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
     let out = PyDict::new(py);
     for band in ["S", "X", "Ka"] {
-        out.set_item(band, library::band_centre(band))?;
+        out.set_item(band, library::band_center(band))?;
     }
     Ok(out)
 }

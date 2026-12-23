@@ -41,7 +41,7 @@
 //!
 //! * **SPD wet delay counted twice** (`classes.py:1727-1728`, `vintlib.py:15209-15214`, pypride >=
 //!   2016-10-19, default `tropo_model = petrov`): the two columns of Petrov's slant-path-delay files
-//!   are *total* and *water vapour* delay; legacy stored them as "dry" and "wet" and added them.
+//!   are *total* and *water vapor* delay; legacy stored them as "dry" and "wet" and added them.
 //!   Every delay was too large by the slant wet delay: 2..40 cm (0.07..1.3 ns) at the zenith, times
 //!   2.9 at 20 deg and 5.6 at 10 deg; the tropospheric Doppler too large by 3..15 %.
 //! * **SPD interpolated in elevation [deg]** (`classes.py:1739-1740`): a piecewise cubic over a grid
@@ -85,7 +85,7 @@ pub enum TropoModel<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TropoSource {
     /// Site-wise product; `gradients` tells whether it carried gradients (`.v3gr_r`). Without them
-    /// the gradient term is not modelled (reported as 0).
+    /// the gradient term is not modeled (reported as 0).
     Site { kind: VmfKind, gradients: bool },
     /// Gridded product at the station; `gradients` tells whether gradients were applied (the grid
     /// carries them, V3GR, and so does the site product it stands in for).

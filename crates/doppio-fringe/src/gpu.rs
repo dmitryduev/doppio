@@ -2,7 +2,7 @@
 //!
 //! One invocation per pixel sums `w_b cos(2 pi (u_b l + v_b m + phi_b / 2 pi))` over the baselines, in
 //! single precision. The cycles per pixel `u_b * step` are formed on the CPU in double precision and
-//! passed in single, so the error of a pixel grows with its distance from the centre in turns of
+//! passed in single, so the error of a pixel grows with its distance from the center in turns of
 //! phase. Largest |GPU - CPU| over the sum of the weights (the most a peak can be), baselines up to
 //! 8000 km in u and v at X band, on Metal: 2e-6 on frifit's grid (200 pixels of 0.1 mas: 11 turns
 //! across the half-grid), 3e-5 at 256 pixels of 1 mas (140 turns; `tests/gpu.rs` allows 2e-4), 5e-4

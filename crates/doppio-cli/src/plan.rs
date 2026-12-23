@@ -26,15 +26,15 @@ The spacecraft comes from the library (curated table and JPL Horizons index); it
 fetched for the range (ESA SPICE kernels or a Horizons table). Any date works: beyond the IERS
 predictions the Earth orientation is planning grade, and the notes say so. Windows are ranked by
 baseline-hours; calibrators by separation and flux density together (see docs/CLI.md). The VEX
-file carries a TEMPLATE frequency set-up and was not validated against any field system.
-Needs `doppio data fetch plan core` once; without the planner station catalogue the SEFDs are
+file carries a TEMPLATE frequency setup and was not validated against any field system.
+Needs `doppio data fetch plan core` once; without the planner station catalog the SEFDs are
 estimates from dish diameters and --network is not available.")]
 pub struct Plan {
     /// Spacecraft of the library: slug, name, Horizons alias or id (mex, juice, -41)
     // a NAIF id of a spacecraft is negative: not an option
     #[arg(value_name = "SPACECRAFT", allow_negative_numbers = true)]
     craft: String,
-    /// Stations: catalogue names, aliases or two-letter codes
+    /// Stations: catalog names, aliases or two-letter codes
     #[arg(long, value_delimiter = ',', value_name = "NAME")]
     stations: Vec<String>,
     /// Every antenna of a network with a receiver in the band: EVN, VLBA, LBA, EAVN, ...
@@ -81,7 +81,7 @@ pub struct Plan {
     /// Target scans only: no calibrators, no fringe finders
     #[arg(long)]
     doppler_only: bool,
-    /// Write the schedule as VEX 1.5 (template frequency set-up)
+    /// Write the schedule as VEX 1.5 (template frequency setup)
     #[arg(short, long, value_name = "FILE")]
     output: Option<PathBuf>,
     /// Rows of the calibrator and scan tables to print (0 = all)
@@ -149,7 +149,7 @@ pub fn run(global: &Global, args: &Plan) -> anyhow::Result<u8> {
         if !global.quiet {
             let (pattern, target) = &plan.near_field;
             eprintln!(
-                "wrote {} ({} scans, TEMPLATE frequency set-up, not validated against field systems); the \
+                "wrote {} ({} scans, TEMPLATE frequency setup, not validated against field systems); the \
                  spacecraft scans are --near-field '{pattern}={target}'",
                 path.display(),
                 plan.scans.len()
@@ -164,7 +164,7 @@ pub fn run(global: &Global, args: &Plan) -> anyhow::Result<u8> {
 
 fn print(out: &mut impl Write, plan: &ObservingPlan, rows: usize) -> anyhow::Result<()> {
     let s = &plan.setup;
-    let carrier = if s.carrier_documented { "on record" } else { "band centre" };
+    let carrier = if s.carrier_documented { "on record" } else { "band center" };
     let orbit = if plan.orbit_source.is_empty() { "the configuration" } else { &plan.orbit_source };
     writeln!(
         out,

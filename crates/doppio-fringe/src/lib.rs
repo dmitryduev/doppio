@@ -3,7 +3,7 @@
 //! The successor of frifit, the Python 2 fringe fitter behind Duev et al. 2016 (A&A 593, A34), as
 //! doppio is the successor of pypride. What frifit computed is reproduced to rounding (the oracle is
 //! frifit itself, commit 622de0c of 2015-08-14, `tools/oracle/fringe_frifit.py`); where it was wrong
-//! the default is corrected and a `legacy_*` switch brings the old behaviour back ([`legacy`]).
+//! the default is corrected and a `legacy_*` switch brings the old behavior back ([`legacy`]).
 //!
 //! | module | does |
 //! |---|---|

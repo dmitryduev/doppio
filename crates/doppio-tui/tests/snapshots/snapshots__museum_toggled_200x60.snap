@@ -2,7 +2,7 @@
 source: crates/doppio-tui/tests/snapshots.rs
 expression: "export::text(&export::frame(&app, w, h))"
 ---
- crema   DEMO synthetic   LEGACY 2   1 Mission  2 Orrery  3 Globe  4 Wavefront  5 Observables  6 uv-plane  7 Museum  8 Data  9 Papers                                GR035 · Mars Express Phobos fly-by
+ crema   DEMO synthetic   LEGACY 2   1 Mission  2 Orrery  3 Globe  4 Wavefront  5 Observables  6 uv-plane  7 Museum  8 Data  9 Papers                                 GR035 · Mars Express Phobos flyby
 ╭ bug museum · legacy − modern · 9 defects ──────────╮╭ stations · peak |Δτ| · t ──────────────────────────────────╮╭ ephemeris-de405 ─────────────────────────────────────────────────────────────────╮
 │   defect                         |Δτ| ps  |Δf| mHz ││ CdHbYgKeWwYmT6KmKuBdUrZcHhWzSvMcWbOnYsScHnNlFdLaKpPtBrOvMk ││ DE405 a priori ephemeris                                                         │
 │ ■ double-shapiro                     618     0.355 ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇ ││ pypride  classes.py:812 constants, pleph                                         │
@@ -15,7 +15,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ □ point-mass-earth-clock               0      4.69 ││ · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·  ││ Δτ Ys→Hh · legacy − modern ━ all enabled                                         │
 │ □ receiver-velocity                    0     0.123 ││ · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·  ││ 410.9 ps                                    ⠨                                    │
 │                                                    ││                                                            ││                                             ⠨    ⢀⡤⠖⠚⠉⠉⠙⠒⢦⣀                      │
-│ |Δτ|, |Δf|: largest change of the delay geocentre  ││                                                            ││                                             ⠨  ⣠⠞⠉        ⠈⠳⢤⡀                   │
+│ |Δτ|, |Δf|: largest change of the delay geocenter  ││                                                            ││                                             ⠨  ⣠⠞⠉        ⠈⠳⢤⡀                   │
 │ → station and of the Doppler shift, over the       ││                                                            ││                                             ⠨⢠⠞⠁             ⠳⣄                  │
 │ array, while a station observes the target. Each   ││                                                            ││                                             ⡼⠋                ⠈⢳⡀                │
 │ defect is switched on alone.                       ││                                                            ││                                           ⢀⡞⠩                   ⠹⣄               │

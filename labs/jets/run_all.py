@@ -1,6 +1,6 @@
 """Image every epoch, with an ensemble, and compare with MOJAVE's CLEAN maps.
 
-  python -I run_all.py tune          # choose the regulariser weights (cross-validation on 3 epochs)
+  python -I run_all.py tune          # choose the regularizer weights (cross-validation on 3 epochs)
   python -I run_all.py run [epoch ...]   # all epochs (or the ones named): out/epochs/*.npz, out/results.csv
 
 The CLEAN maps are read only after the imaging of an epoch is finished, for the comparison.
@@ -40,7 +40,7 @@ def load(ep, dev):
 
 def tune():
     """4-fold cross-validation over scans (whole scans are held out, so the test is of the
-    interpolation in the (u, v) plane, not of neighbouring samples), on a grid of weights, for
+    interpolation in the (u, v) plane, not of neighboring samples), on a grid of weights, for
     three epochs. The table goes to out/lambda.json; pick() applies the rule."""
     dev = jets.device()
     table = {}
@@ -64,8 +64,8 @@ def tune():
 
 def pick(table):
     """The rule: pooled score = mean over the tuning epochs of (held-out chi2 / best held-out chi2 of
-    that epoch); take the most regularised pair (largest lam_l1*lam_tsv) whose pooled score is within
-    1 per cent of the minimum. The same pair is then used for every epoch."""
+    that epoch); take the most regularized pair (largest lam_l1*lam_tsv) whose pooled score is within
+    1 percent of the minimum. The same pair is then used for every epoch."""
     t = np.array([table[e] for e in TUNE_EPOCHS])            # (epoch, pair, [l1, tsv, mean, se])
     score = (t[:, :, 2] / t[:, :, 2].min(1, keepdims=True)).mean(0)
     ok = np.flatnonzero(score <= score.min() * 1.01)
@@ -86,7 +86,7 @@ def image_epoch(ep, lam, dev, rng, members=MEMBERS, d=None):
     img0 = jets.dirty_start(t["mats"], t["vre"], t["vim"], t["w"], f0)
     main, chi, nev = jets.fit(t["mats"], t["vre"], t["vim"], t["w"], lam, f0, img0[None], iters=ITERS)
     # ensemble: block bootstrap (blocks = baseline x scan, Poisson(1) multiplicities) and a spread of
-    # regulariser weights, warm-started from the main image plus the floor of the starting image
+    # regularizer weights, warm-started from the main image plus the floor of the starting image
     blk = np.unique(d["bl"] * 1000 + jets.scans(d), return_inverse=True)[1]
     mult = torch.tensor(rng.poisson(1.0, (members, blk.max() + 1))[:, blk], dtype=torch.float32, device=dev)
     lams = torch.tensor(np.array(lam)[None] * 10 ** rng.uniform(-LAM_SPREAD, LAM_SPREAD, (members, 2)), dtype=torch.float32, device=dev)

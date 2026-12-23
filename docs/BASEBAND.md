@@ -48,7 +48,7 @@ nearest sample and return exactly the requested length, including any missing sa
 For other wiring use `Channel { thread, sign, magnitude }` with distinct zero-based
 bit positions in the simultaneous sample, counted from the least significant bit.
 Consult the mode-specific VEX setup for channel IDs, threads, recording streams,
-polarisation and frequency. In both formats the code `2 * sign + magnitude`
+polarization and frequency. In both formats the code `2 * sign + magnitude`
 decodes to −3.316505, −1, +1 or +3.316505 in ascending order.
 
 `Header::parse` inspects just a header. `Header::time` is the whole UTC second.

@@ -12,7 +12,7 @@ use doppio_ephem::{Kernels, Spk, TableOptions, TabulatedOrbit};
 
 /// Tolerance as for the synthetic kernels (exactly representable epochs, rounding only):
 /// 1e-6 m + 2e-15 |r| and 1e-9 m/s + 4e-15 |v|. Eros is 2e11 m from the Sun and Juno up to 4e9 m
-/// from Jupiter's barycentre, hence the relative terms.
+/// from Jupiter's barycenter, hence the relative terms.
 #[test]
 fn real_excerpts_match_cspice() {
     let fx = fixture("excerpts.json");

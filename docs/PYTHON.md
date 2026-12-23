@@ -28,7 +28,7 @@ VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --uv
 ```
 
 One abi3 wheel serves Python 3.11 and later. `maturin develop` builds the dev profile (which the
-workspace already optimises); the installed package is
+workspace already optimizes); the installed package is
 
 ```
 site-packages/doppio/__init__.py      from .doppio import *
@@ -56,18 +56,20 @@ export DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1
 Context(2013-12-28T17:40:00.000 UTC .. 2013-12-29T18:30:00.000 UTC, ephemeris de440s)
 ```
 
-A `Context` loads leap seconds, ephemerides, Earth orientation, catalogues and daily media
+A `Context` loads leap seconds, ephemerides, Earth orientation, catalogs and daily media
 tables for the time span. If a station is missing from the VMF3 or V3GR site product, its first
 use loads the corresponding grid files and adds them to the provenance. The context is thread safe.
-A station is a catalogue name, alias or code (`doppio.GEOCENTRE` is the geocentre); a target is a
+A station is a catalog name, alias or code (`doppio.GEOCENTER` is the geocenter); a target is a
 spacecraft of the configuration, a solar-system body, an ICRF3 source, or `(ra, dec)` in radians.
-The SCHED locations catalogue fills gaps in the builtin catalogue and replaces Dwingeloo's map
+The SCHED locations catalog fills gaps in the builtin catalog and replaces Dwingeloo's map
 position. A context downloads it when online. For offline use, run `doppio data fetch sched-locations`
-in advance. Set `config["stations"] = {"catalogue": "sched"}` to prefer SCHED positions where the
-catalogues use the same station name.
+in advance. Set `config["stations"] = {"catalog": "sched"}` to prefer SCHED positions where the
+catalogs use the same station name.
+The names of 0.4.0 and before (`doppio.GEOCENTRE`, `doppio.BAND_CENTRE`, the key `"catalogue"`)
+still work: see [spellings](CLI.md#spellings).
 
 ```python
->>> d = ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
+>>> d = ctx.delay(doppio.GEOCENTER, "HARTRAO", "mex", "2013-12-29T02:00:00", frequency=8.42e9)
 >>> d.total, d.geometric
 (-0.0160315931449569, -0.01603158084090133)
 >>> print(f"troposphere {d.troposphere*1e12:.1f} ps, ionosphere {d.ionosphere*1e12:.1f} ps, "
@@ -93,7 +95,7 @@ AttributeError: attribute 'total' of 'doppio.Delay' objects is not writable
 Conventions are those of the Rust
 crates: SI units, a delay is `t2 - t1` for the wavefront that reaches station 1 at the given UTC,
 dispersive terms carry the group sign in a delay (`phase_delay` flips them) and the phase sign in
-Doppler, `clock` is reported but never part of `total`. `None` means "not modelled", never zero.
+Doppler, `clock` is reported but never part of `total`. `None` means "not modeled", never zero.
 
 Doppler: `frequency=` is a one-way link; `uplink=` with `turnaround=` is two-way, and three-way
 when `tx=` names the transmitting station. `count=` averages over the count interval.
@@ -133,12 +135,12 @@ An uplink can also be a list of ramp segments `(start, stop, f0 [Hz], rate [Hz/s
 transmitting station's UTC clock; `doppio.read_uplink` reads pypride's `ramp.<spacecraft>` tables
 into exactly that form (see below).
 
-The receiver may be the geocentre, which has no media of its own (the transmitter is a ground
-station): `vacuum` is then the frequency at the phase centre of a correlator, the one that `doppio
+The receiver may be the geocenter, which has no media of its own (the transmitter is a ground
+station): `vacuum` is then the frequency at the phase center of a correlator, the one that `doppio
 sfxc --doppler-phase` integrates.
 
 ```python
->>> g = ctx.doppler(doppio.GEOCENTRE, "mex", "2013-12-29T02:00:00", uplink=7_166_445_042.992,
+>>> g = ctx.doppler(doppio.GEOCENTER, "mex", "2013-12-29T02:00:00", uplink=7_166_445_042.992,
 ...                 turnaround=880 / 749, tx="NWNORCIA")
 >>> g.vacuum, g.downlink.troposphere
 (8420884290.376162, None)
@@ -153,11 +155,11 @@ day), a `datetime` or a `numpy.datetime64`; all are UTC.
 >>> import datetime
 >>> forms = ["2013-12-29T02:00:00.5", "2013y363d02h00m00.5s", (56655, 7200.5),
 ...          np.datetime64("2013-12-29T02:00:00.500"), datetime.datetime(2013, 12, 29, 2, 0, 0, 500000)]
->>> {ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", t).total for t in forms}
+>>> {ctx.delay(doppio.GEOCENTER, "HARTRAO", "mex", t).total for t in forms}
 {-0.016031992945907902}
->>> ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", forms[0]).utc
+>>> ctx.delay(doppio.GEOCENTER, "HARTRAO", "mex", forms[0]).utc
 (56655, 7200.5)
->>> ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", 56655.0833)
+>>> ctx.delay(doppio.GEOCENTER, "HARTRAO", "mex", 56655.0833)
 TypeError: an epoch is a str, a datetime, a numpy.datetime64 or (mjd, sec), not a bare number (dtype kind "f")
 ```
 
@@ -175,7 +177,7 @@ the scalar result, nested ones joined with `_`; `None` becomes NaN.
 
 ```python
 >>> utc = np.datetime64("2013-12-29T00:00:00") + np.arange(36_000) * np.timedelta64(100, "ms")
->>> out = ctx.delays(doppio.GEOCENTRE, "HARTRAO", "mex", utc, frequency=8.42e9)   # 0.52 s
+>>> out = ctx.delays(doppio.GEOCENTER, "HARTRAO", "mex", utc, frequency=8.42e9)   # 0.52 s
 >>> list(out)
 ['total', 'geometric', 'troposphere', 'atmosphere_coupling', 'ionosphere', 'solar_plasma', 'axis_offset',
  'thermal', 'antenna_gravity', 'clock', 'phase_delay', 'u', 'v', 'w', 'd_range', 'station1_az', 'station1_el',
@@ -187,7 +189,7 @@ the scalar result, nested ones joined with `_`; `None` becomes NaN.
  'station2_axis_offset', 'station2_thermal', 'station2_antenna_gravity', 'station2_clock']
 >>> out["total"][:3], out["station2_troposphere"][:3]
 (array([-0.00842857, -0.0084287 , -0.00842882]), array([1.82900016e-08, 1.82897318e-08, 1.82894621e-08]))
->>> out["station1_troposphere"][:3]          # the geocentre has no troposphere: not modelled
+>>> out["station1_troposphere"][:3]          # the geocenter has no troposphere: not modeled
 array([nan, nan, nan])
 >>> dop = ctx.dopplers("HARTRAO", "mex", utc[::600], uplink=7_166_445_042.992, turnaround=880 / 749,
 ...                    tx="NWNORCIA", count=10.0)
@@ -250,14 +252,14 @@ True
 
 Use `pl.DataFrame(t)`, `pa.table(t)` or `pa.record_batch(t)`. (`pl.from_arrow(t)` returns a struct
 Series, because it prefers the array capsule.) Rows are ordered by scan, source, station, time;
-the epoch is `mjd` (int32) and `sec` (float64), so nothing is lost; null means "not modelled"
+the epoch is `mjd` (int32) and `sec` (float64), so nothing is lost; null means "not modeled"
 (below the horizon the media columns are null). Feeding a table's epochs back into the
-vectorised call gives the same bits:
+vectorized call gives the same bits:
 
 ```python
 >>> rows = pl.DataFrame(ctx.delay_table(exp, step=60.0, stations=["Hh"], frequency=8.42e9,
 ...                                     near_field=near_field)).filter("near_field")
->>> again = ctx.delays(doppio.GEOCENTRE, "HART", "mex", (rows["mjd"].to_numpy(), rows["sec"].to_numpy()),
+>>> again = ctx.delays(doppio.GEOCENTER, "HART", "mex", (rows["mjd"].to_numpy(), rows["sec"].to_numpy()),
 ...                    frequency=8.42e9)
 >>> rows.height, np.array_equal(again["total"], rows["delay"].to_numpy())
 (283, True)
@@ -266,13 +268,13 @@ vectorised call gives the same bits:
 A table says what it was computed for in its schema metadata, key `doppio.product`: product,
 experiment, the plan (step, padding, stations, frequency, near-field mapping) and, for Doppler,
 count and link. Beside it, for a program to read: `doppio.step` and `doppio.padding` in seconds
-and, on delay and uvw tables, `doppio.reference` (`geocentre` or the VEX code of the reference
-station). All of it travels into pyarrow (`pa.table(t).schema.metadata`) and into the Parquet
+and, on delay and uvw tables, `doppio.reference` (`geocentre`, in that spelling, or the VEX code of the
+reference station). All of it travels into pyarrow (`pa.table(t).schema.metadata`) and into the Parquet
 file; `table.provenance` says what it was computed with.
 
 ```python
 >>> pa.table(delays).schema.metadata[b"doppio.product"].decode()
-'delays against the geocentre; experiment GR035; Plan { step: 1.0, padding: 0.0, stations: [], frequency: None,
+'delays against the geocenter; experiment GR035; Plan { step: 1.0, padding: 0.0, stations: [], frequency: None,
  near_field: [("M36*", "mex"), ("MEXFLYBY", "mex")] }'
 ```
 
@@ -288,12 +290,12 @@ Parquet (zstd, provenance in the file metadata) and SFXC delay tables:
 >>> [(f["role"], f["path"]) for f in back.provenance["files"]][:6]
 [('leap seconds', 'time/leap-seconds.list'), ('planetary ephemeris', 'kernels/de440s.bsp'),
  ('spacecraft orbit', 'esa/MARS-EXPRESS/spk/ORMM_T19_131201000000_01033.BSP'),
- ('planet centre (satellite ephemeris)', 'kernels/mar099s.bsp'), ('EOP', 'eop/eopc04.1962-now'),
- ('station positions (SCHED locations catalogue)', 'catalogs/sched_locations.dat')]
+ ('planet center (satellite ephemeris)', 'kernels/mar099s.bsp'), ('EOP', 'eop/eopc04.1962-now'),
+ ('station positions (SCHED locations catalog)', 'catalogs/sched_locations.dat')]
 ```
 
 `write_del(directory, experiment, *, format="v0", padding=0, ionosphere=None)`: u, v, w go into a
-`.del` table as SFXC's own generator writes them, from the station to the geocentre: minus the `u`,
+`.del` table as SFXC's own generator writes them, from the station to the geocenter: minus the `u`,
 `v`, `w` columns of the delay table. The phase column is 0; the Doppler phase of the spacecraft
 scans is an option of `doppio sfxc` (`--doppler-phase`, in Rust `doppio::del_doppler_phase`), not of
 this method. The delay column of
@@ -365,7 +367,7 @@ shape: (3, 2)
 ```
 
 `delay_table(..., reference="On")` and `uvw_table(..., reference="On")` give baselines from a
-station of the VEX file instead of the geocentre (not an input for `write_del`: SFXC tables are
+station of the VEX file instead of the geocenter (not an input for `write_del`: SFXC tables are
 geocentric). Experiment tables use the VEX `$CLOCK` entry valid at each row UTC, including
 padded rows. The delay table reports the clock offset difference separately in `clock`. The
 Doppler table applies the receiving station's rate. A distinct transmitter uses its supplied
@@ -387,7 +389,7 @@ Two vocabularies meet here, and the names say which is which:
   fields of `doppio::proposals::RequestSpec`): `min_elevation_deg`, `min_sun_deg`,
   `max_separation_deg`, `min_flux_jy`, `cycle_s`, `duration_h`, `slew_s`; a name with a unit in
   it is in that unit;
-* what **comes back** is what `doppio plan --json` prints: SI (radians, seconds, metres, hertz)
+* what **comes back** is what `doppio plan --json` prints: SI (radians, seconds, meters, hertz)
   and Jy, epochs as ISO strings with a `Z`.
 
 ### The library
@@ -400,11 +402,11 @@ Two vocabularies meet here, and the names say which is which:
 >>> {k: juice[k] for k in ("name", "naif_id", "status", "ephemeris", "bands", "downlink_hz")}
 {'name': 'JUICE', 'naif_id': -28, 'status': 'active', 'ephemeris': ['esa:JUICE', 'horizons:-28'],
  'bands': ['X', 'Ka'], 'downlink_hz': {}}
->>> doppio.BAND_CENTRE                        # no carrier on record: the planner takes the band centre
+>>> doppio.BAND_CENTER                        # no carrier on record: the planner takes the band center
 {'S': 2295000000.0, 'X': 8425000000.0, 'Ka': 32050000000.0}
 >>> len(doppio.spacecraft(horizons=True))     # plus everything JPL Horizons has a trajectory for
 261
->>> stations = doppio.stations()              # the planner station catalogue joined to doppio's
+>>> stations = doppio.stations()              # the planner station catalog joined to doppio's
 >>> len(stations)
 83
 >>> next(s for s in stations if s["station"] == "EFLSBERG")
@@ -417,12 +419,12 @@ Two vocabularies meet here, and the names say which is which:
 ['KUNMING', 'SESHAN25', 'TIANMA65', 'URUMQI']
 ```
 
-`station` is the name a request takes. `sefd` is the catalogue value at the centre of each
+`station` is the name a request takes. `sefd` is the catalog value at the center of each
 deep-space band; `None` means no receiver is listed there (the planner then leaves the antenna
 out of a `network`, and estimates from the dish diameter if it is named anyway, flagged
 `sefd_estimated` in the plan).
 
-`track` follows a spacecraft from the geocentre over a long range, before any array is chosen
+`track` follows a spacecraft from the geocenter over a long range, before any array is chosen
 (`doppio::plan::sky_track`); `calibrators` is the cone search of the Radio Fundamental Catalogue:
 
 ```python
@@ -480,8 +482,8 @@ keyword argument it is written `from_`; in a mapping it is `"from"`.
 note: EOP predictions without dX, dY: celestial pole offsets taken as zero (< 0.3 mas)
 note: Earth orientation: 6 of the daily values used are IERS predictions
 note: planning context: troposphere from the GPT3 climatology, no ionosphere
-note: EVN antennas without a catalogue SEFD at 8.4 GHz, left out: JODRELL2, ONSALA85, SARDINIA, JODRELL1, GMRT
-note: no downlink carrier on record for JUICE at X band: planned for the centre of the deep-space allocation, 8425.0 MHz
+note: EVN antennas without a catalog SEFD at 8.4 GHz, left out: JODRELL2, ONSALA85, SARDINIA, JODRELL1, GMRT
+note: no downlink carrier on record for JUICE at X band: planned for the center of the deep-space allocation, 8425.0 MHz
 ```
 
 The dict is the `ObservingPlan` of `docs/CLI.md` ("plan") whole: per station the intervals in
@@ -514,17 +516,17 @@ track; widen the search or plan Doppler only
 doppio.MissingError: missing spacecraft "voyager 9" in the library
 ```
 
-The VEX file is the one of `doppio plan -o`: a TEMPLATE frequency set-up, not validated against
+The VEX file is the one of `doppio plan -o`: a TEMPLATE frequency setup, not validated against
 any field system (`docs/CLI.md`). Each `plan` call builds its own planning context (ephemeris,
 Earth orientation, the orbit: 0.16 s, measured as a `track` of three points) and reads the
-catalogues, of the 0.7 to 1.2 s a one-day EVN plan takes; the GIL is released for all of it.
+catalogs, of the 0.7 to 1.2 s a one-day EVN plan takes; the GIL is released for all of it.
 
 ### Proposals and decisions
 
 Two JSON files carry candidate plans to a person and the decision back
 (`crates/doppio/src/proposals.rs`): the agent writes the proposals file, `crema --proposals FILE`
 shows it, and when the scientist chooses it writes `<FILE stem>.decision.json` beside it. From
-Python both go through the Rust types, so a key that is misspelt or missing is an error where the
+Python both go through the Rust types, so a key that is misspelled or missing is an error where the
 file is written, not in the reader on the other side; `version` may be left out.
 
 ```python
@@ -576,7 +578,7 @@ print(baseline["lag"], baseline["snr"])
 
 The mapping order sets the baseline order. Use `"STATION:CHANNEL"` keys for
 station-specific channels. For a spacecraft, set `near_field` to the configured
-target and `config` to its TOML file path. The start is UTC at the geocentre.
+target and `config` to its TOML file path. The start is UTC at the geocenter.
 
 Progress and diagnostics go to stderr. The live monitor defaults to on for a
 terminal. Set `live=False` to disable it or `events="progress.jsonl"` to request
@@ -651,18 +653,18 @@ back on, one by one, to re-derive the residuals of the 2012/2016 papers.
 >>> len(doppio.DEFECTS), doppio.DEFECTS[0]
 (33, Defect(id="double-shapiro", title="Gravitational delay of all bodies but the Earth counted twice
   in the near-field (Moyer) delay", location="vintlib.py:16923 (also 16561, 16894-16910)", affects="delay",
-  effect="+-479 ps diurnal on a geocentre-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)"))
+  effect="+-479 ps diurnal on a geocenter-station baseline at the GR035 (MEX) geometry, +-593 ps at EM081c (VEX)"))
 >>> [d.id for d in doppio.DEFECTS if d.affects == "doppler"]
 ['shapiro-rate-bracket', 'point-mass-earth-clock', 'receiver-velocity', 'frozen-eop-rate',
  'frozen-tide-rate', 'iono-group-sign-for-phase', 'ramp-first-match']
 >>> legacy = doppio.Context(config | {"legacy": {"enable": ["double-shapiro"]}},
 ...                         start="2013-12-29T01:30:00", stop="2013-12-29T02:30:00")
->>> args = (doppio.GEOCENTRE, "HARTRAO", "mex", "2013-12-29T02:00:00")
+>>> args = (doppio.GEOCENTER, "HARTRAO", "mex", "2013-12-29T02:00:00")
 >>> print(f"{(legacy.delay(*args).total - ctx.delay(*args).total) * 1e12:+.1f} ps")
 -394.3 ps
 ```
 
-`doppio.config(cfg, legacy=True)` switches on all of them in table order (pypride's behaviour; of
+`doppio.config(cfg, legacy=True)` switches on all of them in table order (pypride's behavior; of
 the exclusive choices it ends on 14 C04 and DE405, which must be in the data store).
 
 An id sets the switches it stands for when the configuration is loaded, and `legacy.enable` keeps
@@ -695,9 +697,9 @@ True
 Wrong argument types or combinations are `TypeError`.
 
 ```python
->>> ctx.delay(doppio.GEOCENTRE, "NOWHERE", "mex", "2013-12-29T02:00:00")
-doppio.MissingError: missing station 'NOWHERE' in the catalogue
->>> ctx.delay(doppio.GEOCENTRE, "HARTRAO", "mex", "2014-06-01T00:00:00")
+>>> ctx.delay(doppio.GEOCENTER, "NOWHERE", "mex", "2013-12-29T02:00:00")
+doppio.MissingError: missing station 'NOWHERE' in the catalog
+>>> ctx.delay(doppio.GEOCENTER, "HARTRAO", "mex", "2014-06-01T00:00:00")
 ValueError: ephemeris out of range: no loaded SPK segment covers Mars Express at 2014-06-01T00:01:07.184 TDB
 >>> doppio.Context({"data": {"dir": "/tmp/empty-store", "offline": True}}, start="2013-12-29", stop="2013-12-30")
 doppio.MissingError: missing leap seconds: time/leap-seconds.list in the data store /tmp/empty-store (missing
@@ -716,7 +718,7 @@ calls, the tables, Parquet and `.del` I/O, and `track`, `calibrators`, `stations
 
 ```python
 >>> def scalars(station):
-...     return [ctx.delay(doppio.GEOCENTRE, station, "mex", (56655, 7200.0 + k), frequency=8.42e9).total
+...     return [ctx.delay(doppio.GEOCENTER, station, "mex", (56655, 7200.0 + k), frequency=8.42e9).total
 ...             for k in range(3000)]
 >>> stations = ["HARTRAO", "ONSALA60", "URUMQI", "HOBART12"]
 >>> serial = [scalars(s) for s in stations]                 # 12000 scalar delays, one thread:   1.70 s
@@ -737,10 +739,10 @@ Measured in these sessions (dev profile, loaded machine):
 | `ctx.delays`, 150 000 epochs (in the test suite) | 2.3 s |
 | `ctx.delay_table`, GR035 at 1 s: 783 648 rows, 23 columns | 6.1 s |
 
-The vectorised and experiment-level calls already use every core, so running several of them from
+The vectorized and experiment-level calls already use every core, so running several of them from
 Python threads gains nothing (four 100 000-epoch calls: 6.2 s one after the other, 6.3 s from four
 threads) but does not block the interpreter either. A station is built on its first use in a
-context (0.12 to 0.15 ms: catalogue entry and ocean-loading model) and reused afterwards.
+context (0.12 to 0.15 ms: catalog entry and ocean-loading model) and reused afterward.
 
 ## Tests
 
@@ -771,9 +773,9 @@ ssssssss................ssss                                             [100%]
     three-way count-averaged Doppler and a pointing, and writes every f64 as its bit pattern into
     `tests/fixtures/reference.json` together with the configuration. The test builds the context
     from that recorded configuration and requires the same bits from the scalar call for four
-    epoch forms and from the vectorised call for three (118 values per form). The set of names must
+    epoch forms and from the vectorized call for three (118 values per form). The set of names must
     match too, so a contribution added to the bindings fails the test until the reference has it.
-  * scalar and vectorised calls agree bit for bit; a table row equals the vectorised call at its
+  * scalar and vectorized calls agree bit for bit; a table row equals the vectorized call at its
     epoch; pyarrow and polars see the same buffer addresses (no copy); Parquet round trip with
     the `doppio.product` metadata; `.del` files under each `ionosphere=` choice against the
     columns of the table; one legacy defect switched on from Python moves the delay by the -394 ps the
@@ -781,7 +783,7 @@ ssssssss................ssss                                             [100%]
     computes (1259 turns of a 1 ms loop in 2.3 s).
 
 * `tests/test_plan.py`: without a store, the request vocabulary (mapping, keywords, `from_`,
-  defaults through `complete_request`, a misspelt field), the proposals and decision files
+  defaults through `complete_request`, a misspelled field), the proposals and decision files
   (the fixture of the Rust tests reads here, what Python writes reads back, a wrong version or
   key is refused, nothing is left beside the file), the curated library, and the two pieces of
   logic of `examples/agent_plan.py` that are not doppio's: the selection of the handful (`keep`)
@@ -835,7 +837,7 @@ the wrong type) were the only ones reported. mypy is not part of the test suite.
   store, so nothing computes without one. The offline Python tests therefore cover configuration,
   parsing, argument handling and errors only; the numbers are tested with `DOPPIO_DATA`.
 * `near_field` and `uplink` of the table calls must be real `dict`s (their order matters).
-* The vectorised calls stop at the first epoch that fails (for example an epoch outside the
+* The vectorized calls stop at the first epoch that fails (for example an epoch outside the
   ephemeris) and raise; no partial result is returned.
 * Only what the pipeline crate has: no RadioAstron or GNSS targets, no pypride text products.
 * The planning functions return plain dicts (the JSON of the Rust types), not classes, and are
@@ -843,5 +845,5 @@ the wrong type) were the only ones reported. mypy is not part of the test suite.
   (`docs/CLI.md`, and the doc comments of `crates/doppio/src/plan.rs`).
 * `plan` builds a planning context per call and does not hand it back: for delays or pointings
   on a planned schedule, write the VEX file and give it to a `Context` (or to `doppio delay`).
-* `calibrators` reads the catalogue on every call (21 ms): fine for the tens of calls a search
+* `calibrators` reads the catalog on every call (21 ms): fine for the tens of calls a search
   along a track makes, not for a loop over thousands of pointings.

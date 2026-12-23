@@ -1,7 +1,7 @@
 //! Wavefront: why near-field VLBI needs its own delay model. Spherical wavefronts from the spacecraft sweep across
 //! the Earth next to the plane wave of a quasar in the same direction; the telescopes light up as the front passes.
 //!
-//! The picture is a cut through the Earth's centre seen from the side: the source is up, east at the sub-spacecraft
+//! The picture is a cut through the Earth's center seen from the side: the source is up, east at the sub-spacecraft
 //! point is right. At true scale a 1.4 au wavefront is flat to 1 part in 30 000, so the curvature is exaggerated by
 //! moving the source closer; the numbers in the table are always the true ones from the scene.
 
@@ -60,7 +60,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
                 // Does the ray from the source to the point cross the Earth first?
                 let (dx, dy) = (qx, qy - d);
                 let len = dx.hypot(dy);
-                let t = d * -dy / len; // along-ray distance of the closest approach to the centre
+                let t = d * -dy / len; // along-ray distance of the closest approach to the center
                 let miss = (d * d - t * t).max(0.0).sqrt();
                 if t > 0.0 && t < len && miss < 1.0 { 0 } else { 2 }
             }
@@ -117,7 +117,7 @@ pub fn view(app: &App, buf: &mut Buffer, area: Rect) {
     // The Earth: limb, and a dither on the side that cannot see the source.
     let (ox, oy) = fr.to(0.0, 0.0);
     let horizon = if curved { 1.0 / d } else { 0.0 };
-    c.disc(ox, oy, fr.scale, theme::lerp(theme::PANEL, theme::ROAST, 0.6), 0, |dx, dy| {
+    c.disk(ox, oy, fr.scale, theme::lerp(theme::PANEL, theme::ROAST, 0.6), 0, |dx, dy| {
         -dy / fr.scale < horizon && (dx.floor() as i64 + 2 * dy.floor() as i64).rem_euclid(5) == 0
     });
     c.circle(ox, oy, fr.scale, theme::CARAMEL, 6, 1);

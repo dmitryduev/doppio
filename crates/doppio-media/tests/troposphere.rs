@@ -92,7 +92,7 @@ fn iers_gpt2_through_the_gpt3_evaluator() {
     close(g.ah, num(o, "ah"), 5e-8, "GPT2 ah");
     close(g.aw, num(o, "aw"), 5e-8, "GPT2 aw");
     close(g.undulation, num(o, "undu_m"), 0.005, "GPT2 undulation");
-    // GPT2 interpolates the specific humidity and converts afterwards; GPT3 converts at each node
+    // GPT2 interpolates the specific humidity and converts afterward; GPT3 converts at each node
     // (with lambda = 0 here). Same physics, different order: agreement to 0.02 hPa, not to the digit.
     close(g.wvp / 100.0, num(o, "e_hPa"), 0.02, "GPT2 e");
 }
@@ -417,7 +417,7 @@ fn gridded_product_at_a_station() {
         let mut text = format!("! Version: 1.0\n! Epoch:              2013 12 28 {hour:02} 00  0.0\n");
         text += " 40.5  358.5  0.5  0.5  9.0  9.0  9.0  9.0  9.0  9.0\n 41.5  359.5  0.5  0.5  9.0  9.0\n"; // not ours
         for (k, n) in nodes.iter().enumerate() {
-            // Berg (1948) and Saastamoinen, forwards: the pressure at the node that is 850 hPa at the station
+            // Berg (1948) and Saastamoinen, forward: the pressure at the node that is 850 hPa at the station
             let pressure = 850e2 / (1.0 - 2.26e-5 * (site.height - n.5)).powf(5.225);
             let ah = 0.0012 + 1e-6 * (n.0 - 40.0) + 2e-6 * (n.2 - 359.5);
             let zhd = saastamoinen_zhd(pressure, site.lat, n.5);
@@ -434,7 +434,7 @@ fn gridded_product_at_a_station() {
     close(s.rate.zwd, -0.12 / 21600.0, 1e-18, "its slope");
     close(s.zenith.ah, 0.0012 + 0.3e-6 + 2e-6 * 0.3, 1e-16, "bilinear ah across the meridian");
     let gn_h = nodes.iter().zip(north).map(|(n, g)| n.6 * g * 1e-3).sum::<f64>();
-    close(s.zenith.gn_h, gn_h, 1e-16, "bilinear gradient, in metres");
+    close(s.zenith.gn_h, gn_h, 1e-16, "bilinear gradient, in meters");
     assert!(grid.has_gradients() && s.zenith.ge_w == -1e-3 && s.meteo.pressure.is_nan());
 
     // in the chain, behind a site product that lacks the station: mapped with the height

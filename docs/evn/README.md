@@ -4,7 +4,7 @@ The most useful public check is **[RM012C, scheduled on Mars Express](https://do
 
 ## Reproduce the measurement
 
-Run from the repository root. The sample command makes two HTTPS range requests totalling 8,978,872 bytes and checks both SHA-256 digests before decoding anything. The cache and spectra directories below are outside the repository. The scripts declare their Python dependencies for uv.
+Run from the repository root. The sample command makes two HTTPS range requests totaling 8,978,872 bytes and checks both SHA-256 digests before decoding anything. The cache and spectra directories below are outside the repository. The scripts declare their Python dependencies for uv.
 
 ```sh
 uv run --script tools/evn_archive.py sample --cache ../evn-cache
@@ -17,13 +17,13 @@ The last command also decodes the baseline, timestamps, source ID and complex pe
 
 [RM012C pass 3](https://archive.jive.nl/scripts/showfits.php?exp=RM012C_170808) file `rm012c_3_1.IDI44` contains the sample. Byte offsets 0–131071 contain the headers and auxiliary tables. Bytes 822891480–831739279 contain ten full UV_DATA rows, indexed 930–939 from zero. The tool reconstructs only those rows in memory. The [VO DataLink entry](https://evn-vo.jive.eu/evn/q/dl/dlmeta?ID=ivo%3A//jive.eu/~%3FRM012C_170808_3_1_MEX_8408.70MHz) independently associates this pass with MEX. The FITS header's `OBJECT` is a calibrator. Use each row's `SOURCE_ID` and the source table instead.
 
-**The source label does not identify the transmitter.** The line lies 9.80 MHz below the 8420.432 MHz Mars Express carrier used elsewhere in this repository. A Doppler shift of that size would need 349 km/s along the line of sight. The filed X-band downlink of the ExoMars Trace Gas Orbiter, also in Mars orbit, is [8410.654321 MHz](https://www.acma.gov.au/node/3804), 20 kHz above the line and within ordinary Doppler. That frequency makes the Trace Gas Orbiter a candidate. Identifying the emitter would require an independent orbit and transmitter history for this pass. This replay checks archive decoding, frequency labelling and closure. It does not establish which spacecraft transmitted.
+**The source label does not identify the transmitter.** The line lies 9.80 MHz below the 8420.432 MHz Mars Express carrier used elsewhere in this repository. A Doppler shift of that size would need 349 km/s along the line of sight. The filed X-band downlink of the ExoMars Trace Gas Orbiter, also in Mars orbit, is [8410.654321 MHz](https://www.acma.gov.au/node/3804), 20 kHz above the line and within ordinary Doppler. That frequency makes the Trace Gas Orbiter a candidate. Identifying the emitter would require an independent orbit and transmitter history for this pass. This replay checks archive decoding, frequency labeling and closure. It does not establish which spacecraft transmitted.
 
 | Quantity | [Measured value](rm012c.json) |
 | --- | --- |
 | Source and integration | MEX, 2017-08-08 09:18:50.496768 UTC, 0.999936 s, RR |
 | Common spectral maximum | Band 5, channel 1596, both one-based, 30.517578125 Hz per channel |
-| FITS channel centre | 8,410,634,613.037 Hz |
+| FITS channel center | 8,410,634,613.037 Hz |
 | Auto products | HH, NT, UR, T6 |
 | Cross products | HH–NT, HH–UR, HH–T6, NT–UR, NT–T6, UR–T6 |
 | Cross peak divided by median amplitude in its band | 1,672 to 16,370 |
@@ -35,7 +35,7 @@ For stations in table order, the closure is the argument of `Vab Vbc conj(Vac)`.
 
 ## Five integrations through the fringe CLI
 
-The optional series adds two integrations on each side of the reference sample. It fetches four extra ranges totalling 35,391,200 bytes when the central sample is cached. The complete run reads 44,370,072 bytes from one file. The cache is reusable. Choose a new directory for each spectra export.
+The optional series adds two integrations on each side of the reference sample. It fetches four extra ranges totaling 35,391,200 bytes when the central sample is cached. The complete run reads 44,370,072 bytes from one file. The cache is reusable. Choose a new directory for each spectra export.
 
 ```sh
 uv run --script tools/evn_archive.py sample --series --cache ../evn-cache --spectra ../mex-five
@@ -45,7 +45,7 @@ EVN_CACHE=../evn-cache EVN_SERIES_CACHE=../evn-cache DOPPIO_BIN=doppio \
     uv run --offline --script docs/evn/test_archive.py
 ```
 
-The [series report](rm012c-series.json) covers FITS UV rows 910–959. Integration centres run from 09:18:48.496896 to 09:18:52.496640 UTC. All 50 spectral maxima occupied band 5, channel 1596. Both the net shift and the full excursion are zero **at channel resolution**. A smaller frequency drift can remain unresolved. The largest absolute closure across 20 triangles was 0.413575° on HH–NT–T6 at the final integration. These are direct measurements of the archived complex samples.
+The [series report](rm012c-series.json) covers FITS UV rows 910–959. Integration centers run from 09:18:48.496896 to 09:18:52.496640 UTC. All 50 spectral maxima occupied band 5, channel 1596. Both the net shift and the full excursion are zero **at channel resolution**. A smaller frequency drift can remain unresolved. The largest absolute closure across 20 triangles was 0.413575° on HH–NT–T6 at the final integration. These are direct measurements of the archived complex samples.
 
 The [synthetic VEX window](rm012c-window.vex) groups the five times and four station codes for the CLI. JIVE's link to observing logs did not provide the original schedule for this observation. The synthetic file uses approximate station positions and the archived sub-band. Its five-second window and scan label exist only for this check. Do not use it to reconstruct delays, clocks or recording modes.
 
@@ -55,7 +55,7 @@ Treat the fringe run as a data ingestion and processing test. The single strong 
 
 ## Search and coverage
 
-The [inventory](candidates.json) records 25 observations checked on 2026-12-15. Eleven had public FITS links covering 159 files. These counts include reference-source products, two tentative JUICE candidates and one dedicated calibrator survey. The catalogue offers leads for verification and may miss other spacecraft recordings.
+The [inventory](candidates.json) records 25 observations checked on 2026-12-15. Eleven had public FITS links covering 159 files. These counts include reference-source products, two tentative JUICE candidates and one dedicated calibrator survey. The catalog offers leads for verification and may miss other spacecraft recordings.
 
 ```sh
 uv run --script tools/evn_archive.py search
@@ -69,10 +69,10 @@ Project descriptions, related observation codes, station feedback and schedules 
 
 | Observations | Evidence and useful next check |
 | --- | --- |
-| [RM012C](https://evn-doi.jive.nl/project/RM012) | Start with the reproducible peak and closure above. Compare multiple epochs and neighbouring calibrator scans before testing phase evolution. |
-| [EC094C](https://archive.jive.nl/scripts/getfeed.php?exp=EC094C_240604) and [EC094D](https://archive.jive.nl/scripts/getfeed.php?exp=EC094D_250305) | Yebes reported JUICE despite a receiver gain issue in C. Irbene missed C. In D, Effelsberg reported a tentative detection and changed the IF setting, and Noto missed the observation. Prioritise C for a [three-station request](request.md). |
-| [EC094A](https://archive.jive.nl/scripts/getfeed.php?exp=EC094A_231019) and [EC094B](https://archive.jive.nl/scripts/getfeed.php?exp=EC094B_240306) | Same series, mission unconfirmed in those reports. Effelsberg had only linear polarisation in A. Yebes missed B. |
-| [GR035](https://evn-doi.jive.nl/project/GR035) | The [VLBA schedule](https://www.vlba.nrao.edu/astro/VOBS/astronomy/dec13/gr035/gr035.vex) includes 119 MEX-labelled scans of 312. No0054 schedules Sc, Hn and Nl on MEXFLYBY for 540 s at 07:16 UTC on **29 December 2013**. The archive key begins the previous day. Check the date rollover and station-specific participation. |
+| [RM012C](https://evn-doi.jive.nl/project/RM012) | Start with the reproducible peak and closure above. Compare multiple epochs and neighboring calibrator scans before testing phase evolution. |
+| [EC094C](https://archive.jive.nl/scripts/getfeed.php?exp=EC094C_240604) and [EC094D](https://archive.jive.nl/scripts/getfeed.php?exp=EC094D_250305) | Yebes reported JUICE despite a receiver gain issue in C. Irbene missed C. In D, Effelsberg reported a tentative detection and changed the IF setting, and Noto missed the observation. Prioritize C for a [three-station request](request.md). |
+| [EC094A](https://archive.jive.nl/scripts/getfeed.php?exp=EC094A_231019) and [EC094B](https://archive.jive.nl/scripts/getfeed.php?exp=EC094B_240306) | Same series, mission unconfirmed in those reports. Effelsberg had only linear polarization in A. Yebes missed B. |
+| [GR035](https://evn-doi.jive.nl/project/GR035) | The [VLBA schedule](https://www.vlba.nrao.edu/astro/VOBS/astronomy/dec13/gr035/gr035.vex) includes 119 MEX-labeled scans of 312. No0054 schedules Sc, Hn and Nl on MEXFLYBY for 540 s at 07:16 UTC on **29 December 2013**. The archive key begins the previous day. Check the date rollover and station-specific participation. |
 | [EM081A and C](https://evn-doi.jive.nl/project/EM081) | Venus Express. All three A files list V1210–V1450 aliases. Sampled rows and the VO target index showed calibrators only. Confirm UV row source IDs before treating A as a spacecraft product. |
 | [EC064](https://evn-doi.jive.nl/project/EC064) and [BC246A–C](https://evn-doi.jive.nl/project/BC246) | MRO, TGO and Mars Express tracking. [EC064 feedback](https://archive.jive.nl/scripts/getfeed.php?exp=EC064_180604) reports a spacecraft signal. Each public FITS source table lists just two sky sources. |
 | [ED045A–G](https://evn-doi.jive.nl/project/ED045) | InSight. [ED045E](https://archive.jive.nl/scripts/getfeed.php?exp=ED045E_201021) reports an overflow when transmission began. B, D and F distribute sky sources. |

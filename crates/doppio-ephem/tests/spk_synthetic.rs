@@ -21,7 +21,7 @@ fn pool(files: &[&str]) -> Kernels {
 /// epochs are exactly representable, so a correct reader must agree with CSPICE to rounding of the
 /// two (different but equivalent) polynomial evaluation schemes: 5e-7 m and 5e-9 m/s is about five
 /// times the worst deviation measured (9e-8 m, 5e-10 m/s). The node spacing is so coarse that
-/// picking a wrong window, record or interval would show as metres to kilometres.
+/// picking a wrong window, record or interval would show as meters to kilometers.
 #[test]
 fn all_types_match_cspice() {
     let fx = fixture("synthetic_spk.json");
@@ -126,7 +126,7 @@ fn refusals() {
     // outside coverage: no extrapolation
     let e = k.state(Body(-1002), Body::EARTH, epoch(409_999_999, 1)).unwrap_err();
     assert!(matches!(e, doppio_core::Error::OutOfRange { .. }), "{e}");
-    // unknown body, and a centre without any ephemeris (the Earth is not in this pool)
+    // unknown body, and a center without any ephemeris (the Earth is not in this pool)
     assert!(matches!(k.state(Body(-7), Body::EARTH, t).unwrap_err(), doppio_core::Error::Missing(_)));
     assert!(matches!(k.state(Body(-1002), Body::SSB, t).unwrap_err(), doppio_core::Error::Missing(_)));
     // not an SPK at all

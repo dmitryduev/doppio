@@ -2,7 +2,7 @@
 
 The optional `cuda` feature runs the FFT, station phase correction and baseline
 accumulation on an NVIDIA GPU. The CPU still reads and aligns samples, applies
-the Hann window, evaluates the delay model, selects spectral bins and normalises
+the Hann window, evaluates the delay model, selects spectral bins and normalizes
 visibilities. The existing `gpu` feature for dirty images remains independent.
 
 ## Build and select a device
@@ -21,12 +21,12 @@ with dynamic loading and CUDA 12.0 bindings. Building needs neither an NVIDIA
 device nor a toolkit. For execution, use an NVIDIA host with a compatible
 driver and CUDA toolkit, including [cuFFT](https://docs.nvidia.com/cuda/cufft/index.html)
 and [NVRTC](https://docs.nvidia.com/cuda/nvrtc/index.html), on the trusted
-library search path. NVRTC compiles the kernels at start-up. Missing libraries
+library search path. NVRTC compiles the kernels at startup. Missing libraries
 or an unavailable device produce an error. There is no automatic fallback.
 
 ## Compare on an NVIDIA host
 
-The hardware test is opt-in. It fails if CUDA cannot be initialised.
+The hardware test is opt-in. It fails if CUDA cannot be initialized.
 
 ```sh
 cargo test --release --locked -p doppio-fringe --features cuda --test cuda \
@@ -47,15 +47,15 @@ the largest of three errors per baseline and bin.
 - The two autocorrelation errors are relative to the CPU values.
 
 All three must be finite and no larger than `1e-5`. Timing includes host-device
-transfers, synchronisation and addition to the host accumulator. It excludes
-initialisation, plan creation, disk I/O, windowing and final normalisation.
+transfers, synchronization and addition to the host accumulator. It excludes
+initialization, plan creation, disk I/O, windowing and final normalization.
 Use the same complete observation on CPU and GPU to assess end-to-end speed.
 
 ## Implementation and checks
 
 A reusable batched cuFFT plan takes contiguous, station-major, real f32
 voltages. With a nonzero fringe rate, a kernel rotates every time sample about
-the window centre and cuFFT executes complex transforms. Zero-rate batches
+the window center and cuFFT executes complex transforms. Zero-rate batches
 take the real-to-complex path. A kernel rotates each station spectrum with positive
 phase in turns, using the supplied f64 intercept and slope. The final kernel
 assigns one thread per baseline and bin. It adds f32 cross-products and both
@@ -66,7 +66,7 @@ Host checks run with `cargo test --locked -p doppio-fringe --features cuda --tes
 The macOS checks cover the Rust build, setup rejection, missing-driver message
 and analytic CPU reference. A separate host-side arithmetic check compiled
 the kernel bodies with stand-ins for CUDA builtins and compared against NumPy
-double precision on four FFT lengths from 16 to 262144. Maximum normalised
+double precision on four FFT lengths from 16 to 262144. Maximum normalized
 error was below 4.9 × 10⁻⁷ for stationary signals and 2.8 × 10⁻⁶ with fringe
 rotation.
 
@@ -74,14 +74,14 @@ rotation.
 
 On 16 December 2026, the opt-in hardware test passed three times on an NVIDIA RTX PRO 6000 Blackwell Server Edition with driver 615.71.09, CUDA 12.9.1 and an Intel Xeon Platinum 8562Y+. The release binary used Rust 1.92 for x86-64 Linux. NVRTC compiled the kernels at run time. The impulse, mask, short-batch and numerical comparisons all passed.
 
-Each time is the median of three runs. Each run measured nine iterations after one warm-up. Speedup divides the single-thread CPU median by the GPU median. The last column gives the largest normalised error across all three runs.
+Each time is the median of three runs. Each run measured nine iterations after one warm-up. Speedup divides the single-thread CPU median by the GPU median. The last column gives the largest normalized error across all three runs.
 
 | FX path | CPU | GPU | Speedup | Maximum error |
 |---|---:|---:|---:|---:|
 | Stationary fringes (R2C) | 39.129 ms | 2.431 ms | 16.10× | 6.772 × 10⁻⁷ |
 | Moving fringes (C2C) | 62.811 ms | 2.572 ms | 24.42× | 6.768 × 10⁻⁷ |
 
-These times cover one batch of four stations, 64 windows and 32,768 real samples per transform. They include transfers and synchronisation. A complete scan also includes input, sample alignment, windowing, device setup and output.
+These times cover one batch of four stations, 64 windows and 32,768 real samples per transform. They include transfers and synchronization. A complete scan also includes input, sample alignment, windowing, device setup and output.
 
 ### A complete scan
 
@@ -103,7 +103,7 @@ Separate instrumented release builds measured the following host wall times for 
 | Stage | Original | After VDIF and FX buffer changes |
 |---|---:|---:|
 | Observation setup and indexing | 148.6 ms | 163.8 ms |
-| CUDA initialisation and kernel compilation | 226.9 ms | 226.6 ms |
+| CUDA initialization and kernel compilation | 226.9 ms | 226.6 ms |
 | Batch allocation | 116.4 ms | 0.5 ms |
 | Delay model and sample offsets | 11.8 ms | 11.6 ms |
 | Read and unpack station samples | 731.4 ms | 187.3 ms |

@@ -26,7 +26,7 @@ fn utc(text: &str) -> Epoch<Utc> {
     Epoch::parse(text).unwrap()
 }
 
-/// The whole DSS-63 pass of the GR035 fly-by: ODF vs the MaRS level-2 product made from it.
+/// The whole DSS-63 pass of the GR035 flyby: ODF vs the MaRS level-2 product made from it.
 #[test]
 fn full_dss63_pass() {
     let (Some(odf), Some(l2)) = (

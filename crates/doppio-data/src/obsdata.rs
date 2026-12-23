@@ -10,7 +10,7 @@ use crate::esa::index_links;
 use crate::resource::{Kind, Resource};
 use crate::store::Store;
 
-/// The vgosDB tarball of an IVS session, e.g. `20131229-i13363`, from the OPAR data centre
+/// The vgosDB tarball of an IVS session, e.g. `20131229-i13363`, from the OPAR data center
 /// (Paris).
 // ponytail: left as a `.tgz`; the store inflates single files only. Add a tar extractor (ustar,
 // ~50 lines) here if doppio-validate wants the netCDF tree unpacked for it.

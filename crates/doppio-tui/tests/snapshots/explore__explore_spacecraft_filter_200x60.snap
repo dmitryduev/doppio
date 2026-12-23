@@ -25,7 +25,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                                ││  computing positions …             ·                                                                                 . ││ antenna      1.6 m high-gain dish        │
 │                                ││.   .        ·✦                 ✦                    ·               .                .                                 ││ downlink     X 8420.432 MHz · S 2296.482 │
 │                                ││           ∙                                    .                                                   ·                   ││              MHz                         │
-│                                ││          .                                                                     ·         ·          .                  ││ turn-around  S↑S↓ 240/221 · S↑X↓ 880/221 │
+│                                ││          .                                                                     ·         ·          .                  ││ turnaround   S↑S↓ 240/221 · S↑X↓ 880/221 │
 │                                ││.                                                              ∙ .                                                      ││              · X↑S↓ 240/749 · X↑X↓       │
 │                                ││                       ·   .                             ✦   ·               .                       ·                 ·││              880/749                     │
 │                                ││      ∙            .    .                        ∙                     .                     .          ∙     ∙         ││ ephemeris    esa:MEX, horizons:-41       │
@@ -33,7 +33,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                                ││  .                      .        ·                             ∙   .            ·            .                         ││ computing positions …                    │
 │                                ││                                                             ·                        ·                                 ││                                          │
 │                                ││                                                                                ✦                   ·      ·            ││ PRIDE near-field VLBI and Doppler        │
-│                                ││   ✦                   .                      ·       .                   ·                                             ││ tracking of the Phobos fly-by of         │
+│                                ││   ✦                   .                      ·       .                   ·                                             ││ tracking of the Phobos flyby of          │
 │                                ││           ∙                                     .             ·  ∙              ·         .  ·            .           .││ 2013-12-28/29, EVN experiment GR035      │
 │                                ││   .                                                ✦                                      ∙                            ││ (Duev et al. 2016, A&A 593, A34). MaRS   │
 │                                ││      ·                                                                                                              ·  ││ radio-science experiment: coherent X-    │
@@ -61,4 +61,4 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                                ││                            ∙            ·  ·∙                  .                    .      ·    ∙  .      .            ││                                          │
 │                                ││                           .                     ·                   .         .                                  .·    ││                                          │
 ╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────╯
- ▸ ×1      2013-12-29 07:00:00 UTC  ━━━━━━━━━━━━━━━━━━━━━━━━━━●─────────────────────────────────────────────────────────────── v V view  z Z zoom  c centre  space play  ←→ time  0 now  ? help  q quit
+ ▸ ×1      2013-12-29 07:00:00 UTC  ━━━━━━━━━━━━━━━━━━━━━━━━━━●─────────────────────────────────────────────────────────────── v V view  z Z zoom  c center  space play  ←→ time  0 now  ? help  q quit

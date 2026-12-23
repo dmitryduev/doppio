@@ -20,7 +20,7 @@ use crate::{Global, usage};
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum PeakArg {
-    /// Parabola through the peak lag and its neighbours (frifit "continuum")
+    /// Parabola through the peak lag and its neighbors (frifit "continuum")
     Parabola,
     /// Quadratic fit to 9 lags around the peak (frifit "line", for a spacecraft tone)
     Poly9,
@@ -74,9 +74,9 @@ pub struct Fringe {
     /// Bands of a file to fit, counted from 0 [default: all]
     #[arg(long, value_delimiter = ',', value_name = "N")]
     band: Vec<usize>,
-    /// Polarisation product of a file: RR, LL, RL, LR, XX, YY, XY, YX [default: its first]
-    #[arg(long, value_name = "PRODUCT", value_parser = stokes)]
-    polarisation: Option<i32>,
+    /// Polarization product of a file: RR, LL, RL, LR, XX, YY, XY, YX [default: its first]
+    #[arg(long, alias = "polarisation", value_name = "PRODUCT", value_parser = stokes)]
+    polarization: Option<i32>,
     /// Sources of a file that are pointings at one spacecraft or planet, fitted as one source.
     /// A trailing `*` matches any ending; TARGET may be left out when there is one spacecraft
     #[arg(long, value_delimiter = ',', value_name = "PATTERN[=TARGET]")]
@@ -131,7 +131,7 @@ enum ModelArg {
     Doppio,
 }
 
-/// Stokes code of a polarisation product.
+/// Stokes code of a polarization product.
 fn stokes(text: &str) -> Result<i32, String> {
     const NAMES: [&str; 8] = ["RR", "LL", "RL", "LR", "XX", "YY", "XY", "YX"];
     let at = NAMES.iter().position(|n| n.eq_ignore_ascii_case(text.trim()));
@@ -287,7 +287,7 @@ fn run_idi(
     let select = idi::Selection {
         baseline: baseline.map(|(a, b)| (a.to_string(), b.to_string())),
         source: args.source.clone(),
-        stokes: args.polarisation,
+        stokes: args.polarization,
         near_field: near_field.collect::<anyhow::Result<_>>()?,
         spacecraft: config.spacecraft.iter().map(|s| s.name.clone()).collect(),
     };
@@ -365,7 +365,7 @@ fn run_idi(
     }
 }
 
-/// Write, print and summarise the fringes of one baseline, source and band.
+/// Write, print and summarize the fringes of one baseline, source and band.
 #[allow(clippy::too_many_arguments)]
 fn report(
     global: &Global,

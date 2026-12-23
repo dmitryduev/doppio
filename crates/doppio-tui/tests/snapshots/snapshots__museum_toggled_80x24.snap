@@ -16,7 +16,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ □ receiver-veloc…        0     0.123 ││Papers screen).                       │
 │                                      ││ here Δτ  +85.95 ps at La 18:18 · mean│
 │ |Δτ|, |Δf|: largest change of the    ││+20.94 ps                             │
-│ delay geocentre → station and of the ││ Δτ Ys→Hh · legacy − modern ━ all enab│
+│ delay geocenter → station and of the ││ Δτ Ys→Hh · legacy − modern ━ all enab│
 │ Doppler shift, over the array, while ││ 410.9 ps           ⣀⣠⠤⠾⠚⠉⠉⠉⠉⠉⠓⠒⠦⣄⣀   │
 │ a station observes the target. Each  ││-182.2 ps ⠓⠺⠶⠷⠾⠶⠷⠚⠚⠛⠛⠒⠓⠺⠛⠓⠚⠒⠓⠚⠒⠓⠚⠒⠛⠛⠓⠓│
 │ defect is switched on alone.         ││               00:00        12:00     │

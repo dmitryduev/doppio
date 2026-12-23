@@ -8,7 +8,7 @@
 Reads the Parquet file with pyarrow and the SFXC table with `struct` (layout from SFXC
 delay_table_akima.cc: int32 header size, header, per scan two 81-byte names, int32 MJD, rows of 7
 float64 ended by a zero row), neither through doppio, and compares time tags, delays and u of the
-station (the .del table has u, v, w from the station to the geocentre: minus the Parquet column).
+station (the .del table has u, v, w from the station to the geocenter: minus the Parquet column).
 The third argument is the `--ionosphere` choice the tables were written with (default off, as
 `doppio sfxc`): the .del delay is then the Parquet `delay` without `ionosphere` and
 `solar_plasma` (off), `delay` (group) or `phase_delay` (phase). Exit code 1 if they differ; with
@@ -54,7 +54,7 @@ print(f"{del_file}: version {version}, padding {padding} s, station {station}, {
 body = slice(padding, -padding if padding else None)
 table = file.read()
 table = table.filter(pc.equal(table["station"], station))
-column_or_0 = lambda name: np.nan_to_num(table[name].to_numpy())  # null = not modelled
+column_or_0 = lambda name: np.nan_to_num(table[name].to_numpy())  # null = not modeled
 delay = {"off": lambda: table["delay"].to_numpy() - (column_or_0("ionosphere") + column_or_0("solar_plasma")),
          "group": lambda: table["delay"].to_numpy(), "phase": lambda: table["phase_delay"].to_numpy()}[choice]()
 ok = True

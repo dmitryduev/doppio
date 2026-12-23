@@ -16,7 +16,7 @@ use crate::{theme, ui};
 
 /// Width of the station-code column left of the timeline and of the elevation tracks.
 const GUTTER: u16 = 4;
-/// Band colours of the uplink stations, in order of first appearance.
+/// Band colors of the uplink stations, in order of first appearance.
 const UPLINK: [Color; 3] = [theme::SIGNAL, Color::Rgb(0x3f, 0x8f, 0xc4), Color::Rgb(0x9a, 0xc4, 0xee)];
 
 /// `12h40m02.1s` or `-01°59′23″` for an angle [rad] already divided into the wanted unit.
@@ -96,7 +96,7 @@ fn summary(app: &App, buf: &mut Buffer, area: Rect) {
     let text = |v: String| Span::styled(v, theme::text());
     let carrier = match m.uplink_freq > 0.0 {
         true => format!("↑ {:.1}  ↓ {:.1} MHz", m.uplink_freq / 1e6, m.downlink_freq / 1e6),
-        false => format!("↓ {:.1} MHz, band centre", m.downlink_freq / 1e6),
+        false => format!("↓ {:.1} MHz, band center", m.downlink_freq / 1e6),
     };
     let tracking = match m.uplink_freq > 0.0 {
         true => format!("{} {} band, {}/{}", m.doppler_mode, m.band, m.turnaround.0, m.turnaround.1),

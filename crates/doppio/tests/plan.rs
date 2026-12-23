@@ -1,5 +1,5 @@
 //! The observation planner. Offline: a Mars-Express-like orbiter in the analytic solar system of
-//! `doppio_model::mock`, the builtin station catalogue and three made-up calibrators; the plan
+//! `doppio_model::mock`, the builtin station catalog and three made-up calibrators; the plan
 //! must keep its promises and its VEX file must run through the pipeline. With `DOPPIO_DATA`:
 //! the case with known truth, Mars Express on 2013-12-28/29 (GR035), against numbers obtained
 //! independently with astropy (`.notes/planner/astropy_check.py`).
@@ -135,7 +135,7 @@ fn schedule_keeps_its_promises() {
     request.network = Some("test".into());
     let (stations, _) = select_stations(&all, &request, 8.4e9).unwrap();
     assert_eq!(stations.len(), 6);
-    // one antenna under two catalogue names is planned once, under the first of them
+    // one antenna under two catalog names is planned once, under the first of them
     let twice =
         Request { stations: ["ATCA-104", "ATCAPN5"].map(String::from).to_vec(), network: None, ..request.clone() };
     let (once, notes) = select_stations(&all, &twice, 8.4e9).unwrap();
@@ -143,7 +143,7 @@ fn schedule_keeps_its_promises() {
 
     // calibrators around where the orbiter is: a faint close one, a bright one further out (also a
     // fringe finder), and a bright one far away
-    let p = ctx.pointing(&ctx.geocentre(), &ctx.target("-41").unwrap(), t0, false).unwrap();
+    let p = ctx.pointing(&ctx.geocenter(), &ctx.target("-41").unwrap(), t0, false).unwrap();
     let calibrators = [
         source("J-NEAR", p.ra + 1.5 * DEG, p.dec, 0.3),
         source("J-BRIGHT", p.ra - 3.0 * DEG, p.dec + 1.0 * DEG, 2.0),

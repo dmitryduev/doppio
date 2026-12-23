@@ -2,7 +2,7 @@
 source: crates/doppio-tui/tests/snapshots.rs
 expression: "export::text(&export::frame(&app, w, h))"
 ---
- crema   DEMO   1  2  3  4  5  6  7  8  9    GR035 · Mars Express Phobos fly-by
+ crema   DEMO   1  2  3  4  5  6  7  8  9     GR035 · Mars Express Phobos flyby
 ╭ bug museum · legacy − modern · 9 defe╮╭ double-shapiro ──────────────────────╮
 │   defect           |Δτ| ps  |Δf| mHz ││ Shapiro delay counted twice          │
 │▸□ double-shapiro       618     0.355 ││ pypride  vintlib.py:16923            │
@@ -13,10 +13,10 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ □ ephemeris-de405     86.0     0.040 ││gravitational delay of every body; the│
 │ □ shapiro-rate-b…        0      1.81 ││legacy code then adds T_g on top. A   │
 │ □ point-mass-ear…        0      4.69 ││diurnal signature of several hundred  │
-│ □ receiver-veloc…        0     0.123 ││ps on a geocentre-station baseline.   │
+│ □ receiver-veloc…        0     0.123 ││ps on a geocenter-station baseline.   │
 │                                      ││ here Δτ  -617.9 ps at Sc 07:34 · mean│
 │ |Δτ|, |Δf|: largest change of the    ││-304.2 ps                             │
-│ delay geocentre → station and of the ││ Δτ Ys→Hh · legacy − modern           │
+│ delay geocenter → station and of the ││ Δτ Ys→Hh · legacy − modern           │
 │ Doppler shift, over the array, while ││ 448.3 ps           ⢀⣠⠤⠾⠒⠋⠉⠉⠉⠉⠙⠒⠦⢤⣀⡀  │
 │ a station observes the target. Each  ││-101.0 ps ⠒⠲⠤⠦⠴⠤⠦⠖⠒⠋⠙ ⠂⠸ ⠂⠐ ⠂⠐ ⠂⠐ ⠂⠙⠙⠒│
 │ defect is switched on alone.         ││               00:00        12:00     │

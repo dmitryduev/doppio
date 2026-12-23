@@ -50,7 +50,7 @@ def read(name):
                 v = float(text)
                 row[col] = None if col in FLAGS and v == FLAGS[col] else v
         rows.append(row)
-    # the file's ET against astropy's TDB of the UTC tag (ERFA dtdb, geocentre)
+    # the file's ET against astropy's TDB of the UTC tag (ERFA dtdb, geocenter)
     tdb = [(Time(r["utc_text"], scale="utc").tdb - J2000_TDB).sec for r in rows]
     worst = max(abs(a - r["et"]) for a, r in zip(tdb, rows))
     # exactly rounded sums (math.fsum): the Rust side adds naively, hence its n * epsilon tolerance

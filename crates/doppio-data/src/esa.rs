@@ -285,7 +285,7 @@ fn spks(
     let tdb = |utc: Epoch<Utc>| Epoch::<Tdb>::new(utc.to_tt().day(), utc.to_tt().sec());
     let (tdb0, tdb1) = (tdb(t0), tdb(t1));
     let (mut paths, mut covered) = (Vec::new(), [false; 2]);
-    // ponytail: a candidate is downloaded whole to read its summaries; the servers honour HTTP
+    // ponytail: a candidate is downloaded whole to read its summaries; the servers honor HTTP
     // Range, so the summary records alone could be fetched if whole-mission files ever hurt.
     for name in select_by_name(&orbit, t0.day(), t1.day()) {
         let path = store.fetch(&spk(name)?)?;

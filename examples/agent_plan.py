@@ -125,7 +125,7 @@ def geometry(args, config):
 def half_beam_deg(args, config):
     """Half of lambda / D of the largest dish of the network: inside it the calibrator is in beam."""
     craft = next((s for s in doppio.spacecraft(config=config) if s["slug"] == args.spacecraft), {})
-    carrier = craft.get("downlink_hz", {}).get(args.band.lower()) or doppio.BAND_CENTRE[args.band]
+    carrier = craft.get("downlink_hz", {}).get(args.band.lower()) or doppio.BAND_CENTER[args.band]
     dishes = [
         s["diameter"]
         for s in doppio.stations(config=config)
@@ -136,7 +136,7 @@ def half_beam_deg(args, config):
 
 def show_geometry(args, sky, span, events, beam):
     points = sky["track"]
-    print(f"(a) {sky['spacecraft']} from the geocentre, {iso(span[0])} .. {iso(span[1])}, orbit from {sky['orbit_source']}")
+    print(f"(a) {sky['spacecraft']} from the geocenter, {iso(span[0])} .. {iso(span[1])}, orbit from {sky['orbit_source']}")
     for note in sky["notes"]:
         print(f"    note: {note}")
     print(
@@ -234,7 +234,7 @@ def figures(plan, regions):
     for _, group in itertools.groupby(plan["uv"], key=lambda p: p["scan"]):
         for p, q in itertools.combinations(list(group), 2):
             u, v = max(u, abs(p["u"] - q["u"])), max(v, abs(p["v"] - q["v"]))
-    # the keys crema checks against its own planner are spelt as it spells them (window_start, window_h,
+    # the keys crema checks against its own planner are spelled as it spells them (window_start, window_h,
     # stations, baseline_hours, max_baseline_km, min_sun_deg, calibrator, separation_deg, flux_jy,
     # calibrator_snr, scans, on_target_h, beam_mas); the rest are this program's own
     fig = {
@@ -268,12 +268,12 @@ def figures(plan, regions):
     if regions:
         fig["joint_h"] = joint(plan, regions)[2]
     # what the agent must not settle alone
-    mind = [f"TEMPLATE frequency set-up ({len(s['channels'])} x {s['bandwidth'] / 1e6:.0f} MHz at {s['carrier'] / 1e6:.3f} MHz): the stations' real set-up is yours to give"]
+    mind = [f"TEMPLATE frequency setup ({len(s['channels'])} x {s['bandwidth'] / 1e6:.0f} MHz at {s['carrier'] / 1e6:.3f} MHz): the stations' real setup is yours to give"]
     if not s["carrier_documented"]:
-        mind.append(f"no downlink carrier on record for {plan['spacecraft']}: planned at the band centre")
+        mind.append(f"no downlink carrier on record for {plan['spacecraft']}: planned at the band center")
     estimated = [st["name"] for st in plan["stations"] if st["sefd_estimated"]]
     if estimated:
-        mind.append(f"SEFD estimated from the dish diameter, not a catalogue value: {', '.join(estimated)}")
+        mind.append(f"SEFD estimated from the dish diameter, not a catalog value: {', '.join(estimated)}")
     thin = []
     if weakest["snr"] < 2 * DETECTION_SNR:
         thin.append(f"SNR {weakest['snr']:.0f} on {fig['snr_baseline']} is within a factor two of the detection limit")
@@ -282,7 +282,7 @@ def figures(plan, regions):
     if cal["flux_total"] and cal["flux_unresolved"] < 0.5 * cal["flux_total"]:
         thin.append(f"only {cal['flux_unresolved'] / cal['flux_total']:.2f} of its flux is unresolved on long baselines")
     if thin:
-        mind.append(f"calibrator {cal['name']} on thin evidence: {'; '.join(thin)} (catalogue flux densities are medians, not today's)")
+        mind.append(f"calibrator {cal['name']} on thin evidence: {'; '.join(thin)} (catalog flux densities are medians, not today's)")
     mind += [n for n in plan["notes"] if n.startswith("PLANNING GRADE") or "predictions" in n or "dropped" in n or "shorten" in n]
     return fig, mind
 
@@ -396,14 +396,14 @@ def criteria(regions):
 
 def times_worse(mine, best):
     """How many times worse than the best a criterion value is (smaller is better; the negated
-    ones, where larger is, compare the other way round)."""
+    ones, where larger is, compare the other way around)."""
     a, b = (mine, best) if mine > 0 else (best, mine)
     return abs(a / b) if b else math.inf
 
 
 def best_of(candidates, value):
     """The best candidate on a criterion. Values within 5 % of the best count as equal (a few
-    per cent of baseline-hours are not a reason to change the date) and the smaller rule-of-thumb
+    percent of baseline-hours are not a reason to change the date) and the smaller rule-of-thumb
     position error decides among them."""
     top = min(value(c["fig"]) for c in candidates)
     return min((c for c in candidates if value(c["fig"]) <= top + 0.05 * abs(top)), key=lambda c: c["fig"]["precision_uas"])
@@ -675,7 +675,7 @@ def main():
     ap.add_argument("spacecraft", nargs="?", help="library name: slug, name or id (juice, mex, -41)")
     ap.add_argument("--from", dest="start", metavar="DATE", help="first day of the range (UTC)")
     ap.add_argument("--days", type=int, default=42, help="length of the range [42]")
-    ap.add_argument("--network", default="EVN", help="network of the planner station catalogue [EVN]")
+    ap.add_argument("--network", default="EVN", help="network of the planner station catalog [EVN]")
     ap.add_argument("--region", action="append", default=[], metavar="NAME=COUNTRY,...", help="antennas the goal names, by country (repeat); subsets keep every region and the hours they share are tried")
     ap.add_argument("--band", default="X", help="S, X or Ka [X]")
     ap.add_argument("--orbit", metavar="SOURCE", help="orbit source (horizons:-28, esa:MEX) [the library's first that delivers]")

@@ -84,7 +84,7 @@ pub struct Detection {
 /// Estimate a coherent line using a Hann taper and fourfold interpolated DFT.
 /// SNR assumes circular complex Gaussian background with locally white power.
 /// The reported radius after a Bonferroni correction is a diagnostic, not a
-/// calibrated false-alarm probability for RFI, coloured noise or small samples.
+/// calibrated false-alarm probability for RFI, colored noise or small samples.
 fn detect(x: &[Option<C>], rate: f64) -> Result<Detection> {
     let n = x.len();
     let valid = x.iter().flatten().count();
@@ -186,7 +186,7 @@ pub fn extract(
                 samples.push(None);
                 continue;
             }
-            // Tangent oscillator at the centre of each 0.5 ms boxcar.
+            // Tangent oscillator at the center of each 0.5 ms boxcar.
             // Re-anchor in f64 every block to limit phase error.
             let half = (q - 1) as f64 / 2.;
             let t = (((block + j) * q) as f64 + half) / fs + offset;

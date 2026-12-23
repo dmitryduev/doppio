@@ -484,7 +484,7 @@
         ]
       ],
       "id": "earth-shapiro",
-      "what": "The Earth's own gravitational delay dropped or unregularised",
+      "what": "The Earth's own gravitational delay dropped or unregularized",
       "windows": [
         {
           "dec_mas": 0.0459,
@@ -660,7 +660,7 @@
         ]
       ],
       "id": "earth-shapiro/fukushima",
-      "what": "pypride delay_nf_fukushima: no Earth term in the near field, none in the far field (geocentric phase centre)",
+      "what": "pypride delay_nf_fukushima: no Earth term in the near field, none in the far field (geocentric phase center)",
       "windows": [
         {
           "dec_mas": 0.0009,
@@ -836,7 +836,7 @@
         ]
       ],
       "id": "ut1-utc-interpolation",
-      "what": "UT1-UTC interpolated across leap seconds, without zonal-tide regularisation",
+      "what": "UT1-UTC interpolated across leap seconds, without zonal-tide regularization",
       "windows": [
         {
           "dec_mas": 0.0,
@@ -1892,7 +1892,7 @@
         ]
       ],
       "id": "single-f64-jd",
-      "what": "Planetary ephemeris queried with the TDB Julian date in a single f64 (40 us quantisation)",
+      "what": "Planetary ephemeris queried with the TDB Julian date in a single f64 (40 us quantization)",
       "windows": [
         {
           "dec_mas": 0.0,
@@ -2068,7 +2068,7 @@
         ]
       ],
       "id": "planet-centre-barycentre",
-      "what": "Planetocentric ESOC orbits attached to the planetary-system barycentre",
+      "what": "Planetocentric ESOC orbits attached to the planetary-system barycenter",
       "windows": [
         {
           "dec_mas": 0.0,

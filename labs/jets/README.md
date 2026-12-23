@@ -2,7 +2,7 @@
 
 An image of BL Lac (2200+420) for each of the 263 MOJAVE 15 GHz VLBA epochs (1995-04-07 to
 2026-07-19), made from the public calibrated visibilities with a small differentiable imaging code
-(PyTorch, direct Fourier transform, regularised maximum likelihood), checked against MOJAVE's own
+(PyTorch, direct Fourier transform, regularized maximum likelihood), checked against MOJAVE's own
 CLEAN maps, with an ensemble uncertainty per epoch, and two films.
 
 Everything quoted below comes from one run on an Apple M4 Max (64 GB), torch 2.15, **MPS (float32)**
@@ -17,7 +17,7 @@ P=".venv/bin/python -I"
 $P fetch.py                 # 526 files, 1.5 GB into data/ (sequential, 0.3 s pause)
 $P jets.py                  # self-check of the forward model
 $P conventions.py           # sign / orientation check against CLEAN components
-$P run_all.py tune          # regulariser weights by cross-validation (5 min)   -> out/lambda.json
+$P run_all.py tune          # regularizer weights by cross-validation (5 min)   -> out/lambda.json
 $P run_all.py run           # all epochs + ensembles + comparison (22 min)      -> out/epochs/, out/results.csv
 $P synth.py                 # synthetic test of the uncertainty                 -> out/synthetic.json
 $P synth_knots.py 2012_03_04            # second synthetic test: core + two faint knots -> out/synthetic_knots_*.json
@@ -36,7 +36,7 @@ Files: `jets.py` (reader, forward model, imager, restoring, comparison), `run_al
 `synth_knots.py`, `movies.py`, `conventions.py`, `fetch.py`.
 
 An independent check of this work (conventions, flux and noise, leakage, uncertainty, films) was
-made afterwards; what it found and changed is in "Independent check" below, and the sections
+made afterward; what it found and changed is in "Independent check" below, and the sections
 "Synthetic test" and "Films" are updated accordingly.
 
 ## Conventions
@@ -46,7 +46,7 @@ made afterwards; what it found and changed is in "Independent check" below, and 
 - Stokes I = (RR + LL)/2 with weight 4/(1/w_RR + 1/w_LL); if one hand is flagged the other is used
   alone (pseudo-I). Eleven files between 1995 and 2001 carry a single parallel hand (LL in ten, RR
   in one), used as is.
-- V(u, v) = sum over pixels of I exp(**+**2 pi i (u l + v m)), l towards east, m towards north.
+- V(u, v) = sum over pixels of I exp(**+**2 pi i (u l + v m)), l toward east, m toward north.
 - Images are stored FITS-like (row index increases to the north, column index to the west) and
   shown with north up, east **left**.
 - Check (`conventions.py`, epoch 2006-04-05, weights as stored): the MOJAVE CLEAN components give
@@ -58,7 +58,7 @@ made afterwards; what it found and changed is in "Independent check" below, and 
 ## Method
 
 - **Grid**: 100 x 192 pixels of 0.1 mas (east +5.9 to west -4.0, south -16.0 to north +3.1 mas),
-  one pixel centre exactly on the phase centre, where MOJAVE's self-calibration puts the core.
+  one pixel center exactly on the phase center, where MOJAVE's self-calibration puts the core.
   Chosen from the data (longest baseline 440 Mlambda, fringe spacing 0.47 mas) and from the
   published maps: pixels above 6 sigma in at least 10 % of the CLEAN maps lie within
   east 4.2, west -3.1, south -11.9, north 1.8 mas; the net CLEAN-component flux outside our window
@@ -73,7 +73,7 @@ made afterwards; what it found and changed is in "Independent check" below, and 
   It matters at this pixel size (a 0.1 mas top hat multiplies the longest baselines by 0.93), and
   with it the fit is slightly worse (chi2 1.167 -> 1.227 for 2006-04-05, 1.227 -> 1.235 for
   1999-07-24, 1.167 -> 1.174 for 2016-06-03): the core is more compact than a pixel.
-- **Imaging**: minimise chi2/(2K) + lam_l1 * sum(I)/F0 + lam_tsv * TSV(I/F0), with I = theta^2
+- **Imaging**: minimize chi2/(2K) + lam_l1 * sum(I)/F0 + lam_tsv * TSV(I/F0), with I = theta^2
   (positive by construction), L-BFGS, 200 iterations from the clipped dirty image.
   F0 = median amplitude on the shortest 3 % of baselines. (I = exp(theta) was tried first: it does
   not converge at this dynamic range.)
@@ -81,12 +81,12 @@ made afterwards; what it found and changed is in "Independent check" below, and 
   time on the same baseline and IF (model independent). s2: median 1.08, 5-95 % 0.41-1.73,
   range 0.22-2.95; within 0.8-1.25 in 168 epochs, below in 26, above in 69. So the stored weights
   are 1/sigma^2 only to within a factor of a few; all chi-squared values below use the rescaled ones.
-- **Regulariser weights**: 4-fold cross-validation over whole scans on three epochs (1999-07-24,
+- **Regularizer weights**: 4-fold cross-validation over whole scans on three epochs (1999-07-24,
   2009-12-17, 2019-06-13), grid lam_l1 in {0.1..3}, lam_tsv in {0.01..3}; rule: the most
-  regularised pair whose pooled held-out chi-squared is within 1 % of the best. Result
+  regularized pair whose pooled held-out chi-squared is within 1 % of the best. Result
   **lam_l1 = 3, lam_tsv = 0.03**, used for every epoch.
 - **Ensemble** (per epoch): 10 members, block bootstrap of the visibilities (blocks = baseline x
-  scan, Poisson multiplicities) and regulariser weights spread by +-1 dex, warm-started from the
+  scan, Poisson multiplicities) and regularizer weights spread by +-1 dex, warm-started from the
   main image, 50 iterations; pixel-wise mean and standard deviation, in model pixels and after
   restoring with the common beam.
 
@@ -98,7 +98,7 @@ CLEAN map on the same 0.1 mas grid over the whole window. The CLEAN maps enter n
 
 | quantity | median | 5-95 % | min | max |
 |---|---|---|---|---|
-| normalised cross-correlation, whole window | 1.0000 | 0.9999-1.0000 | 0.9993 | 1.0000 |
+| normalized cross-correlation, whole window | 1.0000 | 0.9999-1.0000 | 0.9993 | 1.0000 |
 | same, core excluded (r > 1.5 mas) | 0.9997 | 0.9968-0.9999 | 0.9599 | 1.0000 |
 | total flux, ours / CLEAN components | 1.010 | 0.988-1.047 | 0.961 | 1.114 |
 | peak, ours / CLEAN (same beam) | 0.9982 | 0.9962-0.9995 | 0.9891 | 1.0003 |
@@ -123,12 +123,12 @@ its positive components alone give 57.5) and 2024-01-28 (chi2 442, CLEAN 485: ou
 ## Synthetic test of the uncertainty
 
 Seven Gaussian components (3.73 Jy; visibilities computed analytically, not on our grid) through
-the (u, v) coverage and noise of 2006-04-05, five noise realisations, same pipeline, weights
+the (u, v) coverage and noise of 2006-04-05, five noise realizations, same pipeline, weights
 handed over wrong by a factor 1.7 on purpose. Recovered: weight factor 1.64-1.74, chi2 1.01-1.04,
 flux 3.65 Jy (2 % low: the l1 bias), cross-correlation with the truth 0.99998 or better.
 
 Fraction of pixels with the truth within 1 and 2 sigma (Gaussian: 0.683, 0.954); mean and range
-over the five realisations:
+over the five realizations:
 
 | domain, pixels, sigma | 1 sigma | 2 sigma | sigma too small by |
 |---|---|---|---|
@@ -142,7 +142,7 @@ So: on the source and at the resolution of the films the ensemble is about right
 too thin; off the source it is over-confident by a factor of about 2 (1 sigma) to 8 (2 sigma)
 unless the thermal noise of the map is added in quadrature, which is what the films show; at the
 scale of single 0.1 mas pixels it is over-confident by more than an order of magnitude and should
-not be used. With a +-0.5 dex spread of the regulariser weights (first attempt, 0.2 mas grid)
+not be used. With a +-0.5 dex spread of the regularizer weights (first attempt, 0.2 mas grid)
 the on-source coverage was 0.46-0.50 at 1 sigma; the spread was widened to +-1 dex after that.
 The test has thermal noise only: no gain errors.
 
@@ -151,7 +151,7 @@ The test has thermal noise only: no gain errors.
 `synth_knots.py`: a 3.0 Jy core (0.2 mas FWHM, 0.02 / -0.03 mas off the pixel grid), a 30 mJy knot
 (0.6 mas FWHM) 3 mas south and an 8 mJy knot (1.0 mas) 7 mas south (18 and 2.9 mJy/beam at the
 film beam), through the coverage and noise of 2012-03-04 (52 342 visibilities) and of 2019-08-15
-(6 542), eight noise realisations each; with thermal noise only, and with station gain errors drawn
+(6 542), eight noise realizations each; with thermal noise only, and with station gain errors drawn
 per scan: 0.4 % and 0.4 deg rms, which bring chi2 to 1.21-1.29 on the coverage of 2012-03-04 (the
 real data of that epoch give 1.20) and to 2.1-2.7 on that of 2019-08-15 (real: 1.78), and 1 %, 1 deg.
 Fraction of on-source pixels (truth > 5 x thermal noise, film beam) with the truth within 1 / 2 sigma:
@@ -191,29 +191,29 @@ All 263 epochs with ensembles and the comparison: **22.3 min** wall (1339 s), 11
 counted, over wall time including I/O). Per epoch on average: 35 576 visibilities x 19 200 pixels x
 785 evaluations (about 220 for the main fit, 10 x 56 for the ensemble); 4.3 s median imaging time.
 The whole source is 1.4e14 such products; cost scales linearly in epochs, pixels, members.
-The optimiser's own bookkeeping (torch L-BFGS on MPS) is about 60 % of the time of the main fit
+The optimizer's own bookkeeping (torch L-BFGS on MPS) is about 60 % of the time of the main fit
 (measured on one epoch of 52 616 visibilities: 3.4 s, of which 1.45 s are the 216 evaluations).
 
 ## Films
 
 - `out/bllac_1995_2026.mp4` (1920x1080, 56 s): 7 days per frame at 30 fps (1 s = 0.57 yr), frames
   between epochs linearly interpolated; frames more than 60 days from any epoch (89 of 1633) are
-  dimmed and labelled (the count was confirmed independently). Frames are registered on the core (northernmost local maximum above 10 % of
-  the peak): this moves one epoch, 1996-02-28, whose MOJAVE map is centred on a jet knot, by
+  dimmed and labeled (the count was confirmed independently). Frames are registered on the core (northernmost local maximum above 10 % of
+  the peak): this moves one epoch, 1996-02-28, whose MOJAVE map is centered on a jet knot, by
   (-0.2, -1.5) mas. Ensemble mean restored with one circular beam of 0.75 mas (median of
-  sqrt(bmaj x bmin) of the MOJAVE beams). One colour scale: logarithmic from 0.43 mJy/beam (median
+  sqrt(bmaj x bmin) of the MOJAVE beams). One color scale: logarithmic from 0.43 mJy/beam (median
   over epochs of the 99th percentile of the pixels north of +2 mas) to 12.0 Jy/beam (highest peak).
   Right panel: signal-to-noise = mean / sqrt((1.5 x ensemble std)^2 + (5 x thermal noise)^2), the
   recalibrated sigma of the second synthetic test; the factors are written on the panel.
   Left panel: the ensemble mean, drawn where that signal-to-noise exceeds 3 and fading linearly to
   nothing at 2. Before this, blobs that the data do not support flashed in single epochs (up to
   28 mJy/beam at 3.3 mas east, 8.1 mas south in 2014-06-30, an epoch of 4 scans, where MOJAVE's
-  CLEAN components give 2 mJy/beam; colour floor 0.43). With the fade, off-source pixels above 3 sigma remain in 3 epochs
+  CLEAN components give 2 mJy/beam; color floor 0.43). With the fade, off-source pixels above 3 sigma remain in 3 epochs
   (2012-11-21, 2012-11-28, 2014-06-30; 0.2-0.4 mas^2 each). The price: of the area where the CLEAN
   components, at the same beam, exceed the same level, 9 % is hidden in the median epoch (38 % at
   the 95th percentile of epochs, 66 % in 2024-01-28), so the faint end of the jet comes and goes
-  with the quality of the epoch. The colour scale is unchanged and fixed.
-  Changes between neighbouring epochs, ours against the CLEAN components at the film beam, outside
+  with the quality of the epoch. The color scale is unchanged and fixed.
+  Changes between neighboring epochs, ours against the CLEAN components at the film beam, outside
   1.5 mas: the two difference maps correlate at 0.984 in the median (5th percentile 0.82, worst
   0.55 for 2023-12-15 to 2024-01-28).
   Scale bar: z = 0.0686 (Vermeulen et al. 1995, ApJ, 452, L5), H0 = 71, Om = 0.27, flat:
@@ -226,7 +226,7 @@ The optimiser's own bookkeeping (torch L-BFGS on MPS) is about 60 % of the time 
   (cross-correlation with the full-data image, whole image / jet only): 0.9974 / 0.924 at 1 %,
   0.9997 / 0.989 at 10 %, 0.9999 / 0.998 at 25 %; removing the leak changed the jet curve by at
   most 0.007. The right-hand image and the fidelity curve use all the data by design (reference).
-- `out/contact_sheet.png`: twelve epochs, same beam, colour scale and fade as the film.
+- `out/contact_sheet.png`: twelve epochs, same beam, color scale and fade as the film.
 
 ## Limits
 
@@ -238,16 +238,16 @@ The optimiser's own bookkeeping (torch L-BFGS on MPS) is about 60 % of the time 
   epoch, 3.7 mJy/beam at the 95th percentile of epochs), visible in the noisier epochs of the film.
 - Total flux is 1 % high in the median (up to 11 %) against CLEAN; 2 % low in the synthetic test.
 - Faint compact features are biased low by the l1 term: 30 mJy and 8 mJy knots next to a 3 Jy core
-  came out at 0.65-0.95 and 0.36-1.13 of their flux in the second synthetic test. The regulariser
+  came out at 0.65-0.95 and 0.36-1.13 of their flux in the second synthetic test. The regularizer
   weights were not retuned for this.
 - The noise scale depends on how it is measured: for four epochs, adjacent differences give
   1.07, 1.00, 1.24, 0.40 (median, as used) against 0.88, 1.58, 1.09, 0.61 from RR - LL at the same
   instant. Reduced chi-squared values are therefore known to a factor of about 1.1-1.6.
 - The film interpolates brightness linearly, it does not track moving components. Per-epoch
-  products in `out/epochs/` keep MOJAVE's phase centre (the brightest feature); only the films
+  products in `out/epochs/` keep MOJAVE's phase center (the brightest feature); only the films
   are registered on the core, by whole pixels and with a simple rule.
 - The noise rescale uses the median of adjacent differences and is blind to outliers (2024-01-28).
-- Regulariser weights were tuned on three epochs; one synthetic model; ensembles of 10.
+- Regularizer weights were tuned on three epochs; one synthetic model; ensembles of 10.
 
 ## Independent check
 
@@ -255,7 +255,7 @@ Made after the build, with separate code where it matters (a UVFITS reader and a
 sum written from scratch with astropy and numpy, float64 on the CPU; the CLEAN maps placed with
 their FITS WCS). Re-imaging and the synthetic tests went through the pipeline on MPS (float32).
 
-1. Conventions: for 2012-03-04 the dirty image (core subtracted at the phase centre) correlates
+1. Conventions: for 2012-03-04 the dirty image (core subtracted at the phase center) correlates
    with the MOJAVE CLEAN map, outside 1.5 mas, at +0.61 as is, +0.01 rotated by 180 degrees, +0.37
    mirrored east-west, +0.02 mirrored north-south; our image against the CLEAN map: +1.000, -0.05,
    +0.26, -0.04. Jet centroid (east, north): -0.50, -2.59 mas in the dirty image, -0.44, -2.33 in
@@ -280,10 +280,11 @@ their FITS WCS). Re-imaging and the synthetic tests went through the pipeline on
    frame throughout, last frame held 2 s; 89 gap frames confirmed; 1 mas = 1.2956 pc recomputed;
    the scale bar is exactly 2 mas now (it was 6 % long through its line caps); credit line present
    in every frame read. The shift of 1996-02-28 is supported by MOJAVE's own map (peak 1.70 Jy/beam
-   at the origin, a 0.96 Jy/beam feature 1.5 mas north of it, which is the core of the neighbouring
+   at the origin, a 0.96 Jy/beam feature 1.5 mas north of it, which is the core of the neighboring
    epochs).
 
-## Acknowledgement
+<a id="acknowledgement"></a>
+## Acknowledgment
 
 This research has made use of data from the MOJAVE database that is maintained by the MOJAVE team
 (Lister et al. 2018, ApJS, 234, 12).

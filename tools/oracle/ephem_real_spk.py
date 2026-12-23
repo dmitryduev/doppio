@@ -7,7 +7,7 @@ crates/doppio-ephem/tests/fixtures/real_spk.json. The Rust tests that use it ski
 
 Each case lists the kernels in doppio load order. CSPICE gets them in an order that yields the same
 segment choice: satellite kernels that carry a copy of DE segments (MAR097) are furnished BEFORE the
-planetary ephemeris, so the planetary ephemeris wins for the barycentres, which is what doppio's
+planetary ephemeris, so the planetary ephemeris wins for the barycenters, which is what doppio's
 `load_targets` achieves by not loading those segments at all.
 
 Epochs are integer multiples of 1/16 s (exact in one double for |et| < 5e9 s), except in the case that

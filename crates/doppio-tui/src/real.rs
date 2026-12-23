@@ -2,7 +2,7 @@
 //! positions come from the ephemerides of the [`Context`], every observable from its observation-level calls.
 //!
 //! The time grid covers the experiment from the first scan to the last stop. At every sample each receiving
-//! station gets one near-field delay against the geocentre (the wavefront reaches the geocentre at the sample
+//! station gets one near-field delay against the geocenter (the wavefront reaches the geocenter at the sample
 //! time: the SFXC convention), one far-field delay toward the same direction (the plane wave the curvature is
 //! measured against) and, with an uplink table, one three-way Doppler prediction. A baseline is the difference of
 //! two stations for the same wavefront, which is exact.
@@ -18,7 +18,7 @@ use doppio::doppio_core::{Body as Naif, Epoch, Error, Ramp, Result, State, Tdb, 
 use doppio::doppio_data::{Store, esa};
 use doppio::doppio_io::experiment::{Sideband, Station as VexStation};
 use doppio::doppio_io::{Experiment, UplinkTable};
-use doppio::doppio_station::station::{Solution, Station as CatalogueStation};
+use doppio::doppio_station::station::{Solution, Station as CatalogStation};
 use doppio::{Config, Context, DelayModel, Link, Observer, SpacecraftConfig, Target as Aim, legacy, library};
 
 use crate::math::{V3, sample, utc_string};
@@ -284,9 +284,9 @@ pub fn hint(e: &anyhow::Error, opts: &Options) -> Option<String> {
             }
             Some(format!("run `{command}` once with the network: it fetches what this experiment needs"))
         }
-        Error::Missing(m) if m.starts_with("station") => Some(
-            "`doppio info station` lists the catalogue; [stations.aliases] in the configuration maps a name".into(),
-        ),
+        Error::Missing(m) if m.starts_with("station") => {
+            Some("`doppio info station` lists the catalog; [stations.aliases] in the configuration maps a name".into())
+        }
         Error::Missing(m) if m.starts_with("legacy defect") => Some("`doppio museum` lists the defect ids".into()),
         _ => None,
     }
@@ -296,7 +296,7 @@ pub fn hint(e: &anyhow::Error, opts: &Options) -> Option<String> {
 fn observer(ctx: &Context, st: &VexStation, t0: Epoch<Utc>) -> Result<Observer> {
     let obs = match ctx.stations().get(&st.site_name) {
         Ok(known) => ctx.observer_for(known.clone())?,
-        // ponytail: a station the catalogue lacks runs on the VEX coordinates without mount and axis offset (the
+        // ponytail: a station the catalog lacks runs on the VEX coordinates without mount and axis offset (the
         // provenance notes say so). doppio's products map the VEX axis type too: do the same here if it matters.
         Err(_) => {
             let solution = Solution {
@@ -306,8 +306,8 @@ fn observer(ctx: &Context, st: &VexStation, t0: Epoch<Utc>) -> Result<Observer> 
                 valid_from: None,
                 valid_until: None,
             };
-            let origin = "VEX $SITE coordinates (station not in the catalogue)";
-            ctx.observer_for(CatalogueStation::new(&st.site_name, solution, origin))?
+            let origin = "VEX $SITE coordinates (station not in the catalog)";
+            ctx.observer_for(CatalogStation::new(&st.site_name, solution, origin))?
         }
     };
     Ok(match st.clock(t0) {
@@ -354,13 +354,13 @@ struct Run<'a> {
 
 /// One station over the grid.
 struct Pass {
-    /// Geocentre -> station delay [s] and received frequency [Hz] (NaN without an uplink).
+    /// Geocenter -> station delay [s] and received frequency [Hz] (NaN without an uplink).
     delay: Vec<f64>,
     frequency: Vec<f64>,
     detail: Option<Detail>,
 }
 
-/// What only the scene needs: every contribution on its own. NaN = not modelled at that sample.
+/// What only the scene needs: every contribution on its own. NaN = not modeled at that sample.
 #[derive(Default)]
 struct Detail {
     terms: [Vec<f64>; DELAY_TERMS],
@@ -378,7 +378,7 @@ impl Pipeline {
         let t0 = self.epochs[0];
         let rx = self.codes.iter().map(|c| observer(ctx, self.exp.station(c)?, t0)).collect::<Result<_>>()?;
         let tx = self.ramps.iter().map(|(name, ramp)| Ok((ctx.observer(name)?, ramp))).collect::<Result<_>>()?;
-        Ok(Run { ctx, geo: ctx.geocentre(), target: ctx.target(&self.target)?, rx, tx })
+        Ok(Run { ctx, geo: ctx.geocenter(), target: ctx.target(&self.target)?, rx, tx })
     }
 
     /// Index into `Run::tx` of the station whose signal is received at sample `i`. An epoch that no row covers,
@@ -626,7 +626,7 @@ impl Pipeline {
         if channels.is_empty() {
             bail!("mode {mode} of {name} has no channels for station {}", codes[0]);
         }
-        let band_centre = channels.iter().map(|c| (c.0 + c.1) / 2.0).sum::<f64>() / channels.len() as f64;
+        let band_center = channels.iter().map(|c| (c.0 + c.1) / 2.0).sum::<f64>() / channels.len() as f64;
 
         // --- data ---------------------------------------------------------------------------------------------
         progress(format!(
@@ -644,7 +644,7 @@ impl Pipeline {
             p.eop_kinds.rapid,
             p.eop_kinds.predicted
         ));
-        let (geo, aim) = (ctx.geocentre(), ctx.target(&target)?);
+        let (geo, aim) = (ctx.geocenter(), ctx.target(&target)?);
         let Aim::Body { worldline, .. } = aim.clone() else {
             bail!("{target} is a radio source, not a body: crema needs a near-field target");
         };
@@ -652,8 +652,8 @@ impl Pipeline {
         let tdb = |utc: Epoch<Utc>| eph.tdb(utc.to_tt());
         let epochs: Vec<Epoch<Utc>> = (0..n).map(|i| t0.shift(i as f64 * step)).collect();
 
-        // --- the geocentre: pointing, light time, where everything is ------------------------------------------
-        progress(format!("geocentre: pointing, range and light time of {target} at {n} epochs"));
+        // --- the geocenter: pointing, light time, where everything is ------------------------------------------
+        progress(format!("geocenter: pointing, range and light time of {target} at {n} epochs"));
         let mid = tdb(epochs[n / 2]);
         let body = |k: usize, t: Epoch<Tdb>| eph.state(BODIES[k].1, t).or_else(|_| eph.state(BODIES[k].2, t));
         let known: Vec<usize> = (0..BODIES.len()).filter(|&k| body(k, mid).is_ok()).collect();
@@ -692,7 +692,7 @@ impl Pipeline {
         let mut sun = EarthSeries { sun_lon: vec![], sun_lat: vec![] };
         let mut positions: Vec<Vec<V3>> = vec![vec![]; known.len()];
         let mut plane = Vec::with_capacity(n);
-        // Is the line of sight from the geocentre blocked by the central body, for reception at `utc`?
+        // Is the line of sight from the geocenter blocked by the central body, for reception at `utc`?
         let occulted = |utc: Epoch<Utc>, light_time: f64| -> Result<bool> {
             if center == 0 {
                 return Ok(false);
@@ -767,11 +767,11 @@ impl Pipeline {
             table.as_ref().and_then(|t| t.row_at(sent, false).ok())
         };
         let uplink_freq = uplink_at(n / 2).map_or(0.0, |r| r.segment.f0);
-        let ratio = turnaround(uplink_freq, band_centre);
+        let ratio = turnaround(uplink_freq, band_center);
         let turnaround = f64::from(ratio.0) / f64::from(ratio.1);
         let carrier: Vec<f64> = match table {
-            Some(_) => (0..n).map(|i| uplink_at(i).map_or(band_centre, |r| r.segment.f0 * turnaround)).collect(),
-            None => vec![band_centre; n],
+            Some(_) => (0..n).map(|i| uplink_at(i).map_or(band_center, |r| r.segment.f0 * turnaround)).collect(),
+            None => vec![band_center; n],
         };
         let downlink_freq = carrier[n / 2];
         let holds = |c: &&(f64, f64)| (c.0..c.1).contains(&downlink_freq);
@@ -796,7 +796,7 @@ impl Pipeline {
         };
         let (n_rx, has_uplink) = (pipeline.codes.len(), pipeline.table.is_some());
 
-        // --- stations: delays against the geocentre, Doppler, az/el --------------------------------------------
+        // --- stations: delays against the geocenter, Doppler, az/el --------------------------------------------
         progress(format!(
             "{n_rx} stations × {n} epochs: near-field and plane-wave delays{}",
             if has_uplink { ", three-way Doppler" } else { "" }
@@ -925,7 +925,7 @@ impl Pipeline {
 
         // --- baselines: differences of two stations for the same wavefront -------------------------------------
         progress(format!("{} baselines", n_rx * n_rx.saturating_sub(1) / 2));
-        // b - a where NaN means "not modelled": zero against a modelled value, NaN against another NaN
+        // b - a where NaN means "not modeled": zero against a modeled value, NaN against another NaN
         let minus = |a: &[f64], b: &[f64]| -> Vec<f64> {
             let zero = |x: f64| if x.is_nan() { 0.0 } else { x };
             a.iter()
@@ -933,11 +933,11 @@ impl Pipeline {
                 .map(|(a, b)| if a.is_nan() && b.is_nan() { f64::NAN } else { zero(*b) - zero(*a) })
                 .collect()
         };
-        let modelled = |pick: &dyn Fn(&Detail) -> &Vec<f64>| {
+        let modeled = |pick: &dyn Fn(&Detail) -> &Vec<f64>| {
             details.iter().any(|d| pick(d).iter().any(|x| x.is_finite() && *x != 0.0))
         };
-        let kept: Vec<bool> = (0..DELAY_TERMS).map(|k| modelled(&|d| &d.terms[k])).collect();
-        let clocks = modelled(&|d| &d.clock);
+        let kept: Vec<bool> = (0..DELAY_TERMS).map(|k| modeled(&|d| &d.terms[k])).collect();
+        let clocks = modeled(&|d| &d.clock);
         let mut baselines = Vec::with_capacity(n_rx * n_rx.saturating_sub(1) / 2);
         for a in 0..n_rx {
             for b in a + 1..n_rx {
@@ -1058,7 +1058,7 @@ impl Pipeline {
                     _ => f64::INFINITY,
                 }
             };
-            // local minima of a distance, refined between the neighbouring samples: (time, distance)
+            // local minima of a distance, refined between the neighboring samples: (time, distance)
             let minima = |d: &dyn Fn(f64) -> f64| -> Vec<(f64, f64)> {
                 let coarse: Vec<f64> = (0..n).map(|i| d(i as f64 * step)).collect();
                 (1..n - 1)
@@ -1067,14 +1067,14 @@ impl Pipeline {
                     .collect()
             };
             for (t, d) in minima(&|t| gap(&center_at, t)) {
-                push(t, EventKind::Geometry, format!("pericentre, {:.0} km above {center_name}", (d - radius) / 1e3));
+                push(t, EventKind::Geometry, format!("pericenter, {:.0} km above {center_name}", (d - radius) / 1e3));
             }
             let moons = known.iter().zip(&bodies).filter(|(_, b)| b.kind == BodyKind::Moon && b.parent == Some(center));
             for (&k, moon) in moons {
                 for (t, d) in minima(&|t| gap(&|e| body(k, e), t)) {
                     if d < 5e5 {
                         let name = moon.name.to_uppercase();
-                        push(t, EventKind::Key, format!("{name} FLY-BY, {:.1} km from its centre", d / 1e3));
+                        push(t, EventKind::Key, format!("{name} FLYBY, {:.1} km from its center", d / 1e3));
                     } else if d < 3e6 {
                         push(t, EventKind::Geometry, format!("{} passes {} at {:.0} km", tg.code, moon.name, d / 1e3));
                     }
@@ -1150,7 +1150,7 @@ impl Pipeline {
         let mut notes = vec![
             format!("data store {} · configuration sha256 {}", store.root().display(), short(&p.config_sha256)),
             format!(
-                "delays: wavefront at the geocentre at the sample time, group sign, dispersive terms at {:.3} MHz",
+                "delays: wavefront at the geocenter at the sample time, group sign, dispersive terms at {:.3} MHz",
                 downlink_freq / 1e6
             ),
         ];

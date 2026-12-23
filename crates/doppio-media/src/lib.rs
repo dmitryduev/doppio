@@ -141,7 +141,7 @@ pub fn inflate_gz(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Text of a possibly compressed product file: `.Z` and gzip are recognised by their magic bytes,
+/// Text of a possibly compressed product file: `.Z` and gzip are recognized by their magic bytes,
 /// anything else is taken as plain text. Fails on non-UTF-8 content.
 pub fn inflate_text(bytes: &[u8]) -> Result<String> {
     let raw = match bytes {

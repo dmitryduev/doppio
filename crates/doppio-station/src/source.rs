@@ -1,4 +1,4 @@
-//! Radio sources: the embedded ICRF3 S/X catalogue, alias lookup, sign-safe sexagesimal parsing
+//! Radio sources: the embedded ICRF3 S/X catalog, alias lookup, sign-safe sexagesimal parsing
 //! and the optional galactic-aberration proper motion.
 
 use std::collections::HashMap;
@@ -60,12 +60,12 @@ pub fn parse_dec(text: &str) -> Result<f64> {
 /// A compact extragalactic radio source.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source {
-    /// ICRF designation without the `ICRF ` prefix, e.g. `J085448.8+200630` (for catalogues
+    /// ICRF designation without the `ICRF ` prefix, e.g. `J085448.8+200630` (for catalogs
     /// without one: the same as `iers`).
     pub name: String,
     /// IERS (B1950) designation or IVS name, the usual VLBI working name, e.g. `0851+202`.
     pub iers: String,
-    /// ICRS right ascension and declination [rad] at the catalogue epoch.
+    /// ICRS right ascension and declination [rad] at the catalog epoch.
     pub ra: f64,
     pub dec: f64,
     /// ICRF3 defining source.
@@ -73,14 +73,14 @@ pub struct Source {
 }
 
 impl Source {
-    /// ICRS unit vector towards the source at the catalogue epoch.
+    /// ICRS unit vector toward the source at the catalog epoch.
     pub fn direction(&self) -> Vec3 {
         Vec3::from_lon_lat(self.ra, self.dec)
     }
 
     /// ICRS unit vector at `tt` including the apparent proper motion caused by the acceleration
-    /// of the solar-system barycentre towards the Galactic centre ("galactic aberration"),
-    /// counted from `epoch` (2015.0 for ICRF3): amplitude 5.8 uas/yr towards the Galactic centre
+    /// of the solar-system barycenter toward the Galactic center ("galactic aberration"),
+    /// counted from `epoch` (2015.0 for ICRF3): amplitude 5.8 uas/yr toward the Galactic center
     /// (l = b = 0: RA 266.40499 deg, Dec -28.93618 deg). At most 70 uas by 2027 - optional by design.
     pub fn direction_at(&self, tt: Epoch<Tt>, epoch: Epoch<Tt>) -> Vec3 {
         let s = self.direction();
@@ -110,7 +110,7 @@ fn key(s: &str) -> String {
 }
 
 impl SourceCatalog {
-    /// The embedded ICRF3 S/X catalogue (Charlot et al. 2020): 4536 sources, epoch 2015.0, with
+    /// The embedded ICRF3 S/X catalog (Charlot et al. 2020): 4536 sources, epoch 2015.0, with
     /// 90 common names (`3C273B`, `OJ287`, ...) from L. Petrov's SOURCE-NAMES list (the IVS names).
     pub fn icrf3() -> Result<Self> {
         let mut cat = SourceCatalog { epoch: Some(epoch_from_year(2015.0)), ..Default::default() };
@@ -136,7 +136,7 @@ impl SourceCatalog {
         Ok(cat)
     }
 
-    /// The legacy pypride source catalogue `glo.src` (L. Petrov's SOU-MODFILE, "pre-2000" format:
+    /// The legacy pypride source catalog `glo.src` (L. Petrov's SOU-MODFILE, "pre-2000" format:
     /// name in columns 5-12, RA `hh mm ss.s` in 15-29, Dec `sdd mm ss.s` in 35-49; `$$` comments),
     /// for reproducing pypride runs: its RFC 2013 positions differ from ICRF3 by 0.1-0.5 mas for
     /// individual sources. Of duplicated names the first row wins, as in pypride.
@@ -165,7 +165,7 @@ impl SourceCatalog {
         let mut keys = vec![key(&source.iers), key(&source.name)];
         keys.dedup();
         if let Some(k) = keys.iter().find(|k| self.index.contains_key(*k)) {
-            return Err(Error::Other(format!("source key '{k}' of {} is already in the catalogue", source.iers)));
+            return Err(Error::Other(format!("source key '{k}' of {} is already in the catalog", source.iers)));
         }
         let i = self.sources.len();
         self.index.extend(keys.into_iter().map(|k| (k, i)));
@@ -193,11 +193,11 @@ impl SourceCatalog {
                 Err(Error::Other(format!("source name '{name}' is ambiguous: use the IERS designation")))
             }
             Some(&i) => Ok(&self.sources[i]),
-            None => Err(Error::Missing(format!("source '{name}' in the catalogue"))),
+            None => Err(Error::Missing(format!("source '{name}' in the catalog"))),
         }
     }
 
-    /// All sources, in catalogue order.
+    /// All sources, in catalog order.
     pub fn sources(&self) -> &[Source] {
         &self.sources
     }
@@ -225,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn catalogue_lookup() {
+    fn catalog_lookup() {
         let cat = SourceCatalog::icrf3().unwrap();
         assert_eq!(cat.sources().len(), 4536);
         assert_eq!(cat.sources().iter().filter(|s| s.defining).count(), 303);

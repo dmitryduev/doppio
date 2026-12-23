@@ -2,12 +2,12 @@
 //!
 //! Everything a screen draws comes from this plain-data snapshot of one experiment. It is filled either by the
 //! pipeline (`real.rs`: a VEX file through the facade crate `doppio`) or by [`Scene::demo`] (`demo.rs`: a synthetic
-//! stand-in, flagged by `Meta::synthetic`). No serde, no behaviour beyond trivial accessors.
+//! stand-in, flagged by `Meta::synthetic`). No serde, no behavior beyond trivial accessors.
 //!
 //! Conventions (all fields, unless a field says otherwise):
-//! * SI units: metres, seconds, hertz, radians.
+//! * SI units: meters, seconds, hertz, radians.
 //! * Every `Vec` called a "series" has exactly `time.n` samples, sample `i` being at `time.epoch_unix + i * time.step`
-//!   (UTC). For observables that is the time of reception at the station (at the geocentre for delays and for
+//!   (UTC). For observables that is the time of reception at the station (at the geocenter for delays and for
 //!   geocentric series). A series the source of the scene does not model is EMPTY (never zeros); a sample without
 //!   a value is NaN.
 //! * Space vectors are heliocentric, on ecliptic J2000 axes. Earth-fixed directions are (east longitude, latitude).
@@ -134,7 +134,7 @@ pub struct Target {
     pub range: Vec<f64>,
     /// Geocentric range-rate series [m/s].
     pub range_rate: Vec<f64>,
-    /// One-way downlink light time to the geocentre [s] (with the gravitational delay where the source has one).
+    /// One-way downlink light time to the geocenter [s] (with the gravitational delay where the source has one).
     pub light_time: Vec<f64>,
     /// Geocentric astrometric right ascension [rad] and declination [rad].
     pub ra: Vec<f64>,
@@ -142,7 +142,7 @@ pub struct Target {
     /// Sub-spacecraft point on the Earth: east longitude [rad], latitude [rad].
     pub sub_lon: Vec<f64>,
     pub sub_lat: Vec<f64>,
-    /// True while the central body blocks the line of sight from the geocentre.
+    /// True while the central body blocks the line of sight from the geocenter.
     pub occulted: Vec<bool>,
 }
 
@@ -153,11 +153,11 @@ pub struct EarthSeries {
 }
 
 pub struct Station {
-    /// Catalogue name, e.g. `YEBES40M`.
+    /// Catalog name, e.g. `YEBES40M`.
     pub name: String,
     /// Two-letter code, e.g. `Ys`.
     pub code: String,
-    /// Where the coordinates come from (catalogue, solution), free text.
+    /// Where the coordinates come from (catalog, solution), free text.
     pub origin: String,
     /// Earth-fixed (ITRS) position [m].
     pub xyz: V3,
@@ -201,7 +201,7 @@ pub struct Baseline {
     /// Station indices, `a < b`.
     pub a: usize,
     pub b: usize,
-    /// Total group delay `t_b - t_a` [s] of the wavefront that reaches the geocentre at the sample time, without
+    /// Total group delay `t_b - t_a` [s] of the wavefront that reaches the geocenter at the sample time, without
     /// station clocks. Sum of `terms.additive()`.
     pub delay: Vec<f64>,
     pub terms: DelayTerms,
@@ -236,7 +236,7 @@ pub struct DelayTerms {
 }
 
 impl DelayTerms {
-    /// The modelled terms that add up to the total, in display order.
+    /// The modeled terms that add up to the total, in display order.
     pub fn additive(&self) -> Vec<(&'static str, &[f64])> {
         let all: [(&'static str, &[f64]); 9] = [
             ("geometric", &self.geometric),
@@ -286,9 +286,9 @@ pub enum EventKind {
     Uplink,
     /// The observing array changes.
     Schedule,
-    /// Orbit geometry: pericentre, occultation.
+    /// Orbit geometry: pericenter, occultation.
     Geometry,
-    /// The event the experiment is about (a fly-by): drawn in the hot accent.
+    /// The event the experiment is about (a flyby): drawn in the hot accent.
     Key,
 }
 
@@ -330,7 +330,7 @@ impl Measured {
 /// Legacy minus modern for every receiving station, on a time grid.
 #[derive(Clone, Default)]
 pub struct Change {
-    /// Geocentre -> station delay [s]: `[receiving station][sample]`. A baseline is the difference of two rows.
+    /// Geocenter -> station delay [s]: `[receiving station][sample]`. A baseline is the difference of two rows.
     pub delay: Vec<Vec<f64>>,
     /// Doppler [Hz], same shape; rows are empty without a link.
     pub doppler: Vec<Vec<f64>>,

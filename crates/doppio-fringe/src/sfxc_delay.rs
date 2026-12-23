@@ -196,8 +196,8 @@ impl<I: Input> Input for Corrected<'_, I> {
             buf[0] *= 0.5;
             buf[N / 2] *= 0.5;
             buf[N / 2 + 1..].fill(Complex32::default());
-            // Reference the fractional shift to band centre (fs/4), undoing
-            // the centre phase of the full sample delay before mixing.
+            // Reference the fractional shift to band center (fs/4), undoing
+            // the center phase of the full sample delay before mixing.
             let samples = mid * self.fs;
             let fraction = samples - nearest(mid) as f64;
             rotate(&mut buf[..=N / 2], -samples / 4., fraction / N as f64);

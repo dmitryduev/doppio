@@ -3,14 +3,14 @@
 //! be fed the refracted one.
 //!
 //! Model: `dZ = A tan Z + B tan^3 Z` in the observed zenith distance `Z`, with the constants from
-//! surface pressure, temperature and water-vapour pressure. Adequate above ~10 deg elevation
+//! surface pressure, temperature and water-vapor pressure. Adequate above ~10 deg elevation
 //! (about 1 arcsec there, a few percent of the bending at 5 deg); the elevation is clipped at
 //! 2.9 deg below which the two-term model is meaningless.
 //!
 //! Attribution: [`refraction_constants`] and [`bending`] are adapted from the ERFA routines
 //! `eraRefco` and `eraAtioq` (Copyright (C) 2013, NumFOCUS Foundation, BSD-3-Clause, see
 //! `LICENSE-ERFA.txt` in this crate; ERFA is derived from the SOFA software). They differ from the
-//! originals in name, language, in handling the radio case only, in taking the water-vapour pressure
+//! originals in name, language, in handling the radio case only, in taking the water-vapor pressure
 //! instead of the relative humidity and in iterating the refraction equation to convergence. They are
 //! not ERFA or SOFA software. See also `REFERENCES.md` at the root of the repository.
 

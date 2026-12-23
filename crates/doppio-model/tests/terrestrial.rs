@@ -64,9 +64,9 @@ fn event_mapping_and_its_derivatives() {
     assert!((g.acc - (v(1.0) - v(-1.0)) / 2.0).norm() < 1e-10 && (g.acc.norm() - 6.1e-3).abs() < 2e-4);
     let pot = |dt: f64| geocenter(&eph, &opts, t + dt).unwrap().pot;
     assert!((g.pot_rate - diff5(pot, 50.0)).abs() < 1e-7 * g.pot_rate.abs() + 1e-8);
-    // the geocentre: no offset, TDB - TT is the ephemeris value
-    let gc = Terrestrial::new(&Geocentre, &eph, &opts).at_tt(epoch_tt() + 777.0).unwrap();
-    assert!(gc.is_geocentre() && gc.offset.norm() == 0.0 && gc.tdb_minus_tt == eph.tdb_minus_tt(epoch_tt() + 777.0));
+    // the geocenter: no offset, TDB - TT is the ephemeris value
+    let gc = Terrestrial::new(&GeocenterSite, &eph, &opts).at_tt(epoch_tt() + 777.0).unwrap();
+    assert!(gc.is_geocenter() && gc.offset.norm() == 0.0 && gc.tdb_minus_tt == eph.tdb_minus_tt(epoch_tt() + 777.0));
     assert!((gc.tt_rate_m1 - gc.earth.tt_rate_m1()).abs() < 1e-24);
 }
 
@@ -139,7 +139,7 @@ fn light_time_solver() {
     let down = solve_emission(&sc, ev.state(), ev.tdb, &eph, &opts).unwrap();
     assert!((down.total - down.geometric - down.relativistic()).abs() < 2e-13); // ulp(690 s)
     assert!(((ev.tdb - down.t_emit) - down.total).abs() < 3e-11); // Epoch resolution
-    // the same leg solved forwards from the emission event
+    // the same leg solved forward from the emission event
     let fwd = solve_reception(down.emitter, down.t_emit, &sta, &eph, &opts).unwrap();
     assert!((fwd.total - down.total).abs() < 4e-13, "{:e}", fwd.total - down.total);
     assert!((fwd.t_recv - ev.tdb).abs() < 3e-11 && (fwd.receiver.pos - ev.state().pos).norm() < 1e-3);

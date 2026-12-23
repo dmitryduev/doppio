@@ -214,7 +214,7 @@ pub fn ortho_partials(mjd: f64) -> ([f64; 12], [f64; 12]) {
             db[im][ik] -= hs * c * freq;
         }
     }
-    // orthogonalise the response terms (linear, so the same map applies to the derivatives)
+    // orthogonalize the response terms (linear, so the same map applies to the derivatives)
     let ortho = |a: &[[f64; 3]; 2], b: &[[f64; 3]; 2]| {
         let mut h = [0.0; 12];
         for m in 0..2 {

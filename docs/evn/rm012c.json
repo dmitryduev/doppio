@@ -9,7 +9,7 @@
   "utc": "2017-08-08T09:18:50.496768Z",
   "mjd_utc": 57973.388084453334,
   "integration_s": 0.999935985,
-  "polarisation": "RR",
+  "polarization": "RR",
   "band_one_based": 5,
   "channel_one_based": 1596,
   "channel_width_hz": 30.517578125,

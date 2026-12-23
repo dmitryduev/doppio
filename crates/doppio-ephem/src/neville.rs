@@ -1,6 +1,6 @@
 //! Lagrange and Hermite interpolation on a small window of nodes by Neville-Aitken recursion.
 //!
-//! Neville's scheme combines neighbouring estimates of the same value, so its round-off stays at a
+//! Neville's scheme combines neighboring estimates of the same value, so its round-off stays at a
 //! few ulp of the result even for one-sided windows, where summing weighted node values (the
 //! Lagrange-basis form) loses 1-2 digits. Callers pass nodes and abscissa relative to a nearby
 //! origin (two-part time), which keeps every difference exact to ~1e-11 s.
@@ -53,7 +53,7 @@ pub(crate) fn hermite(xs: &[f64], y: impl Fn(usize) -> f64, dy: impl Fn(usize) -
     let mut p = [0.0; 2 * MAX_NODES];
     let mut d = [0.0; 2 * MAX_NODES];
     // first level, pairs (z[k], z[k + 1]): a doubled node gives the tangent line, two distinct
-    // neighbours the chord
+    // neighbors the chord
     for i in 0..n {
         (z[2 * i], z[2 * i + 1]) = (xs[i], xs[i]);
         let (yi, dyi) = (y(i), dy(i));

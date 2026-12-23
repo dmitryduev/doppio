@@ -10,12 +10,12 @@ expression: "export::text(&export::frame(&app, w, h))"
 │ □ earth-shapiro                     20.2         0 ││ demo     The near-field light-time solution already contains   │
 │ □ f64-delay                         7.27         0 ││the gravitational delay of every body; the legacy code then adds│
 │ □ iono-group-sign-for-phase         2774      6.13 ││T_g on top. A diurnal signature of several hundred ps on a      │
-│ □ ephemeris-de405                   86.0     0.040 ││geocentre-station baseline.                                     │
+│ □ ephemeris-de405                   86.0     0.040 ││geocenter-station baseline.                                     │
 │ □ shapiro-rate-bracket                 0      1.81 ││ here Δτ  -617.9 ps at Sc 07:34 · mean -304.2 ps                │
 │ □ point-mass-earth-clock               0      4.69 ││ here Δf  -0.355 mHz at Ke 00:28 · mean -0.141 mHz              │
 │ □ receiver-velocity                    0     0.123 ││ Δτ Ys→Hh · legacy − modern                                     │
 │                                                    ││ 448.3 ps                           ⠨    ⣀⣠⠤⠤⠤⣄⣀                │
-│ |Δτ|, |Δf|: largest change of the delay geocentre  ││                                    ⠨ ⣀⡴⠋⠁     ⠈⠙⢦⣀             │
+│ |Δτ|, |Δf|: largest change of the delay geocenter  ││                                    ⠨ ⣀⡴⠋⠁     ⠈⠙⢦⣀             │
 │ → station and of the Doppler shift, over the       ││ 341.7 ps                           ⣨⠞⠁           ⠈⠳⣄           │
 │ array, while a station observes the target. Each   ││                                  ⢀⡞⠩               ⠈⢳⡀         │
 │ defect is switched on alone.                       ││                                ⢀⡴⠋ ⠨                 ⠙⢦⡀       │

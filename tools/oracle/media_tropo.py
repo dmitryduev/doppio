@@ -58,7 +58,7 @@ def vmf3(tab, ah, aw, mjd, lat, lon, zd, h_ell=None):
     i = 0
     for n in range(13):
         for m in range(n + 1):
-            p = (-1) ** m * lpmv(m, n, z)  # unnormalised, without the Condon-Shortley phase
+            p = (-1) ** m * lpmv(m, n, z)  # unnormalized, without the Condon-Shortley phase
             v, w = p * math.cos(m * lon), p * math.sin(m * lon)
             for k in amp:
                 amp[k] += tab["anm_" + k][i] * v + tab["bnm_" + k][i] * w

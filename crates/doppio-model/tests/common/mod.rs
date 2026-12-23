@@ -94,10 +94,10 @@ pub fn fixture_system(doc: &Value, system: &str) -> MockEphemeris {
     MockEphemeris::new(bodies, Epoch::new(doc["epoch_mjd"].as_i64().unwrap() as i32, 0.0), f(&doc["p0"]))
 }
 
-/// A fixture station: `null` is the geocentre.
+/// A fixture station: `null` is the geocenter.
 pub fn fixture_site(doc: &Value, v: &Value) -> Box<dyn doppio_core::GroundSite> {
     if v.is_null() {
-        return Box::new(doppio_model::Geocentre);
+        return Box::new(doppio_model::GeocenterSite);
     }
     Box::new(MockSite {
         radius: f(&v["radius"]),

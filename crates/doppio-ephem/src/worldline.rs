@@ -6,7 +6,7 @@ use doppio_core::{Body, Epoch, Result, State, Tdb, Worldline};
 
 use crate::kernels::Kernels;
 
-/// The BCRS worldline of a body (spacecraft, planet centre, barycentre...) taken from a shared
+/// The BCRS worldline of a body (spacecraft, planet center, barycenter...) taken from a shared
 /// kernel pool: geometric state relative to the SSB, ICRF axes, [m, m/s], at TDB.
 #[derive(Clone)]
 pub struct KernelBody {

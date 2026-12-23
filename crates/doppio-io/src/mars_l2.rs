@@ -9,7 +9,7 @@
 //! | 2 | UTC receive time `t_r` (mid-point of the count interval) | |
 //! | 3 | fractional day of year | d |
 //! | 4 | ephemeris seconds past J2000 of `t_r` | s (TDB) |
-//! | 5 | distance (gravity passes: spacecraft - body centre at transmit time) | km |
+//! | 5 | distance (gravity passes: spacecraft - body center at transmit time) | km |
 //! | 6 | transmit-frequency reference time `t0` (2-way: uplink transmit time `t_r - RTLT`) | UTC |
 //! | 7 | transmit frequency `f0` at `t0` (uplink for 2-way, on-board for 1-way) | Hz |
 //! | 8 | transmit frequency rate | Hz/s |

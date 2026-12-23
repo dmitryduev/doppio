@@ -37,7 +37,7 @@ pub struct Fdets {
     pub time: Vec<Epoch<Utc>>,
     /// Signal-to-noise ratio of the detection.
     pub snr: Vec<f64>,
-    /// Normalised spectral maximum.
+    /// Normalized spectral maximum.
     pub spectral_max: Vec<f64>,
     /// Detected carrier frequency relative to `base_freq` [Hz].
     pub freq_detection: Vec<f64>,

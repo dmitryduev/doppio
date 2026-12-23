@@ -19,7 +19,7 @@ expression: "export::text(&export::frame(&app, 160, 48))"
 │● New Horizons             NASA ││  ⡈   ·            ⠂                                        ⠐                ⢁  ││ status       ended · mission ended       │
 │● Juno                     NASA ││ ⠠    ∙         .⠠⠁    ·               ✦                     ⠈⠄               ⠄ ││              2016-09-30                  │
 │● Mars Reconnaissance Orb… NASA ││⡈              ⢀⠐                2 au · 16.6 min               ⠂⡀              ⢁││ NAIF id      -226                        │
-│● Mars Odyssey             NASA ││             · ⠄     ·        ·  ⠠ ⠂⠈ ⠁  ⠁⠈ ⠂⠄⢀                 ⠠               ││ mass         3000 kg (fully fuelled)     │
+│● Mars Odyssey             NASA ││             · ⠄     ·        ·  ⠠ ⠂⠈ ⠁  ⠁⠈ ⠂⠄⢀                 ⠠               ││ mass         3000 kg (fully fueled)      │
 │● Parker Solar Probe       NASA ││             ⢀⠁               ⡀⠂⠈  ▪juice⢀⡀     ⠂⠄  .            ⠈⡀             ││ bus          2.8 × 2.1 × 2 m             │
 │● Lucy                     NASA ││    .        ⠄               ⠄    ⡠⠒⠈⠁     ⠉⠂⠤⡀   ⠁⡀       ·      ⠠      ·      ││ antenna      2.2 m high-gain dish        │
 │● Psyche                   NASA ││            ⠐       .      ⢀⠁  ⢀⠔⠁  ⢀⡠⠤⠔⠢⠤⠤⡀  ⠈⠢⡀   ⠂              ⠂            ││ ephemeris    esa:ROSETTA, horizons:-226  │
@@ -49,4 +49,4 @@ expression: "export::text(&export::frame(&app, 160, 48))"
 │                                ││⠈⠠·   .    ·       ·     ·· ⠁⠐ ⠄⠠ ⡀⢀ ⡀     ⡀⢀ ⡀⠠ ⠄⠐∙⠁                    ·   ⠠ ⠁││                                          │
 │                                ││ ├────────────┤ 2 au                  ⠈ ⠁⠈       ·              ∙  . ▪ 1 others ││                                          │
 ╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────╯
- ▸ ×1      2013-12-29 07:00:00 UTC  ✗ no orbit of rosetta: horizons:-226: Horizons cove…  ━━━●──────── v V view  z Z zoom  c centre  space play  ? help  q quit
+ ▸ ×1      2013-12-29 07:00:00 UTC  ✗ no orbit of rosetta: horizons:-226: Horizons cove…  ━━━●──────── v V view  z Z zoom  c center  space play  ? help  q quit

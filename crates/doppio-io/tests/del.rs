@@ -67,7 +67,7 @@ fn real_file() {
     assert_eq!(t.scans.iter().flat_map(|sc| sc.delay.iter()).sum::<f64>(), f(&o["delay_sum"]));
 
     // values read off a hex dump: first scan No0001 on J1800+3848, MJD 60236, first row at 14:00:00 UTC,
-    // Effelsberg receives 19.77 ms *before* the geocentre (delay = t_station - t_geocentre < 0)
+    // Effelsberg receives 19.77 ms *before* the geocenter (delay = t_station - t_geocenter < 0)
     let first = &t.scans[0];
     assert_eq!(
         (first.scan.as_str(), first.source.as_str(), first.mjd, first.len()),

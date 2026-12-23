@@ -16,7 +16,7 @@ use crate::station::Station;
 /// Which site displacements are applied, and the opt-in switches that reproduce pypride defects.
 /// The default is the correct model: all three displacements, no legacy switch.
 ///
-/// Not modelled (yet): ocean pole tide loading (<= 2 mm), S1/S2 atmospheric tidal loading
+/// Not modeled (yet): ocean pole tide loading (<= 2 mm), S1/S2 atmospheric tidal loading
 /// (<= 1.5 mm), non-tidal loading. pypride had none of them either. Not reproduced: pypride also
 /// dropped the `dm * d` term of the ocean-loading and pole-tide velocities (<= 4e-6 m/s).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,14 +105,14 @@ impl Site {
             }
             _ => None,
         };
-        // ponytail: the local frame is frozen at the first catalogue position; plate motion and
-        // earthquakes move a station by metres at most (1e-7 rad in latitude/longitude).
+        // ponytail: the local frame is frozen at the first catalog position; plate motion and
+        // earthquakes move a station by meters at most (1e-7 rad in latitude/longitude).
         let first = station.solutions.first().ok_or_else(|| Error::Missing(format!("position of {}", station.name)))?;
         let geodetic = geodetic_from_itrs(first.pos);
         Ok(Site { enu: enu_basis(geodetic.lon, geodetic.lat), geodetic, station, options, eop, eph, otl })
     }
 
-    /// The catalogue entry this site was built from.
+    /// The catalog entry this site was built from.
     pub fn station(&self) -> &Station {
         &self.station
     }
@@ -120,7 +120,7 @@ impl Site {
     pub fn options(&self) -> DisplacementOptions {
         self.options
     }
-    /// GRS80 geodetic coordinates of the catalogue position (constant to ~1e-7 rad).
+    /// GRS80 geodetic coordinates of the catalog position (constant to ~1e-7 rad).
     pub fn geodetic(&self) -> Geodetic {
         self.geodetic
     }
@@ -182,7 +182,7 @@ impl Site {
 }
 
 impl GroundSite for Site {
-    /// `r = m (r0 + d)`, `v = dm (r0 + d) + m (v0 + d_dot)`: catalogue position `r0` and plate
+    /// `r = m (r0 + d)`, `v = dm (r0 + d) + m (v0 + d_dot)`: catalog position `r0` and plate
     /// velocity `v0`, displacements `d` and their rates `d_dot`, rotation `m` and its rate `dm`.
     fn gcrs_state(&self, tt: Epoch<Tt>) -> Result<State> {
         let (itrs, rot) = self.itrs_state(tt)?;
@@ -190,12 +190,12 @@ impl GroundSite for Site {
     }
 }
 
-/// The geocentre as a "station": zero GCRS state at all epochs (reference point of geocentric
+/// The geocenter as a "station": zero GCRS state at all epochs (reference point of geocentric
 /// delays and of pypride's `GEOCENTR`).
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Geocentre;
+pub struct GeocenterSite;
 
-impl GroundSite for Geocentre {
+impl GroundSite for GeocenterSite {
     fn gcrs_state(&self, _tt: Epoch<Tt>) -> Result<State> {
         Ok(State::default())
     }

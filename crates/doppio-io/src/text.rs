@@ -18,7 +18,7 @@ pub fn parse_sexagesimal(s: &str) -> Result<f64> {
 }
 
 /// LEGACY defect B11 (pypride `vintlib.py:12887-12889`): the sign is taken from the numeric value of
-/// the leading field, and `float('-00') < 0` is false, so every catalogue declination in (-1, 0) deg
+/// the leading field, and `float('-00') < 0` is false, so every catalog declination in (-1, 0) deg
 /// comes out positive. The error is `2 |Dec|`, i.e. up to 2 degrees (no fringes at all).
 pub fn parse_sexagesimal_legacy_sign(s: &str) -> Result<f64> {
     sexagesimal(s, true)
@@ -116,7 +116,7 @@ fn int_in(tok: &str, lo: i32, hi: i32) -> Option<i32> {
 
 fn seconds_in(tok: &str) -> Option<f64> {
     let ok = !tok.is_empty() && tok.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-    // < 61: a UTC leap second may be labelled 60.x
+    // < 61: a UTC leap second may be labeled 60.x
     tok.parse::<f64>().ok().filter(|v| ok && (0.0..61.0).contains(v))
 }
 

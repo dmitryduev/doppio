@@ -2,8 +2,8 @@
 //!
 //! frifit (`FringeFit.phaseUnwrapKalman`, `filt`, `wkf`) tracks the phase with the wrapped Kalman
 //! filter of Traa & Smaragdis (2013, IEEE SPL 20, 1257): state (phase, rate), observation the phase
-//! modulo 2 pi, the innovation weighted over the three nearest wraps. It runs the filter backwards
-//! once to seed the phase, then forwards twice, re-seeding phase and rate from Chebyshev fits whose
+//! modulo 2 pi, the innovation weighted over the three nearest wraps. It runs the filter backward
+//! once to seed the phase, then forward twice, re-seeding phase and rate from Chebyshev fits whose
 //! degree is chosen by 3-fold cross-validation (`optimalFit` of pypride, scikit-learn 0.16
 //! `GridSearchCV`).
 //!

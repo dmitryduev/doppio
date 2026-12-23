@@ -1,5 +1,5 @@
-//! The embedded station catalogue: coverage, alias lookup, ITRF2020 positions against an
-//! independent Python evaluation of the raw files, and the legacy catalogue.
+//! The embedded station catalog: coverage, alias lookup, ITRF2020 positions against an
+//! independent Python evaluation of the raw files, and the legacy catalog.
 
 mod common;
 
@@ -175,7 +175,7 @@ fn rfc_fallback_alignment() {
     let fx = fixture("rfc_alignment.json");
     eprintln!(
         "RFC 2026c -> ITRF2020-u2024: {} stations, rms {:.1} mm; T = {:?} mm, Tdot = {:?} mm/yr; leave-one-out median {:.1} mm, \
-         90 % {:.1} mm (raw catalogue difference: median {:.0} mm, 90 % {:.0} mm)",
+         90 % {:.1} mm (raw catalog difference: median {:.0} mm, 90 % {:.0} mm)",
         fx["n_used"],
         f(&fx["rms_mm"]),
         fx["T_mm"],
@@ -218,8 +218,8 @@ fn rfc_fallback_alignment() {
 
 /// ITRF93 to ITRF2020, with the signs of the published table: three antennas of DSN 810-005
 /// module 301 Rev. P, Table 2 (ITRF93 at 2003.0, with the plate motion of their complex), one per
-/// complex, that ITRF2020 has as well. Transformed they are 34 to 64 mm from the catalogue; with
-/// the correction applied the other way round, 114 to 243 mm. The rates likewise: 4 to 5 mm/yr
+/// complex, that ITRF2020 has as well. Transformed they are 34 to 64 mm from the catalog; with
+/// the correction applied the other way around, 114 to 243 mm. The rates likewise: 4 to 5 mm/yr
 /// from the ITRF2020 velocities (the DSN plate motion is a model), 6.5 to 17 mm/yr the wrong way.
 #[test]
 fn itrf93_to_itrf2020_on_dsn_antennas() {
@@ -237,7 +237,7 @@ fn itrf93_to_itrf2020_on_dsn_antennas() {
         let off = |s: State| ((s.pos - truth.pos).norm(), (s.vel - truth.vel).norm() * YEAR);
         let ((right, right_rate), (wrong, wrong_rate)) = (off(itrf2020), off(wrong));
         eprintln!(
-            "{name}: 810-005 in ITRF2020 minus the catalogue {:.1} mm, {:.1} mm/yr (wrong sign {:.1} mm, {:.1} mm/yr)",
+            "{name}: 810-005 in ITRF2020 minus the catalog {:.1} mm, {:.1} mm/yr (wrong sign {:.1} mm, {:.1} mm/yr)",
             right * 1e3,
             right_rate * 1e3,
             wrong * 1e3,
@@ -252,7 +252,7 @@ fn itrf93_to_itrf2020_on_dsn_antennas() {
 }
 
 /// `legacy_site_epoch_2000`: pypride propagated every glo.sit row from 2000.0 although the
-/// ITRF2000-era rows are at 1997.0. Quantified on the full legacy catalogue against ITRF2020 at
+/// ITRF2000-era rows are at 1997.0. Quantified on the full legacy catalog against ITRF2020 at
 /// the epoch of GR035 (2013-12-29) for the stations with ITRF2000/2005d coordinates.
 #[test]
 fn legacy_site_epoch() {
@@ -306,8 +306,8 @@ fn legacy_site_epoch() {
     assert_eq!(cat.get("ONSALA60").unwrap().ocean_loading.as_ref().unwrap().amp[0][0], 0.00351);
 }
 
-/// Gross consistency of the embedded catalogue with the (independent, ITRF2000-era) pypride
-/// catalogue: every station present in both is at the same place to within metres, so no antenna
+/// Gross consistency of the embedded catalog with the (independent, ITRF2000-era) pypride
+/// catalog: every station present in both is at the same place to within meters, so no antenna
 /// was given another antenna's coordinates by the CDP/DOMES/name matching. Differences of
 /// 0.5-4 m are real: earthquakes (Tsukuba, Mizusawa, Kashima, Concepcion), decades of
 /// extrapolation for the mobile sites of the 1980s, and bad hand-added legacy rows (KVN, Hart15m,
@@ -319,7 +319,7 @@ fn builtin_vs_legacy_names() {
     let cat = StationCatalog::builtin().unwrap();
     let old = legacy::parse_stations(&test_data("glo.sit"), &test_data("glo.vel"), false).unwrap();
     let tt = epoch("2013-12-29");
-    let (mut n, mut metres, mut far) = (0, 0, Vec::new());
+    let (mut n, mut meters, mut far) = (0, 0, Vec::new());
     for o in &old {
         let (Ok(new), Ok(po)) = (cat.get(&o.name), o.itrs_position(tt)) else { continue };
         let Ok(pn) = new.itrs_position(tt) else { continue };
@@ -328,25 +328,25 @@ fn builtin_vs_legacy_names() {
         }
         n += 1;
         let d = (pn - po).norm();
-        metres += (d > 0.5) as usize;
+        meters += (d > 0.5) as usize;
         if d > 5.0 {
             far.push(o.name.as_str());
         }
     }
     eprintln!(
-        "builtin vs pypride glo.sit at 2013-12-29: {n} common stations, {metres} differ by > 0.5 m, grossly: {far:?}"
+        "builtin vs pypride glo.sit at 2013-12-29: {n} common stations, {meters} differ by > 0.5 m, grossly: {far:?}"
     );
-    assert!(n > 150 && metres < 40);
+    assert!(n > 150 && meters < 40);
     assert_eq!(far, ["KATH12M", "SHANGHAI"]);
 }
 
-/// What the legacy catalogue meant for the two PRIDE papers: station positions exactly as
+/// What the legacy catalog meant for the two PRIDE papers: station positions exactly as
 /// pypride used them (glo.sit propagated from 2000.0, first row of each name) against the
-/// embedded ITRF2020 catalogue at the experiment epochs, and the resulting baseline-vector errors
+/// embedded ITRF2020 catalog at the experiment epochs, and the resulting baseline-vector errors
 /// (a baseline error of 10 cm is 0.33 ns of delay, or 3.4 mas x 0.044 rad = 0.15 mas of
 /// phase-referenced position on a 6000 km baseline for a 2.5 deg calibrator separation).
 #[test]
-fn legacy_catalogue_at_paper_epochs() {
+fn legacy_catalog_at_paper_epochs() {
     let new = StationCatalog::builtin().unwrap();
     let old = StationCatalog::from_stations(
         legacy::parse_stations(&test_data("glo.sit"), &test_data("glo.vel"), true).unwrap(),

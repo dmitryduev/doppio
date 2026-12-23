@@ -30,8 +30,8 @@ use rayon::prelude::*;
 use results::{Delay, Doppler, Field, Pointing, Uvw};
 use table::{Experiment, Table};
 
-/// The name under which the geocentre is an observer (pypride's, and SFXC's phase centre).
-const GEOCENTRE: &str = "GEOCENTR";
+/// The name under which the geocenter is an observer (pypride's, and SFXC's phase center).
+const GEOCENTER: &str = "GEOCENTR";
 
 pyo3::create_exception!(
     doppio,
@@ -206,7 +206,7 @@ const LINK_HELP: &str = "give either frequency (one-way: the proper transmitted 
 // the context
 
 /// Everything a job needs for a UTC time span, loaded once: leap seconds, ephemerides, Earth
-/// orientation, station and source catalogues, troposphere and ionosphere tables.
+/// orientation, station and source catalogs, troposphere and ionosphere tables.
 ///
 /// `Context(config=None, *, start, stop)`. `config` is `None` (the defaults: the correct modern
 /// physics), a mapping, TOML text or the path of a TOML file (`doppio.config()` prints every key).
@@ -214,19 +214,19 @@ const LINK_HELP: &str = "give either frequency (one-way: the proper transmitted 
 /// UTC. Data come from the store `$DOPPIO_DATA` (else `~/.doppio`) and are fetched on first use;
 /// what is missing offline raises `MissingError` naming the file and its URL.
 ///
-/// Stations are catalogue names, aliases or codes (`doppio.GEOCENTRE` for the geocentre); targets
+/// Stations are catalog names, aliases or codes (`doppio.GEOCENTER` for the geocenter); targets
 /// are spacecraft of the configuration, solar-system bodies, ICRF3 sources, or `(ra, dec)` in
-/// radians for a far-field source. All values are SI: seconds, hertz, radians, metres. Thread
+/// radians for a far-field source. All values are SI: seconds, hertz, radians, meters. Thread
 /// safe; every call releases the GIL while Rust computes.
 #[pyclass(frozen, module = "doppio")]
 struct Context(doppio::Context, Mutex<HashMap<String, Observer>>);
 
 impl Context {
-    /// A station by name. Building one (catalogue entry, ocean-loading model) costs about as much
+    /// A station by name. Building one (catalog entry, ocean-loading model) costs about as much
     /// as a delay (150 us measured), so each is built once and reused by later calls on this context.
     fn observer(&self, name: &str) -> PyResult<Observer> {
-        if name.eq_ignore_ascii_case(GEOCENTRE) {
-            return Ok(self.0.geocentre());
+        if name.eq_ignore_ascii_case(GEOCENTER) {
+            return Ok(self.0.geocenter());
         }
         // The first lookup can fetch several grid files. Release the GIL before taking the
         // cache lock, so another thread waiting for this station cannot block the interpreter.
@@ -340,7 +340,7 @@ impl Context {
         let (t0, t1) = self.0.span();
         (mjd_sec(t0), mjd_sec(t1))
     }
-    /// Names of the stations of the catalogue.
+    /// Names of the stations of the catalog.
     #[getter]
     fn stations(&self) -> Vec<&str> {
         self.0.stations().stations().iter().map(|s| s.name.as_str()).collect()
@@ -394,7 +394,7 @@ impl Context {
     }
 
     /// The frequency [Hz] `station` receives from `target` at `utc` on its clock: instantaneous,
-    /// or the mean over `count` seconds centred on `utc`. One-way: `frequency` (proper transmitted
+    /// or the mean over `count` seconds centered on `utc`. One-way: `frequency` (proper transmitted
     /// frequency). Two-way: `uplink` (a constant [Hz], or ramp segments `(start, stop, f0, rate)`)
     /// and `turnaround` (transponder ratio). Three-way: also `tx`, the transmitting station.
     #[pyo3(signature = (station, target, utc, *, frequency=None, uplink=None, turnaround=None, tx=None, count=None))]
@@ -496,14 +496,14 @@ impl Context {
 
     // --- experiment level: scans x stations of a VEX experiment -> an Arrow table
 
-    /// Delays of every station against the geocentre in SFXC's convention: row epoch = UTC arrival
-    /// at the geocentre, `delay = t_station - t_geocentre` (group delay, no clock). One row every
+    /// Delays of every station against the geocenter in SFXC's convention: row epoch = UTC arrival
+    /// at the geocenter, `delay = t_station - t_geocenter` (group delay, no clock). One row every
     /// `step` seconds of every scan (`padding` seconds added before and after), for the VEX station
     /// codes in `stations` (default: all). `frequency` [Hz] of the dispersive terms (default: the
-    /// centre of the station's channels). `near_field` maps VEX source names (a trailing `*`
+    /// center of the station's channels). `near_field` maps VEX source names (a trailing `*`
     /// matches any ending) to targets: `{"M36*": "mex"}`; use `{"@target": "mex"}`
     /// only if all sources marked `source_type = target` refer to this spacecraft. With
-    /// `reference` (a VEX station code) that station is station 1 instead of the geocentre: row
+    /// `reference` (a VEX station code) that station is station 1 instead of the geocenter: row
     /// epoch = UTC arrival there, per-station columns are station minus reference.
     #[pyo3(signature = (experiment, *, step=1.0, padding=0.0, stations=None, frequency=None, near_field=None, reference=None))]
     #[allow(clippy::too_many_arguments)]
@@ -525,7 +525,7 @@ impl Context {
         })
     }
 
-    /// (u, v, w) [m] of every station against the geocentre (or `reference`); rows as for
+    /// (u, v, w) [m] of every station against the geocenter (or `reference`); rows as for
     /// `delay_table`.
     #[pyo3(signature = (experiment, *, step=1.0, padding=0.0, stations=None, near_field=None, reference=None))]
     #[allow(clippy::too_many_arguments)]
@@ -601,7 +601,7 @@ impl Context {
 
 /// The complete configuration as TOML: every key with its value. `config` is `None` (the
 /// defaults), a mapping, TOML text or the path of a TOML file; unknown keys are an error.
-/// `legacy=True` then switches on every defect of `DEFECTS`, in order: pypride's behaviour.
+/// `legacy=True` then switches on every defect of `DEFECTS`, in order: pypride's behavior.
 #[pyfunction]
 #[pyo3(signature = (config=None, *, legacy=false))]
 fn config(config: Option<&Bound<PyAny>>, legacy: bool) -> PyResult<String> {
@@ -633,7 +633,7 @@ fn read_uplink<'py>(py: Python<'py>, table: &Bound<'py, PyAny>) -> PyResult<Boun
 /// doppio: VLBI delays (far and near field), Doppler (1-, 2-, 3-way), pointings and uvw for
 /// natural radio sources and spacecraft. Python bindings of the Rust pipeline.
 ///
-/// SI units throughout: seconds, hertz, radians, metres. A delay is `t2 - t1` for the wavefront
+/// SI units throughout: seconds, hertz, radians, meters. A delay is `t2 - t1` for the wavefront
 /// that reaches station 1 at the given UTC. Start with `Context`; `config()` prints every
 /// configuration key, `DEFECTS` lists the pypride defects that can be switched back on.
 ///
@@ -646,7 +646,8 @@ fn read_uplink<'py>(py: Python<'py>, table: &Bound<'py, PyAny>) -> PyResult<Boun
 fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     let py = m.py();
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
-    m.add("GEOCENTRE", GEOCENTRE)?;
+    m.add("GEOCENTER", GEOCENTER)?;
+    m.add("GEOCENTRE", GEOCENTER)?; // the name up to 0.4.0
     m.add("DEFECTS", PyTuple::new(py, results::defects())?)?;
     m.add("MissingError", py.get_type::<MissingError>())?;
     m.add_class::<Context>()?;
@@ -666,7 +667,9 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(read_uplink, m)?)?;
     m.add_function(wrap_pyfunction!(table::read_parquet, m)?)?;
     m.add_function(wrap_pyfunction!(table::read_del, m)?)?;
-    m.add("BAND_CENTRE", planning::band_centres(py)?)?;
+    let band_center = planning::band_centers(py)?;
+    m.add("BAND_CENTER", &band_center)?;
+    m.add("BAND_CENTRE", band_center)?; // the name up to 0.4.0
     m.add("PROPOSALS_VERSION", doppio::proposals::VERSION)?;
     m.add_function(wrap_pyfunction!(planning::spacecraft, m)?)?;
     m.add_function(wrap_pyfunction!(planning::calibrators, m)?)?;
@@ -682,6 +685,7 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     // what `from doppio import *` (maturin's package __init__) re-exports
     let all = [
         "__version__",
+        "GEOCENTER",
         "GEOCENTRE",
         "DEFECTS",
         "MissingError",
@@ -699,6 +703,7 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
         "read_uplink",
         "read_parquet",
         "read_del",
+        "BAND_CENTER",
         "BAND_CENTRE",
         "PROPOSALS_VERSION",
         "spacecraft",

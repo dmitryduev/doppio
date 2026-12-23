@@ -90,7 +90,7 @@ pub struct Shift {
     /// When the files were fetched again, and the moment the shift is for (Unix times, UTC).
     pub fetched_unix: u64,
     pub at_unix: u64,
-    /// The distance [km] and the angle as seen from the geocentre [arcsec].
+    /// The distance [km] and the angle as seen from the geocenter [arcsec].
     pub km: f64,
     pub arcsec: f64,
     /// The revision the old files were fetched under; empty: not known.
@@ -244,7 +244,7 @@ pub fn refresh_tables(
         let valid = |tmp: &std::path::Path| horizons::check_table(&std::fs::read_to_string(tmp)?, a, b, step);
         match request.and_then(|r| store.refresh_checked(&r, &valid)) {
             Ok(_) => {
-                // (the time the manifest has for it: that is how the record is recognised as its own)
+                // (the time the manifest has for it: that is how the record is recognized as its own)
                 let path = format!("{prefix}{name}");
                 let entry = store.list().ok().and_then(|all| all.into_iter().find(|c| c.entry.path == path));
                 let fresh = Table { revision: ledger.revision.clone(), predicted: predicts(&ledger), fetched_unix: 0 };

@@ -38,8 +38,8 @@ pub enum Data {
     #[command(after_help = "\
 Packs:      core (42 MB: DE440s, leap seconds, EOP; the GPT3 grid is bundled),
             legacy-de (147 MB: DE405, DE421, DE430), mex-gr035 (260 MB), vex-em081 (26 MB),
-            vgosdb (16 MB), plan (4 MB: spacecraft list, station catalogue;
-            the calibrator catalogue is bundled)
+            vgosdb (16 MB), plan (4 MB: spacecraft list, station catalog;
+            the calibrator catalog is bundled)
 Resources:  de440s de440 de440t de442s de442 de432s de430 de421 de405, leap-seconds, finals,
             c04, c04-14, c04-08, c04-05, gpt3, mar099s, earthstns, naif0012, sched-locations
 
@@ -67,7 +67,7 @@ Examples:
 Two things are looked after:
 
   * The files that go stale: finals2000A and 20 C04 (Earth orientation, a day), leap seconds,
-    the planner station catalogue and the Horizons list of spacecraft (30 days). One that is
+    the planner station catalog and the Horizons list of spacecraft (30 days). One that is
     past its age is fetched again, several at a time as `doppio data fetch` does. One the
     store does not have is not fetched (`doppio data fetch` is for that), and one placed by
     hand stays as it is.
@@ -110,7 +110,7 @@ before the clock and the ten after; --all: every one) that reached into predicte
 revision upstream no longer has; an arc that was already fitted to tracking data stays (--force
 fetches it too). A new file replaces the old one only after it checked out; if anything fails
 the old file stays, the row says FAILED and the exit code is 1. The last column is how far the
-new files move the spacecraft at the clock time: kilometres, and the angle from the geocentre.
+new files move the spacecraft at the clock time: kilometers, and the angle from the geocenter.
 
 Without this command an orbit is kept fresh in passing, whenever it is used: upstream is asked
 at most once a day per spacecraft. DOPPIO_ORBIT_REFRESH=never leaves that to this command,

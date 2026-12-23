@@ -35,7 +35,7 @@ expression: "export::text(&export::frame(&app, w, h))"
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭ scene ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ source     synthetic demo · GR035 Mars Express Phobos fly-by                                                         │
+│ source     synthetic demo · GR035 Mars Express Phobos flyby                                                          │
 │ window     2013-12-28 17:40:00 → 2013-12-29 18:30:00 UTC                                                             │
 │ grid       746 samples every 120 s                                                                                   │
 │ contents   32 stations (29 receiving), 406 baselines, 0 scans, 9 defects, 78 events                                  │

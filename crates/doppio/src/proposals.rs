@@ -28,7 +28,7 @@ pub const VERSION: u32 = 1;
 pub struct RequestSpec {
     /// Library name of the spacecraft: slug, name, Horizons alias or id.
     pub spacecraft: String,
-    /// Stations by catalogue name, alias or two-letter code ...
+    /// Stations by catalog name, alias or two-letter code ...
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stations: Vec<String>,
     /// ... and/or every antenna of a network (`EVN`, `VLBA`, `LBA`, ...) with a receiver in the band.

@@ -124,7 +124,7 @@ fn stored_partials_are_model_derivatives() {
         "partials: site {worst_site:.1e} (x 1/c), source {worst_star:.1e} (x |b|/c), site rate {worst_rate:.1e} (relative)"
     );
     // Calc's analytical partials omit second-order terms: agreement at the 1e-8 level (site) and
-    // 1e-7 (source) of the natural scale, far beyond what any mislabelled layout could give.
+    // 1e-7 (source) of the natural scale, far beyond what any mislabeled layout could give.
     assert!(worst_site < 1e-7 && worst_star < 1e-6 && worst_rate < 1e-3);
     // dtau/dr_1 is roughly +k/c in the crust-fixed frame
     let k_trf = s.scans.rot[0].m.transpose() * s.sources[s.obs.src[0]].unit();

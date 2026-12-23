@@ -22,7 +22,7 @@
 //!   theoreticals.
 //! * **Near field**: every source of the session placed at a finite distance and sent through the
 //!   light-time model; the difference to the far-field delay must vanish as 1/distance.
-// ponytail: one file, sessions and parameterisations hard-wired; split it when a second
+// ponytail: one file, sessions and parameterizations hard-wired; split it when a second
 // experiment needs the fit or the ladder.
 
 use std::path::{Path, PathBuf};
@@ -56,7 +56,7 @@ const UAS: f64 = MAS * 1e-3;
 const SESSIONS: [&str; 5] =
     ["20110325-i11084", "20131229-i13363", "20131230-r1618", "20261109-r11285", "20261120-i26324"];
 
-// Solve's standard constraints of the 24-hour parameterisation (Solve/ClockSetup, AtmSetup of R1618).
+// Solve's standard constraints of the 24-hour parameterization (Solve/ClockSetup, AtmSetup of R1618).
 /// Change of the clock rate between adjacent segments [s/s].
 const CLOCK_RATE_SIGMA: f64 = 2e-14;
 /// Zenith wet delay rate [s/s]: 40 ps per hour.
@@ -756,10 +756,10 @@ fn stage_b(lab: &mut Lab) -> Result<Value> {
         if s.calc_version >= 11.0 {
             checks.push(("ocean loading on Calc 11's coefficients, doppio - Cal-OceanLoad: max [ps]", worst, 0.05));
         }
-        let catalogue = doppio::station_catalogue(&Config::default())?;
+        let catalog = doppio::station_catalog(&Config::default())?;
         let mut tpxo = stations.clone();
         let have = tpxo.iter_mut().all(|st| {
-            st.ocean_loading = catalogue.get(&st.name).ok().and_then(|c| c.ocean_loading.clone());
+            st.ocean_loading = catalog.get(&st.name).ok().and_then(|c| c.ocean_loading.clone());
             st.ocean_loading.is_some()
         });
         if have {
@@ -828,7 +828,7 @@ fn stage_b(lab: &mut Lab) -> Result<Value> {
         }
     }
     if let Some(optl) = &theo.ocean_pole_tide_load {
-        println!("   ocean pole tide loading: not modelled by doppio");
+        println!("   ocean pole tide loading: not modeled by doppio");
         terms.insert(
             "ocean_pole_tide_loading_not_in_doppio".into(),
             json!({ "calc": show("Calc", &optl.value, PS, "ps") }),
@@ -1053,7 +1053,7 @@ struct Row {
     pos: Vec3,
 }
 
-/// A parameterisation. `clock` / `zwd`: spacing [s] of piecewise-linear knots; `None` = a
+/// A parameterization. `clock` / `zwd`: spacing [s] of piecewise-linear knots; `None` = a
 /// quadratic polynomial (clock) or one constant (zenith wet delay) per station.
 #[derive(Clone, Copy)]
 struct Setup {
@@ -1507,7 +1507,7 @@ fn stage_c(lab: &Lab) -> Result<Value> {
     out.insert("observations_used".into(), json!(used.len()));
 
     // the fit on itself: delays simulated from known zenith delays (100 ps x station number) with
-    // the session's own partials must be fitted exactly, by every parameterisation
+    // the session's own partials must be fitted exactly, by every parameterization
     let truth = |j: usize| 1e-10 * (j + 1) as f64;
     let simulated: Vec<Row> = models[0]
         .rows
@@ -1675,8 +1675,8 @@ impl Ephemeris for Frozen {
 
 /// Every source of the session at a finite distance D through the light-time (near-field) model,
 /// against the far-field delay of the same pipeline context (stage-B geometry with tides): for
-/// the catalogue direction (the difference is the parallax of the source, proportional to 1/D)
-/// and for the direction in which the geocentre sees the source at distance D.
+/// the catalog direction (the difference is the parallax of the source, proportional to 1/D)
+/// and for the direction in which the geocenter sees the source at distance D.
 fn near_field(lab: &Lab) -> Result<Value> {
     println!("  near field: light-time model for the session's sources at distance D - far-field model");
     let mut c = lab.config();
@@ -1704,7 +1704,7 @@ fn near_field(lab: &Lab) -> Result<Value> {
         let key = format!("1e{exponent}_au");
         match near {
             Ok(near) => {
-                // far field towards where the geocentre sees the source
+                // far field toward where the geocenter sees the source
                 let seen: Vec<f64> = (0..s.obs.len())
                     .map(|i| {
                         let earth = eph.state(Body::EARTH, eph.tdb(s.obs.epoch[i].to_tt()))?.pos;
@@ -1730,7 +1730,7 @@ fn near_field(lab: &Lab) -> Result<Value> {
                     json!({
                         "minus_far_field_ps": show("near field - far field (consensus + higher-order terms)", &sub(&near, &of(&|d| far_field(d).total)), PS, "ps"),
                         "minus_consensus_ps": show("near field - IERS consensus (eq. 11.9)", &sub(&near, &of(&|d| far_field(d).consensus)), PS, "ps"),
-                        "minus_far_field_towards_the_source_as_seen_ps": show("near field - far field towards the source as the geocentre sees it", &sub(&near, &seen), PS, "ps"),
+                        "minus_far_field_toward_the_source_as_seen_ps": show("near field - far field toward the source as the geocenter sees it", &sub(&near, &seen), PS, "ps"),
                     }),
                 );
             }

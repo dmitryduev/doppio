@@ -1,6 +1,6 @@
 //! `Scene::demo()`: a synthetic but physically plausible stand-in for the real pipeline.
 //!
-//! The scenario is EVN experiment GR035, the Mars Express Phobos fly-by of 2013-12-28/29, tracked in three-way X-band
+//! The scenario is EVN experiment GR035, the Mars Express Phobos flyby of 2013-12-28/29, tracked in three-way X-band
 //! Doppler and phase-referenced VLBI by 29 telescopes. Everything is computed here from first principles with
 //! deliberately simple models, good to roughly 1e-3 of each quantity: Keplerian planets (JPL approximate elements),
 //! a circular Moon, a Keplerian MEX orbit tuned so that it meets Phobos at 07:09 UTC, a uniformly rotating Earth
@@ -50,7 +50,7 @@ const MARS: Elements = [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.943
     0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343];
 
 /// (name, code, ITRF position [m]). Receiving stations and positions are those of the GR035 VEX file;
-/// the three uplink stations come from the legacy `glo.sit` catalogue.
+/// the three uplink stations come from the legacy `glo.sit` catalog.
 #[rustfmt::skip]
 const STATIONS: [(&str, &str, V3); 32] = [
     ("CEDUNA", "Cd", [-3753443.5, 3912709.8, -3348066.8]),
@@ -110,7 +110,7 @@ struct Orbit {
     e: f64,
     m0: f64,
     n: f64,
-    /// Unit vectors toward the pericentre and 90 deg ahead of it in the orbital plane.
+    /// Unit vectors toward the pericenter and 90 deg ahead of it in the orbital plane.
     p: V3,
     q: V3,
 }
@@ -173,8 +173,8 @@ impl Model {
         let x = unit(cross([0.0, 0.0, 1.0], pole));
         let basis = [x, cross(pole, x), pole];
 
-        // MEX: 7 h period, 350 km pericentre altitude, near-polar. The argument of pericentre puts the outbound
-        // crossing of Phobos' orbital radius on the line of nodes; the epoch of pericentre puts it at T_FLYBY.
+        // MEX: 7 h period, 350 km pericenter altitude, near-polar. The argument of pericenter puts the outbound
+        // crossing of Phobos' orbital radius on the line of nodes; the epoch of pericenter puts it at T_FLYBY.
         let period = 7.0 * 3600.0;
         let n = TAU / period;
         let a = (GM_MARS / (n * n)).cbrt();
@@ -185,7 +185,7 @@ impl Model {
         let mex = Orbit::new(a, e, 86.6_f64.to_radians(), 1.3, PI - nu, -n * t_peri, n);
 
         // Phobos just ahead of the crossing point at T_FLYBY: the miss distance comes out near the 58 km from the
-        // centre (45 km above the surface) that was flown.
+        // center (45 km above the surface) that was flown.
         let x = mex.at(T_FLYBY);
         let circular = |a: f64, period: f64, lon_at_flyby: f64| {
             let n = TAU / period;
@@ -316,7 +316,7 @@ impl Scene {
             sun_lon.push(wrap(sun[1].atan2(sun[0]) - g));
             sun_lat.push((sun[2] / norm(sun)).asin());
             gmst.push(g);
-            // Occultation by Mars as seen from the geocentre.
+            // Occultation by Mars as seen from the geocenter.
             let q = m.mars_frame(m.mex.at(t - tau));
             let los = unit(sub(m.mars.at(t - tau), earth[i]));
             let along = dot(q, los);
@@ -571,7 +571,7 @@ impl Scene {
                 events.push(Event {
                     t,
                     kind: EventKind::Geometry,
-                    text: format!("pericentre, {alt:.0} km above Mars"),
+                    text: format!("pericenter, {alt:.0} km above Mars"),
                 });
             }
         }
@@ -580,7 +580,7 @@ impl Scene {
         events.push(Event {
             t: t_ca,
             kind: EventKind::Key,
-            text: format!("PHOBOS FLY-BY, {:.0} km from its centre", miss(t_ca) / 1e3),
+            text: format!("PHOBOS FLYBY, {:.0} km from its center", miss(t_ca) / 1e3),
         });
         for i in 1..n {
             if target.occulted[i] != target.occulted[i - 1] {
@@ -591,7 +591,7 @@ impl Scene {
         events.push(Event { t: SPAN, kind: EventKind::Info, text: "GR035 ends".into() });
         events.sort_by(|a, b| a.t.total_cmp(&b.t));
 
-        // --- legacy defects: legacy minus correct, per receiving station against the geocentre -----------------
+        // --- legacy defects: legacy minus correct, per receiving station against the geocenter -----------------
         let rate = |delay: &[f64]| -> Vec<f64> { (0..n).map(|i| -F_DL * ddt(delay, i)).collect() };
         let per_station = |f: &dyn Fn(usize, usize) -> f64| -> Vec<Vec<f64>> {
             (0..N_RX).map(|j| (0..n).map(|i| f(j, i)).collect()).collect()
@@ -620,7 +620,7 @@ impl Scene {
         };
         let zeros = || vec![vec![0.0; n]; N_RX];
         let mas = |x: f64| x / MAS;
-        // The Sun's gravitational delay of the station against the geocentre.
+        // The Sun's gravitational delay of the station against the geocenter.
         let (sun_grav, sun_grav_rate) = delay_only(&|j, i| {
             let (xg, xj) = (earth[i], add(earth[i], sites[j].pos[i]));
             2.0 * GM_SUN / C.powi(3) * ((norm(xg) + dot(khat[i], xg)) / (norm(xj) + dot(khat[i], xj))).ln()
@@ -630,7 +630,7 @@ impl Scene {
             -dot(v_earth[i], p) * dot(khat[i], cross(omega, p)) / C.powi(3)
         });
         let earth_grav = per_station(&|j, i| 2.0 * GM_EARTH / C.powi(3) * (1.0 + sites[j].el[i].max(0.0).sin()).ln());
-        let quantised = per_station(&|j, i| {
+        let quantized = per_station(&|j, i| {
             // ULP of the time of day in seconds: the legacy delay is a difference of two such numbers.
             let tod = (EPOCH_UNIX + ts[i]).rem_euclid(86_400.0).max(1.0);
             let q = 2_f64.powi(tod.log2().floor() as i32 - 52);
@@ -667,7 +667,7 @@ impl Scene {
                 "vintlib.py:16923 delay_nf_moyer",
                 "The near-field light-time solution already contains the gravitational delay of every body; the \
                  legacy code then adds T_g on top. A diurnal signature of several hundred ps on a \
-                 geocentre-station baseline.",
+                 geocenter-station baseline.",
                 sun_grav,
                 sun_grav_rate,
             ),
@@ -691,11 +691,11 @@ impl Scene {
             ),
             defect(
                 "f64-delay",
-                "Delay quantised by float64",
+                "Delay quantized by float64",
                 "vintlib.py:16656 t_1 = t_1_days*86400",
                 "The delay is formed as the difference of two absolute epochs of ~5e4 s held in f64, so it lands on a \
                  grid whose step doubles at every power of two of the time of day. Noise rather than bias.",
-                quantised,
+                quantized,
                 zeros(),
             ),
             defect(
@@ -731,7 +731,7 @@ impl Scene {
                 "vintlib.py:17318 doppler_bc",
                 "The Earth enters the station proper-time rate as a point mass; the oblateness term \
                  -7.55e-13 P2(sin lat) is missing. Constant per transmitter-receiver pair, with steps at uplink \
-                 hand-overs. Exactly zero for true two-way.",
+                 handovers. Exactly zero for true two-way.",
                 zeros(),
                 j2,
             ),
@@ -757,7 +757,7 @@ impl Scene {
         Scene {
             meta: Meta {
                 experiment: "GR035".into(),
-                description: "Mars Express Phobos fly-by".into(),
+                description: "Mars Express Phobos flyby".into(),
                 source: "synthetic demo".into(),
                 synthetic: true,
                 doppler_mode: "3-way".into(),
@@ -881,9 +881,9 @@ mod tests {
         );
         let elongation = (s.earth.sun_lon[noon] - s.target.sub_lon[noon]).rem_euclid(TAU).to_degrees();
         assert!((elongation - 87.0).abs() < 3.0, "elongation {elongation}");
-        // The fly-by happens where and when it should.
-        let flyby = s.events.iter().find(|e| e.text.contains("FLY-BY")).unwrap();
-        assert!((flyby.t - T_FLYBY).abs() < 120.0, "fly-by at {}", flyby.t);
+        // The flyby happens where and when it should.
+        let flyby = s.events.iter().find(|e| e.text.contains("FLYBY")).unwrap();
+        assert!((flyby.t - T_FLYBY).abs() < 120.0, "flyby at {}", flyby.t);
         assert!(s.uplink.len() >= 3 && s.uplink.windows(2).all(|w| w[0].t_stop == w[1].t_start));
         assert_eq!(s.defects.len(), 9);
         for d in &s.defects {

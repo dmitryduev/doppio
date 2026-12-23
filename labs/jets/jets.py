@@ -1,7 +1,7 @@
 """Differentiable direct-Fourier imaging of MOJAVE 15 GHz visibilities. Plain functions.
 
 Conventions (checked against the CLEAN-component table of one epoch, see conventions.py):
-  * sky offsets l (east) and m (north) in radians from the phase centre; images are stored
+  * sky offsets l (east) and m (north) in radians from the phase center; images are stored
     FITS-like, img[i, j] with m increasing with i and l DEcreasing with j, so that
     imshow(origin="lower") shows north up and east LEFT;
   * u, v as stored in the UVFITS (seconds) times the frequency of each IF, no conjugation;
@@ -20,19 +20,19 @@ OUT = os.path.join(HERE, "out")
 CREDIT = ("This research has made use of data from the MOJAVE database that is maintained by "
           "the MOJAVE team (Lister et al. 2018, ApJS, 234, 12).")
 
-# Image grid, fixed for all epochs; one pixel centre sits exactly on the phase centre (0, 0),
+# Image grid, fixed for all epochs; one pixel center sits exactly on the phase center (0, 0),
 # where MOJAVE's self-calibration puts the core. 0.1 mas is also the cell of the MOJAVE maps.
-# (0.2 mas was tried first and is too coarse: bright compact components between pixel centres
+# (0.2 mas was tried first and is too coarse: bright compact components between pixel centers
 # cannot be represented, chi-squared rose to 2-30 in a fifth of the epochs.)
 PIX = 0.1            # mas
 NX, NY = 100, 192    # east-west, north-south: 10.0 x 19.2 mas
-L0, M0 = 5.9, -16.0  # mas: centre of the easternmost column, centre of the southernmost row
+L0, M0 = 5.9, -16.0  # mas: center of the easternmost column, center of the southernmost row
 PULSE = False        # top-hat pixel response sinc(u d) sinc(v d); False = delta-function pixels
 FINE = 0.1           # mas, pixel of the MOJAVE maps and of our restored maps
 
 
 def grid():
-    """Pixel-centre offsets in mas: l_j (east positive, decreasing with j), m_i (increasing)."""
+    """Pixel-center offsets in mas: l_j (east positive, decreasing with j), m_i (increasing)."""
     return L0 - PIX * np.arange(NX), M0 + PIX * np.arange(NY)
 
 
@@ -53,7 +53,7 @@ def read_uvfits(path):
     Returns dict of 1-D arrays over (group, IF, channel): u, v [wavelengths], vis (complex),
     w (weight, >0 only), t (days), bl (baseline code), ifn; and freq (Hz, mean).
     I = (RR + LL)/2 with w = 4/(1/w_RR + 1/w_LL); if only one hand is valid it is used alone
-    (pseudo-I; circular polarisation of the source is neglected).
+    (pseudo-I; circular polarization of the source is neglected).
     """
     with fits.open(path, memmap=False) as h:
         hd, g = h[0].header, h[0].data
@@ -132,7 +132,7 @@ def scans(d, gap_s=120.0):
 
 
 def read_clean(path):
-    """MOJAVE CLEAN map: image (Jy/beam, FITS row order), offsets of pixel centres in mas
+    """MOJAVE CLEAN map: image (Jy/beam, FITS row order), offsets of pixel centers in mas
     (east, north), beam (bmaj, bmin in mas, bpa in deg, north through east), header noise,
     and the CLEAN components (flux Jy, east mas, north mas)."""
     with fits.open(path, memmap=False) as h:
@@ -177,8 +177,8 @@ def forward(img, mats):
 # ---------------------------------------------------------------- imaging
 
 def flux_scale(d):
-    """Zero-spacing flux scale F0 (Jy): median amplitude on the shortest 3 per cent of the baselines.
-    Only used to make the regularisers dimensionless and to scale the starting image."""
+    """Zero-spacing flux scale F0 (Jy): median amplitude on the shortest 3 percent of the baselines.
+    Only used to make the regularizers dimensionless and to scale the starting image."""
     r = np.hypot(d["u"], d["v"])
     return float(np.median(np.abs(d["vis"][r <= np.percentile(r, 3)])))
 
@@ -193,7 +193,7 @@ def dirty_start(mats, vre, vim, w, f0):
     return dirty * f0 / dirty.sum()
 
 
-def regularisers(img, f0):
+def regularizers(img, f0):
     """l1 norm (= total flux, the image is positive) and total squared variation, in units of F0."""
     p = img / f0
     l1 = p.sum((-1, -2))
@@ -202,9 +202,9 @@ def regularisers(img, f0):
 
 
 def fit(mats, vre, vim, w, lam, f0, img0, iters=200, mult=None):
-    """Regularised maximum likelihood with L-BFGS. Image = theta^2: positive by construction
+    """Regularized maximum likelihood with L-BFGS. Image = theta^2: positive by construction
     (exp(theta) was tried first and is hopelessly ill-conditioned at this dynamic range).
-    Minimises, summed over ensemble members,
+    Minimizes, summed over ensemble members,
         sum_k c_k w_k |V_k - model_k|^2 / (2 sum_k c_k)  +  lam_l1 * sum(I)/F0  +  lam_tsv * TSV(I/F0),
     w_k = 1/sigma_k^2, c_k = bootstrap multiplicity (mult, (members, K); all 1 if None).
     img0: starting images (members, NY, NX); lam: (2,) or (members, 2).
@@ -224,7 +224,7 @@ def fit(mats, vre, vim, w, lam, f0, img0, iters=200, mult=None):
         img = theta * theta
         re, im = forward(img, mats)
         chi2 = (wn * ((re - vre) ** 2 + (im - vim) ** 2)).sum(-1) / ndat
-        l1, tsv = regularisers(img, f0)
+        l1, tsv = regularizers(img, f0)
         return img, chi2, (chi2 + lam[:, 0] * l1 + lam[:, 1] * tsv).sum()
 
     def closure():
@@ -280,7 +280,7 @@ def beam_kernel(bmaj, bmin, bpa, half=40, step=0.1):
 
 def restore(img, beam):
     """Model (..., NY, NX) in Jy/pixel -> restored map in Jy/beam on the FINE grid (same extent;
-    each model pixel's flux goes to the fine pixel at its centre), convolved with
+    each model pixel's flux goes to the fine pixel at its center), convolved with
     beam = (bmaj mas, bmin mas, bpa deg)."""
     r = int(round(PIX / FINE))
     k = torch.tensor(beam_kernel(*beam, step=FINE), dtype=torch.float32, device=img.device)[None, None]
@@ -291,13 +291,13 @@ def restore(img, beam):
 
 
 def fine_grid():
-    """Pixel centres (east, north; mas) of the grid that restore() returns."""
+    """Pixel centers (east, north; mas) of the grid that restore() returns."""
     r = int(round(PIX / FINE))
     return L0 - FINE * np.arange(NX * r), M0 + FINE * np.arange(NY * r)
 
 
 def clean_on_fine_grid(c):
-    """CLEAN map resampled (bilinear) at the fine-grid pixel centres."""
+    """CLEAN map resampled (bilinear) at the fine-grid pixel centers."""
     x, y = fine_grid()
     fx = np.interp(x, c["x"][::-1], np.arange(len(c["x"]))[::-1])  # fractional column
     fy = np.interp(y, c["y"], np.arange(len(c["y"])))
@@ -310,7 +310,7 @@ def clean_on_fine_grid(c):
 
 
 def ncc(a, b, mask=None):
-    """Normalised cross-correlation (Pearson, means removed) of two maps on the same grid."""
+    """Normalized cross-correlation (Pearson, means removed) of two maps on the same grid."""
     a, b = (a[mask], b[mask]) if mask is not None else (a.ravel(), b.ravel())
     a, b = a - a.mean(), b - b.mean()
     return float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum()))
@@ -318,7 +318,7 @@ def ncc(a, b, mask=None):
 
 def demo():
     """Self-check: the separable forward model against a brute-force complex DFT, and the
-    orientation of the stored array (a source to the south-east must land at low i, low j)."""
+    orientation of the stored array (a source to the southeast must land at low i, low j)."""
     rng = np.random.default_rng(0)
     u, v = rng.uniform(-4.4e8, 4.4e8, (2, 40))
     img = rng.random((NY, NX))

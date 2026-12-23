@@ -1,5 +1,5 @@
 """Shared helpers for the doppio-station oracle/data scripts: independent Python readers of the
-raw catalogue files under .notes/downloads and the ITRF2020 position model
+raw catalog files under .notes/downloads and the ITRF2020 position model
 X(t) = X0 + V (t - t0) + PSD(t).  Uses numpy + pyerfa only."""
 import math
 import re

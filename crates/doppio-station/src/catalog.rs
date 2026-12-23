@@ -1,4 +1,4 @@
-//! The station catalogue: exact, case-insensitive lookup by name, alias or two-letter code, and
+//! The station catalog: exact, case-insensitive lookup by name, alias or two-letter code, and
 //! the embedded default built from ITRF2020-u2024 (+ RFC and legacy fallbacks) and the IVS
 //! antenna files.
 
@@ -16,7 +16,7 @@ use crate::{itrf, ivs, legacy, rfc};
 // repository ("Data shipped inside doppio").
 
 /// ITRF2020-u2024, VLBI stations: positions at 2020.0 and velocities per solution interval (IGN
-/// and IERS; Altamimi et al. 2023, J. Geod. 97, 47), verbatim from the IERS data centre.
+/// and IERS; Altamimi et al. 2023, J. Geod. 97, 47), verbatim from the IERS data center.
 const SSC: &str = include_str!("../data/itrf2020-u2024_vlbi.ssc");
 /// ITRF2020-u2024 post-seismic deformation models of the VLBI stations, verbatim (same origin).
 const PSD: &str = include_str!("../data/itrf2020-u2024_psd_vlbi.dat");
@@ -39,7 +39,7 @@ const RFC_VEL: &str = include_str!("../data/rfc_fallback.vel");
 const RFC_AXOF: &str = include_str!("../data/rfc_fallback.axof");
 /// Rows of pypride's `cats/glo.sit` (generated from the VLBI solution 2005d; by its format and its
 /// modification log a station file of L. Petrov's VLBI analysis, with rows added later, some by the
-/// author of pypride) for stations in neither catalogue.
+/// author of pypride) for stations in neither catalog.
 const LEGACY_SIT: &str = include_str!("../data/legacy_fallback.sit");
 /// The velocities of those rows, from pypride's `cats/glo.vel`.
 const LEGACY_VEL: &str = include_str!("../data/legacy_fallback.vel");
@@ -53,7 +53,7 @@ fn key(s: &str) -> String {
 }
 
 /// Dish diameters [m] by station name, from the embedded IVS antenna-info file (content version
-/// 2025-10-26; 210 antennas): what planning has for an antenna that no planner catalogue covers.
+/// 2025-10-26; 210 antennas): what planning has for an antenna that no planner catalog covers.
 pub fn dish_diameters() -> Result<Vec<(String, f64)>> {
     Ok(ivs::parse_antenna_info(ANTENNA_INFO)?.into_iter().filter_map(|a| Some((a.name, a.diameter?))).collect())
 }
@@ -67,19 +67,19 @@ pub struct StationCatalog {
 }
 
 impl StationCatalog {
-    /// An empty catalogue.
+    /// An empty catalog.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// A catalogue of the given stations; fails on any duplicate name, alias or code.
+    /// A catalog of the given stations; fails on any duplicate name, alias or code.
     pub fn from_stations(stations: impl IntoIterator<Item = Station>) -> Result<Self> {
         let mut cat = Self::new();
         stations.into_iter().try_for_each(|s| cat.insert(s))?;
         Ok(cat)
     }
 
-    /// The embedded default catalogue (238 antennas). Per station, in order of preference:
+    /// The embedded default catalog (238 antennas). Per station, in order of preference:
     ///
     /// 1. ITRF2020-u2024 VLBI solution (positions at 2020.0, all solution intervals,
     ///    post-seismic deformation), named through the IVS `ns-codes`;
@@ -87,18 +87,18 @@ impl StationCatalog {
     ///    14-parameter similarity (leave-one-out accuracy 7 mm median on well-observed stations;
     ///    the RFC accuracy itself is 1-30 cm for these mostly astronomical dishes);
     /// 3. rows of the pypride `glo.sit` for the rest (ESTRACK, DSS14, Westerbork array, ...):
-    ///    decimetre-to-metre quality, uncertain epochs (the ESA SPICE kernel ESTRACK_V07 puts
+    ///    decimeter-to-meter quality, uncertain epochs (the ESA SPICE kernel ESTRACK_V07 puts
     ///    New Norcia 3.2 m away at 2000.0 and 3.85 m at the end of 2013, Malargue 22.7 m) - check
     ///    `Station::provenance` before trusting them.
     ///
-    /// Below these the pipeline puts the locations catalogue of SCHED where its data store has
+    /// Below these the pipeline puts the locations catalog of SCHED where its data store has
     /// it ([`crate::sched`]); that file is not embedded.
     ///
     /// Mount, axis offset and thermal parameters: IVS antenna-info (2025-10-26), else the RFC
     /// axis-offset file; gravitational deformation: IVS models v2023-01-24. No ocean-loading
     /// coefficients are embedded (see [`StationCatalog::apply_blq`]).
     // ponytail: parses ~130 kB of embedded text on every call (~1 ms); cache it in a LazyLock
-    // if a caller ever builds catalogues in a loop.
+    // if a caller ever builds catalogs in a loop.
     pub fn builtin() -> Result<Self> {
         let codes = ivs::parse_ns_codes(NS_CODES);
         let mut stations = itrf::parse_ssc(SSC)?;
@@ -132,7 +132,7 @@ impl StationCatalog {
         let keys: Vec<String> =
             std::iter::once(&station.name).chain(&station.aliases).chain(&station.code).map(|k| key(k)).collect();
         if let Some(k) = keys.iter().find(|k| self.index.contains_key(*k)) {
-            return Err(Error::Other(format!("station key '{k}' of {} is already in the catalogue", station.name)));
+            return Err(Error::Other(format!("station key '{k}' of {} is already in the catalog", station.name)));
         }
         let i = self.stations.len();
         self.index.extend(keys.into_iter().map(|k| (k, i)));
@@ -160,10 +160,10 @@ impl StationCatalog {
     }
 
     fn position(&self, name: &str) -> Result<usize> {
-        self.index.get(&key(name)).copied().ok_or_else(|| Error::Missing(format!("station '{name}' in the catalogue")))
+        self.index.get(&key(name)).copied().ok_or_else(|| Error::Missing(format!("station '{name}' in the catalog")))
     }
 
-    /// Whether `name` (canonical name, alias or code) is a key of the catalogue.
+    /// Whether `name` (canonical name, alias or code) is a key of the catalog.
     pub fn contains(&self, name: &str) -> bool {
         self.index.contains_key(&key(name))
     }

@@ -1,4 +1,4 @@
-//! Tabulated orbits: state tables relative to a centre body (JPL Horizons vector tables, CCSDS
+//! Tabulated orbits: state tables relative to a center body (JPL Horizons vector tables, CCSDS
 //! OEM, or states handed over directly), interpolated without ever crossing a table gap or
 //! extrapolating.
 
@@ -28,7 +28,7 @@ pub enum Interp {
     /// Hermite through `n` nodes on position and velocity (degree `2n - 1`); the velocity is the
     /// derivative of the position polynomial. Self-consistent, but the velocity inherits any jitter
     /// of the tabulated positions divided by the step (raw ESOC nodes, whose time tags are rounded
-    /// by ~3e-8 s: up to 0.6 mm/s at the MEX pericentre; tables on a regular grid are not affected).
+    /// by ~3e-8 s: up to 0.6 mm/s at the MEX pericenter; tables on a regular grid are not affected).
     Hermite(usize),
     /// Lagrange through `n` nodes on the positions (degree `n - 1`); the velocity is the derivative
     /// of the position polynomial (tabulated velocities are ignored).
@@ -48,7 +48,7 @@ pub enum Interp {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TableOptions {
     pub interp: Interp,
-    /// Accept a table centred on the solar-system barycentre. Off by default for the same reason as
+    /// Accept a table centered on the solar-system barycenter. Off by default for the same reason as
     /// [`crate::KernelOptions::allow_ssb_mixing`]: such a table is tied to the ephemeris it was made with.
     pub allow_ssb_center: bool,
 }
@@ -77,7 +77,7 @@ struct RawArc {
 }
 
 /// An orbit given as a table of states relative to `center` (ICRF axes, TDB), lifted to the BCRS
-/// with the barycentric state of the centre from the run's ephemeris.
+/// with the barycentric state of the center from the run's ephemeris.
 pub struct TabulatedOrbit {
     pub center: Body,
     /// Object name or id as given by the source (free text; empty if unknown).
@@ -130,8 +130,8 @@ impl TabulatedOrbit {
         let bad = |d: String| Error::parse("tabulated orbit", d);
         if center == Body::SSB && !opts.allow_ssb_center {
             return Err(Error::Other(
-                "tabulated orbit centred on the solar-system barycentre: it is only consistent with the planetary \
-                 ephemeris it was produced with (barycentres of different DE versions differ by ~100 km); \
+                "tabulated orbit centered on the solar-system barycenter: it is only consistent with the planetary \
+                 ephemeris it was produced with (barycenters of different DE versions differ by ~100 km); \
                  set allow_ssb_center to accept it"
                     .into(),
             ));
@@ -216,8 +216,8 @@ impl TabulatedOrbit {
     }
 
     /// Parse a JPL Horizons vector table (`EPHEM_TYPE='VECTORS'`, `CSV_FORMAT='YES'`,
-    /// `REF_PLANE='FRAME'`, `VEC_CORR='NONE'`, `TIME_TYPE='TDB'`; `VEC_TABLE` 1, 2 or 3). The centre
-    /// is read from the header and must be the centre of a body, not a site on it; epochs are taken
+    /// `REF_PLANE='FRAME'`, `VEC_CORR='NONE'`, `TIME_TYPE='TDB'`; `VEC_TABLE` 1, 2 or 3). The center
+    /// is read from the header and must be the center of a body, not a site on it; epochs are taken
     /// from the calendar column (exact for round seconds).
     // ponytail: CSV layout only; the multi-line default layout is refused with a clear message.
     pub fn from_horizons(text: &str, eph: Arc<dyn Ephemeris>, opts: TableOptions) -> Result<Self> {
@@ -238,10 +238,10 @@ impl TabulatedOrbit {
         if !value("Output type")?.starts_with("GEOMETRIC") {
             return Err(bad("states are not geometric (request VEC_CORR='NONE')".into()));
         }
-        // states from an observatory would be hung on the centre of its body, up to its radius off
+        // states from an observatory would be hung on the center of its body, up to its radius off
         let site = value("Center-site name")?;
         if site != "BODY CENTER" {
-            return Err(bad(format!("the centre is the site {site}, not a body centre (request CENTER='500@<body>')")));
+            return Err(bad(format!("the center is the site {site}, not a body center (request CENTER='500@<body>')")));
         }
         let (length, time) = match value("Output units")? {
             "KM-S" => (1e3, 1.0),
@@ -294,7 +294,7 @@ impl TabulatedOrbit {
     /// `USEABLE_START_TIME` / `USEABLE_STOP_TIME`, `INTERPOLATION` (HERMITE or LAGRANGE) with
     /// `INTERPOLATION_DEGREE`, several segments (each interpolated on its own), optional
     /// accelerations (ignored) and covariance blocks (skipped).
-    // ponytail: KVN only (no XML), and all segments must share one centre.
+    // ponytail: KVN only (no XML), and all segments must share one center.
     pub fn from_oem(text: &str, eph: Arc<dyn Ephemeris>, opts: TableOptions) -> Result<Self> {
         let bad = |d: String| Error::parse("CCSDS OEM", d);
         let mut arcs: Vec<RawArc> = Vec::new();
@@ -321,7 +321,7 @@ impl TabulatedOrbit {
                     let c = body_from_name(get("CENTER_NAME")?)
                         .ok_or_else(|| bad(format!("unknown CENTER_NAME '{}'", m["CENTER_NAME"])))?;
                     if center.is_some_and(|prev| prev != c) {
-                        return Err(bad("segments with different centres".into()));
+                        return Err(bad("segments with different centers".into()));
                     }
                     center = Some(c);
                     name = get("OBJECT_NAME")?.to_string();
@@ -425,7 +425,7 @@ fn oem_epoch(s: &str, system: &str, eph: &dyn Ephemeris) -> Result<Epoch<Tdb>> {
     })
 }
 
-/// NAIF id of an OEM `CENTER_NAME`: Sun, Moon, planets (their centres), "<PLANET> BARYCENTER",
+/// NAIF id of an OEM `CENTER_NAME`: Sun, Moon, planets (their centers), "<PLANET> BARYCENTER",
 /// "EARTH-MOON BARYCENTER", "SOLAR SYSTEM BARYCENTER".
 fn body_from_name(name: &str) -> Option<Body> {
     const PLANETS: [&str; 9] = ["MERCURY", "VENUS", "EARTH", "MARS", "JUPITER", "SATURN", "URANUS", "NEPTUNE", "PLUTO"];

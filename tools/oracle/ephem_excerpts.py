@@ -179,7 +179,7 @@ def time_ephemeris():
         _, ia, fa = seg
         init, intlen, rsize, n = struct.unpack("<4d", http_range(DE440T, (fa - 4) * 8, 32))
         rsize = int(rsize)
-        lo, hi = 328622400.0, 455500800.0  # 2010-06-01 .. ~2014-06-08 TDB, rounded outwards to record edges
+        lo, hi = 328622400.0, 455500800.0  # 2010-06-01 .. ~2014-06-08 TDB, rounded outward to record edges
         i0, i1 = int((lo - init) // intlen), int(-(-(hi - init) // intlen))
         raw = http_range(DE440T, (ia - 1 + i0 * rsize) * 8, (i1 - i0) * rsize * 8)
         recs = list(struct.unpack(f"<{(i1 - i0) * rsize}d", raw))
@@ -189,7 +189,7 @@ def time_ephemeris():
     seg = read_segments(path)[0]
     ticks = ticks_between(seg["t0"], seg["t1"], 60, extra=[354542400.0, 441547200.0, 0.0])
     rows = spkgeo_rows(path, 1000000001, 1000000000, ticks)
-    # x = TT - TDB [s] at the geocentre, vx = its rate; y = z = 0 (not kilometres: no unit conversion)
+    # x = TT - TDB [s] at the geocenter, vx = its rate; y = z = 0 (not kilometers: no unit conversion)
     assert all(r[2] == 0.0 and r[3] == 0.0 for r in rows)
     return dict(name="DE440 time ephemeris excerpt: TT-TDB [s] and rate", kernel="de440t_ttmtdb_2010_2014.bsp",
                 target=1000000001, center=1000000000, samples=[[r[0], r[1], r[4]] for r in rows])

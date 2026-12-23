@@ -7,7 +7,7 @@ tricks -- two light-time equations sharing one emission event, each station even
 GCRS <-> BCRS with
     t = T + P(t) + (V_E(t).r(T)/c^2)(1 + 2U_E(t)/c^2),   X = X_E(t) + r (1 - U_E/c^2 - L_C) - (V_E.r) V_E/(2c^2),
 relativistic light-time terms in Moyer's form (each end relative to the body at its own epoch,
-eps = (1+gamma)GM/c^2 for the Sun, an end at a body's centre regularised with R_EARTH).
+eps = (1+gamma)GM/c^2 for the Sun, an end at a body's center regularized with R_EARTH).
 Doppler is the numerical derivative of the transmit-clock reading with respect to the
 receive-clock reading (4th-order central difference, h = 1 s, at 40 digits).
 
@@ -84,7 +84,7 @@ class World:
 
 
 def site_state(s, T):
-    """GCRS state of a mock site at TT reading T (None = geocentre)."""
+    """GCRS state of a mock site at TT reading T (None = geocenter)."""
     if s is None:
         z = (mpf(0),) * 3
         return z, z
@@ -275,7 +275,7 @@ def main(out):
     cases = []
     def add(name, system, sta1, sta2, tgt, tt1):
         w = World(SYSTEMS[system], P0)
-        if "fixed_dir" in tgt:  # a static source at `dist_au` from the geocentre at the epoch
+        if "fixed_dir" in tgt:  # a static source at `dist_au` from the geocenter at the epoch
             ra, dec, dist = tgt["fixed_dir"]
             k = (math.cos(dec) * math.cos(ra), math.cos(dec) * math.sin(ra), math.sin(dec))
             xe = w.geocenter(mpf(tt1))[0]

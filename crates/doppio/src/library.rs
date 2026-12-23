@@ -9,9 +9,9 @@
 //! * Calibrators: [`calibrators`] is the Radio Fundamental Catalogue with flux densities
 //!   (positions from ICRF3 where a source is in both); search it with [`cone_search`].
 //! * Stations: [`station_infos`] is the planning metadata (dish, networks, mount limits, slew
-//!   rates, SEFD per band) of the antennas an external catalogue covers; [`plan_stations`]
-//!   attaches it to the stations of a catalogue and adds the dish diameter, so that every
-//!   station with a known dish has an SEFD: the catalogue's, or an estimate flagged as one.
+//!   rates, SEFD per band) of the antennas an external catalog covers; [`plan_stations`]
+//!   attaches it to the stations of a catalog and adds the dish diameter, so that every
+//!   station with a known dish has an SEFD: the catalog's, or an estimate flagged as one.
 //! * [`planning_context`]: a [`Context`] for any date, including dates no Earth-orientation
 //!   product or leap-second announcement reaches yet, with what had to be assumed spelled out in
 //!   [`PlanningGrade`] and in the provenance of everything computed from it.
@@ -28,7 +28,7 @@
 //!   other context).
 //!
 //! Downloads (all through the data store, pack `plan` of `doppio data fetch`): the Horizons
-//! major-body list, the RFC catalogue, the EVN Observation Planner station catalogue and
+//! major-body list, the RFC catalog, the EVN Observation Planner station catalog and
 //! finals2000A; Horizons vector tables are fetched per request.
 
 use std::collections::BTreeMap;
@@ -104,7 +104,7 @@ pub struct Spacecraft {
     pub bands: Vec<String>,
     /// Downlink carrier frequency [Hz] per band (keys `s`, `x`, `ka`), where a document gives it.
     pub downlink_hz: BTreeMap<String, f64>,
-    /// Coherent turn-around ratios `[downlink, uplink]`, keyed by uplink then downlink band
+    /// Coherent turnaround ratios `[downlink, uplink]`, keyed by uplink then downlink band
     /// (`xx`, `sx`, `xs`, `ss`).
     pub turnaround: BTreeMap<String, [u32; 2]>,
     /// VLBI / PRIDE / radio-science history.
@@ -123,12 +123,12 @@ pub struct Spacecraft {
 
 impl Spacecraft {
     /// The documented downlink carrier [Hz] in `band` (`"X"`, any case), if one is on record;
-    /// [`band_centre`] gives a nominal value otherwise.
+    /// [`band_center`] gives a nominal value otherwise.
     pub fn downlink(&self, band: &str) -> Option<f64> {
         self.downlink_hz.get(&band.to_ascii_lowercase()).copied()
     }
 
-    /// The coherent turn-around ratio (downlink / uplink frequency) for an uplink and a downlink
+    /// The coherent turnaround ratio (downlink / uplink frequency) for an uplink and a downlink
     /// band, if a document of the mission states it.
     pub fn turnaround_ratio(&self, uplink: &str, downlink: &str) -> Option<f64> {
         let [down, up] = *self.turnaround.get(&format!("{uplink}{downlink}").to_ascii_lowercase())?;
@@ -136,11 +136,11 @@ impl Spacecraft {
     }
 }
 
-/// Centre of the deep-space downlink allocation of a band [Hz]: S 2290-2300 MHz, X 8400-8450
+/// Center of the deep-space downlink allocation of a band [Hz]: S 2290-2300 MHz, X 8400-8450
 /// MHz, Ka 31800-32300 MHz (DSN 810-005, module 201, Rev. E, table of frequency allocations,
 /// <https://deepspace.jpl.nasa.gov/dsndocs/810-005/201/201E.pdf>). A nominal frequency for
 /// planning when the carrier of a spacecraft is not on record.
-pub fn band_centre(band: &str) -> Option<f64> {
+pub fn band_center(band: &str) -> Option<f64> {
     match band.to_ascii_lowercase().as_str() {
         "s" => Some(2295e6),
         "x" => Some(8425e6),
@@ -341,7 +341,7 @@ fn twin(store: &Store) -> Store {
 pub struct Moved {
     pub at: Epoch<Utc>,
     /// Between the position the old files gave and the one the new files give: the distance [m],
-    /// and the angle as seen from the geocentre [rad].
+    /// and the angle as seen from the geocenter [rad].
     pub distance: f64,
     pub angle: f64,
 }
@@ -665,10 +665,10 @@ impl Bound {
     }
 }
 
-/// The Moon and the planets as centres of a two-body orbit: (name, OEM centre, body, its primary).
-/// A terrestrial planet is tried as itself and then as its barycentre (what a planetary kernel
+/// The Moon and the planets as centers of a two-body orbit: (name, OEM center, body, its primary).
+/// A terrestrial planet is tried as itself and then as its barycenter (what a planetary kernel
 /// without satellite ephemerides has); the giant planets are their systems.
-const CENTRES: [(&str, &str, Body, Body); 12] = [
+const CENTERS: [(&str, &str, Body, Body); 12] = [
     ("Moon", "MOON", Body::MOON, Body::EARTH),
     ("Mercury", "MERCURY", Body::MERCURY, Body::SUN),
     ("Mercury", "MERCURY BARYCENTER", Body::MERCURY_BARYCENTER, Body::SUN),
@@ -688,7 +688,7 @@ const CENTRES: [(&str, &str, Body, Body); 12] = [
 /// (m / M)^(2/5)) the state lies with negative two-body energy; else the Sun.
 pub fn bound_to(eph: &dyn Ephemeris, s: State, tdb: Epoch<Tdb>) -> Result<Bound> {
     let about = |c: State| State { pos: s.pos - c.pos, vel: s.vel - c.vel };
-    for (name, center_name, body, primary) in CENTRES {
+    for (name, center_name, body, primary) in CENTERS {
         let (Ok(c), Ok(mu), Ok(p), Ok(mu_p)) =
             (eph.state(body, tdb), eph.gm(body), eph.state(primary, tdb), eph.gm(primary))
         else {
@@ -800,7 +800,7 @@ fn warning(sc: &Spacecraft, from: &LastState, t0: Epoch<Utc>) -> String {
     let ((y, mo, d), (h, mi, _)) = (from.utc.ymd(), from.utc.hms());
     format!(
         "EXTRAPOLATED ORBIT: {} is on a two-body orbit about {about} through its {which} real state, \
-         {y:04}-{mo:02}-{d:02} {h:02}:{mi:02} UTC ({}), {:.1} d {way} this span. No manoeuvre, no fly-by, no \
+         {y:04}-{mo:02}-{d:02} {h:02}:{mi:02} UTC ({}), {:.1} d {way} this span. No maneuver, no flyby, no \
          perturbation: a guess at where it is, not an ephemeris",
         sc.name,
         from.source,
@@ -837,7 +837,7 @@ fn oem(
 /// through its nearest real state ([`last_state`]) about the body that state is bound to, written
 /// into the data store as a CCSDS OEM the pipeline loads like any other orbit.
 ///
-/// What it is worth: nothing after a manoeuvre or a fly-by, and otherwise what a two-body orbit
+/// What it is worth: nothing after a maneuver or a flyby, and otherwise what a two-body orbit
 /// is worth (measured against real orbits in `two_body_against_real_orbits` below: JUICE in
 /// cruise and Mars Express in orbit). The caller decides whether the mission is one to continue
 /// at all; an ended mission should be shown at its [`last_state`] instead.
@@ -916,25 +916,25 @@ pub fn calibrators(store: &Store) -> Result<Vec<Calibrator>> {
 }
 
 /// Planning metadata of antennas (dish diameter, networks, mount, axis limits, slew rates, SEFD
-/// per band) from the EVN Observation Planner station catalogue in the data store; attach it to
-/// a station catalogue with [`plan_stations`]. Antennas the catalogue does not cover have none.
+/// per band) from the EVN Observation Planner station catalog in the data store; attach it to
+/// a station catalog with [`plan_stations`]. Antennas the catalog does not cover have none.
 pub fn station_infos(store: &Store) -> Result<Vec<StationInfo>> {
     planning::parse(&read(store, &planner_stations())?)
 }
 
-/// What planning knows about one station of a catalogue.
+/// What planning knows about one station of a catalog.
 #[derive(Clone, Copy, Debug)]
 pub struct StationPlan<'a> {
     pub station: &'a Station,
-    /// Its entry in the planner catalogue (networks, mount limits, slew rates, SEFDs), if any.
+    /// Its entry in the planner catalog (networks, mount limits, slew rates, SEFDs), if any.
     pub info: Option<&'a StationInfo>,
-    /// Dish diameter [m]: the planner catalogue's, else that of the IVS antenna file embedded in
-    /// the station catalogue.
+    /// Dish diameter [m]: the planner catalog's, else that of the IVS antenna file embedded in
+    /// the station catalog.
     pub diameter: Option<f64>,
 }
 
 impl StationPlan<'_> {
-    /// SEFD at `frequency` [Hz]: the planner catalogue's value for that receiver band; else an
+    /// SEFD at `frequency` [Hz]: the planner catalog's value for that receiver band; else an
     /// estimate from the dish diameter (50 K, 50 % efficiency:
     /// [`planning::ESTIMATE_TSYS`], [`planning::ESTIMATE_EFFICIENCY`]) with `estimated` set,
     /// which says nothing about whether the antenna has a receiver there; else `None`.
@@ -947,8 +947,8 @@ impl StationPlan<'_> {
     }
 }
 
-/// The planning view of every station of `catalog`, in catalogue order: its planner entry
-/// ([`join_stations`]; pass `&[]` when the planner catalogue is not available) and its dish
+/// The planning view of every station of `catalog`, in catalog order: its planner entry
+/// ([`join_stations`]; pass `&[]` when the planner catalog is not available) and its dish
 /// diameter.
 pub fn plan_stations<'a>(catalog: &'a StationCatalog, infos: &'a [StationInfo]) -> Vec<StationPlan<'a>> {
     let dishes = doppio_station::catalog::dish_diameters().unwrap_or_default();
@@ -1098,8 +1098,8 @@ mod tests {
             // (the loader has already refused a technical value without its source)
             assert!(sc.sources.keys().all(|k| SOURCED.contains(&k.as_str())), "{}", sc.slug);
             assert_eq!(sc.mass_kg.is_some(), sc.mass_kind.is_some(), "{}", sc.slug);
-            assert!(sc.bands.iter().all(|b| band_centre(b).is_some()), "{}", sc.slug);
-            assert!(sc.downlink_hz.keys().all(|b| band_centre(b).is_some()), "{}", sc.slug);
+            assert!(sc.bands.iter().all(|b| band_center(b).is_some()), "{}", sc.slug);
+            assert!(sc.downlink_hz.keys().all(|b| band_center(b).is_some()), "{}", sc.slug);
         }
         let mex = find_spacecraft(&list, "Mars Express").unwrap();
         assert_eq!((mex.slug.as_str(), mex.naif_id, mex.status), ("mex", -41, Status::Active));
@@ -1152,7 +1152,7 @@ mod tests {
         std::fs::remove_dir_all(store.root()).unwrap();
     }
 
-    /// Earth orientation for a date the store has no product for: the labelled stand-in. With a
+    /// Earth orientation for a date the store has no product for: the labeled stand-in. With a
     /// finals2000A excerpt in the store, a date inside it is IERS grade.
     #[test]
     fn earth_orientation_grades() {
@@ -1170,10 +1170,10 @@ mod tests {
         std::fs::remove_dir_all(store.root()).unwrap();
     }
 
-    /// Without a planner catalogue the station view still has the dishes of the IVS antenna file,
+    /// Without a planner catalog the station view still has the dishes of the IVS antenna file,
     /// hence estimated SEFDs, flagged.
     #[test]
-    fn stations_without_a_planner_catalogue() {
+    fn stations_without_a_planner_catalog() {
         let cat = StationCatalog::builtin().unwrap();
         let plans = plan_stations(&cat, &[]);
         assert_eq!(plans.len(), cat.stations().len());
@@ -1200,7 +1200,7 @@ mod tests {
         let bound = bound_to(&*eph, mex, t).unwrap();
         assert_eq!((bound.name, bound.body, bound.center_name), ("Mars", Body::MARS_BARYCENTER, "MARS BARYCENTER"));
         assert!((bound.period().unwrap() / 3600.0 - 7.0).abs() < 0.1, "{:?}", bound.period());
-        // the same place at three times the speed is a fly-by; opposite the Moon on its orbit is the Earth's
+        // the same place at three times the speed is a flyby; opposite the Moon on its orbit is the Earth's
         let mars = eph.state(Body::MARS_BARYCENTER, t).unwrap();
         let fast = State { pos: mex.pos, vel: mars.vel + (mex.vel - mars.vel) * 3.0 };
         let passing = bound_to(&*eph, fast, t).unwrap();
@@ -1252,7 +1252,7 @@ mod tests {
     /// What a two-body continuation is worth, on real orbits (Horizons tables of the store; a
     /// table that is not there is fetched when the store is online, else that case is skipped):
     /// JUICE in cruise from 2026-11-22 and Mars Express in orbit from 2013-12-27. Printed: the
-    /// largest error in position and in the direction from the geocentre up to each age. The
+    /// largest error in position and in the direction from the geocenter up to each age. The
     /// README of crema quotes these numbers; the bounds are five times what was measured.
     #[test]
     fn two_body_against_real_orbits() {
@@ -1290,8 +1290,8 @@ mod tests {
                 while (k as f64) * f64::from(step) * 60.0 <= age * 86_400.0 {
                     let dt = k as f64 * f64::from(step) * 60.0;
                     let t = tdb0 + dt;
-                    let (real, centre) = (line.state(t).unwrap(), ctx.eph.state(bound.body, t).unwrap());
-                    let guess = centre + two_body(bound.mu, bound.state, dt).unwrap();
+                    let (real, center) = (line.state(t).unwrap(), ctx.eph.state(bound.body, t).unwrap());
+                    let guess = center + two_body(bound.mu, bound.state, dt).unwrap();
                     let earth = ctx.eph.state(Body::EARTH, t).unwrap().pos;
                     dpos = dpos.max((guess.pos - real.pos).norm());
                     dvel = dvel.max((guess.vel - real.vel).norm());
@@ -1299,7 +1299,7 @@ mod tests {
                     k += 1;
                 }
                 eprintln!(
-                    "  up to {age:8.3} d: {:10.1} km, {:9.4} m/s, {:7.2} arcsec from the geocentre",
+                    "  up to {age:8.3} d: {:10.1} km, {:9.4} m/s, {:7.2} arcsec from the geocenter",
                     dpos / 1e3,
                     dvel,
                     ddir / ARCSEC
@@ -1418,7 +1418,7 @@ mod tests {
         // JUICE was 0.39 au away: 12 km across the line of sight would be 0.042 arcsec
         assert!(angle > 0.0 && angle <= 12e3 / old.norm() * 1.0001, "{} arcsec", angle / ARCSEC);
         eprintln!(
-            "12 km along x at {:.3} au: {:.4} arcsec from the geocentre",
+            "12 km along x at {:.3} au: {:.4} arcsec from the geocenter",
             old.norm() / 1.495_978_707e11,
             angle / ARCSEC
         );
@@ -1434,9 +1434,9 @@ mod tests {
     }
 
     /// Mars Express through both routes on the GR035 day, on real data. The ESA route is the ESOC
-    /// kernel on DE440s (with MAR097 for the centre of Mars); the Horizons route is a 1-minute
+    /// kernel on DE440s (with MAR097 for the center of Mars); the Horizons route is a 1-minute
     /// geocentric table (Horizons serves the same ESOC orbit, on DE441). Measured on 2026-11-22
-    /// at 301 epochs over 25 hours: positions within 1.9 cm, the direction from the geocentre
+    /// at 301 epochs over 25 hours: positions within 1.9 cm, the direction from the geocenter
     /// within 1.4e-8 arcsec, velocities within 4.2e-5 m/s (the 1-minute table against the
     /// kernel's own velocity records, cf. `horizons_table` in doppio-ephem). Bounds: 5 times that.
     #[test]
@@ -1467,7 +1467,7 @@ mod tests {
             dvel = dvel.max((a.vel - b.vel).norm());
         }
         eprintln!(
-            "MEX, ESA kernels vs Horizons table: max |dr| {:.2e} km, direction from the geocentre {:.2e} arcsec, \
+            "MEX, ESA kernels vs Horizons table: max |dr| {:.2e} km, direction from the geocenter {:.2e} arcsec, \
              |dv| {:.2e} m/s",
             dpos / 1e3,
             ddir / ARCSEC,
@@ -1479,7 +1479,7 @@ mod tests {
     /// Planning beyond the EOP files, on real data: JUICE (Horizons route) seen from Effelsberg.
     /// On 2027-03-01 the store's finals2000A still has predictions: IERS grade, and the same
     /// pointing with the UT1 = UTC stand-in shows what that mode costs. In 2030 nothing reaches:
-    /// the context is built all the same, labelled planning grade in the provenance, with the
+    /// the context is built all the same, labeled planning grade in the provenance, with the
     /// leap-second table extended. And a span after the end of the JUICE trajectory is refused
     /// with the span Horizons covers.
     #[test]
@@ -1547,10 +1547,10 @@ mod tests {
         assert!(late.contains("Horizons covers 2023-04-14") && late.contains(".. 2031-07-21"), "{late}");
     }
 
-    /// The real catalogues of the store: counts, a calibrator search around a known source, and
-    /// how many stations of the built-in catalogue get planning metadata.
+    /// The real catalogs of the store: counts, a calibrator search around a known source, and
+    /// how many stations of the built-in catalog get planning metadata.
     #[test]
-    fn real_catalogues() {
+    fn real_catalogs() {
         let Some(store) = real_store() else { return };
         let all = all_spacecraft(&store).unwrap();
         let curated = all.iter().filter(|sc| sc.curated).count();
@@ -1567,8 +1567,8 @@ mod tests {
         assert!(near[0].0.ivs == "OJ287" && near.len() > 1 && near.windows(2).all(|w| w[0].1 <= w[1].1));
     }
 
-    /// The real planner catalogue joined to the built-in station catalogue: how many antennas get
-    /// planning metadata and a catalogue SEFD. Skips (unlike the other real-data tests) when the
+    /// The real planner catalog joined to the built-in station catalog: how many antennas get
+    /// planning metadata and a catalog SEFD. Skips (unlike the other real-data tests) when the
     /// store lacks the file: it lives on raw.githubusercontent.com, which a TLS-inspecting proxy
     /// can put out of reach of the store's own HTTPS client.
     #[test]
@@ -1591,7 +1591,7 @@ mod tests {
         );
         let count = |f: &dyn Fn(&StationInfo) -> bool| joined.iter().filter(|(_, i)| f(i)).count();
         eprintln!(
-            "stations: {} in the planner catalogue, {} of the {} built-in ones joined; with a catalogue SEFD: {} \
+            "stations: {} in the planner catalog, {} of the {} built-in ones joined; with a catalog SEFD: {} \
              (at 8.4 GHz: {}, at 2.3 GHz: {}); with mount and axis limits: {}; with slew rates: {}; \
              with a dish diameter: {}",
             infos.len(),
@@ -1620,7 +1620,7 @@ mod tests {
         }
         let of = |name: &str| joined.iter().find(|(st, _)| st.name == name).map(|(_, i)| i.name.as_str());
         // Effelsberg is the 100-m dish it should be; the old 14-m Yebes dish and the 26-m Kashima
-        // one do not inherit their big neighbours; the three entries listed at a neighbour's
+        // one do not inherit their big neighbors; the three entries listed at a neighbor's
         // position go to the dish of their own size
         let ef = joined.iter().find(|(st, _)| st.name == "EFLSBERG").unwrap().1;
         assert_eq!((ef.code.as_str(), ef.diameter), ("Ef", Some(100.0)));

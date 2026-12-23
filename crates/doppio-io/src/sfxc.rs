@@ -65,8 +65,8 @@ pub struct Uvw {
     pub station: u8,
     /// Unavailable for files without a source table.
     pub source: Option<usize>,
-    /// Metres, per station.
-    pub metres: [f64; 3],
+    /// Meters, per station.
+    pub meters: [f64; 3],
 }
 
 #[derive(Clone, Debug)]
@@ -323,14 +323,14 @@ impl<R: Read> Reader<R> {
             } else {
                 return Err(bad("source number exceeds source table"));
             };
-            let mut metres = [0.; 3];
-            for x in &mut metres {
+            let mut meters = [0.; 3];
+            for x in &mut meters {
                 *x = f64::from_le_bytes(read(input)?);
                 if !x.is_finite() {
                     return Err(bad("non-finite station coordinate"));
                 }
             }
-            block.uvw.push(Uvw { station, source, metres });
+            block.uvw.push(Uvw { station, source, meters });
         }
         for _ in 0..nstats {
             let [station, frequency, sb, hand] = read(input)?;

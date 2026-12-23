@@ -73,7 +73,7 @@ fn peak(p: &[f64], count: usize) -> Peak {
 
 /// Search the full unaliased interval, returning the joint and individual
 /// peaks in input order. Each row is reference × conjugate(station), N+1 bins
-/// in ascending sky frequency, with common N and bandwidth. The band centres
+/// in ascending sky frequency, with common N and bandwidth. The band centers
 /// can differ. An arbitrary constant phase per spectrum drops out.
 pub fn search<'a>(rows: impl IntoIterator<Item = &'a [[f32; 2]]>) -> Result<(Peak, Vec<Peak>)> {
     let bad = |s| Error::parse("clock search", s);

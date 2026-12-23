@@ -14,7 +14,7 @@ import numpy as np
 import torch
 import jets, run_all
 
-# flux Jy, east mas, north mas, FWHM mas: a core and a jet running south, then south-east
+# flux Jy, east mas, north mas, FWHM mas: a core and a jet running south, then southeast
 TRUTH = [(2.5, 0.0, 0.0, 0.12), (0.6, -0.13, -0.87, 0.3), (0.3, -0.24, -1.96, 0.5), (0.15, -0.1, -3.3, 0.9),
          (0.1, 0.55, -5.1, 1.5), (0.05, 1.7, -7.9, 2.5), (0.03, 2.9, -11.3, 3.5)]
 
@@ -66,7 +66,7 @@ def main(nreal=5):
     tr = truth_restored(run_all.COMMON_BEAM)
     tp = truth_pixels()
     wb = wandb.init(project="jets", name="synthetic-uncertainty-test", mode="offline", dir=jets.HERE,
-                    config=dict(epoch=ep, lam=lam, members=run_all.MEMBERS, lam_spread_dex=run_all.LAM_SPREAD, realisations=nreal))
+                    config=dict(epoch=ep, lam=lam, members=run_all.MEMBERS, lam_spread_dex=run_all.LAM_SPREAD, realizations=nreal))
     reals = []
     for seed in range(nreal):                           # independent noise and ensemble draws
         rng = np.random.default_rng(100 + seed)
@@ -93,7 +93,7 @@ def main(nreal=5):
         for k, v in res["coverage"].items():
             flat.update({f"{k}/{kk}": vv for kk, vv in v.items()})
         wb.log(flat, step=seed)
-        print(f"realisation {seed}: chi2 {res['chi2']:.3f}, weight scale found {res['weight_scale_recovered']:.3f} (true 1.7), "
+        print(f"realization {seed}: chi2 {res['chi2']:.3f}, weight scale found {res['weight_scale_recovered']:.3f} (true 1.7), "
               f"flux {res['flux']:.3f} (true {res['truth_flux']:.2f}), NCC with truth {res['ncc_restored']:.6f}")
         if seed == 0:
             np.savez_compressed(os.path.join(jets.OUT, "synthetic.npz"), truth_restored=tr.astype(np.float32), truth_pixels=tp.astype(np.float32), **arrs)
@@ -110,7 +110,7 @@ def main(nreal=5):
     wb.summary.update({f"mean/{k}/{kk}": vv for k, v in mean.items() for kk, vv in v.items()})
     wb.finish()
     json.dump(dict(epoch=ep, members=run_all.MEMBERS, lam_spread_dex=run_all.LAM_SPREAD, expected=dict(within1=0.6827, within2=0.9545),
-                   mean=mean, realisations=reals), open(os.path.join(jets.OUT, "synthetic.json"), "w"), indent=1)
+                   mean=mean, realizations=reals), open(os.path.join(jets.OUT, "synthetic.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":

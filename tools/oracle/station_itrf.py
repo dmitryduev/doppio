@@ -36,7 +36,7 @@ for n in names:
             continue
         out.append(dict(station=n, date=f"{y:04d}-{m:02d}-{d:02d}", mjd=mjd, xyz=x.tolist(),
                         psd_mm=float(np.linalg.norm(psd_xyz(psd.get(e["cdp"], []), x, mjd)) * 1e3)))
-# every mapped station at the GR035 epoch: used to quantify the legacy catalogue epoch defect
+# every mapped station at the GR035 epoch: used to quantify the legacy catalog epoch defect
 all_2013 = {}
 for n, (e, _) in itrf.items():
     x = itrf_position(e, epoch, psd, mjd_ymd(2013, 12, 29))

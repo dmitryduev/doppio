@@ -179,7 +179,7 @@ def geometry():
     axes.ravel()[13].axis("off"), axes.ravel()[14].axis("off")
     h, l = axes[0, 2].get_legend_handles_labels()
     fig.legend(h + [plt.Line2D([], [], color="#b9b8b2", lw=0.8), plt.Line2D([], [], color=INK, marker="o", lw=0, ms=4)],
-               l + ["geocentre - Moon centre, whole month", "all Earth-Earth baselines (to scale)"], loc="upper left", bbox_to_anchor=(0.615, 0.30), fontsize=9,
+               l + ["geocenter - Moon center, whole month", "all Earth-Earth baselines (to scale)"], loc="upper left", bbox_to_anchor=(0.615, 0.30), fontsize=9,
                title="Lunar element sees the source and an\nEarth station is above 10 deg (true positions;\nline width only tells the elements apart)", title_fontsize=9)
     fig.text(0.815, 0.295, "One sidereal month from 2028-03-01,\na point every 15 min. The track is an\nellipse: semi-major axis = Earth-Moon distance,\nsemi-minor = distance x sin(angle between\n"
              "the source and the lunar orbit plane). It\ndoes not close: the distance changes.\n\n"
@@ -207,7 +207,7 @@ def physics():
     out = {}
     B = 384400.0
     out["corr_flux_mjy_per_1e12K"] = {f"{b:.0f} km": 1e12 / sim.tb_min(b, 1e-3) for b in (B, 171000.0, 5.5 * geom.D_EARTH, geom.D_EARTH)}
-    # what a given lunar dish detects at 8.4 GHz, 512 MHz, dual polarisation, 300 s, 7 sigma
+    # what a given lunar dish detects at 8.4 GHz, 512 MHz, dual polarization, 300 s, 7 sigma
     rows = []
     for label, dm, ts, eff in (("LOVEX 4.2 m, 89 K, 35%", 4.2, 89.3, 0.35), ("12 m, 40 K, 60%", 12, 40, 0.6), ("25 m, 40 K, 60%", 25, 40, 0.6)):
         ms = sim.lunar_sefd(dm, ts, eff)
@@ -234,7 +234,7 @@ def physics():
     u, v = geom.uv(b, ra, dec)
     out["rates"] = dict(max_delay_rate_us_per_s=float(np.abs(rate).max() / geom.C_KM * 1e6), max_fringe_rate_khz_8p4=float(np.abs(rate).max() / geom.C_KM * sim.FREQS[8.4] * 1e6),
                         max_uv_speed_km_s=float(np.hypot(np.gradient(u, 60.0), np.gradient(v, 60.0)).max()),
-                        delay_ns_per_metre=1e9 / (geom.C_KM * 1e3))
+                        delay_ns_per_meter=1e9 / (geom.C_KM * 1e3))
     out["sgr_a_scatter_mas_at_8p4"] = 1.380 * (geom.C_KM * 1e5 / (sim.FREQS[8.4] * 1e9)) ** 2
     out["truth"] = {f: dict(fwhm_uas=sim.components(8.4, f)[:, 3].tolist(), flux_jy=sim.components(8.4, f)[:, 0].tolist()) for f in (2e12, 2e13)}
     dump("physics.json", out)

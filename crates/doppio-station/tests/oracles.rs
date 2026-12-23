@@ -83,9 +83,9 @@ fn icrf3_vs_astropy() {
 }
 
 /// Galactic aberration 2015.0 -> 2027.0 against the classical (mu_alpha*, mu_delta) component
-/// formulas with astropy's Galactic-centre direction. The two differ by the second-order term of
+/// formulas with astropy's Galactic-center direction. The two differ by the second-order term of
 /// moving along a great circle versus linearly in (alpha, delta): (70 uas)^2 tan(dec) ~ 1e-19 rad
-/// away from the poles; the Galactic-centre constants agree to 1e-5 deg (1e-17 rad). What remains
+/// away from the poles; the Galactic-center constants agree to 1e-5 deg (1e-17 rad). What remains
 /// is f64 round-off of angles up to 2 pi: tolerance 5e-15 rad (1e-6 uas).
 #[test]
 fn galactic_aberration_vs_components() {
@@ -141,7 +141,7 @@ fn mount(s: &str) -> Mount {
 }
 
 /// Axis-offset and thermal-deformation delays of nine real antennas (all five mount types) from
-/// the embedded catalogue against the per-mount closed formulas evaluated in Python from the raw
+/// the embedded catalog against the per-mount closed formulas evaluated in Python from the raw
 /// antenna-info file. Tolerances: 1e-13 on the projection factor (two formulations of the same
 /// spherical triangle), 1e-21 s on the delays (1e-10 relative of a 20 ns / 30 ps term).
 #[test]

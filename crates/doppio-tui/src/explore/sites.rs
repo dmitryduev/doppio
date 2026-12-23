@@ -1,4 +1,4 @@
-//! The Sites tab: every station of the built-in catalogue as a list and on the globe, the card of the selected
+//! The Sites tab: every station of the built-in catalog as a list and on the globe, the card of the selected
 //! station, the sky above it at the clock time, and its baseline fan to the listed stations.
 
 use doppio::doppio_station::Mount;
@@ -64,8 +64,8 @@ fn dish_mark(site: &Site) -> (&'static str, Color) {
     }
 }
 
-/// The card of a station: what the built-in catalogue has, and the planning metadata when the store has the
-/// planner catalogue. A value neither knows is absent.
+/// The card of a station: what the built-in catalog has, and the planning metadata when the store has the
+/// planner catalog. A value neither knows is absent.
 fn card(e: &Explore, site: &Site, buf: &mut Buffer, area: Rect) {
     let inner = panel(buf, area, format!(" {} ", site.name));
     let (info, w) = (site.info.as_ref(), inner.width);
@@ -112,7 +112,7 @@ fn card(e: &Explore, site: &Site, buf: &mut Buffer, area: Rect) {
     }
     if let Some(d) = site.diameter {
         let from =
-            if info.is_some_and(|i| i.diameter.is_some()) { "planner catalogue" } else { "IVS antenna information" };
+            if info.is_some_and(|i| i.diameter.is_some()) { "planner catalog" } else { "IVS antenna information" };
         lines.extend(kv("diameter", &format!("{d} m ({from})"), w));
     }
     if let Some(i) = info {
@@ -121,10 +121,10 @@ fn card(e: &Explore, site: &Site, buf: &mut Buffer, area: Rect) {
             lines.extend(prose("decommissioned", w, theme::fg(theme::HOT)));
         }
     }
-    // catalogue values band by band; an estimate from the dish is the same number whatever the band
+    // catalog values band by band; an estimate from the dish is the same number whatever the band
     for (band, sefd) in BANDS.iter().zip(site.sefd) {
         if let Some(sefd) = sefd.filter(|s| !s.estimated) {
-            lines.extend(kv(&format!("SEFD {band}"), &format!("{:.0} Jy (catalogue)", sefd.jy), w));
+            lines.extend(kv(&format!("SEFD {band}"), &format!("{:.0} Jy (catalog)", sefd.jy), w));
         }
     }
     if let Some(sefd) = site.sefd.iter().flatten().find(|s| s.estimated) {
@@ -164,15 +164,15 @@ fn sees(e: &Explore, i: usize) -> bool {
     e.sites.get(i).is_some_and(|s| el > s.limit())
 }
 
-/// The Earth with the stations on it; `fan`: centred on the selected station, with great-circle arcs to the listed
+/// The Earth with the stations on it; `fan`: centered on the selected station, with great-circle arcs to the listed
 /// stations, bright to those that see the selected spacecraft together with it right now.
 fn globe(app: &App, e: &Explore, site: &Site, listed: &[usize], fan: bool, buf: &mut Buffer, area: Rect) {
     let zoom = [1.0, 2.0, 4.0][e.zoom().min(2)];
-    let (lon0, lat0) = if e.follow || fan { (site.lon, site.lat) } else { e.centre };
+    let (lon0, lat0) = if e.follow || fan { (site.lon, site.lat) } else { e.center };
     let craft = e.library.get(e.craft).map_or(String::new(), |sc| sc.slug.to_uppercase());
     let title = match fan {
         true => format!(" baselines of {} · ×{zoom} ", site.name),
-        false => format!(" stations · {} ×{zoom} ", if e.follow { "centred on the selection" } else { "free view" }),
+        false => format!(" stations · {} ×{zoom} ", if e.follow { "centered on the selection" } else { "free view" }),
     };
     let inner = panel(buf, area, title);
     stars(buf, inner, app.anim);
@@ -245,7 +245,7 @@ fn baselines(e: &Explore, site: &Site, listed: &[usize], buf: &mut Buffer, area:
     if area.width == 0 {
         return;
     }
-    let x_band = library::band_centre("x").unwrap_or(8425e6);
+    let x_band = library::band_center("x").unwrap_or(8425e6);
     let inner = panel(buf, area, format!(" baselines · λ/B at {:.0} MHz ", x_band / 1e6));
     let craft = e.library.get(e.craft).map_or(String::new(), |sc| sc.slug.to_uppercase());
     let here = sees(e, e.site);

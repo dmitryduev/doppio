@@ -1,6 +1,6 @@
 //! The espresso theme: deep-roast background, crema / caramel / foam accents, a cool cyan-blue for signal and light
 //! rays, one hot accent for warnings. Everything is truecolor; [`downgrade`] maps a finished frame to the xterm
-//! 256-colour palette for terminals without 24-bit colour.
+//! 256-color palette for terminals without 24-bit color.
 
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier, Style};
@@ -43,7 +43,7 @@ fn rgb(c: Color) -> (f64, f64, f64) {
     }
 }
 
-/// Linear blend of two RGB colours, `t` in [0, 1].
+/// Linear blend of two RGB colors, `t` in [0, 1].
 pub fn lerp(a: Color, b: Color, t: f64) -> Color {
     let (t, a, b) = (t.clamp(0.0, 1.0), rgb(a), rgb(b));
     let m = |x: f64, y: f64| (x + (y - x) * t).round() as u8;
@@ -73,12 +73,12 @@ pub fn beam(v: f64) -> Color {
     lerp(BG, Color::Rgb(c.r, c.g, c.b), v / 0.25)
 }
 
-/// Fringe colour for `v` in [-1, 1]: troughs sink into the background, crests are signal blue.
+/// Fringe color for `v` in [-1, 1]: troughs sink into the background, crests are signal blue.
 pub fn fringe(v: f64) -> Color {
     ramp(&[BG, SIGNAL_DIM, SIGNAL, FOAM], ((v + 1.0) / 2.0).powf(1.6) * 0.9)
 }
 
-/// Nearest xterm-256 index of an RGB colour: the best of the eight cube colours around it and the grey ramp, by a
+/// Nearest xterm-256 index of an RGB color: the best of the eight cube colors around it and the gray ramp, by a
 /// distance that also counts the differences between the channels, so that browns stay brown, not olive.
 fn xterm(r: u8, g: u8, b: u8) -> u8 {
     const LEVELS: [i32; 6] = [0, 95, 135, 175, 215, 255];
@@ -89,13 +89,13 @@ fn xterm(r: u8, g: u8, b: u8) -> u8 {
         let (dr, dg, db) = (i32::from(c.0) - r, i32::from(c.1) - g, i32::from(c.2) - b);
         dr * dr + dg * dg + db * db + (dr - dg).pow(2) + (dg - db).pow(2)
     };
-    let grey = 232 + (((r + g + b) / 3 - 8).clamp(0, 230) / 10) as u8;
+    let gray = 232 + (((r + g + b) / 3 - 8).clamp(0, 230) / 10) as u8;
     let (ri, gi, bi) = (below(r), below(g), below(b));
     let cube = (0..8).map(|k| (16 + 36 * (ri + (k & 1)) + 6 * (gi + (k >> 1 & 1)) + bi + (k >> 2)) as u8);
-    cube.chain([grey]).min_by_key(distance).unwrap_or(grey)
+    cube.chain([gray]).min_by_key(distance).unwrap_or(gray)
 }
 
-/// RGB of an xterm-256 colour of the cube or the grey ramp (what [`downgrade`] produces).
+/// RGB of an xterm-256 color of the cube or the gray ramp (what [`downgrade`] produces).
 pub fn xterm_rgb(i: u8) -> (u8, u8, u8) {
     const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
     match i {
@@ -109,7 +109,7 @@ pub fn xterm_rgb(i: u8) -> (u8, u8, u8) {
     }
 }
 
-/// Fallback palette: rewrite every RGB colour of a finished frame as an indexed xterm-256 colour.
+/// Fallback palette: rewrite every RGB color of a finished frame as an indexed xterm-256 color.
 pub fn downgrade(buf: &mut Buffer) {
     let conv = |c: Color| match c {
         Color::Rgb(r, g, b) => Color::Indexed(xterm(r, g, b)),

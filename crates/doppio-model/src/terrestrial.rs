@@ -1,7 +1,7 @@
 //! A ground station lifted to the BCRS: the relativistic GCRS <-> BCRS event transformation.
 //!
 //! A station event is (clock reading TT, GCRS position `r(TT)`), TT-compatible. With the Earth's
-//! BCRS state `X_E, V_E, A_E` and the external potential `U_E` at the geocentre (all at the
+//! BCRS state `X_E, V_E, A_E` and the external potential `U_E` at the geocenter (all at the
 //! event's TDB `t`), the TDB-compatible BCRS event is
 //!
 //! ```text
@@ -24,7 +24,7 @@ use crate::clock::Clock;
 /// The Earth at a BCRS epoch: everything the GCRS <-> BCRS transformation needs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geocenter {
-    /// BCRS position of the geocentre [m].
+    /// BCRS position of the geocenter [m].
     pub pos: Vec3,
     /// BCRS velocity [m/s].
     pub vel: Vec3,
@@ -39,7 +39,7 @@ pub struct Geocenter {
 }
 
 impl Geocenter {
-    /// `dTT/dTDB - 1` of a clock at the geocentre: `(L_C - (V_E^2/2 + U_E)/c^2) / (1 - L_C)`.
+    /// `dTT/dTDB - 1` of a clock at the geocenter: `(L_C - (V_E^2/2 + U_E)/c^2) / (1 - L_C)`.
     /// Equals `-d(TDB-TT)/dTDB` of a time ephemeris consistent with the planetary ephemeris.
     pub fn tt_rate_m1(&self) -> f64 {
         (L_C - (0.5 * self.vel.norm2() + self.pot) / (C * C)) / (1.0 - L_C)
@@ -65,7 +65,7 @@ pub fn geocenter(eph: &dyn Ephemeris, opts: &ModelOptions, tdb: Epoch<Tdb>) -> R
 /// The small, geocentric part of a station's BCRS event.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Lift {
-    /// BCRS position minus the geocentre [m].
+    /// BCRS position minus the geocenter [m].
     pub offset: Vec3,
     /// BCRS velocity minus the Earth's [m/s].
     pub vel_offset: Vec3,
@@ -99,7 +99,7 @@ pub(crate) fn lift(g: &Geocenter, s: &State) -> Lift {
 /// formed without the 3e-5 m granularity of f64 barycentric coordinates.
 #[derive(Clone, Copy, Debug)]
 pub struct StationEvent {
-    /// Reading of a TT-realising clock at the station.
+    /// Reading of a TT-realizing clock at the station.
     pub tt: Epoch<Tt>,
     /// TDB of the event (rounded to the 1.5e-11 s resolution of an `Epoch`).
     pub tdb: Epoch<Tdb>,
@@ -109,14 +109,14 @@ pub struct StationEvent {
     pub earth: Geocenter,
     /// GCRS state of the station at `tt` (TT-compatible).
     pub gcrs: State,
-    /// BCRS position minus the geocentre's [m] (TDB-compatible).
+    /// BCRS position minus the geocenter's [m] (TDB-compatible).
     pub offset: Vec3,
     /// BCRS velocity minus the Earth's [m/s].
     pub vel_offset: Vec3,
     /// Simultaneity term `(V_E . r / c^2)(1 + 2U_E/c^2)` [s]: geocentric TT simultaneous in the BCRS
     /// minus `tt`.
     pub simult: f64,
-    /// `dTT/dTDB - 1` of a TT-realising clock at the station.
+    /// `dTT/dTDB - 1` of a TT-realizing clock at the station.
     pub tt_rate_m1: f64,
 }
 
@@ -125,9 +125,9 @@ impl StationEvent {
     pub fn state(&self) -> State {
         State { pos: self.earth.pos + self.offset, vel: self.earth.vel + self.vel_offset }
     }
-    /// True for the fictitious station at the geocentre (the usual correlator phase centre).
-    pub fn is_geocentre(&self) -> bool {
-        self.gcrs.pos.norm() < crate::shapiro::CENTRE
+    /// True for the fictitious station at the geocenter (the usual correlator phase center).
+    pub fn is_geocenter(&self) -> bool {
+        self.gcrs.pos.norm() < crate::shapiro::CENTER
     }
 }
 
@@ -142,7 +142,7 @@ pub struct Terrestrial<'a> {
 }
 
 impl<'a> Terrestrial<'a> {
-    /// A station whose clock realises TT.
+    /// A station whose clock realizes TT.
     pub fn new(site: &'a dyn GroundSite, eph: &'a dyn Ephemeris, opts: &'a ModelOptions) -> Self {
         Terrestrial { site, eph, opts, clock: Clock::default() }
     }
@@ -198,18 +198,18 @@ impl Worldline for Terrestrial<'_> {
     }
 }
 
-/// The fictitious station at the geocentre (zero GCRS state): the default phase centre of SFXC
+/// The fictitious station at the geocenter (zero GCRS state): the default phase center of SFXC
 /// delay models.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Geocentre;
+pub struct GeocenterSite;
 
-impl GroundSite for Geocentre {
+impl GroundSite for GeocenterSite {
     fn gcrs_state(&self, _tt: Epoch<Tt>) -> Result<State> {
         Ok(State::default())
     }
 }
 
-/// A body of the ephemeris (planet centre, spacecraft with an SPK segment) as a `Worldline`.
+/// A body of the ephemeris (planet center, spacecraft with an SPK segment) as a `Worldline`.
 #[derive(Clone, Copy)]
 pub struct EphemerisBody<'a> {
     pub eph: &'a dyn Ephemeris,

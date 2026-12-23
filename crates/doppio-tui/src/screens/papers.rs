@@ -80,7 +80,7 @@ struct Arrow {
 }
 
 /// Offsets on the sky, east to the left, `half` mas to the edge: points, a 1-sigma ellipse, vectors head to tail.
-/// A vector that leaves the frame is drawn to the edge and labelled there.
+/// A vector that leaves the frame is drawn to the edge and labeled there.
 fn sky(
     buf: &mut Buffer,
     area: Rect,
@@ -104,10 +104,10 @@ fn sky(
         let (px, py) = at(*v);
         c.dot(px, py, *color, 2);
     }
-    if let Some((centre, sd)) = ellipse {
+    if let Some((center, sd)) = ellipse {
         for k in 0..180 {
             let a = f64::from(k) / 180.0 * std::f64::consts::TAU;
-            let (px, py) = at([centre[0] + sd[0] * a.cos(), centre[1] + sd[1] * a.sin()]);
+            let (px, py) = at([center[0] + sd[0] * a.cos(), center[1] + sd[1] * a.sin()]);
             c.dot(px, py, theme::HOT, 4);
         }
     }
@@ -310,7 +310,7 @@ fn gr035(buf: &mut Buffer, area: Rect) {
         Line::raw(""),
         heading("doppio vs DE440 + ICRF3"),
         row("● DE405 instead of DE440", GR035_DE405, theme::CARAMEL, "inferred, not recorded"),
-        row("● calibrator J1232-0224", GR035_CALIBRATOR, theme::CREMA, "pypride's catalogue − ICRF3"),
+        row("● calibrator J1232-0224", GR035_CALIBRATOR, theme::CREMA, "pypride's catalog − ICRF3"),
         row("  everything else", GR035_REST, theme::TEXT, "stations, EOP, tides, media"),
         row("◆ predicted", GR035_PREDICTED, theme::FOAM, "the three rows together"),
         Line::raw(""),
@@ -364,7 +364,7 @@ fn gr035(buf: &mut Buffer, area: Rect) {
     let late = GR035_WINDOWS[GR035_WINDOWS.len() - 1];
     let caveats = format!(
         "The {} mas of Fig. 14 are reproduced to {} by two a priori inputs, not by a delay-model bug: the DE405 \
-         ephemeris and the catalogue position of the phase calibrator. That holds IF the ionosphere did no harm in \
+         ephemeris and the catalog position of the phase calibrator. That holds IF the ionosphere did no harm in \
          the original correlation: applied at the group sign, pypride's default, {} are left; with DE421 instead \
          of DE405, {}. That DE405 was used is inferred from the code's defaults, not recorded. The double-counted \
          Shapiro delay of delay_nf_moyer would smear the image by several mas (baseline rms {:.0} ps, still {:.0} ps \
@@ -392,7 +392,7 @@ fn gr035(buf: &mut Buffer, area: Rect) {
 fn em081c(buf: &mut Buffer, area: Rect) {
     let inner = panel(buf, area, format!(" {EM081C_TITLE} "));
     let (sky_area, legend, time, text) = layout(inner, 16, 11);
-    // centimetres of zenith delay that give the published offset, by least squares along the troposphere vector
+    // centimeters of zenith delay that give the published offset, by least squares along the troposphere vector
     let t = EM081C_TROPO_CM;
     let cm = (EM081C_PUBLISHED[0] * t[0] + EM081C_PUBLISHED[1] * t[1]) / (t[0] * t[0] + t[1] * t[1]);
     let scaled = [t[0] * cm, t[1] * cm];
@@ -447,7 +447,7 @@ fn em081c(buf: &mut Buffer, area: Rect) {
         ),
         Line::raw(""),
         heading("the paper's explanation"),
-        row("● troposphere, 1 cm short", t, theme::SIGNAL, "under-modelled at every station"),
+        row("● troposphere, 1 cm short", t, theme::SIGNAL, "under-modeled at every station"),
         row(&format!("╌ the same × {cm:.1} cm"), scaled, theme::SIGNAL, "what the published offset needs"),
     ];
     table(buf, legend, lines);
@@ -475,7 +475,7 @@ fn em081c(buf: &mut Buffer, area: Rect) {
     let caveats = format!(
         "No a priori or model error reproduces the published {} mas. The mixed ephemeris (spacecraft on DE405, \
          Earth on DE421) gives {}: {:.0} % of the size, the wrong sign; every ephemeris variant points south, so \
-         correcting for it makes the unexplained offset larger. A zenith troposphere under-modelled by 1 cm at \
+         correcting for it makes the unexplained offset larger. A zenith troposphere under-modeled by 1 cm at \
          every station gives {} mas per cm, north and almost nothing in RA: the paper's own explanation, a \
          differential troposphere error, is supported in sign and size, not proven. The 2011 phases and ray-traced \
          delays are not available.",

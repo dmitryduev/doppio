@@ -9,7 +9,7 @@ use doppio_model::*;
 
 const X_BAND: f64 = 8.42e9;
 
-/// Largest |legacy - correct| near-field delay over a day, geocentre -> station, and the epoch
+/// Largest |legacy - correct| near-field delay over a day, geocenter -> station, and the epoch
 /// values for printing.
 fn nf_effect(
     switch: impl Fn(&mut ModelOptions),
@@ -26,7 +26,7 @@ fn nf_effect(
     for i in 0..48 {
         let tt = epoch_tt() + 1800.0 * i as f64;
         let d = |o: &ModelOptions| {
-            near_field_delay(&tgt, &Terrestrial::new(&Geocentre, eph, o), &Terrestrial::new(&st, eph, o), tt)
+            near_field_delay(&tgt, &Terrestrial::new(&GeocenterSite, eph, o), &Terrestrial::new(&st, eph, o), tt)
                 .unwrap()
                 .total
         };
@@ -50,7 +50,7 @@ fn double_shapiro() {
         for lat in [-60.0, -30.0, 0.0, 30.0, 60.0] {
             let (lo, hi, rms) = nf_effect(|o| o.legacy_double_shapiro = true, &eph, sc, lat);
             println!(
-                "legacy_double_shapiro, {name} geocentre-station (lat {lat:+}): {:+.1} .. {:+.1} ps over a day (rms {:.1} ps)",
+                "legacy_double_shapiro, {name} geocenter-station (lat {lat:+}): {:+.1} .. {:+.1} ps over a day (rms {:.1} ps)",
                 lo / PS,
                 hi / PS,
                 rms / PS
@@ -65,7 +65,7 @@ fn double_shapiro() {
         let tgt = EphemerisBody { eph: &eph, body: sc };
         let nf = near_field_delay(
             &tgt,
-            &Terrestrial::new(&Geocentre, &eph, &bad),
+            &Terrestrial::new(&GeocenterSite, &eph, &bad),
             &Terrestrial::new(&st, &eph, &bad),
             epoch_tt() + 5e4,
         )
@@ -82,12 +82,12 @@ fn double_shapiro() {
 }
 
 /// legacy_no_simultaneity: station 2 taken at the GCRS epoch of station 1. Effect
-/// -(V_E.b)(K.w2)/c^3, at most 3.3 ps for a geocentre-station baseline.
+/// -(V_E.b)(K.w2)/c^3, at most 3.3 ps for a geocenter-station baseline.
 #[test]
 fn no_simultaneity() {
     for (name, eph, sc) in [("MEX", mex_system(), Body::MEX), ("VEX", vex_system(), Body::VEX)] {
         let (lo, hi, _) = nf_effect(|o| o.legacy_no_simultaneity = true, &eph, sc, 52.0);
-        println!("legacy_no_simultaneity, {name} geocentre-station: {:+.3} .. {:+.3} ps over a day", lo / PS, hi / PS);
+        println!("legacy_no_simultaneity, {name} geocenter-station: {:+.3} .. {:+.3} ps over a day", lo / PS, hi / PS);
         assert!(lo.abs().max(hi.abs()) < 3.4 * PS && hi - lo > 0.5 * PS);
         // closed form at one epoch
         let (good, st) = (options(&eph), site(52.0, 60.0));
@@ -96,7 +96,7 @@ fn no_simultaneity() {
         let tt = epoch_tt() + 3.0e4;
         let tgt = EphemerisBody { eph: &eph, body: sc };
         let d = |o: &ModelOptions| {
-            near_field_delay(&tgt, &Terrestrial::new(&Geocentre, &eph, o), &Terrestrial::new(&st, &eph, o), tt)
+            near_field_delay(&tgt, &Terrestrial::new(&GeocenterSite, &eph, o), &Terrestrial::new(&st, &eph, o), tt)
                 .unwrap()
                 .total
         };
@@ -128,12 +128,12 @@ fn earth_shapiro() {
     let zenith = sa.gcrs_state_unwrap(tt).unit();
     let east = Vec3::new(0.0, 0.0, 1.0).cross(zenith).unit();
     let k = (zenith * (60.0f64).to_radians().sin() + east * (60.0f64).to_radians().cos()).unit();
-    let (g, l) = (term(&good, &Geocentre, &sa, k), term(&bad, &Geocentre, &sa, k));
+    let (g, l) = (term(&good, &GeocenterSite, &sa, k), term(&bad, &GeocenterSite, &sa, k));
     let earth = |d: &FarFieldDelay| d.gravitational.iter().find(|x| x.0 == Body::EARTH).unwrap().1;
     // correct: (1+gamma) GM_E/c^3 ln[R_EARTH / (r (1 + sin el))]; legacy: dropped
     let expect = 2.0 * 3.986_004_356e14 / (C * C * C) * (6.378_136_6e6 / (6.371e6 * (1.0 + 0.75f64.sqrt()))).ln();
     println!(
-        "legacy_earth_shapiro, far field geocentre-station at 60 deg elevation: correct {:+.2} ps, legacy {:+.2} ps",
+        "legacy_earth_shapiro, far field geocenter-station at 60 deg elevation: correct {:+.2} ps, legacy {:+.2} ps",
         earth(&g) / PS,
         earth(&l) / PS
     );
@@ -142,27 +142,27 @@ fn earth_shapiro() {
     // closure: with the correct convention (gc->b) - (gc->a) = (a->b) for the Earth term; pypride's
     // geocentric delays miss the station terms, its station-station delay does not
     let (ga, gb, ab) = (
-        earth(&term(&good, &Geocentre, &sa, k)),
-        earth(&term(&good, &Geocentre, &sb, k)),
+        earth(&term(&good, &GeocenterSite, &sa, k)),
+        earth(&term(&good, &GeocenterSite, &sb, k)),
         earth(&term(&good, &sa, &sb, k)),
     );
     assert!((gb - ga - ab).abs() < 1e-18);
     assert_eq!(earth(&term(&bad, &sa, &sb, k)), ab);
-    // near field (light-time model): the geocentre leg gets no Earth term in pypride, the
-    // station leg an unregularised one: +2GM_E/c^3 ln(2 rho / R_EARTH) = +327 ps, nearly constant
+    // near field (light-time model): the geocenter leg gets no Earth term in pypride, the
+    // station leg an unregularized one: +2GM_E/c^3 ln(2 rho / R_EARTH) = +327 ps, nearly constant
     let tgt = EphemerisBody { eph: &eph, body: Body::MEX };
     let d = |o: &ModelOptions| {
-        near_field_delay(&tgt, &Terrestrial::new(&Geocentre, &eph, o), &Terrestrial::new(&sa, &eph, o), tt).unwrap()
+        near_field_delay(&tgt, &Terrestrial::new(&GeocenterSite, &eph, o), &Terrestrial::new(&sa, &eph, o), tt).unwrap()
     };
     let (g, l) = (d(&good), d(&bad));
     let offset = l.total - g.total;
     let expect = 2.0 * 3.986_004_356e14 / (C * C * C) * (2.0 * g.leg1.geometric * C / 6.378_136_6e6).ln();
-    println!("legacy_earth_shapiro, near field geocentre-station: legacy - correct = {:+.2} ps", offset / PS);
+    println!("legacy_earth_shapiro, near field geocenter-station: legacy - correct = {:+.2} ps", offset / PS);
     // 0.05 ps: station 2 moves while the extra 328 ps elapse (1e-4 of the term)
     assert!((offset - expect).abs() < 0.05 * PS && (offset / PS - 327.0).abs() < 3.0);
     // Sekido-Fukushima in pypride: no Earth term at all
     let sf = |o: &ModelOptions| {
-        sekido_fukushima_delay(&tgt, &Terrestrial::new(&Geocentre, &eph, o), &Terrestrial::new(&sa, &eph, o), tt)
+        sekido_fukushima_delay(&tgt, &Terrestrial::new(&GeocenterSite, &eph, o), &Terrestrial::new(&sa, &eph, o), tt)
             .unwrap()
     };
     let e = g.shapiro.iter().find(|x| x.0 == Body::EARTH).unwrap().1;

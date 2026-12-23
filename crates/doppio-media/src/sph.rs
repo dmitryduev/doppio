@@ -1,7 +1,7 @@
-//! Unnormalised surface spherical harmonics of the VMF3 `b`, `c` coefficients.
+//! Unnormalized surface spherical harmonics of the VMF3 `b`, `c` coefficients.
 
 /// `v[n][m] = P_nm(sin lat) cos(m lon)`, `w[n][m] = P_nm(sin lat) sin(m lon)` for `n, m < N`, with
-/// unnormalised associated Legendre functions (no Condon-Shortley phase).
+/// unnormalized associated Legendre functions (no Condon-Shortley phase).
 ///
 /// The recurrences are those of the VMF3 reference routine (TU Wien `vmf3.f90`, ported with the mapping
 /// functions of `mapping.rs`; origin and terms: `REFERENCES.md` at the root of the repository).
