@@ -1358,6 +1358,12 @@ files and hashes carry them: the key `catalogue` of a recorded configuration (`c
 provenance), so that the hash of a configuration is the one earlier products have; the legacy id
 `planet-centre-barycentre`, which `planet-center-barycenter` also names; and the value `geocentre`
 of `doppio.reference` in a table.
+What a program reads from doppio's output did change in two keys, which have no second name:
+`in_catalogue` of `doppio info --json` is now `in_catalog`, and `setup.polarisation` of
+`doppio plan --json` and of Python's `plan()` is now `setup.polarization`. Descriptive text in the
+output is respelled too (the roles and notes in `doppio.provenance`, `mass_kind` and the other
+texts of Python's `doppio.spacecraft()`, the museum's titles), so compare such text by meaning
+and not letter by letter.
 
 Troposphere with gradients. `[media] troposphere = "vmf3"`, the default, reads TU Wien's site-wise
 VMF3 product, which has no horizontal gradients. `"v3gr"` reads the site-wise V3GR product: the

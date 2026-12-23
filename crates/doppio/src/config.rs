@@ -601,7 +601,8 @@ impl Config {
         let file: toml::Table = toml::from_str(text).map_err(bad)?;
         let config: Config = toml::from_str(text).map_err(bad)?;
         config.apply_legacy(|section, key| {
-            file.get(section).is_some_and(|s| spellings(key).iter().any(|k| s.get(k).is_some()))
+            let table = file.get(section)?;
+            spellings(key).into_iter().find(|k| table.get(k).is_some()).map(str::to_string)
         })
     }
 
@@ -611,18 +612,23 @@ impl Config {
         let given: serde_json::Value = serde_json::from_str(text).map_err(bad)?;
         let config: Config = serde_json::from_str(text).map_err(bad)?;
         config.apply_legacy(|section, key| {
-            given.get(section).is_some_and(|s| spellings(key).iter().any(|k| s.get(k).is_some()))
+            let table = given.get(section)?;
+            spellings(key).into_iter().find(|k| table.get(k).is_some()).map(str::to_string)
         })
     }
 
     /// Apply `legacy.enable` to a freshly parsed configuration and validate. `explicit(section,
-    /// key)` says which keys the source set itself.
-    fn apply_legacy(mut self, explicit: impl Fn(&str, &str) -> bool) -> Result<Config> {
+    /// key)` gives the spelling under which the source set a key itself, and `None` when it did
+    /// not; an error then names the key as its author wrote it.
+    fn apply_legacy(mut self, explicit: impl Fn(&str, &str) -> Option<String>) -> Result<Config> {
         let asked = self.clone();
         for id in self.legacy.enable.clone() {
             self.enable_legacy(&id)?;
         }
-        if let Some((section, key, value)) = differing(&asked, &self).into_iter().find(|(s, k, _)| explicit(s, k)) {
+        let clash = differing(&asked, &self)
+            .into_iter()
+            .find_map(|(s, k, v)| explicit(&s, &k).map(|written| (s, k, v, written)));
+        if let Some((section, key, value, written)) = clash {
             // the id behind it: the last one in the list that touches this key
             let touches = |id: &&String| {
                 let mut c = Config::default();
@@ -635,7 +641,7 @@ impl Config {
             return Err(Error::parse(
                 "configuration",
                 format!(
-                    "[{section}] {key} is set, but the legacy id {id:?} in [legacy] enable sets it to {value}: \
+                    "[{section}] {written} is set, but the legacy id {id:?} in [legacy] enable sets it to {value}: \
                      drop the key or the id"
                 ),
             ));
@@ -858,6 +864,8 @@ mod tests {
             let text = format!("[stations]\n{key} = \"builtin\"\n[legacy]\nenable = [\"site-epoch-2000\"]");
             let Err(Error::Parse { detail, .. }) = Config::from_toml(&text) else { panic!("{key} beside the id") };
             assert!(detail.contains("site-epoch-2000"), "{detail}");
+            // and the message names it as the file wrote it
+            assert!(detail.starts_with(&format!("[stations] {key} is set")), "{detail}");
         }
         assert_eq!(
             Config::default().sha256(),
