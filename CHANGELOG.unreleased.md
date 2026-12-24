@@ -76,15 +76,15 @@
   not a solution. The output has a `coherence` figure per station (all together over the sum of
   the parts, warned below 0.90). Per band stays the default and names `--combine` where it
   fails. On a simulated run of three 12 m stations the weak station goes from 0 of 44 solutions
-  to 11 of 11 scans and the phase errors fall by 2.9 (`cargo run -p doppio --example weak`).
+  to 11 of 11 scans and the phase errors fall by 2.9 (`cargo run -p doppio --example weak`). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
 - `doppio phaseref` gives a third error for each position, `calibration`: the noise of the
   station solutions (and of the alignment) carried through the interpolation to the fitted
   offset (`PhaseRef.calibration_error()` in Python, `errors_with_calibration_mas` in `--json`).
   The verdict on the check source counts it. With a strong calibrator it is a tenth of the
-  Fisher error; with a weak one the errors were a half to a third of the scatter without it.
+  Fisher error; with a weak one the errors were a half to a third of the scatter without it. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
 - `doppio_io::idi::write_products` writes several polarization products into one FITS-IDI file;
   `doppio::phaseref::synthetic_hands` simulates RR and LL with feed rotation and per-band
-  electronics; `doppio_image::synth::Nodding::schedule` takes an explicit order of scans.
+  electronics; `doppio_image::synth::Nodding::schedule` takes an explicit order of scans. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
 
 ## Changed
 
