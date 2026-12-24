@@ -58,4 +58,3 @@ Keep `fringe` SNR comparable with previous broadband fits. For a known
 line use the coherent complex amplitude at the selected frequency divided
 by the rms per quadrature in line-free channels, with the same integration
 and rate correction. Searching many channels changes its false alarm rate.
-

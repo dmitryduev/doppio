@@ -23,4 +23,3 @@ class Diagnostics(unittest.TestCase):
             result, = compare([tone, dict(base, delay_ns=delay)], 30)
             self.assertEqual(result["difference_deg"], expected)
         self.assertFalse(list(compare([tone, dict(base, seconds=60)], 30)))
-
