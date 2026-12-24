@@ -813,4 +813,62 @@ mod tests {
         assert!(fit_scan(&spec(nt, 1.0), &FitOptions { bandwidth: 0.0, ..opt.clone() }).is_err());
         assert!(fit_scan(&spec(nt, 1.0), &FitOptions { n_av: 0, ..opt }).is_err());
     }
+
+    #[test]
+    fn a_line_has_no_distinct_delay_peak() {
+        // Four products of a single fully polarized emitter. All four noiseless
+        // amplitudes are the same. Draw independent unit noise per quadrature.
+        let (nf, nt, bin) = (256, 128, 107);
+        let mut seed = 3_u64;
+        let mut uniform = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            ((seed >> 32) as f64 + 0.5) / 4294967296.0
+        };
+        let mut lag = vec![];
+        let mut line = vec![];
+        for angle in [0.0_f64, 1.2, -0.7, 0.5] {
+            let data: Vec<_> = (0..nf * nt)
+                .map(|i| {
+                    let z = Complex64::from_polar((-2. * uniform().ln()).sqrt(), std::f64::consts::TAU * uniform())
+                        + Complex64::from_polar(if i % nf == bin { 100. } else { 0. }, angle);
+                    [z.re as f32, z.im as f32]
+                })
+                .collect();
+            for row in data.chunks_exact(nf) {
+                let power = |z: &[f32; 2]| (z[0] as f64).powi(2) + (z[1] as f64).powi(2);
+                let noise = row.iter().enumerate().filter(|(i, _)| *i != bin).map(|(_, z)| power(z)).sum::<f64>()
+                    / (2 * (nf - 1)) as f64;
+                line.push((power(&row[bin]) / noise).sqrt());
+            }
+            let spec = Spectra {
+                time_mjd: (0..nt).map(|i| 60000.0 + 10.0 * i as f64 / 86400.).collect(),
+                weight: vec![1.; nt],
+                nf,
+                data,
+            };
+            // No true maximum. Some intervals put the largest lag right on
+            // the boundary, where the fitter correctly declines the pair.
+            for i in (0..nt).step_by(2) {
+                match fit_scan(&spec.select(&[i, i + 1]), &FitOptions { n_av: 1, ..Default::default() }) {
+                    Ok(fit) => lag.extend(fit.snr),
+                    Err(e) if e.to_string().contains("edge of the lag window") => (),
+                    Err(e) => panic!("{e}"),
+                }
+            }
+        }
+        assert!(lag.len() > 480);
+        lag.sort_by(f64::total_cmp);
+        line.sort_by(f64::total_cmp);
+        println!(
+            "512 independent spectra, {} lag SNR min/median/max {:.2}/{:.2}/{:.2}, channel {:.2}/{:.2}/{:.2}",
+            lag.len(),
+            lag[0],
+            lag[lag.len() / 2],
+            lag[lag.len() - 1],
+            line[0],
+            line[256],
+            line[511]
+        );
+        assert!(lag[lag.len() / 2] < 10. && line[0] > 75. && line[511] < 130.);
+    }
 }

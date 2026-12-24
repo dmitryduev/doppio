@@ -188,6 +188,21 @@ pub struct StationFeeds {
     pub turned: bool,
 }
 
+/// A measured X-Y phase before leveling a tone or fitting a track.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measurement {
+    pub station: usize,
+    pub band: usize,
+    /// Products separately, all together, or a polarized line.
+    pub method: &'static str,
+    /// The source index refers to the names in the track.
+    pub point: Point,
+    pub center_hz: f64,
+    /// Angle of the X receptor on the sky, including any quarter turn [rad].
+    pub angle: f64,
+    pub elevation: f64,
+}
+
 /// What was made of a file with linear feeds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Feeds {
@@ -206,6 +221,8 @@ pub struct Feeds {
     /// that was looked at (those of `xy` among them), the scans of weak sources by all their
     /// products together, and the tone of the target where it is one.
     pub track: Track,
+    /// Native phase and geometry of each input measurement.
+    pub raw: Vec<Measurement>,
     /// The tone of the target that the phases were followed on, where it was.
     pub tone: Option<Tone>,
     /// The cross hands over the parallel hands (the root of the ratio of their powers) over
@@ -1524,6 +1541,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
             source: key.0,
         });
     }
+    let separate: Vec<_> = points.iter().map(Vec::len).collect();
     // the scans that are not (a weak source, of which no product is detected by itself): all
     // products and bands of a baseline are searched together for the delay and the rate they
     // share, and the pairs of products that hold the phase of a station are added up over its
@@ -1629,6 +1647,28 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
         }
     }
 
+    let mut raw = Vec::new();
+    let record = |raw: &mut Vec<Measurement>, at: usize, point: Point, method, source: &Source| {
+        let (station, band) = (at / n_band, at % n_band);
+        let toward = sky.toward(source.ra, source.dec, point.time);
+        let turn = if states[station] == 2 { std::f64::consts::FRAC_PI_2 } else { 0.0 };
+        raw.push(Measurement {
+            station,
+            band,
+            method,
+            point,
+            center_hz: middle[band],
+            angle: feeds[station].angle(toward) + turn,
+            elevation: feeds[station].elevation(toward),
+        });
+    };
+    for (at, samples) in points.iter().enumerate() {
+        for (i, &sample) in samples.iter().enumerate() {
+            let method = if i < separate[at] { "products" } else { "joint" };
+            record(&mut raw, at, sample, method, candidates[sample.source]);
+        }
+    }
+
     // a target that is a circularly polarized tone shows the phases at every integration: in
     // these data, or in another file of the run that has it (a zoom band)
     let mut names: Vec<String> = candidates.iter().map(|s| s.name.clone()).collect();
@@ -1688,6 +1728,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
             .filter(|c| same.iter().any(|s| s.name.eq_ignore_ascii_case(&candidates[*c].name)))
             .collect();
         points.iter_mut().for_each(|of| of.retain(|p| !tones.contains(&p.source)));
+        raw.retain(|m| !tones.contains(&m.point.source));
         let rows: Vec<usize> = (0..held.rows()).filter(|r| whose(held.source[*r]).is_some()).collect();
         let mut lines = if same.len() == 1 { own } else { lines(held, &rows, wanted, LINE_STANDS) };
         // the band of these data that a line is in
@@ -1779,7 +1820,8 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                 let mut series: Vec<&[(f64, Complex<f64>)]> = Vec::new();
                 let mut from = 0;
                 for k in 1..=all.len() {
-                    if k == all.len() || all[k].0 - all[k - 1].0 > gap {
+                    if k == all.len() || all[k].0 - all[k - 1].0 > gap || source_at(all[k].0) != source_at(all[k - 1].0)
+                    {
                         series.push(&all[from..k]);
                         from = k;
                     }
@@ -1806,6 +1848,11 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
             // every station, and one that is not all in one hand (or that a station sees away
             // from the axis of a beam whose X and Y differ there) is off by an amount of its
             // own at each
+            for (at, samples) in of_tone.iter().enumerate() {
+                for &sample in samples {
+                    record(&mut raw, at, sample, "tone", same[sample.source - candidates.len()]);
+                }
+            }
             let alone = Track::new(ns, n_band, names.clone(), of_tone.clone());
             let scans = Track::new(ns, n_band, names.clone(), points.clone());
             let mut levels: Vec<ToneLevel> = Vec::new();
@@ -2176,6 +2223,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
         chosen: opt.align.is_none(),
         xy,
         track,
+        raw,
         tone,
         cross_as_labeled: as_labeled,
         cross_converted: if parallel > 0.0 { (cross / parallel).sqrt() } else { f64::NAN },

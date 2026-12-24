@@ -2137,3 +2137,5 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   when a bright scan spans the step.
 * Timings are from the dev profile on one laptop; no `--release` build was measured, except for
   `image` and `position`.
+
+To compare the X-Y measurements before leveling a carrier, see [Diagnosing X-Y disagreements](XY_DIAGNOSTICS.md).

@@ -1416,3 +1416,28 @@ fn the_note_on_bands_that_follow_the_tone_has_normal_spacing() {
     let note = result.notes.iter().find(|n| n.contains("The size of a step is never taken")).unwrap();
     assert!(!note.contains("  "), "{note}");
 }
+#[test]
+fn xy_audit_separates_native_frequencies_and_pointings() {
+    let run = stepping(3, 1.0, 3);
+    let result = phaseref::calibrate(&data(&run.weak, false), &tone_options()).unwrap();
+    let json = result.report();
+    let rows = json["feeds"]["measurements"].as_array().expect("unleveled X-Y samples");
+    for method in ["products", "joint", "tone"] {
+        assert!(rows.iter().any(|r| r["method"] == method), "missing {method}");
+    }
+    for source in ["TARGET", "TARGET-B", "TARGET-C"] {
+        assert!(rows.iter().any(|r| r["source"] == source && r["method"] == "tone"));
+    }
+    for r in rows {
+        assert!(r["feed_angle_deg"].is_number());
+        assert!(r["elevation_deg"].as_f64().unwrap().abs() <= 90.);
+        let delta = r["frequency_hz"].as_f64().unwrap() - r["band_center_hz"].as_f64().unwrap();
+        if r["method"] == "tone" {
+            assert!(delta.abs() > 1.);
+            assert!(r["delay_ns"].is_null() && r["center_phase_deg"].is_null());
+        } else {
+            assert_eq!(delta, 0.);
+            assert_eq!(r["phase_deg"], r["center_phase_deg"]);
+        }
+    }
+}
