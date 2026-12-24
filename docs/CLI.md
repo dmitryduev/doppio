@@ -2177,9 +2177,10 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   changed. Band and hand alignment uses X as its reference across the step. An X change
   can therefore reduce coherence even when the X–Y correction is accurate. Check the
   amplitude and coherence of the check source on each side. A scan average cannot
-  resolve a step within that scan. Where the band showing the step has no tone,
-  the half of a bordering weak scan nearest the gap is left out. Some integrations can still be assigned to the wrong side, especially
-  when a bright scan spans the step.
+  resolve a step within that scan. The half of a bordering weak scan nearest the
+  gap is left out. This applies also to calibrator scans between measurements of
+  a spacecraft tone. Some integrations can still be assigned to the wrong side,
+  especially when a bright scan spans the step.
 * Timings are from the dev profile on one laptop; no `--release` build was measured, except for
   `image` and `position`.
 

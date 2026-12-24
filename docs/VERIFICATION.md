@@ -705,14 +705,15 @@ of its own, and clocks tens of ns off.
   named, 100 realizations: the feeds are found linear and the two steps at their stations in
   all 100, each inside its reported interval. In this geometry none of the phases come
   from the wrong side of a step. A step inside a calibrator scan can still leave integrations
-  on the wrong side because the scan average cannot locate it. In these trials no calibrator scan
-  is without a phase; the phase furthest off the truth is 14.8 deg, which keeps 0.989 of the
-  calibrator or more on every baseline, band and scan (0.95 asked); all 4000 station
-  solutions are there, off the truth by -0.08 of their errors in the mean in phase, +0.01 in
-  delay, -0.04 in rate. Their rms is 1.37, 1.23 and 1.00: a station's phase and delay hold
-  half of what its phase and delay between X and Y are off by, which no error bar has, and
-  which the target, made with the same, loses again (with that half taken out the phases have
-  -0.01 and 1.01). The level of the tone is measured on the calibrator's scans, to 2 deg,
+  on the wrong side because the scan average cannot locate it. In these trials every
+  calibrator scan has a phase at its midpoint. The largest error there is 14.8 deg,
+  which keeps at least 0.989 of the calibrator on every baseline, band and scan (0.95
+  asked). All 4000 station solutions are there. The mean errors in phase, delay and
+  rate in units of their uncertainty are −0.079, +0.015 and −0.032. Their rms values
+  are 1.349, 1.225 and 1.009. A station's phase and delay include half the error in
+  their X–Y counterparts, a contribution missing from the error bars that cancels
+  on the target. Removing this contribution gives −0.014 and 1.003 for phase.
+  The level of the tone is measured on the calibrator's scans, to 2 deg,
   and that is in every phase the tone gives. With the tone in a zoom band of another file and
   none in the data: 0.995, 6.5 deg. The same run from its two bright scans alone is refused
   (the phases step at all three stations, by 119, -135 and 39 deg, and nothing of the

@@ -145,8 +145,8 @@ pub struct Step {
     /// The change [rad] in that band, and in its errors.
     pub phase: f64,
     pub sigmas: f64,
-    /// What the measurements next to it in that band were made on, before and after: indexes
-    /// into the sources of the track.
+    /// Sources bracketing the step after narrowing the interval across bands.
+    /// Each is an index into the sources of the track.
     pub before: usize,
     pub after: usize,
 }
@@ -515,11 +515,9 @@ impl Track {
         // A weak scan next to the gap locates the step only to its midpoint. Its
         // average can still fit one side when the last few integrations belong to
         // the other. Keep the measurement itself as the boundary of the stretch.
-        // A step localized by the tone already has a separate timing constraint.
+        // The tone times steps inside its own scans, but a calibrator scan
+        // in a gap between tone scans still needs the same protection.
         for step in &mut track.steps {
-            if track.points[step.station * bands + step.band].iter().any(|p| p.offset != 0.0) {
-                continue;
-            }
             let (from, to) = (step.from, step.to);
             for of in &track.points[step.station * bands..(step.station + 1) * bands] {
                 for p in of.iter().filter(|p| p.sigma > XY_SURE && p.offset == 0.0) {
@@ -889,7 +887,12 @@ impl Track {
             if n == 0 || m != n || far - near < SIDE {
                 break;
             }
-            self.steps[k].from = groups[first].iter().map(|(_, p)| p.span.1).fold(self.steps[k].from, f64::max);
+            for (_, p) in &groups[first] {
+                if p.span.1 > self.steps[k].from {
+                    self.steps[k].from = p.span.1;
+                    self.steps[k].before = p.source;
+                }
+            }
             first += 1;
         }
         while last > first {
@@ -898,7 +901,12 @@ impl Track {
             if n == 0 || m != n || far - near < SIDE {
                 break;
             }
-            self.steps[k].to = groups[last - 1].iter().map(|(_, p)| p.span.0).fold(self.steps[k].to, f64::min);
+            for (_, p) in &groups[last - 1] {
+                if p.span.0 < self.steps[k].to {
+                    self.steps[k].to = p.span.0;
+                    self.steps[k].after = p.source;
+                }
+            }
             last -= 1;
         }
     }
@@ -933,11 +941,11 @@ impl Track {
             format!("{} and {}, both on {}", clock(step.from), clock(step.to), name(step.before))
         } else {
             format!(
-                "the scan of {} that ends {} and that of {} that starts {}",
-                name(step.before),
+                "{} and {} ({} before, {} after)",
                 clock(step.from),
-                name(step.after),
-                clock(step.to)
+                clock(step.to),
+                name(step.before),
+                name(step.after)
             )
         }
     }
@@ -1241,7 +1249,7 @@ mod tests {
             assert!(wrap(at.phase - middle(t)).abs() < 0.1 && (at.delay - delay(t)).abs() < 1.5e-9, "{t}: {at:?}");
             assert!(!at.delay_carried && at.sigma > 0.02);
         }
-        // the same with the step during a calibrator scan's gap in the tone: at 1150 s, between
+        // the same with the step during a calibrator scan's gap in the tone: at 1140 s, between
         // the tone that ends at 1130 and the scan at 1170
         let step_at = 1140.0;
         let delay = |t: f64| if t < step_at { 5e-9 } else { 12e-9 };
@@ -1252,7 +1260,7 @@ mod tests {
             for k in 0..24 {
                 let t = start + 10.0 * k as f64;
                 let phase = middle(t) - TAU * offset * delay(t) + 0.02 * rng.normal();
-                all.push(Point { offset, ..point(t, phase, 0.02) });
+                all.push(Point { source: 1, offset, ..point(t, phase, 0.02) });
             }
             let t = start + 270.0;
             let mut scan = point(t, middle(t) + 0.15 * rng.normal(), 0.15);
@@ -1260,11 +1268,14 @@ mod tests {
             (scan.delay, scan.sigma_delay) = (delay(t) + 1e-9 * rng.normal(), 1e-9);
             all.push(scan);
         }
-        let track = Track::new(1, 1, vec![], vec![all]);
+        let track = Track::new(1, 1, vec!["CAL".into(), "TONE".into()], vec![all]);
         assert_eq!(track.steps.len(), 1, "{:?}", track.steps);
         let step = track.steps[0];
-        // found by the tone between 1131 and 1199, and the scan at 1170 is after it
-        assert!(step.from <= 1131.0 + 1e-9 && (step.to - 1145.0).abs() < 1e-9, "{step:?}");
+        assert_eq!(track.sides(&step, &|t| t.to_string()), "1131 and 1170 (TONE before, CAL after)");
+        // The scan at 1170 is after the step, but the tone alone cannot
+        // place its first integrations. Keep the midpoint and the later ones.
+        assert!(step.from <= 1131.0 + 1e-9 && (step.to - 1170.0).abs() < 1e-9, "{step:?}");
+        assert!(matches!(track.at(0, 0, 1145.0), Err(Why::Stepped { .. })));
         let at = track.at(0, 0, 1170.0).unwrap();
         assert!(wrap(at.phase - middle(1170.0)).abs() < 0.1, "{at:?}");
     }
