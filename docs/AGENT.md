@@ -15,7 +15,9 @@ in [what you can do with it](USE-CASES.md).
 - Playbooks: [plan](#plan-an-observation), [predict](#predict-what-the-stations-see),
   [delay tables](#write-and-compare-delay-tables), [correlate](#correlate-recordings),
   [clocks](#search-for-a-clock-offset), [carriers](#track-a-carrier),
-  [judge a fringe](#judge-a-fringe), [fringe fits](#fit-fringes), [monitor](#monitor-a-run),
+  [judge a fringe](#judge-a-fringe), [fringe fits](#fit-fringes),
+  [image and position](#image-and-locate-a-source),
+  [phase referencing](#reference-a-target-to-a-calibrator), [monitor](#monitor-a-run),
   [old answers](#reproduce-an-old-answer)
 - [What the agent must not decide alone](#what-the-agent-must-not-decide-alone)
 - [Instructions for an agent](#instructions-for-an-agent)
@@ -59,6 +61,9 @@ in [what you can do with it](USE-CASES.md).
 | Does it agree with SFXC? | `doppio correlate reference REF.cor R.json --source SRC --frequency N` | `comparisons[]`: `coherence`, `amplitude_ratio`, `phase_rad`, `doppio.lag`, `sfxc.lag` | same tables, clocks and time range in both runs |
 | Does the evidence hold together? | `python tools/check_correlator.py ..` | `status`, `checks[]`: `check`, `status`, `value`, `limit`, `reason` | exit 0 pass, 1 failed, 2 untested; report all three kinds |
 | What are the residual delays and phases? | `doppio fringe DIR --vex VEX --json`, `doppio fringe FILE.FITS --json` | per row: `delay`, `phase`, `phase_connected`, `snr`, `flagged`; from FITS-IDI also `baseline`, `source`, `band` | a directory is one baseline; `--model doppio` fits a DiFX file against doppio's model (`model_shift`); watch for phase jumps across gaps |
+| What does a calibrated source look like? | `doppio image FILE --json` | `beam`, `peak`, `rms_jy_per_beam`, `noise_jy_per_beam`, `input`, `warnings` | the file is calibrated; the image is dirty (no deconvolution), so sidelobes are in it |
+| Where is a compact source in calibrated data? | `doppio position FILE --json` | `offset`, `reference`, `epoch`, `fisher`, `bootstrap`, `ambiguous`, `lobes`, `chi2_reduced`, `relative_to`, `warnings` | `ambiguous` is false; the larger error; what the offset is counted from |
+| Where is a target relative to its calibrator? | `doppio phaseref FILE --calibrator C --target T --check K --json` (`--combine bands\|hands\|all`, `--feeds STATION=linear\|circular`) | `sources[]` (`role`, `left_out`, `position`), `connection`, `coherence`, `feeds`, `notes`, `warnings` | exit status; the check source's `position.offset_in_sigma`; `ambiguous`, `not_detected`; gaps left out |
 | What was an old result worth? | `doppio museum ID --json`, `--legacy ID` | `title`, `affects`, `effect`, `pypride` | `--legacy all` is pypride's public history, not a particular run |
 | What is in the store? | `doppio data ls`, `doppio data verify` | files, sizes, sources | `verify` exits 4 on a missing or changed file |
 
@@ -85,8 +90,10 @@ in [what you can do with it](USE-CASES.md).
   `ctx.delay`, `ctx.doppler`, tables as Arrow, `doppio.plan`, `doppio.fx`. Errors are exceptions
   (`doppio.MissingError` for exit code 3). [Python guide](PYTHON.md).
 - **Versions.** `doppio fx`, `doppio correlate` and `doppio fringe` on FITS-IDI files arrived in
-  0.4.0. If `doppio fx --help` fails, the installed build predates them: `pip install -U vlbi`. The `tools/` scripts live in the repository, not in the
-  wheel.
+  0.4.0. If `doppio fx --help` fails, the installed build predates them: `pip install -U vlbi`.
+  `doppio image`, `doppio position` and `doppio phaseref` are newer than 0.4.0 (on main, not yet
+  released): check that `doppio image --help` works. The `tools/` scripts live in the repository,
+  not in the wheel.
 
 ## Plan an observation
 
@@ -304,6 +311,74 @@ Input is one directory per baseline, source and sub-band with `time.npy`, `weigh
 wrong without warning beyond: look at the gaps. `--peak poly9` is for a spacecraft tone and has not
 been compared with frifit. [`doppio fringe`](CLI.md#fringe).
 
+## Image and locate a source
+
+For calibrated visibilities: a UVFITS file of one source, or a FITS-IDI file (`--source` picks one
+of several).
+
+```
+doppio image 2200+420.u.2019_06_13.uvf --npix 1024 --cell 0.1 -o bllac.fits
+doppio position 2200+420.u.2019_06_13.uvf --json
+```
+
+On the [MOJAVE](https://www.cv.nrao.edu/MOJAVE/) file of BL Lac (not in the repository) the first
+prints a beam of 1.1655 x 0.6794 mas and a peak of 1.4648 Jy/beam. The second has `ambiguous` false,
+`lobes.competing` 0 and `chi2_reduced` 42.6: a point model on a source with a jet.
+
+- The position is fitted to the visibilities, not read off the image. It is an `offset` from
+  `reference` at `epoch`; quote all three.
+- `fisher` assumes a point source in white noise; `bootstrap` resamples whole scans. Report both and
+  lean on the larger.
+- `AMBIGUOUS` in the text (`ambiguous` true in JSON) means other lobes fit nearly as well. The exit
+  status is still 0: check it yourself, and do not quote one lobe as the position.
+- `rms_jy_per_beam` is over the dirty image with its sidelobes; `noise_jy_per_beam` is thermal.
+
+Detail: [`doppio image`](CLI.md#image), [`doppio position`](CLI.md#position).
+
+## Reference a target to a calibrator
+
+A file with calibrator, target and, where there is one, a check source. This one is simulated and in
+the repository (linear feeds, a weak calibrator):
+
+```
+doppio phaseref crates/doppio-py/tests/fixtures/linear.fits --calibrator CAL --target TARGET \
+    --check CHECK --combine all
+```
+
+```
+feeds         linear at AA, BB, CC: X-Y phase on BRIGHT (chosen), 1 scan, median error 1.88 deg; cross hands 2.52 of the parallel hands before, 0.02 after
+coherence     together over one by one: BB 1.00, CC 1.01
+connection    12 of 20 gaps between solutions bridged with the rates; NOT BRIDGED: 8 where the number of turns is not certain, 0 phase jumps
+verdict       from its phase center: -0.0 sigma east, +0.2 sigma north; the errors cover it
+```
+
+The target of this run is also `AMBIGUOUS`, so its offsets are not a result, whatever the `verdict`
+on the check source says.
+
+- **Start without `--combine`.** Each band is then solved alone, with no assumption about the
+  electronics. Where that gives `not detected` or `NOT BRIDGED`, `--combine bands|hands|all` joins
+  what the file has.
+- **`connection`.** Gaps that are not bridged are left out and counted (`left_out` per source). The
+  next line says how far the phases miss their predictions; `THAT IS WHAT RANDOM PHASES GIVE`
+  (`connection.miss_is_random`) means no `--connect-sigma` will help.
+- **`coherence`** (with `--combine`): 1.00 when bands and hands add up; a warning below 0.90
+  (`below_limit`). Aligned on the calibrator itself it is 1 by construction and checks nothing.
+- **`feeds`** appears when linear feeds were found or named: which stations, the source of the X-Y
+  phase, the cross hands before and after. Linear feeds are converted with `--combine hands` or
+  `all` and need all four products. Where the data do not tell the kinds apart, the run is refused
+  and prints the `--feeds` sets to choose from.
+- **`verdict`** is for the check source: its offset in units of its error
+  (`position.offset_in_sigma`). `MORE THAN 3 SIGMA` means the errors do not cover it, or its
+  coordinates are off by that much.
+- **Three errors.** Fisher (noise of the source in the fit), bootstrap (scatter over scans) and
+  calibration (noise of the solutions); `position.errors_with_calibration_mas` combines them.
+  Troposphere and ionosphere differences are in none of them.
+- **`NOT DETECTED`** (`position.not_detected`): no position. For the target the exit status is 1.
+- Every position is relative to the calibrator's assumed coordinates. Say which were assumed
+  (`calibrator`).
+
+Detail: [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing).
+
 ## Monitor a run
 
 `--events FILE` on `doppio fx` writes JSON Lines: one `start` record (experiment, scan, source, band,
@@ -346,6 +421,10 @@ SHA-256, with the tolerance fixed before the comparison.
 | A station clock correction | `stations[].residual_s` and `joint.status` | reports the candidate, its sign rule and the controls; edits nothing |
 | Which delay model a result should use | `model`, `del_sha256`, the notes | runs both where it matters and reports both |
 | Whether a line is the spacecraft | `corrected_snr`, the controls, the checker's `status` | reports pass, failed and untested checks together; does not round "untested" up |
+| The calibrator and its coordinates | `calibrator`, `relative to` | asks which source and which catalog position; says positions move with them |
+| Which source aligns bands and hands | `alignment`, `--align` | reports the source and scan the run chose; asks before naming another |
+| Feed kinds and mounts, where the run refuses or asks | the error, `feeds`, the notes; `--feeds`, `--mount` | asks for the station's hardware; never tries settings until one runs |
+| A refused, `AMBIGUOUS` or `NOT DETECTED` result | exit status, `ambiguous`, `not_detected`, `left_out` | reports it as such; never forces it with a lower `--detection` or `--connect-sigma`, or a higher `--max-jump` |
 | Who may see the data | not in doppio | asks before anything leaves the machine |
 
 ## Instructions for an agent
@@ -373,6 +452,13 @@ Tools, in a shell. Add --json for machine output and -q to silence notes.
   python tools/check_correlator.py ...                                            exit 0 pass,
       1 failed, 2 untested
   doppio fringe DIR --vex VEX                                                     fringe fits
+  doppio image FILE [--source S]                                                  dirty image and
+      beam of calibrated visibilities
+  doppio position FILE [--source S]                                               position of a
+      compact source, two errors, AMBIGUOUS when lobes compete
+  doppio phaseref FILE --calibrator C --target T [--check K]                      target relative
+      to its calibrator (--combine bands|hands|all, --feeds, --mount, --align); newer than 0.4.0,
+      as are image and position
   doppio museum [ID], --legacy ID                                                 pypride's defects
   doppio data ls|fetch|verify                                                     the data store
 In Python: import doppio (Context, delay, doppler, plan, fx). Exit codes: 0 ok, 1 failure, 2 usage,
@@ -391,6 +477,8 @@ Method.
 Rules.
 - Every number you state comes from a doppio result of this session. No number from memory, no
   rounding into a nicer one, no score of your own.
+- A refused, AMBIGUOUS or NOT DETECTED result is reported as such, never forced with looser
+  settings. A phase-referenced position is relative to the calibrator's assumed coordinates.
 - A null or withheld result stays null. Never substitute zero and never average two results that
   the tool refused to combine.
 - A clock residual is a candidate. Never edit a clock, a schedule or a delay table; propose, with

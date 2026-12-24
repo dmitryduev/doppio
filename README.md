@@ -113,6 +113,11 @@ included; [1.14 s on a GPU](docs/CUDA.md#live-display).*
 shows the last second of a 15 s recording; tracking the orbit gave a coherent peak 19.1 times the
 stronger of two controls. [Replay it from the original IQ](docs/DSLWP.md).*
 
+![doppio phaseref in a terminal: the star AM Her located against a calibrator in the EVN experiment EG069F](docs/shots/phaseref-eg069f.svg)
+
+*[Phase referencing](docs/USE-CASES.md#reference-a-target-to-its-calibrator) on the EVN's public EG069F: the 0.3 mJy star AM Her, placed
+against a calibrator 0.56 deg away. The check source was correlated off its position, and the output flags it.*
+
 ## Why the near field matters
 
 The technique is PRIDE (Planetary Radio Interferometry and Doppler Experiment): radio telescopes across
