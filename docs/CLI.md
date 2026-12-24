@@ -1377,8 +1377,10 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   source for the last seconds of a scan is detected on every baseline and determines no rate.
   Then every station is tried at every other rate against the rest of the array. One that has a
   second rate nearly as good as its best has no solution (`detected and NOT SOLVED`): the second
-  is within a chi-square of 25 of the best, or rises 80 % as far over the typical rate, whatever
-  the noise. Fringes in two bursts do that, and so does a dish that sweeps across the source. So
+  is within a chi-square of 25 of the best, or the baselines that can tell the two rates apart
+  keep 80 % of their coherence at it, whatever the noise (a baseline with a few integrations
+  cannot, and has no say). Fringes in two bursts do that, and so does a dish that sweeps across
+  the source. So
   has a station that most of its own detected baselines contradict; a single baseline that does
   not close with the others (interference) is left out and counted. A station that fails takes
   no other with it, except those that are detected with it alone (`on baselines that do not

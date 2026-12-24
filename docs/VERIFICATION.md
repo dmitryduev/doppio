@@ -473,7 +473,14 @@ of 16 MHz in 1 MHz channels, 0.5 Jy of noise per channel and 10 s.
   each (the station early or late, 2 to 6 integrations, three signal levels) no solution is off
   by 6 sigma and no scan is lost. Through the pipeline, with that station at 4 times the gain
   in the last 6 s of every calibrator scan: 0 of 900 solutions of the other stations off by
-  6 sigma, no gap of theirs refused (`a_station_late_on_the_calibrator_spoils_no_other`). A
+  6 sigma, no gap of theirs refused (`a_station_late_on_the_calibrator_spoils_no_other`). Nor
+  does that station cost the others their solutions: whether another rate is as good is asked
+  of the baselines whose sampling can tell the two apart, not of a sum that the strong short
+  station dominates (which refused 84 % of the healthy solutions beside a station at a signal
+  to noise of 30 in 4 integrations). In 8 such cases of 100 realizations (the others at 10 to
+  20, the station at 15 to 60 in 3 to 6 integrations, early or late) the full stations have a
+  solution wherever they have one with that station left out, 200 of 200 each, and none is off
+  by more than 3.7 sigma (`a_strong_short_station_costs_the_others_no_solution`). A
   station with fringes in two bursts has a second rate that fits 96 % as well, and no solution
   at any signal to noise (`a_rate_that_is_not_unique_is_not_a_solution`); a baseline 150 ns off
   the others is left out and the stations are solved
@@ -542,8 +549,9 @@ there are left out (33 280 of 529 984 of the target).
 - **A scan the fit refuses.** In the calibrator scan at 17:34:40 UT Effelsberg, the most
   sensitive station, has fringes in two bursts of about 12 s, 30 s apart, with weaker ones of the opposite sign
   between them, as from a dish moving across the source. Rates 33 mHz to either side fit LL as
-  well as the right one (the second maximum is at 0.93 to 1.09 of the first in the 8 bands; in
-  every other scan of the file it is below 0.28). The fit used to take one of them, call it
+  well as the right one: its baselines keep more than 80 % of their coherence there in all 8
+  bands, and at no other rate of any other station and scan of the file. The fit used to take
+  one of them, call it
   solved with an error of 1.6 deg, and the connection then refused the gaps on both sides: 99
   of 1616 gaps in LL. Now Effelsberg has no solution in that scan (in RR it is not detected
   there), and because it would take the others with it as the reference, the run hangs them on

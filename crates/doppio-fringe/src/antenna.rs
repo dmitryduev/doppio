@@ -27,7 +27,9 @@
 //! tree, and all of them against the reference, is tried at every other rate against the rest
 //! (the sum over its baselines at the amplitudes of the fit, as a function of rate): a higher
 //! maximum is taken and refined, and a station with a second maximum that the data do not put
-//! clearly below the first has no solution ([`Why::Ambiguous`], [`Why::Reference`]). 5. The fit
+//! clearly below the first has no solution ([`Why::Ambiguous`], [`Why::Reference`]): one within
+//! a chi-square of [`SolveOptions::ambiguity`], or one at which the baselines that can tell the
+//! two rates apart keep [`SolveOptions::share`] of their coherence. 5. The fit
 //! is held against the peak of every detected baseline: a station that most of its detections
 //! contradict has no solution ([`Why::Contradicted`]), a single baseline that does is left out
 //! ([`Solution::dropped`]). A station that fails takes no other with it: the rest are fitted
@@ -80,10 +82,12 @@ pub struct SolveOptions {
     /// A station has no solution when another rate fits its baselines with a chi-square within
     /// this of the best: at 25 the other rate is 270,000 times less likely, and not excluded.
     pub ambiguity: f64,
-    /// Nor has it one when another rate rises over the median of all rates by this share of what
-    /// the best rises, whatever the noise: a likelihood holds for the model, and data that put
-    /// two rates so close are not a steady source with one rate (fringes in two bursts, a dish
-    /// that sweeps across the source and takes it in its sidelobes with the opposite sign).
+    /// Nor has it one when at another rate its baselines keep this share of their coherence,
+    /// whatever the noise: a likelihood holds for the model, and data that put two rates so close
+    /// are not a steady source with one rate (fringes in two bursts, a dish that sweeps across
+    /// the source and takes it in its sidelobes with the opposite sign). Only baselines whose
+    /// sampling can tell the two rates apart are asked: a strong station with a few integrations
+    /// keeps everything at every rate nearby, and would speak for all in a sum it dominates.
     pub share: f64,
 }
 
@@ -92,6 +96,10 @@ impl Default for SolveOptions {
         SolveOptions { reference: 0, limit: DETECTION_LIMIT, max_iterations: 50, ambiguity: 25.0, share: 0.8 }
     }
 }
+
+/// Baselines keep [`SolveOptions::share`] of their coherence at another rate when they do so by
+/// this many standard deviations of the noise.
+const SHARE_SIGMAS: f64 = 3.0;
 
 /// With fewer channels than this a band has no delay to fit: the delay is held at zero.
 pub const MIN_CHANNELS: usize = 4;
@@ -399,8 +407,22 @@ struct Other {
     phase: f64,
     /// `|sum A sum w V exp(-i phase)|` there, over the baselines between the set and the rest.
     height: f64,
-    /// The height at a rate that is nothing special: the median over all rates.
-    floor: f64,
+}
+
+/// The fringe rates to try for data at these epochs: the cell [Hz] and how many of them to
+/// either side of zero, up to half a turn per integration with four cells to a turn over the
+/// scan. `None` with fewer than three epochs: no other rate to tell.
+fn rates(times: &mut Vec<f64>) -> Option<(f64, usize)> {
+    times.sort_by(f64::total_cmp);
+    times.dedup();
+    if times.len() < 3 {
+        return None;
+    }
+    let extent = times[times.len() - 1] - times[0];
+    let mut steps: Vec<f64> = times.windows(2).map(|w| w[1] - w[0]).collect();
+    steps.sort_by(f64::total_cmp);
+    let (reach, cell) = (0.5 / steps[steps.len() / 2], 0.25 / extent);
+    Some((cell, ((reach / cell).ceil() as usize).min(4096)))
 }
 
 /// What stays the same in every fit of a scan.
@@ -560,15 +582,7 @@ impl Problem<'_> {
             }
             same
         });
-        if rows.len() < 3 {
-            return None;
-        }
-        let extent = rows[rows.len() - 1].0 - rows[0].0;
-        let mut steps: Vec<f64> = rows.windows(2).map(|w| w[1].0 - w[0].0).collect();
-        steps.sort_by(f64::total_cmp);
-        // fringe rates up to half a turn per integration, four cells to a turn over the scan
-        let (reach, cell) = (0.5 / steps[steps.len() / 2], 0.25 / extent);
-        let half = ((reach / cell).ceil() as usize).min(4096);
+        let (cell, half) = rates(&mut rows.iter().map(|r| r.0).collect())?;
         let at =
             |rate: f64| rows.iter().map(|(t, z)| z * Complex64::from_polar(1.0, TAU * rate * t)).sum::<Complex64>();
         let turn: Vec<Complex64> = rows.iter().map(|(t, _)| Complex64::from_polar(1.0, TAU * cell * t)).collect();
@@ -599,10 +613,87 @@ impl Problem<'_> {
         let shift = if curve < 0.0 { (height[other - 1] - height[other + 1]) / (2.0 * curve) } else { 0.0 };
         let rate = (other as f64 - half as f64 + shift) * cell;
         let top = at(rate);
-        let here = height[main];
-        height.sort_by(f64::total_cmp);
-        let floor = height[height.len() / 2];
-        Some((here, Other { rate: rate / self.at.1, phase: top.arg(), height: top.norm(), floor }))
+        Some((height[main], Other { rate: rate / self.at.1, phase: top.arg(), height: top.norm() }))
+    }
+
+    /// Whether the stations `inside` have another rate that their detected baselines to the rest
+    /// do not tell from the one of the fit, whatever the noise ([`SolveOptions::share`]).
+    ///
+    /// A baseline has a say at a rate where its sampling can tell that rate from the fit: where
+    /// the sum of its row weights, turned at that rate, has dropped below `share` of itself. A
+    /// strong station with a few integrations at one end of the scan has none at the rates next
+    /// to the fit, and leaves them to the baselines that cover the scan. The set has another
+    /// rate where no baseline has a say (data in two bursts), or where those that have one keep
+    /// `share` of their `|sum w V|`, by three standard deviations of the noise (the data are not
+    /// what the model says: a dish that sweeps across the source). The other rate is beyond
+    /// those at which the baselines with a say keep less than half of that: the end of the
+    /// maximum the fit is on.
+    fn level(
+        &self,
+        inside: &[bool],
+        used: &[&Edge],
+        series: &[(f64, Vec<Complex64>)],
+        variance: f64,
+        share: f64,
+    ) -> bool {
+        struct Line {
+            /// The amplitude of the fit, and the variance of `|sum w V|` times it.
+            amplitude: f64,
+            noise: f64,
+            /// Of each row with data: its time, `sum w V` with the fit taken out (a station of
+            /// the set second), and `sum w`.
+            rows: Vec<(f64, Complex64, f64)>,
+        }
+        let nf = self.freq.len();
+        let mut lines: Vec<Line> = Vec::new();
+        for (e, (amplitude, sums)) in used.iter().zip(series) {
+            let (i, j) = e.b.stations;
+            if inside[i] == inside[j] || !e.peak.is_some_and(|f| f.detected) {
+                continue;
+            }
+            let rows = e.b.time.iter().zip(sums).enumerate().filter_map(|(row, (t, z))| {
+                let weight: f64 = e.b.weight[row * nf..(row + 1) * nf].iter().sum();
+                (weight > 0.0).then(|| (t - self.at.0, if inside[j] { *z } else { z.conj() }, weight))
+            });
+            lines.push(Line {
+                amplitude: *amplitude,
+                noise: amplitude * amplitude * e.m.weight * variance,
+                rows: rows.collect(),
+            });
+        }
+        let mut times: Vec<f64> = lines.iter().flat_map(|l| l.rows.iter().map(|r| r.0)).collect();
+        let Some((cell, half)) = rates(&mut times) else { return false };
+        // what the baselines with a say keep at a rate, of what, and the variance of the first
+        let kept = |rate: f64| {
+            let (mut kept, mut whole, mut noise) = (0.0, 0.0, 0.0);
+            for line in &lines {
+                let (mut data, mut sampling, mut here, mut weight) =
+                    (Complex64::new(0.0, 0.0), Complex64::new(0.0, 0.0), Complex64::new(0.0, 0.0), 0.0);
+                for (t, z, w) in &line.rows {
+                    let turn = Complex64::from_polar(1.0, TAU * rate * t);
+                    (data, sampling, here, weight) = (data + z * turn, sampling + turn * *w, here + z, weight + w);
+                }
+                if sampling.norm() < share * weight {
+                    kept += line.amplitude * data.norm();
+                    whole += line.amplitude * here.norm();
+                    noise += line.noise;
+                }
+            }
+            (kept, whole, noise)
+        };
+        let over = |rate: f64| {
+            let (kept, whole, _) = kept(rate);
+            kept < 0.5 * share * whole
+        };
+        let level = |rate: f64| {
+            let (kept, whole, noise) = kept(rate);
+            kept >= share * whole + SHARE_SIGMAS * noise.sqrt()
+        };
+        [1.0, -1.0].iter().any(|side| {
+            let mut cells = (1..=half).map(|k| side * k as f64 * cell);
+            // to the end of the maximum the fit is on, then on from there
+            cells.any(over) && cells.any(level)
+        })
     }
 }
 
@@ -765,12 +856,13 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
             let series = problem.series(&used, &p);
             let (mut ambiguous, mut jump) = (Vec::new(), None::<(usize, Other, f64)>);
             for (k, (s, inside)) in sets.iter().enumerate() {
-                let Some((main, other)) = problem.other_rate(inside, &used, &series) else { continue };
-                let close = 2.0 * (main - other.height) <= opt.ambiguity * fit.variance;
-                let level = (other.height - other.floor) >= opt.share * (main - other.floor);
-                if (close || level) && !ambiguous.contains(s) {
+                let found = problem.other_rate(inside, &used, &series);
+                let close =
+                    found.is_some_and(|(main, other)| 2.0 * (main - other.height) <= opt.ambiguity * fit.variance);
+                if (close || problem.level(inside, &used, &series, fit.variance, opt.share)) && !ambiguous.contains(s) {
                     ambiguous.push(*s);
                 }
+                let Some((main, other)) = found else { continue };
                 let gain = other.height / main;
                 if gain > 1.0 && !held[k] && jump.is_none_or(|(_, _, best)| gain > best) {
                     jump = Some((k, other, gain));
@@ -1125,6 +1217,64 @@ pub(crate) mod tests {
             // the late station: its delay and its rate (its phase at the epoch of the scan, 44 s
             // from its data, has an error of a radian and more, and no normal scatter)
             assert!(scatter[3][1..].iter().all(|s| (0.9..1.1).contains(s)), "late {late}: {scatter:?}");
+        }
+    }
+
+    /// Nor may the strong station with a few integrations cost the others their solutions: its
+    /// baselines keep their coherence at every rate near the fit, and in a sum over the baselines
+    /// of a station they speak for all (at a signal to noise of 30 in 4 integrations beside 10
+    /// over the scan, 84 % of the solutions of the full stations were refused as not unique).
+    /// The baselines that cover the scan decide. Stations 1 and 2 have a solution wherever they
+    /// have one with station 3 left out, and none is off by 5 of its errors.
+    #[test]
+    fn a_strong_short_station_costs_the_others_no_solution() {
+        let truth = four();
+        let (rows, trials) = (45, 100usize);
+        let mean = 100.0 + (rows - 1) as f64;
+        // signal to noise of the baselines among stations 0 to 2 over the scan and of those of
+        // station 3 over its integrations, how many those are, and whether at the end
+        let cases = [
+            (10.0, 15.0, 4, true),
+            (10.0, 20.0, 4, true),
+            (10.0, 30.0, 4, true),
+            (14.0, 30.0, 4, true),
+            (20.0, 60.0, 4, true),
+            (10.0, 30.0, 3, true),
+            (10.0, 30.0, 6, true),
+            (10.0, 30.0, 4, false),
+        ];
+        for (others, short, kept, late) in cases {
+            let sigma = ((rows * 32) as f64).sqrt() / others;
+            let strong = short * sigma / ((kept * 32) as f64).sqrt();
+            let (mut with, mut without, mut worst) = (0, 0, 0.0f64);
+            for seed in 0..trials {
+                let mut all = scan(&truth, rows, &|_, j| if j == 3 { strong } else { 1.0 }, sigma, seed as u64 + 900);
+                let mut three = all.clone();
+                rows_of(&mut all, 3, &|r| if late { r >= rows - kept } else { r < kept });
+                rows_of(&mut three, 3, &|_| false);
+                let all = solve(&all, &SolveOptions::default()).unwrap();
+                let three = solve(&three, &SolveOptions::default()).unwrap();
+                for (k, given) in truth.iter().enumerate().take(3).skip(1) {
+                    let alone = three.stations[k].solved().is_some();
+                    without += usize::from(alone);
+                    let Some(s) = all.stations[k].solved() else {
+                        assert!(!alone, "{others} {short} {kept} {late}, seed {seed}: {:?}", all.stations);
+                        continue;
+                    };
+                    with += 1;
+                    let phase = given[0] - TAU * NU * (all.time - mean) * given[2];
+                    let z = [
+                        ((s.phase - phase + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0) / s.sigma_phase,
+                        (s.delay - given[1]) / s.sigma_delay,
+                        (s.rate - given[2]) / s.sigma_rate,
+                    ];
+                    worst = z.iter().fold(worst, |w, z| w.max(z.abs()));
+                }
+            }
+            println!(
+                "others {others}, station 3 at {short} in {kept} (late: {late}): {with} solved, {without} without it, worst {worst:.1} sigma"
+            );
+            assert!(with >= without && without == 2 * trials && worst < 5.0, "{with} {without} {worst}");
         }
     }
 
