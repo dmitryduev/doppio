@@ -33,6 +33,8 @@
 
 pub mod backend;
 pub mod beam;
+#[cfg(feature = "cuda")]
+mod cuda;
 pub mod dirty;
 pub mod fit;
 pub mod nufft;

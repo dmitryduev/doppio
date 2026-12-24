@@ -9,6 +9,9 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+cuda = ["doppio-image/cuda"]
+
 [dependencies]
 doppio-core.workspace = true
 doppio-earth.workspace = true

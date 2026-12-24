@@ -202,3 +202,15 @@ def test_positive_rml_model():
     assert stats["regularization_jy"] == 0.01
     with pytest.raises(ValueError, match="threshold"):
         doppio.image(SYNTH, threshold=1, **options)
+
+
+def test_image_backend():
+    for command in (doppio.image, doppio.position):
+        with pytest.raises(ValueError, match="direct"):
+            command(SYNTH, method="direct", backend="cuda")
+        with pytest.raises(ValueError, match="backend"):
+            command(SYNTH, backend="invalid")
+    implicit = doppio.image(SYNTH, npix=32)
+    explicit = doppio.image(SYNTH, npix=32, backend="cpu")
+    assert np.array_equal(implicit.image, explicit.image)
+    assert implicit.summary == explicit.summary

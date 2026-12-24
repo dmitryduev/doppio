@@ -17,6 +17,9 @@ crate-type = ["cdylib"]
 test = false
 doctest = false
 
+[features]
+cuda = ["doppio/cuda"]
+
 [dependencies]
 doppio.workspace = true
 pyo3.workspace = true

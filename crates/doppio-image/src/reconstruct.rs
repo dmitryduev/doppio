@@ -102,6 +102,8 @@ enum Transform<'a> {
     Direct(&'a Samples, usize),
     Single(Nufft<f32>),
     Double(Nufft<f64>),
+    #[cfg(feature = "cuda")]
+    Cuda(Box<crate::cuda::Plan>),
 }
 
 impl<'a> Transform<'a> {
@@ -110,32 +112,40 @@ impl<'a> Transform<'a> {
             return Ok(Self::Direct(samples, n));
         }
         let (x, y) = (&samples.x, &samples.y);
+        #[cfg(feature = "cuda")]
+        if opt.method == Method::Cuda {
+            return Ok(Self::Cuda(Box::new(crate::cuda::Plan::new(n, x, y, opt)?)));
+        }
         Ok(match opt.precision {
             Precision::F64 => Self::Double(Nufft::new(n, x, y, opt.tolerance.unwrap_or(1e-9))?),
             Precision::F32 => Self::Single(Nufft::new(n, x, y, opt.tolerance.unwrap_or(1e-5))?),
         })
     }
-    fn forward(&self, sky: &[f64]) -> Vec<Complex<f64>> {
+    fn forward(&self, sky: &[f64]) -> Result<Vec<Complex<f64>>> {
         fn complex<T: Real>(plane: &[f64]) -> Vec<Complex<T>> {
             plane.iter().map(|&f| Complex::new(T::of(f), T::zero())).collect()
         }
-        match self {
+        Ok(match self {
+            #[cfg(feature = "cuda")]
+            Self::Cuda(p) => return p.forward(sky),
             Self::Direct(s, n) => direct_forward(&s.x, &s.y, &complex(sky), *n),
             Self::Double(p) => p.forward(&complex(sky)),
             Self::Single(p) => {
                 p.forward(&complex(sky)).iter().map(|z| Complex::new(z.re as f64, z.im as f64)).collect()
             }
-        }
+        })
     }
-    fn adjoint(&self, data: &[Complex<f64>]) -> Vec<f64> {
-        match self {
+    fn adjoint(&self, data: &[Complex<f64>]) -> Result<Vec<f64>> {
+        Ok(match self {
+            #[cfg(feature = "cuda")]
+            Self::Cuda(p) => return p.adjoint(data),
             Self::Direct(s, n) => direct_adjoint(&s.x, &s.y, data, *n).iter().map(|z| z.re).collect(),
             Self::Double(p) => p.adjoint(data).iter().map(|z| z.re).collect(),
             Self::Single(p) => {
                 let values: Vec<_> = data.iter().map(|z| Complex::new(z.re as f32, z.im as f32)).collect();
                 p.adjoint(&values).iter().map(|z| z.re as f64).collect()
             }
-        }
+        })
     }
 }
 
@@ -149,7 +159,7 @@ fn clean(
     let n = dirty.n;
     let width = 2 * n - 1;
     let unit: Vec<_> = samples.weight.iter().map(|&w| Complex::new(w, 0.)).collect();
-    let psf = Transform::new(samples, width, opt)?.adjoint(&unit);
+    let psf = Transform::new(samples, width, opt)?.adjoint(&unit)?;
     let center = psf[(n - 1) * width + n - 1];
     let mut residual = dirty.image.clone();
     let mut model = vec![0.; n * n];
@@ -252,7 +262,7 @@ pub fn reconstruct(vis: &VisSet, opt: &ImageOptions, cfg: &ReconstructionOptions
         Algorithm::Rml => rml::estimate(&samples, vis, &map, opt, cfg)?,
     };
     if cfg.self_cal {
-        let prediction = Transform::new(&samples, map.n, opt)?.forward(&sky.model);
+        let prediction = Transform::new(&samples, map.n, opt)?.forward(&sky.model)?;
         let (corrected, phases) = crate::selfcal::calibrate(vis, &prediction)?;
         let mut result = reconstruct(&corrected, opt, &ReconstructionOptions { self_cal: false, ..*cfg })?;
         if let Some(final_sky) = result.reconstruction.as_mut() {

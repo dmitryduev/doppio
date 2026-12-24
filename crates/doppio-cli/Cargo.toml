@@ -15,7 +15,7 @@ path = "src/main.rs"
 doc = false   # its rustdoc would collide with the library crate `doppio`
 
 [features]
-cuda = ["doppio-fringe/cuda"]
+cuda = ["doppio-fringe/cuda", "doppio/cuda"]
 
 [dependencies]
 doppio-fringe.workspace = true

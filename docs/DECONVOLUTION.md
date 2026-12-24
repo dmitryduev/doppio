@@ -110,3 +110,35 @@ transforms use a gridded NUFFT unless you request `--method direct`.
   Inspect the objective, model flux and residual and try increasing the cap
   to see whether the result is stable. CLEAN's `--threshold` applies only
   to CLEAN.
+
+## Public data check
+
+[MOJAVE](https://www.cv.nrao.edu/MOJAVE/) BL Lac, 2019-06-13, has both
+calibrated UVFITS and a restored map with a component table. Here are results
+for the same 44,344 Stokes I samples and natural weighting in each run.
+For the comparison take the central 256 × 256 pixels at 0.1 mas/pixel.
+Align on the FITS reference pixels (columns and rows numbered from one,
+512 and 513 in the survey map). No shift was fitted. The last column is
+the Pearson correlation of the two flattened arrays.
+
+| Map | Peak (Jy/beam) | Model flux (Jy) | Correlation with survey |
+| --- | ---: | ---: | ---: |
+| MOJAVE | 1.44115 | 1.93269 | 1 |
+| Dirty | 1.46484 | — | 0.53766 |
+| CLEAN | 1.45178 | 1.91416 | 0.99924 |
+| CLEAN with phase self-calibration | 1.45268 | 1.91025 | 0.99924 |
+| RML | 1.44823 | 1.93865 | 0.99932 |
+
+```sh
+file=2200+420.u.2019_06_13.uvf
+doppio image "$file" --npix 256 --cell 0.1 -o dirty.fits
+doppio image "$file" --npix 256 --cell 0.1 --deconvolve clean --iterations 1000 --threshold 0.003 -o clean.fits
+doppio image "$file" --npix 256 --cell 0.1 --deconvolve clean --iterations 1000 --threshold 0.003 --self-cal -o self.fits
+doppio image "$file" --npix 256 --cell 0.1 --deconvolve rml --iterations 400 --regularization 0.002 --smoothness 0.001 -o rml.fits
+```
+
+CLEAN reached the 3 mJy/beam cutoff in 295 iterations. RML reached its cap
+of 400, reducing the objective from 1.10515 to 0.00512. The fitted restoring
+beams differ slightly from the survey beam. The bright core dominates the
+correlation, so this comparison cannot establish the fidelity of faint jet
+structure. Check the residuals before interpreting that emission.

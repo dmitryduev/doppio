@@ -26,7 +26,7 @@ pub struct Nufft<T: Real, B: Backend<T> = Cpu> {
     n: usize,
     points: Points<T>,
     /// What an image pixel is divided by, per axis: the kernel's Fourier transform at that pixel.
-    correction: Vec<f64>,
+    pub(crate) correction: Vec<f64>,
 }
 
 /// The smallest even number of the form 2^a 3^b 5^c that is `least` or more: a size rustfft is fast at.

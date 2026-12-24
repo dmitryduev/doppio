@@ -344,7 +344,7 @@ impl Common<'_> {
 #[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, scan=None,
     antenna1=None, antenna2=None, source=None, polarization="I", bands=None, scan_gap=None, npix=512,
     cell_mas=None, weighting="natural", robust=0.0, method="auto", precision="f64", output=None,
-    beam_output=None, deconvolve=None, iterations=None, threshold=None, self_cal=false, regularization=None, smoothness=None))]
+    beam_output=None, deconvolve=None, iterations=None, threshold=None, self_cal=false, regularization=None, smoothness=None, backend="cpu"))]
 #[allow(clippy::too_many_arguments)]
 pub fn image<'py>(
     py: Python<'py>,
@@ -375,9 +375,10 @@ pub fn image<'py>(
     self_cal: bool,
     regularization: Option<f64>,
     smoothness: Option<f64>,
+    backend: &str,
 ) -> PyResult<Image> {
     let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
-    let opt = common.options()?;
+    let opt = common.options()?.with_backend(backend).map_err(err)?;
     let (set, info, guessed) = common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
     let request =
         pipeline::ReconstructionRequest { deconvolve, iterations, threshold, self_cal, regularization, smoothness };
@@ -416,7 +417,7 @@ pub fn image<'py>(
 #[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, scan=None,
     antenna1=None, antenna2=None, source=None, polarization="I", bands=None, scan_gap=None, npix=512,
     cell_mas=None, weighting="natural", robust=0.0, method="auto", precision="f64", model="point",
-    bootstrap=200, seed=1, lobes=5))]
+    bootstrap=200, seed=1, lobes=5, backend="cpu"))]
 #[allow(clippy::too_many_arguments)]
 pub fn position<'py>(
     py: Python<'py>,
@@ -443,9 +444,10 @@ pub fn position<'py>(
     bootstrap: usize,
     seed: u64,
     lobes: usize,
+    backend: &str,
 ) -> PyResult<Position> {
     let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
-    let opt = common.options()?;
+    let opt = common.options()?.with_backend(backend).map_err(err)?;
     let fit_options = FitOptions {
         model: match model {
             "point" => Model::Point,

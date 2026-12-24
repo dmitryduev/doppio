@@ -48,13 +48,13 @@ impl Problem<'_> {
         self.weight.iter().zip(v).map(|(w, z)| w * z.norm_sqr()).sum()
     }
 
-    fn residual(&self, predicted: &[Complex<f64>]) -> Vec<f64> {
+    fn residual(&self, predicted: &[Complex<f64>]) -> Result<Vec<f64>> {
         let v: Vec<_> = self.data.iter().zip(predicted).zip(self.weight).map(|((v, p), w)| (v - p) * w).collect();
         self.plan.adjoint(&v)
     }
 
-    fn gradient(&self, plane: &[f64], predicted: &[Complex<f64>]) -> Vec<f64> {
-        let mut g = self.residual(predicted);
+    fn gradient(&self, plane: &[f64], predicted: &[Complex<f64>]) -> Result<Vec<f64>> {
+        let mut g = self.residual(predicted)?;
         g.iter_mut().for_each(|x| *x = -*x);
         if self.gamma != 0. {
             edges(self.n, |i, j| {
@@ -63,7 +63,7 @@ impl Problem<'_> {
                 g[j] -= d;
             });
         }
-        g
+        Ok(g)
     }
 
     fn loss(&self, model: &[f64], predicted: &[Complex<f64>]) -> f64 {
@@ -95,7 +95,7 @@ pub(super) fn estimate(
     let mut converged = false;
 
     for iteration in 1..=cfg.iterations {
-        let gradient = problem.gradient(&y, &ay);
+        let gradient = problem.gradient(&y, &ay)?;
         if gradient.iter().any(|g| !g.is_finite()) {
             return Err(Error::Convergence("nonfinite RML gradient".into()));
         }
@@ -109,7 +109,7 @@ pub(super) fn estimate(
             let next: Vec<_> = y.iter().zip(&gradient).map(|(x, g)| (x - (g + lambda) / curvature).max(0.)).collect();
             let delta: Vec<_> = next.iter().zip(&y).map(|(p, x)| p - x).collect();
             let delta_norm = delta.iter().map(|x| x * x).sum::<f64>();
-            let change = problem.plan.forward(&delta);
+            let change = problem.plan.forward(&delta)?;
             let bound = problem.norm(&change) + gamma * variation(n, &delta);
             if !bound.is_finite() || !delta_norm.is_finite() || curvature > 1e16 {
                 return Err(Error::Convergence(
@@ -140,12 +140,12 @@ pub(super) fn estimate(
         }
     }
     // Recompute from the returned model to discard accumulated roundoff.
-    let predicted = problem.plan.forward(&model);
+    let predicted = problem.plan.forward(&model)?;
     let objective = problem.loss(&model, &predicted) + lambda * model.iter().sum::<f64>();
     if !objective.is_finite() {
         return Err(Error::Convergence("nonfinite RML objective".into()));
     }
-    let residual = problem.residual(&predicted);
+    let residual = problem.residual(&predicted)?;
     let residual_rms = robust_rms(&residual);
     let diagnostics = RmlDiagnostics { regularization: lambda, smoothness: gamma, initial_objective, objective };
     Ok(Reconstruction {
@@ -172,8 +172,8 @@ fn gradient_matches_differences_at_both_edges_and_interior() {
         gamma: 0.7,
     };
     let mut sky: Vec<_> = (0..64).map(|i| (i as f64).sin() * 0.03).collect();
-    let gradient = p.gradient(&sky, &p.plan.forward(&sky));
-    let value = |x: &[f64]| p.loss(x, &p.plan.forward(x));
+    let gradient = p.gradient(&sky, &p.plan.forward(&sky).unwrap()).unwrap();
+    let value = |x: &[f64]| p.loss(x, &p.plan.forward(x).unwrap());
     for k in [0, 3, 7, 10, 56, 63] {
         let mut probe = sky.clone();
         let h = 1e-6;

@@ -63,6 +63,8 @@ pub enum Method {
     Auto,
     Direct,
     Nufft,
+    /// Explicit NVIDIA NUFFT. Returns a diagnostic when CUDA is unavailable.
+    Cuda,
 }
 
 /// Visibilities times pixels up to which [`Method::Auto`] takes the direct transform (a few
@@ -88,6 +90,22 @@ pub struct ImageOptions {
     pub precision: Precision,
     /// Relative error of the NUFFT; `None`: 1e-9 in `f64`, 1e-5 in `f32`.
     pub tolerance: Option<f64>,
+}
+
+impl ImageOptions {
+    /// Select a processor for an image request from either user interface.
+    pub fn with_backend(mut self, name: &str) -> Result<Self> {
+        match (name, self.method) {
+            ("cpu", Method::Cuda) => return Err(Error::out_of_range("backend", "CUDA method requires a CUDA backend")),
+            ("cpu", _) => {}
+            ("cuda", Method::Direct) => {
+                return Err(Error::out_of_range("backend", "direct transform requires the CPU backend"));
+            }
+            ("cuda", _) => self.method = Method::Cuda,
+            _ => return Err(Error::out_of_range("backend", "expected cpu or cuda")),
+        }
+        Ok(self)
+    }
 }
 
 impl Default for ImageOptions {
@@ -127,7 +145,7 @@ pub struct DirtyImage {
     /// The dirty beam, 1 at pixel `(n / 2, n / 2)`.
     pub beam: Vec<f64>,
     pub weighting: Weighting,
-    /// `"direct"` or `"nufft"`.
+    /// `"direct"`, `"nufft"` or `"cuda"`.
     pub method: &'static str,
     pub peak: Peak,
     /// Robust rms of the whole image [Jy/beam]: 1.4826 times the median distance from the median.
@@ -272,10 +290,21 @@ pub fn dirty_image(vis: &VisSet, opt: &ImageOptions) -> Result<DirtyImage> {
     let y: Vec<f64> = vis.v.iter().map(|v| v * cell).collect();
     let direct = match opt.method {
         Method::Direct => true,
-        Method::Nufft => false,
+        Method::Nufft | Method::Cuda => false,
         Method::Auto => vis.len().saturating_mul(n * n) <= DIRECT_LIMIT,
     };
-    let [image, beam] = if direct {
+    let [image, beam] = if opt.method == Method::Cuda {
+        #[cfg(not(feature = "cuda"))]
+        return Err(Error::Missing(
+            "CUDA imaging needs a build with --features cuda. Select the CPU backend or enable cuda".into(),
+        ));
+        #[cfg(feature = "cuda")]
+        {
+            let plan = crate::cuda::Plan::new(n, &x, &y, opt)?;
+            let unit: Vec<_> = norm.iter().map(|&w| Complex::new(w, 0.)).collect();
+            [plan.adjoint(&data)?, plan.adjoint(&unit)?]
+        }
+    } else if direct {
         let unit: Vec<Complex<f64>> = norm.iter().map(|w| Complex::new(*w, 0.0)).collect();
         let real = |c: Vec<Complex<f64>>| c.iter().map(|c| c.re).collect();
         [real(direct_adjoint(&x, &y, &data, n)), real(direct_adjoint(&x, &y, &unit, n))]
@@ -298,7 +327,13 @@ pub fn dirty_image(vis: &VisSet, opt: &ImageOptions) -> Result<DirtyImage> {
         image,
         beam,
         weighting: opt.weighting,
-        method: if direct { "direct" } else { "nufft" },
+        method: if direct {
+            "direct"
+        } else if opt.method == Method::Cuda {
+            "cuda"
+        } else {
+            "nufft"
+        },
     })
 }
 

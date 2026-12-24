@@ -85,6 +85,9 @@ struct Common {
     /// How the image is computed
     #[arg(long, value_enum, default_value = "auto")]
     method: MethodArg,
+    /// Processor for the transforms (CUDA requires a CUDA build and uses the first visible GPU)
+    #[arg(long,default_value="cpu", value_parser=["cpu","cuda"])]
+    backend: String,
     /// Floating-point type of the NUFFT grid
     #[arg(long, value_enum, default_value = "f64")]
     precision: PrecisionArg,
@@ -341,7 +344,7 @@ pub(crate) fn decimals(sigma_mas: f64) -> usize {
 pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     let started = Instant::now();
     let (vis, info) = args.common.read(global)?;
-    let opt = args.common.options();
+    let opt = args.common.options().with_backend(&args.common.backend).map_err(mistake)?;
     let (dirty, provenance) = {
         let _progress = Progress::start(global.quiet, format!("imaging {} visibilities", vis.len()));
         let request = image::ReconstructionRequest {
@@ -446,7 +449,7 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
 pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
     let started = Instant::now();
     let (vis, info) = args.common.read(global)?;
-    let opt = args.common.options();
+    let opt = args.common.options().with_backend(&args.common.backend).map_err(mistake)?;
     let fit_options = FitOptions {
         model: match args.model {
             ModelArg::Point => Model::Point,
