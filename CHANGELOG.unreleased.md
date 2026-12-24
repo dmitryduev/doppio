@@ -2,8 +2,6 @@
 
 ## Added
 
-- Read FITS-IDI files whose empty primary array has a zero-length axis after an Astropy round trip. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/90)
-
 - `doppio image FILE` and `doppio position FILE` (Python: `doppio.image`, `doppio.position`):
   calibrated visibilities (UVFITS of one source, or FITS-IDI) to a dirty image, its beam and the
   position of a compact source. The position is a point source or circular Gaussian fitted to the
@@ -152,6 +150,7 @@
 
 ## Fixed
 
+- Read FITS-IDI files whose empty primary array has a zero-length axis after an Astropy round trip. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/90)
 - FITS-IDI files as the JIVE correlator writes them are read: weights as the third component of
   the data without a `WEIGHT` column, the reference date with the array table, a primary header
   with `GROUPS = T` and no axes (it was taken for UVFITS). `doppio fringe`, `image`, `position`
