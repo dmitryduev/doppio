@@ -90,3 +90,23 @@ def test_disconnected_or_nonclosing_samples_cannot_bridge():
     assert np.all(result.weight[3:] > 0)
     with pytest.raises(ValueError, match="usable"):
         transfer(target.select(target.time == 30.), cals, **KW)
+
+
+def test_the_target_is_not_a_surrounding_direction():
+    target = field(0., 0., (20.,))
+    with pytest.raises(ValueError, match="surround"):
+        transfer(target, [field(0., 0.), field(-.02, .01), field(-.02, -.01)], **KW)
+
+
+def test_fitted_gradient_along_the_short_axis_of_a_thin_triangle():
+    # Every pair lies almost east-west. A large northward gradient can obey
+    # all pairwise phase bounds and still violate the limit on the plane.
+    target = field(0., 0., (20.,))
+    cals = []
+    for x, y in [(-.018, .0004), (.019, .0004), (0., -.0008)]:
+        cal = field(x, y)
+        steep = np.array([185., 0., -185.]) * y
+        cal.vis[:] *= np.exp(1j * (steep[cal.b] - steep[cal.a])[:, None])
+        cals.append(cal)
+    with pytest.raises(ValueError, match="usable"):
+        transfer(target, cals, **KW)

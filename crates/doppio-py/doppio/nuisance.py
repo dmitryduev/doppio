@@ -87,7 +87,7 @@ def fit_position(data: Vis, *, zenith_sigma_ps, tec_sigma, reference_elevation,
         design[i, rows.a] = -values[:, 0]
         return design
 
-    # Phase is f D + I / f, with frequency in GHz. Keep two row matrices
+    # Phase is f D + g I, with frequency in GHz. Keep two row matrices
     # instead of forming a rows x channels x parameters Jacobian.
     f = np.asarray(data.freq, dtype=float) / 1e9
     d = np.zeros((len(w), len(scales)))
@@ -95,20 +95,29 @@ def fit_position(data: Vis, *, zenith_sigma_ps, tec_sigma, reference_elevation,
     d[:, :2] = -TAU * 1e9 * MAS * rows.uvw[:, :2]
     d[:, 2:2+s] = -TAU * 1e-3 * differences(wet)
     ion_phase = TAU * (40.3e16 / 299792458.) / 1e9
-    if reference_frequency_hz is None:
-        i[:, 2+s:] = ion_phase * differences(ion - ref_ion)
-    else:
+    g = 1. / f
+    i[:, 2+s:] = ion_phase * differences(ion - ref_ion)
+    if reference_frequency_hz is not None:
         if reference_elevation is None:
             raise ValueError("line transfer requires reference elevations")
         line = float(reference_frequency_hz) / 1e9
         if not np.isfinite(line) or line <= 0:
             raise ValueError("need a positive finite reference frequency")
+        # ion / f - ref_ion * f / line². Separate the elevation and frequency
+        # differences so identical observations cancel exactly, even in the score.
+        d[:, 2+s:] = i[:, 2+s:] / line**2
         i[:, 2+s:] = ion_phase * differences(ion)
-        d[:, 2+s:] = -ion_phase * differences(ref_ion) / line**2
+        g = (line - f) * (line + f) / (line**2 * f)
     d *= scales
     i *= scales
-    cross = d.T @ (w.sum(axis=1)[:, None] * i)
-    normal = d.T @ ((w @ f**2)[:, None] * d) + i.T @ ((w @ f**-2)[:, None] * i) + cross + cross.T
+    # Center g/f in the derivative f (d + g/f i). The cross term then vanishes
+    # in each row. Adding the two positive contributions avoids subtracting
+    # large normal matrices when a reference line cancels the ionosphere.
+    mass = w @ f**2
+    center = (w @ (f * g)) / mass
+    spread = (w * (g - center[:, None] * f)**2).sum(axis=1)
+    centered = d + center[:, None] * i
+    normal = centered.T @ (mass[:, None] * centered) + i.T @ (spread[:, None] * i)
     if np.linalg.matrix_rank(normal[:2, :2]) < 2:
         raise ValueError("baseline geometry does not constrain both position axes")
     prior = np.eye(len(scales))
@@ -116,7 +125,7 @@ def fit_position(data: Vis, *, zenith_sigma_ps, tec_sigma, reference_elevation,
     total = w.sum()
 
     def evaluate(x):
-        phase = (d @ x)[:, None] * f + (i @ x)[:, None] / f
+        phase = (d @ x)[:, None] * f + (i @ x)[:, None] * g
         z = vis * np.exp(-1j * phase)
         flux = float(np.sum(w * z.real) / total)
         cost = np.sum(w * np.abs(z - flux)**2) + x[2:] @ x[2:]
@@ -129,7 +138,7 @@ def fit_position(data: Vis, *, zenith_sigma_ps, tec_sigma, reference_elevation,
             raise ValueError("positive source not detected near initial_mas")
         fisher = flux**2 * normal + prior
         weighted = w * residual
-        rhs = flux * (d.T @ (weighted @ f) + i.T @ (weighted @ (1. / f))) - prior @ x
+        rhs = flux * (d.T @ (weighted @ f) + i.T @ (weighted @ g)) - prior @ x
         step = np.linalg.solve(fisher, rhs)
         if step @ rhs < 1e-10:
             break

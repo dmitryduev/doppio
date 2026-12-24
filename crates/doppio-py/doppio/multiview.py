@@ -27,13 +27,16 @@ def _sky(direction, calibrators, gradient):
     design = np.column_stack((np.ones(len(xy)), xy / (scale or 1.)))
     if np.linalg.cond(design) > 1e6:
         raise ValueError("calibrator geometry does not determine a plane")
-    angles = np.sort(np.arctan2(north, east))
-    if np.diff(np.r_[angles, angles[0] + TAU]).max() >= np.pi - 1e-12:
+    # A pointing at the target has no bearing. Counting atan2(0, 0) as
+    # east could let calibrators to the west alone stand in for a full field.
+    away = np.hypot(north, east) > 1e-12
+    angles = np.sort(np.arctan2(north[away], east[away]))
+    if len(angles) < 3 or np.diff(np.r_[angles, angles[0] + TAU]).max() >= np.pi - 1e-12:
         raise ValueError("calibrators must surround the target")
     distance = np.linalg.norm(xy[:, None] - xy[None, :], axis=-1)
     if np.any(distance * gradient >= np.pi):
         raise ValueError("gradient bound permits a half turn between calibrators")
-    return design, np.linalg.pinv(design), distance * gradient
+    return design, np.linalg.pinv(design), distance * gradient, scale * gradient
 
 
 def _bracket(cal, epochs, ref, min_snr, max_gap, rate):
@@ -93,7 +96,7 @@ def transfer(target: Vis, calibrators, *, reference, max_gap_s, max_rate_hz,
             raise ValueError("align station order and UTC origin before transfer")
         if not np.array_equal(cal.freq, target.freq):
             raise ValueError("align the frequency grids before transfer")
-    design, projection, bound = _sky(target.direction, calibrators, max_gradient_rad_per_rad)
+    design, projection, bound, limit = _sky(target.direction, calibrators, max_gradient_rad_per_rad)
     epochs, index = np.unique(target.time, return_inverse=True)
     predicted = [_bracket(c, epochs, ref, min_snr, max_gap_s, max_rate_hz) for c in calibrators]
     phase, variance, usable = (np.stack(column) for column in zip(*predicted))
@@ -110,7 +113,13 @@ def transfer(target: Vis, calibrators, *, reference, max_gap_s, max_rate_hz,
         error = np.einsum("ij,j...->i...", residual**2, variance)
         miss = np.einsum("ij,j...->i...", residual, relative)
         safe &= np.all(np.abs(miss) <= 5. * np.sqrt(error) + 1e-12, axis=0)
-    intercept = phase[0] + np.einsum("i,i...->...", projection[0], relative)
+    # Pairwise bounds test the turn branch but can miss a steep slope across
+    # a thin field. Test the gradient in both directions, allowing three times
+    # its RMS noise from the independent calibrator measurements.
+    fit = np.einsum("ij,j...->i...", projection, relative)
+    noise = np.einsum("ij,j...->...", projection[1:]**2, variance)
+    safe &= np.hypot(fit[1], fit[2]) <= limit + 3. * np.sqrt(noise)
+    intercept = phase[0] + fit[0]
     correction = intercept[index, :, target.b] - intercept[index, :, target.a]
     good = safe[index, :, target.b] & safe[index, :, target.a]
     weight = np.where(good, target.weight, 0.)
