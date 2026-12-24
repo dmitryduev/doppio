@@ -2,6 +2,8 @@
 
 ## Added
 
+- Inspect maps, PSFs, cuts and fitted positions in the terminal with `crema --image FILE`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/96)
+
 - Optionally grid visibilities and reconstruct images on NVIDIA GPUs with `--backend cuda`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/88)
 
 - Reconstruct nonnegative skies with a regularized visibility likelihood using `--deconvolve rml`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/86)
