@@ -11,8 +11,8 @@
 //! own phase center. The same [`StationErrors`] reach each source at its own elevation, which is
 //! what phase referencing does not remove.
 //!
-//! Signs. The baseline projection of stations 1 and 2 counts station 1 minus station 2 (the
-//! negative of the `UU` of a file, as [`VisSet`] has it), so that a source `(l, m)` from the phase
+//! Signs. The baseline projection of stations 1 and 2 counts station 1 minus station 2
+//! as in [`VisSet`], so that a source `(l, m)` from the phase
 //! center has the phase `-2 pi (u l + v m)`. Its wavefront reaches station 2 later than station 1
 //! by `tau = (u l + v m) / nu` more than that of the phase center. A delay `tau` [s] at station 2
 //! minus station 1, whatever it comes from, turns the visibility by `-2 pi nu tau`: this is how
