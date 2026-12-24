@@ -170,3 +170,22 @@ def test_clean(tmp_path):
         assert ("JY/PIXEL" in header) == (plane == "model")
         assert ("BMAJ" in header) == (plane != "model")
         assert ("restored image" in header) == (plane == "image")
+
+
+def test_image_selfcal():
+    u, v, vis, weight, time = observe(0.1, -0.1, noise=0.01, n=600)
+    kwargs = dict(npix=48, cell_mas=0.05, deconvolve="clean", threshold=0.05, self_cal=True)
+    with pytest.raises(doppio.MissingError, match="antenna"):
+        doppio.image(u=u, v=v, vis=vis, **kwargs)
+    a, b = np.tile([[4, 6, 11], [6, 11, 4]], 200)
+    corrupt = vis * np.exp(0.05j * (a - b))
+    with pytest.warns(UserWarning, match="astrometry"):
+        result = doppio.image(
+            u=u, v=v, vis=corrupt, weight=weight, time=time,
+            scan=time // 600, antenna1=a, antenna2=b, **kwargs
+        )
+    assert result.peak == pytest.approx(2, abs=0.005)
+    gains = result.summary["reconstruction"]["phases"]
+    assert len(gains) == 90
+    for gain in gains:
+        assert gain["radians"] == pytest.approx(0.05 * (gain["antenna"] - gain["reference"]), abs=0.01)

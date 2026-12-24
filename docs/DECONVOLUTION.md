@@ -51,3 +51,30 @@ The search covers the whole field. The default cap is 200 updates. Set
 cutoff starts at four times the whole-map robust rms and is re-estimated
 from the residual when crossed. Sidelobes and extended emission can bias
 this estimate. A source-free field can also have noise peaks above it.
+
+## Phase-only self-calibration
+
+Use `--self-cal` or `self_cal=True` with deconvolution for high signal-to-noise
+data with a credible initial sky model and slowly varying station phases.
+Doppio images twice. It predicts the complex visibility of the first
+unconvolved model, solves a unit complex gain per antenna and scan, removes
+the gains from a copy of the data, and images that copy with the same
+settings. The iteration count and model describe the second pass.
+The original data are unchanged.
+
+For baseline `ab`, the fitted visibility is `g_a conj(g_b) M_ab` with model
+`M_ab`. Doppio cycles over antennas, replacing each gain by the unit phasor
+of `sum_b weight_ab V_ab conj(M_ab) g_b`, the least-squares update with all
+other gains fixed. The weights are the data weights. Every scan needs a
+connected graph with two or more neighbors per antenna. File input uses the
+usual scan boundaries. With arrays specify `antenna1`, `antenna2` and
+`scan`. All frequencies in a scan share a phase. The phases of the gains
+in radians relative to the lowest numbered antenna are in
+`reconstruction.phases` in JSON.
+
+[Self-calibration](https://casa.nrao.edu/aips2_docs/gettingresults/gettingresults/node3.html)
+can fit noise, absorb source structure and shift the apparent position.
+Compare images and residuals before and after. Avoid it on a faint target,
+on incoherent scans and whenever the position relative to a calibrator is
+the measurement. A self-calibrated FITS file retains the input tangent point
+as a coordinate convention and warns in HISTORY about the loss of registration.

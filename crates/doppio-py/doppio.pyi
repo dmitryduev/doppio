@@ -622,6 +622,7 @@ def image(
     deconvolve: Literal["clean"] | None = None,
     iterations: int | None = None,
     threshold: float | None = None,
+    self_cal: bool = False,
 ) -> Image:
     """An image and beam of calibrated visibilities from ``file`` (UVFITS of one source, or
     FITS-IDI), or arrays ``u``, ``v`` [wavelengths], ``vis`` [Jy, complex] with optional ``weight``

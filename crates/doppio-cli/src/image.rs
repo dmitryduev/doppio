@@ -131,6 +131,9 @@ pub struct Image {
     /// Stop CLEAN below this absolute residual [Jy/beam, default: four residual rms]
     #[arg(long, requires = "deconvolve", value_name = "JY")]
     threshold: Option<f64>,
+    /// Solve one antenna phase per scan and image again (loses the absolute astrometric reference)
+    #[arg(long, requires = "deconvolve")]
+    self_cal: bool,
     /// Write the component map in Jy/pixel
     #[arg(long, requires = "deconvolve", value_name = "FITS")]
     model_output: Option<PathBuf>,
@@ -335,8 +338,13 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     let opt = args.common.options();
     let (dirty, provenance) = {
         let _progress = Progress::start(global.quiet, format!("imaging {} visibilities", vis.len()));
-        image::make_image(&vis, Some(&info), &opt, args.deconvolve.as_deref(), args.iterations, args.threshold)
-            .map_err(mistake)?
+        let request = image::ReconstructionRequest {
+            deconvolve: args.deconvolve.as_deref(),
+            iterations: args.iterations,
+            threshold: args.threshold,
+            self_cal: args.self_cal,
+        };
+        image::make_image(&vis, Some(&info), &opt, request).map_err(mistake)?
     };
     let outputs = [
         (&args.output, "image"),
@@ -408,6 +416,9 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     out.flush()?;
     if !global.quiet {
         info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
+        if args.self_cal {
+            eprintln!("warning: {}", image::SELF_CAL_WARNING);
+        }
         for path in outputs.iter().filter_map(|(path, _)| path.as_ref()) {
             eprintln!("wrote {}", path.display());
         }
