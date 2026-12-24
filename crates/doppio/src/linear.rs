@@ -2683,7 +2683,9 @@ impl Feeds {
                 })
                 .collect();
             self.notes.push(format!(
-                "between two steps the drift of the phase between X and Y is taken from the band of a station that                  shows it best, by bands that have {} times fewer measurements to {:.0} deg and do not contradict it,                  each at its own level ({}). The size of a step is never taken from another band",
+                "between two steps the drift of the phase between X and Y is taken from the band of a station that \
+                 shows it best, by bands that have {} times fewer measurements to {:.0} deg and do not contradict it, \
+                 each at its own level ({}). The size of a step is never taken from another band",
                 xy::CARRY,
                 xy::XY_SURE.to_degrees(),
                 shown.join("; ")
@@ -2734,7 +2736,9 @@ impl Feeds {
                 "the phase between X and Y of {} steps {}: {}{}.{sources} A step is not smoothed over: every band is \
                  taken anew after it, from what is measured in that band (a step of the delay between X and Y is \
                  another phase in every band, and the size in one band says nothing of the next); the visibilities \
-                 between the two times of a step are left out",
+                 between the two times of a step are left out. The difference alone cannot tell which feed changed. \
+                 If the X feed changed, the alignment of bands and hands can be wrong across the step: it is referred \
+                 to X and is not fitted anew on each side. Check the coherence on both sides",
                 array.names[station],
                 if steps.len() == 1 { "once".to_string() } else { format!("{} times", steps.len()) },
                 shown.join("; "),

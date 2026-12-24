@@ -1396,3 +1396,23 @@ fn a_bad_channel_does_not_hide_a_bright_continuum() {
         }
     }
 }
+
+#[test]
+fn a_step_in_x_puts_the_alignment_at_risk() {
+    let mut weak = stepping_run(1, 1.0).weak;
+    weak.hands.steps[0].hand = 0;
+    let result = phaseref::calibrate(&data(&weak, false), &tone_options()).unwrap();
+    assert!(
+        result.warnings.iter().any(|w| w.contains("X feed") && w.contains("alignment") && w.contains("AA")),
+        "{:?}",
+        result.warnings
+    );
+}
+
+#[test]
+fn the_note_on_bands_that_follow_the_tone_has_normal_spacing() {
+    let weak = stepping_run(1, 1.0).weak;
+    let result = phaseref::calibrate(&data(&weak, false), &tone_options()).unwrap();
+    let note = result.notes.iter().find(|n| n.contains("The size of a step is never taken")).unwrap();
+    assert!(!note.contains("  "), "{note}");
+}

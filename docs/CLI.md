@@ -1484,15 +1484,19 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
       the frequency of the tone. The tone is looked for in the target's channels
       (`--target-channels`, else the channel with the most power and its neighbors, where it
       stands 4 times above the band), or in another file of the run that has it, a zoom band
-      (`--tone-file`), and belongs to the band that holds its frequency. Every other source
-      with a line there (10 times above its band, within two channels) is the same tone: a
-      correlator has a spacecraft under one name per pointing. A source whose power is in a
-      line is never measured as one that is not polarized, tone or not (a note names them).
+      (`--tone-file`), and belongs to the band that holds its frequency. A correlator can give
+      a spacecraft one name per pointing. Other line sources at the same frequency (within
+      two channels) are treated as the same tone, apart from sources named for other roles.
+      When choosing sources automatically, the feed fit masks a peak at least 10 times the
+      median power of its band and tests the remaining continuum. This keeps a bright
+      reference with a channel of interference. A note identifies line sources without a
+      detected continuum. The named calibrator and an explicit `--align` are your choice.
 
       The tone says how `d` changes in time, and the scans of sources that are not polarized
-      say what it is. What the tone gives beyond those scans, over the scans next to it in
-      time, is solved per station (a mean that a few scans far from the rest do not move,
-      with a rate where the scans show one), taken out of the tone and reported
+      say what it is. A scan contributes to the level only if a nearby tone measurement is
+      on the same side of every step seen on either track. The spread of the scans sets a
+      floor on the errors used for weighting so a few bright scans cannot dominate the mean.
+      The offset and any measured rate are taken out of the tone per station and reported
       (`feeds.tone.levels` in `--json`); its error stays in every phase the tone gives. Zero
       at every station is the hand as given. Half a turn at every station is the other hand:
       a warning says so and nothing else changes. Anything else is a tone that is not all in
@@ -1516,7 +1520,8 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
       two sides. Between the scans of two sources it says no more than that what is measured
       on the one is not what is measured on the other: electronics set anew between them do
       that (a backend in another mode for the scans of a fringe finder), and so does a source
-      that shows the feeds another way than is taken. Each side is made with its own.
+      that shows the feeds another way than is taken. Each side gets its own X–Y solution.
+      The alignment of bands and hands still relies on X remaining stable (see [Limits](#limits)).
     - **Across bands**, the times of the steps are carried and their sizes never: a delay that
       is set anew steps every band by another amount, so after a step each band starts again
       from what is measured in that band, and a band that nothing measures before the next
@@ -1525,12 +1530,19 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
       changes in time of the station's band with 4 times its measurements to 0.1 rad (the band
       of a tone), at its own level, unless its own measurements say otherwise (chi-square above
       4 each, or 9 above what they have about their own mean).
-    - Between two steps `d` at a time is the mean of the nearest measurements, as many as it
-      takes to know it to 0.05 rad, or their line. A line says that `d` drifted and did not
+    - The phases are unwrapped in time order, so scans between two bright references can
+      follow a drift of more than half a turn. Between steps `d` is the mean of the nearest
+      measurements, as many as it takes to know it to 0.05 rad, or their line. A line says that `d` drifted and did not
       step: it takes a slope at 4 of its errors (with any one poor measurement left out too)
       and a line that fits better than two levels with a break, by a chi-square of 9. Where
       the measurements show a change and do not say which it is, the error has what the two
       differ by at that time, and what is then known no better than 0.35 rad is left out.
+    - Where a band has only one or two precise scans in a stretch and most bands have
+      no common measured drift, a check across bands compares the weak scans with those
+      precise ones. A discrepancy in one scan or over the stretch can reveal a missed or
+      misplaced step. A warning identifies the station and interval, and only times measured
+      directly to 0.1 rad or better are used there. An isolated weak measurement nearly
+      half a turn off is dropped. When two bands show this, the scan is left out.
     - The delay between X and Y is the mean of the scans between two steps that show one.
       Where none does, a tone away from the middle of its band and the scans at the middle
       give it: they are apart by the delay times their distance in frequency (to a turn of
@@ -2116,5 +2128,12 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   ([EG069F](VERIFICATION.md#a-public-observation-eg069f)), a FITS-IDI file of the JIVE
   correlator; no DiFX file and no UVFITS file written by AIPS was run through it: the sign of
   station delays from a UVFITS file rests on AIPS Memo 114, not on a file with known delays.
+* With linear feeds, a step in the phase difference alone cannot identify which feed
+  changed. Band and hand alignment uses X as its reference across the step. An X change
+  can therefore reduce coherence even when the X–Y correction is accurate. Check the
+  amplitude and coherence of the check source on each side. A scan average cannot
+  resolve a step within that scan. Where the band showing the step has no tone,
+  the half of a bordering weak scan nearest the gap is left out. Some integrations can still be assigned to the wrong side, especially
+  when a bright scan spans the step.
 * Timings are from the dev profile on one laptop; no `--release` build was measured, except for
   `image` and `position`.

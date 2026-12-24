@@ -231,6 +231,8 @@ pub struct Track {
     /// Station and stretch pairs where the weak scans contradict the bright scans.
     /// Keep direct measurements there but do not interpolate across the disagreement.
     pub inconsistent: Vec<(usize, usize)>,
+    /// Isolated weak scans an apparent half turn from both neighbours.
+    pub outliers: Vec<(usize, f64, f64)>,
 }
 
 /// The mean of values with errors, or the line through them at `time` (not beyond the first
@@ -304,15 +306,21 @@ fn estimate(points: &[(f64, f64, f64)], time: f64, turns: bool) -> (f64, f64) {
         }
         let dof = rows.len().saturating_sub(free + usize::from(worst > 0.0)) as f64;
         if dof >= 1.0 && chi2 - worst > dof + 3.0 * (2.0 * dof).sqrt() {
-            (scatter / rows.len() as f64).sqrt()
+            if rows.iter().filter(|r| r.2 < sure).count() >= LEAST_WEAK {
+                (scatter / rows.len() as f64).sqrt()
+            } else {
+                (chi2 / w).sqrt()
+            }
         } else {
             0.0
         }
     };
+    let weak = rows.iter().all(|r| r.2 < sure);
     if !(rows.len() >= 2 && last > first && least >= SLOPE_SIGMAS) {
         // A trend that disappears when a weak scan is left out is no basis for
         // extrapolation. Away from the scans allow for its full departure from the mean.
-        let trend = if wtt > 0.0 && wty.abs() >= SLOPE_SIGMAS * wtt.sqrt() { (time - mid) * wty / wtt } else { 0.0 };
+        let trend =
+            if weak && wtt > 0.0 && wty.abs() >= SLOPE_SIGMAS * wtt.sqrt() { (time - mid) * wty / wtt } else { 0.0 };
         return (back(mean), sigma.hypot(trend).max(misfit(0.0, 1)));
     }
     // the line, and the two levels that fit best
@@ -328,7 +336,7 @@ fn estimate(points: &[(f64, f64, f64)], time: f64, turns: bool) -> (f64, f64) {
     let scale = if rows.len() > 2 { (chi2_line / (rows.len() - 2) as f64).max(1.0) } else { 1.0 };
     // Do not extrapolate a measured drift beyond the interval that supports it.
     // The difference from continuing at the measured rate is unknown there.
-    let beyond = (time - time.clamp(first, last)) * slope;
+    let beyond = if weak { (time - time.clamp(first, last)) * slope } else { 0.0 };
     let on_line = (mean + slope * at, ((1.0 / w + at * at / wtt) * scale).sqrt().hypot(beyond).max(misfit(slope, 2)));
     // the level of the side the time is on; between the two sides, the one further from the line
     let (left, right) = (flat(before), flat(after));
@@ -466,9 +474,30 @@ impl Track {
             carried: Vec::new(),
             delays: Vec::new(),
             inconsistent: Vec::new(),
+            outliers: Vec::new(),
             level,
         };
         for station in 0..stations {
+            // A weak scan near a null can land half a turn away in several bands
+            // at once. Do not unwrap through it or reject the rest of the stretch.
+            for band in 0..bands {
+                let of = &mut track.points[station * bands + band];
+                let mut isolated = Vec::new();
+                for trio in of.windows(3) {
+                    let (a, p, b) = (trio[0], trio[1], trio[2]);
+                    if p.offset == 0.0
+                        && p.sigma > XY_SURE
+                        && a.offset == 0.0
+                        && b.offset == 0.0
+                        && wrap(a.phase - b.phase).abs() < XY_STEP.max(2.0 * a.sigma.hypot(b.sigma))
+                        && [a, b].iter().all(|q| wrap(p.phase - q.phase).abs() > PI / 2.0)
+                    {
+                        isolated.push(p.time);
+                        track.outliers.push((station, p.span.0, p.span.1));
+                    }
+                }
+                of.retain(|p| !isolated.contains(&p.time));
+            }
             // the most significant step of any band, then again with every band cut there
             for _ in 0..64 {
                 let Some((step, within)) = track.next_step(station) else { break };
@@ -482,6 +511,26 @@ impl Track {
         // the measurements of other bands between the two that show a step: before it or after
         for k in 0..track.steps.len() {
             track.narrow(k);
+        }
+        // A weak scan next to the gap locates the step only to its midpoint. Its
+        // average can still fit one side when the last few integrations belong to
+        // the other. Keep the measurement itself as the boundary of the stretch.
+        // A step localized by the tone already has a separate timing constraint.
+        for step in &mut track.steps {
+            if track.points[step.station * bands + step.band].iter().any(|p| p.offset != 0.0) {
+                continue;
+            }
+            let (from, to) = (step.from, step.to);
+            for of in &track.points[step.station * bands..(step.station + 1) * bands] {
+                for p in of.iter().filter(|p| p.sigma > XY_SURE && p.offset == 0.0) {
+                    if p.span.1 == from {
+                        step.from = step.from.min(p.time);
+                    }
+                    if p.span.0 == to {
+                        step.to = step.to.max(p.time);
+                    }
+                }
+            }
         }
         for station in 0..stations {
             for stretch in 0..=track.steps_of(station).count() {
@@ -508,6 +557,14 @@ impl Track {
     /// each scan across bands and over the stretch. The per-scan test catches a short
     /// excursion that would disappear among many well measured scans.
     fn inconsistent_scans(&self, station: usize, stretch: usize) -> bool {
+        // A common drift accepted by most bands has already passed a check
+        // against their measurements. In that case it can follow a real drift
+        // even with a single bright scan on this side of a step.
+        if self.bands > 1
+            && self.carried.iter().filter(|c| c.station == station && c.stretch == stretch).count() >= self.bands / 2
+        {
+            return false;
+        }
         let mut residuals = Vec::new();
         for band in 0..self.bands {
             let rows = self
@@ -517,26 +574,44 @@ impl Track {
             let mut bright = rows.clone().filter(|p| p.sigma <= XY_SURE);
             let Some(a) = bright.next() else { continue };
             let b = bright.next_back().unwrap_or(a);
+            // With a series of precise scans the outermost pair alone is no
+            // reference for all the rest. The local fits already use those scans.
+            if bright.next().is_some() {
+                continue;
+            }
             let weak: Vec<_> = rows.filter(|p| p.sigma > XY_SURE).collect();
             let (angle, _) = drift(a, b, &weak);
-            residuals.extend(weak.iter().map(|p| (p.span, drift_residual(p, a, b, angle))));
+            for p in weak {
+                let z2 = drift_residual(p, a, b, angle);
+                let r2 = z2 * p.sigma.powi(2);
+                residuals.push((p.span, z2, r2));
+            }
         }
-        // A chi-square of n has mean n and variance 2n. Keep a minimum margin for
-        // very few scans, where the upper tail is far from Gaussian.
-        let n = residuals.len() as f64;
-        let chi2 = residuals.iter().map(|r| r.1).sum::<f64>();
-        if chi2 - n > (WEAK_STEP_SIGMAS * (2.0 * n).sqrt()).max(STEP_SIGMAS.powi(2)) {
+        // One noisy scan can be far off. Require evidence in more than one
+        // measurement and a change comparable to the steps we seek.
+        let n = residuals.len().saturating_sub(1) as f64;
+        let (mut chi2, mut peak, mut scatter) = (0.0, 0.0_f64, 0.0);
+        for &(_, z2, r2) in &residuals {
+            chi2 += z2;
+            peak = peak.max(z2);
+            scatter += r2;
+        }
+        if scatter > (n + 1.0) * XY_STEP.powi(2)
+            && chi2 - peak - n > (WEAK_STEP_SIGMAS * (2.0 * n).sqrt()).max(STEP_SIGMAS.powi(2))
+        {
             return true;
         }
-        residuals.sort_by(|((a, _), _), ((b, _), _)| a.total_cmp(b));
-        let (mut end, mut excess) = (f64::NEG_INFINITY, 0.0);
-        for ((from, to), z2) in residuals {
+        residuals.sort_by(|((a, _), _, _), ((b, _), _, _)| a.total_cmp(b));
+        let (mut end, mut excess, mut large) = (f64::NEG_INFINITY, 0.0, 0);
+        for ((from, to), z2, r2) in residuals {
             if from > end {
                 excess = 0.0;
+                large = 0;
             }
             excess += z2 - 1.0;
+            large += usize::from(z2 > 4.0 && r2 > XY_STEP.powi(2));
             end = end.max(to);
-            if excess > WEAK_STEP_SIGMAS.powi(2) {
+            if large >= 2 && excess > WEAK_STEP_SIGMAS.powi(2) {
                 return true;
             }
         }
@@ -566,6 +641,7 @@ impl Track {
             carried: Vec::new(),
             delays: Vec::new(),
             inconsistent: Vec::new(),
+            outliers: Vec::new(),
             level: vec![0.0; self.points.len()],
         };
         alone.points[station * self.bands + band] = here.iter().filter(|p| p.offset == offset).map(|p| **p).collect();
@@ -891,6 +967,11 @@ impl Track {
 
     /// Phase and delay between X and Y of a station in a band at `time`, or why there is none.
     pub fn at(&self, station: usize, band: usize, time: f64) -> Result<At, Why> {
+        // A single bad measurement does not invalidate the scan in other bands.
+        // Agreement of two bands leaves the entire scan in doubt.
+        if self.outliers.iter().filter(|&&(s, a, b)| s == station && a <= time && time <= b).nth(1).is_some() {
+            return Err(Why::Poor { sigma: f64::INFINITY });
+        }
         let stretch = self.stretch(station, time);
         if stretch.is_some_and(|k| self.inconsistent.contains(&(station, k)))
             && !self.of(station, band).iter().any(|p| p.sigma <= XY_SURE && p.span.0 <= time && time <= p.span.1)
@@ -1337,5 +1418,38 @@ mod tests {
         let track = Track::new(1, 2, vec![], vec![band(1.1), band(-1.1)]);
         assert!(matches!(track.at(0, 0, 300.0), Err(Why::Poor { .. })));
         assert!(track.at(0, 0, 0.0).is_ok());
+    }
+
+    #[test]
+    fn a_weak_scan_cannot_locate_a_step_better_than_its_midpoint() {
+        let points = (0..=12)
+            .map(|i| {
+                point(300.0 * f64::from(i), if i < 6 { 0.0 } else { 2.5 }, if i == 0 || i == 12 { 0.01 } else { 0.2 })
+            })
+            .collect();
+        let track = Track::new(1, 1, vec![], vec![points]);
+        assert_eq!(track.steps.len(), 1);
+        assert!(matches!(track.at(0, 0, 1500.5), Err(Why::Stepped { .. })));
+        assert!(matches!(track.at(0, 0, 1799.5), Err(Why::Stepped { .. })));
+        assert!(track.at(0, 0, 1499.5).is_ok());
+    }
+
+    /// The same weak scan shows an apparent half-turn in two bands. Do not
+    /// unwrap through the outlier or discard the rest of the observation.
+    #[test]
+    fn an_isolated_half_turn_is_confined_to_its_scan() {
+        let band = |sign| {
+            vec![
+                point(0.0, 0.0, 0.01),
+                point(300.0, 0.1, 0.2),
+                point(600.0, sign * 3.1, 0.2),
+                point(900.0, -0.1, 0.2),
+                point(1200.0, 0.0, 0.01),
+            ]
+        };
+        let track = Track::new(1, 2, vec![], vec![band(1.0), band(-1.0)]);
+        assert!(track.steps.is_empty() && track.inconsistent.is_empty());
+        assert!(matches!(track.at(0, 0, 600.0), Err(Why::Poor { .. })));
+        assert!(track.at(0, 0, 900.0).unwrap().phase.abs() < 0.1);
     }
 }

@@ -675,7 +675,7 @@ of its own, and clocks tens of ns off.
   back half a turn off; with `d` of the other sign the cross hands do not empty.
 - **Solutions with linear feeds are unbiased.** The weak calibrator with linear feeds, 300
   realizations, 6600 station solutions, (fitted - true) / sigma: phase mean +0.01, rms 1.03;
-  rate +0.01, 1.01; target and check positions rms 0.98 to 1.04. The delays have rms 1.37:
+  rate +0.01, 1.01; target and check positions rms 0.97 to 1.03. The delays have rms 1.37:
   the delay between X and Y of the one bright scan is the same for a whole run and in no
   error bar; about the mean of their run they have 0.96 (0.95 expected), and it is the same
   on the target, where it cancels.
@@ -686,17 +686,18 @@ of its own, and clocks tens of ns off.
   2.6 rad, and 1.5 ns), that of a second in the middle of a target scan (1.3 to 2.4 rad), and
   two feeds drift by 0.3 and 0.4 rad an hour. With `--target-circular R` and no station
   named, 100 realizations: the feeds are found linear and the two steps at their stations in
-  all 100, each between the two times it is said to be between, with no other step; at no
-  time of the data is a phase given from the wrong side of a step; no scan of the calibrator
+  all 100, each inside its reported interval. In this geometry none of the phases come
+  from the wrong side of a step. A step inside a calibrator scan can still leave integrations
+  on the wrong side because the scan average cannot locate it. In these trials no calibrator scan
   is without a phase; the phase furthest off the truth is 14.8 deg, which keeps 0.989 of the
   calibrator or more on every baseline, band and scan (0.95 asked); all 4000 station
   solutions are there, off the truth by -0.08 of their errors in the mean in phase, +0.01 in
-  delay, -0.04 in rate. Their rms is 1.34, 1.23 and 1.00: a station's phase and delay hold
+  delay, -0.04 in rate. Their rms is 1.37, 1.23 and 1.00: a station's phase and delay hold
   half of what its phase and delay between X and Y are off by, which no error bar has, and
   which the target, made with the same, loses again (with that half taken out the phases have
   -0.01 and 1.01). The level of the tone is measured on the calibrator's scans, to 2 deg,
   and that is in every phase the tone gives. With the tone in a zoom band of another file and
-  none in the data: 0.996, 6.2 deg. The same run from its two bright scans alone is refused
+  none in the data: 0.995, 6.5 deg. The same run from its two bright scans alone is refused
   (the phases step at all three stations, by 119, -135 and 39 deg, and nothing of the
   calibrator is left between them), and one labeled product with `--combine bands` solves 38
   of 40.
@@ -704,7 +705,7 @@ of its own, and clocks tens of ns off.
   for L: it is 179, -179 and 177 deg from the calibrator's scans at the three stations, each
   to 2 deg over 20 scans or more; a warning says it is the other hand, that is taken out, and
   the calibrator keeps 0.997 (the run was refused before). A tone that is an ellipse of axial
-  ratio 2, taken as R: it is off by up to 38 deg, by another amount at each station, and
+  ratio 2, taken as R: it is off by up to 39 deg, by another amount at each station, and
   changes as the feeds turn; the level and its rate per station are taken out and the
   calibrator keeps 0.990 in four runs, against 0.79 with the tone as the hand gives it. The
   target under three names, one per pointing: all three are the tone, the step inside a scan
@@ -714,7 +715,14 @@ of its own, and clocks tens of ns off.
   another phase in every band (1.1 to 2.4 rad) and 8 ns more on the three scans of the bright
   source than on the scans between them: four steps at each, all at an end of a bright scan,
   each reported as between the scans of BRIGHT and CAL and as no more than that; the
-  calibrator keeps 0.996 with the delay of its own scans (0.5 ns off at the most, not 8).
+  calibrator keeps 0.996 with the delay of its own scans (0.5 ns off at the most). This
+  assumes that X is stable. A change in X can invalidate the band and hand alignment,
+  which still refers to X across the step. The step warning calls out that risk.
+- **Weak-scan regressions** (`tests/linear.rs`, `doppio::linear`, `doppio::xy`). One channel
+  at four times its usual amplitude in one of four bands leaves BRIGHT available for
+  the feed fit. With only that channel left, the refusal names BRIGHT. Tests also cover
+  the leverage of precise scans on a tone, a step after the last tone, drifts of 190
+  and 220 deg, a disagreement visible only across bands, and uncertain scan edges.
 - **The parts of that.** Weak scans whose products are found together where one alone is
   found in 5 of 300, with phases that are 1.03 of their errors (`doppio_fringe::antenna`).
   The pairs of products return `d` on an unpolarized source and on a tone of either hand,
@@ -722,7 +730,7 @@ of its own, and clocks tens of ns off.
   2000). A drift of 2 rad an hour among scans of 0.3 rad is never cut in 200 runs (in 2 the
   scans do not tell it from a step, and the middle is then not known); a step of 2 rad among
   them is found in 189. A step of 1 rad among six scans of 0.15 rad is too small to be found
-  in 411 of 500 runs, and is not followed as a drift: of the 2810 phases then given to 0.35
+  in 411 of 500 runs, and is not followed as a drift: of the 2806 phases then given to 0.35
   rad, 6 are off by more than 3 of their errors. Two good measurements with a step between
   them are not joined by a line; a measurement of a tone with the step in its own data is
   taken out; after a step of 7 ns with no bright scan, the delay comes back from the tone 8
