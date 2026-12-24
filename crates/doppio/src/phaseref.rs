@@ -23,8 +23,24 @@
 //! The check source is there to show them: it is calibrated like the target, and how far it lands
 //! from its phase center, in units of its own error, is what the target's error is worth.
 //!
-//! Each band is solved on its own: phase and delay offsets between bands need no calibration
-//! first, at the price of a fringe fit that has only the sensitivity of one band.
+//! Each band is solved on its own, in one hand, unless [`Options::combine`] asks for more: phase
+//! and delay offsets between bands and hands then need no calibration first, at the price of a
+//! fringe fit that has only the sensitivity of one band in one hand. A calibrator too weak for
+//! that is fitted in all bands, or both hands, or both, at once: one phase at one frequency, one
+//! delay across everything and one rate for a station. Before that
+//!
+//! * the feeds are turned back ([`crate::feed`]): RR and LL turn in opposite directions with the
+//!   feed angle of each station, by mount, and differently on every source;
+//! * the bands and hands are aligned on a bright source ([`crate::align`]): a scan on it in
+//!   which a station is solved in every band and hand, each on its own, gives what the
+//!   electronics of the station add to each. That is taken to be the same on every source, to
+//!   go linearly from one such scan to the next, and to stay as it was before the first and after
+//!   the last.
+//!
+//! What all bands and hands then share is what one fit finds. Not shared, and left in: the
+//! curvature of the ionosphere's phase across the bands ([`crate::align::dispersive_residual`]:
+//! 0.002 deg per TEC unit over 128 MHz at 8.4 GHz, 0.011 at 5 GHz) and its Faraday rotation
+//! (the two hands apart by 0.02 and 0.05 deg per TEC unit in a field of 0.4 gauss).
 
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
@@ -35,9 +51,12 @@ use doppio_core::{Epoch, Error, Result, Utc};
 use doppio_fringe::antenna::{self, Outcome, SolveOptions, Why};
 use doppio_fringe::fit::DETECTION_LIMIT;
 use doppio_fringe::transfer::{Link, Point, Refused, Series};
-use doppio_image::synth::Nodded;
+use doppio_image::synth::{Array, Nodded, Nodding, Pointing, StationErrors};
 use doppio_image::{Complex, VisSet};
 use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
+
+use crate::align::{self, Alignment, Coherence, Group, Residual};
+use crate::feed::{self, Feed, Mount, Sky};
 use doppio_io::uvfits::{Uvfits, equinox_of, is_uvfits};
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -49,6 +68,7 @@ use crate::image::{
     products, sidereal_time,
 };
 
+pub use crate::align::Combine;
 pub use doppio_fringe::transfer::ConnectOptions;
 
 /// What to calibrate, and how.
@@ -77,6 +97,21 @@ pub struct Options {
     /// Detection limit of the fringe search ([`SolveOptions::limit`]).
     pub limit: f64,
     pub connect: ConnectOptions,
+    /// What is fitted together: nothing (every band on its own, in one hand), the two hands of
+    /// each band, all bands of one hand, or everything.
+    pub combine: Combine,
+    /// The source the bands and hands are aligned on, where any are fitted together; `None`: the
+    /// source of the file, other than the target and the check source, that aligns the most
+    /// stations (with the smallest errors among those that align as many).
+    pub align: Option<String>,
+    /// Whether the rotation of the feeds is taken out ([`crate::feed`]); `None`: where anything
+    /// is fitted together (hands cannot be without). Left in, one hand carries it from the
+    /// calibrator to the target, wrong by how much the feed angles differ between the two: little
+    /// for sources that are close, unless they pass near the zenith of a station (a warning
+    /// says when).
+    pub feed_rotation: Option<bool>,
+    /// Mounts of stations by name, in place of what the file says.
+    pub mounts: Vec<(String, Mount)>,
 }
 
 impl Options {
@@ -93,6 +128,10 @@ impl Options {
             target_channels: None,
             limit: DETECTION_LIMIT,
             connect: ConnectOptions::default(),
+            combine: Combine::None,
+            align: None,
+            feed_rotation: None,
+            mounts: Vec::new(),
         }
     }
 }
@@ -111,6 +150,13 @@ pub struct Data {
     pub band_numbers: Vec<usize>,
     pub n_chan: usize,
     pub polarization: Polarization,
+    /// The Stokes codes of the hands that `vis` holds apart: one (1 for Stokes I or a mean of
+    /// two), or RR and LL (-1, -2) where they are to be fitted together.
+    pub hands: Vec<i32>,
+    /// Whether the file has both RR and LL.
+    pub parallel_hands: bool,
+    /// The antenna table of a FITS-IDI file: coordinates and mounts. Empty for UVFITS.
+    pub geometry: Vec<Antenna>,
     /// MJD of the day the times count from.
     pub day0: i32,
     /// Per row (a baseline at a time): seconds since 0 h of `day0`, antenna numbers, source id,
@@ -121,9 +167,15 @@ pub struct Data {
     pub source: Vec<i32>,
     pub uvw: Vec<[f64; 3]>,
     pub inttim: Vec<f32>,
-    /// Row-major `rows x bands x channels`, channels as stored; a weight of 0 is a flagged channel.
+    /// Row-major `rows x hands x bands x channels`, channels as stored; a weight of 0 is a flagged
+    /// channel.
     pub vis: Vec<Complex<f32>>,
     pub weight: Vec<f32>,
+    /// The cross hands RL and LR of a file that has them, where RR and LL are held apart:
+    /// row-major `rows x 2 x bands x channels`; empty otherwise. They are not calibrated: they
+    /// say whether the feeds are circular ([`CROSS_LIMIT`]).
+    pub cross: Vec<Complex<f32>>,
+    pub cross_weight: Vec<f32>,
     /// What the reader chose where nothing was asked for, and what it cannot vouch for.
     pub notes: Vec<String>,
     pub warnings: Vec<String>,
@@ -183,6 +235,22 @@ fn choose(stokes: &[i32], asked: Option<Polarization>) -> (Polarization, Vec<Str
     }
 }
 
+/// Feeds that are left to turn are reported when a baseline's turn by this much [rad] rms between
+/// the calibrator and a source.
+pub const FEEDS_APART: f64 = 0.035;
+
+/// What to read of a file.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reading<'a> {
+    pub polarization: Option<Polarization>,
+    /// Bands, counted from 0; empty: all.
+    pub bands: &'a [usize],
+    /// Sources by name, whatever the case; `None`: all.
+    pub sources: Option<&'a [&'a str]>,
+    /// RR and LL apart, to be fitted together, in place of `polarization`.
+    pub apart: bool,
+}
+
 impl Data {
     /// Read the sources `wanted` (by name, whatever the case) of a FITS-IDI or a multi-source
     /// UVFITS file.
@@ -192,6 +260,12 @@ impl Data {
         bands: &[usize],
         wanted: &[&str],
     ) -> Result<Data> {
+        Data::read_with(path, &Reading { polarization, bands, sources: Some(wanted), apart: false })
+    }
+
+    /// Read what `reading` asks for of a FITS-IDI or a multi-source UVFITS file.
+    pub fn read_with(path: impl AsRef<Path>, reading: &Reading) -> Result<Data> {
+        let (polarization, bands) = (reading.polarization, reading.bands);
         let path = path.as_ref();
         let named = |e: Error| match e {
             Error::Parse { detail, .. } => Error::parse(path.display().to_string(), detail),
@@ -208,12 +282,25 @@ impl Data {
                      calibrator and the target in it",
                 ));
             }
-            let ids = wanted.iter().map(|name| find(&uv.sources, name, "UVFITS", path).map(|s| s.id));
-            let ids = ids.collect::<Result<Vec<i32>>>()?;
+            if reading.apart {
+                return Err(Error::parse(
+                    path.display().to_string(),
+                    "a UVFITS file: its hands are not fitted together, which takes the mounts and the coordinates \
+                     of the stations as a FITS-IDI file states them",
+                ));
+            }
+            let ids = match reading.sources {
+                Some(wanted) => {
+                    let ids = wanted.iter().map(|name| find(&uv.sources, name, "UVFITS", path).map(|s| s.id));
+                    ids.collect::<Result<Vec<i32>>>()?
+                }
+                None => uv.sources.iter().map(|s| s.id).collect(),
+            };
             let (polarization, notes, warnings) = choose(&uv.stokes, polarization);
             let picked = products(&uv.stokes, polarization, path)?;
             let numbers = bands_of(bands, uv.bands.len(), path)?;
             let mut data = Data::empty("UVFITS", input, polarization, uv.n_chan);
+            data.parallel_hands = uv.stokes.contains(&-1) && uv.stokes.contains(&-2);
             (data.notes, data.warnings) = (notes, warnings);
             (data.antennas, data.sources) = (uv.antennas.clone(), uv.sources.clone());
             data.bands = numbers.iter().map(|b| uv.bands[*b]).collect();
@@ -238,14 +325,39 @@ impl Data {
             Ok(data)
         } else {
             let idi = Idi::read(&mut file).map_err(named)?;
-            let ids = wanted.iter().map(|name| find(&idi.sources, name, "FITS-IDI", path).map(|s| s.id));
-            let ids = ids.collect::<Result<Vec<i32>>>()?;
-            let (polarization, notes, warnings) = choose(&idi.stokes, polarization);
-            let picked = products(&idi.stokes, polarization, path)?;
+            let ids = match reading.sources {
+                Some(wanted) => {
+                    let ids = wanted.iter().map(|name| find(&idi.sources, name, "FITS-IDI", path).map(|s| s.id));
+                    ids.collect::<Result<Vec<i32>>>()?
+                }
+                None => idi.sources.iter().map(|s| s.id).collect(),
+            };
             let numbers = bands_of(bands, idi.bands.len(), path)?;
             let keep = |a: i32, b: i32, source: i32| a != b && ids.contains(&source);
-            let hands = picked.iter().map(|p| idi.visibilities(&mut file, *p, keep).map_err(named));
-            let hands = hands.collect::<Result<Vec<_>>>()?;
+            let mut read = |picked: &[usize]| {
+                let hands = picked.iter().map(|p| idi.visibilities(&mut file, *p, keep).map_err(named));
+                hands.collect::<Result<Vec<_>>>()
+            };
+            if reading.apart {
+                let at = |code: i32| idi.stokes.iter().position(|s| *s == code);
+                let (Some(rr), Some(ll)) = (at(-1), at(-2)) else {
+                    return Err(Error::Missing(format!(
+                        "RR and LL in {}: its Stokes codes are {:?}, and the hands that are fitted together are \
+                         those of circular feeds",
+                        path.display(),
+                        idi.stokes
+                    )));
+                };
+                let data = Data::from_idi_apart(&idi, &read(&[rr, ll])?, &numbers, input)?;
+                // the cross hands too, where the file has them: they tell circular feeds from linear
+                return match (at(-3), at(-4)) {
+                    (Some(rl), Some(lr)) => data.with_cross(&read(&[rl, lr])?),
+                    _ => Ok(data),
+                };
+            }
+            let (polarization, notes, warnings) = choose(&idi.stokes, polarization);
+            let picked = products(&idi.stokes, polarization, path)?;
+            let hands = read(&picked)?;
             let mut data = Data::from_idi(&idi, &hands, polarization, &numbers, input)?;
             (data.notes, data.warnings) = (notes, warnings);
             Ok(data)
@@ -262,6 +374,12 @@ impl Data {
             band_numbers: Vec::new(),
             n_chan,
             polarization,
+            hands: vec![match polarization {
+                Polarization::Product(code) => code,
+                Polarization::I => 1,
+            }],
+            parallel_hands: false,
+            geometry: Vec::new(),
             day0: 0,
             time: Vec::new(),
             baseline: Vec::new(),
@@ -270,6 +388,8 @@ impl Data {
             inttim: Vec::new(),
             vis: Vec::new(),
             weight: Vec::new(),
+            cross: Vec::new(),
+            cross_weight: Vec::new(),
             notes: Vec::new(),
             warnings: Vec::new(),
         }
@@ -291,7 +411,60 @@ impl Data {
         bands: &[usize],
         input: InputFile,
     ) -> Result<Data> {
+        Data::build(idi, hands, polarization, bands, input, false)
+    }
+
+    /// The same with RR and LL (`hands`, in that order) kept apart, to be fitted together
+    /// ([`Options::combine`]).
+    pub fn from_idi_apart(idi: &Idi, hands: &[Visibilities], bands: &[usize], input: InputFile) -> Result<Data> {
+        if hands.iter().map(|h| h.stokes).ne([-1, -2]) {
+            return Err(Error::Missing("RR and LL, in that order: the hands that are fitted together".into()));
+        }
+        let mut data = Data::build(idi, hands, Polarization::I, bands, input, true)?;
+        data.hands = vec![-1, -2];
+        Ok(data)
+    }
+
+    /// The same data with the cross hands of the file, RL and LR (`cross`, in that order, with the
+    /// rows of the parallel hands and the bands of the file), for the check that the feeds are
+    /// circular.
+    pub fn with_cross(mut self, cross: &[Visibilities]) -> Result<Data> {
+        if cross.iter().map(|h| h.stokes).ne([-3, -4]) || self.hands != [-1, -2] {
+            return Err(Error::Missing("RL and LR, in that order, beside RR and LL held apart".into()));
+        }
+        if cross.iter().any(|h| h.rows() != self.rows() || h.n_chan != self.n_chan) {
+            return Err(Error::Missing("cross hands with the rows and channels of the parallel hands".into()));
+        }
+        let per_row = 2 * self.band_numbers.len() * self.n_chan;
+        (self.cross, self.cross_weight) =
+            (Vec::with_capacity(self.rows() * per_row), Vec::with_capacity(self.rows() * per_row));
+        for row in 0..self.rows() {
+            for hand in cross {
+                for &band in &self.band_numbers {
+                    for c in hand.spectrum(row, band) {
+                        // a channel of zeros is one the correlator did not fill
+                        let filled = c[0] != 0.0 || c[1] != 0.0;
+                        self.cross.push(Complex::new(c[0], c[1]));
+                        self.cross_weight.push(if filled { hand.weight[row * hand.n_band + band] } else { 0.0 });
+                    }
+                }
+            }
+        }
+        Ok(self)
+    }
+
+    fn build(
+        idi: &Idi,
+        hands: &[Visibilities],
+        polarization: Polarization,
+        bands: &[usize],
+        input: InputFile,
+        apart: bool,
+    ) -> Result<Data> {
         let first = hands.first().ok_or_else(|| Error::Missing("a polarization product".into()))?;
+        if hands.iter().any(|h| h.rows() != first.rows()) {
+            return Err(Error::Missing("polarization products with the same rows".into()));
+        }
         if first.rows() > 0 && first.uvw.len() != first.rows() {
             return Err(Error::Missing(format!(
                 "UU, VV and WW columns in the UV_DATA table of {}: the baseline projections",
@@ -300,6 +473,8 @@ impl Data {
         }
         let mut data = Data::empty("FITS-IDI", input, polarization, idi.n_chan);
         data.antennas = idi.antennas.iter().map(|a| (a.no, a.name.clone())).collect();
+        data.geometry = idi.antennas.clone();
+        data.parallel_hands = idi.stokes.contains(&-1) && idi.stokes.contains(&-2);
         data.sources = idi.sources.clone();
         let (sign, warning) = direction(idi, first);
         data.warnings.extend(warning);
@@ -312,16 +487,20 @@ impl Data {
             data.source.push(first.source[row]);
             data.uvw.push(first.uvw[row].map(|x| x * sign));
             data.inttim.push(first.inttim[row]);
-            for &band in bands {
-                for chan in 0..idi.n_chan {
-                    // a channel of zeros is one the correlator did not fill
-                    let part = |hand: &Visibilities| {
-                        let c = hand.spectrum(row, band)[chan];
-                        let weight =
-                            if c[0] != 0.0 || c[1] != 0.0 { hand.weight[row * hand.n_band + band] } else { 0.0 };
-                        [f64::from(c[0]), f64::from(c[1]), f64::from(weight)]
-                    };
-                    data.push(combine(hands.iter().map(part)));
+            // the hands one after the other, or their mean
+            let slots: Vec<&[Visibilities]> = if apart { hands.chunks(1).collect() } else { vec![hands] };
+            for slot in slots {
+                for &band in bands {
+                    for chan in 0..idi.n_chan {
+                        // a channel of zeros is one the correlator did not fill
+                        let part = |hand: &Visibilities| {
+                            let c = hand.spectrum(row, band)[chan];
+                            let weight =
+                                if c[0] != 0.0 || c[1] != 0.0 { hand.weight[row * hand.n_band + band] } else { 0.0 };
+                            [f64::from(c[0]), f64::from(c[1]), f64::from(weight)]
+                        };
+                        data.push(combine(slot.iter().map(part)));
+                    }
                 }
             }
         }
@@ -427,6 +606,22 @@ pub struct Calibrated {
     /// independent, which they are not quite (both hold the noise of the reference station): an
     /// upper estimate. The errors of a fitted position do not know of it.
     pub calibration_sigma: f64,
+    /// What the noise of the calibration does to a position fitted to `vis`: the covariance
+    /// `[east east, east north, north north]` [rad^2] of the offset of a point source, from the
+    /// covariances of the calibrator's fits (the stations of a fit share the noise of the
+    /// reference station), the errors of the alignment, and how every visibility takes them:
+    /// linear in the phase errors, which holds while they are small. It adds to the errors of a
+    /// fit to `vis`, which hold the noise of `vis` alone. `None` for the calibrator, whose
+    /// position is its phase center by construction, and without visibilities.
+    pub position_noise: Option<[f64; 3]>,
+}
+
+impl Calibrated {
+    /// One-sigma errors [rad] of a fitted offset, east and north, from the noise of the
+    /// calibration ([`Calibrated::position_noise`]).
+    pub fn calibration_error(&self) -> Option<[f64; 2]> {
+        self.position_noise.map(|c| [c[0].max(0.0).sqrt(), c[2].max(0.0).sqrt()])
+    }
 }
 
 /// One calibrator interval that was fitted.
@@ -441,6 +636,7 @@ pub struct Interval {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StationSolution {
     pub interval: usize,
+    /// The band, or the bands that were fitted together: an index into [`PhaseRef::groups`].
     pub band: usize,
     pub station: usize,
     /// The epoch of the solution [s].
@@ -471,16 +667,23 @@ pub struct PhaseRef {
     pub format: &'static str,
     pub input: InputFile,
     pub options: Options,
-    /// The polarization that was read.
+    /// The polarization that was read, and the Stokes codes of the hands that were fitted
+    /// together (one, or RR and LL).
     pub polarization: Polarization,
+    pub hands: Vec<i32>,
+    /// Whether the file has both RR and LL.
+    pub parallel_hands: bool,
     /// Names of the stations with data; solutions index them.
     pub stations: Vec<String>,
     /// Their numbers in the file.
     pub station_numbers: Vec<i32>,
     pub reference: usize,
-    /// The bands that were read, their numbers in the file and the frequency their phases are at [Hz].
+    /// The bands that were read and their numbers in the file.
     pub bands: Vec<Band>,
     pub band_numbers: Vec<usize>,
+    /// What was fitted together: each entry the bands of one fit, as indexes into `bands` (one
+    /// band each, or all in one), and the frequency the phases of that fit are at [Hz].
+    pub groups: Vec<Vec<usize>>,
     pub reference_frequency: Vec<f64>,
     pub n_chan: usize,
     /// The calibrator and the coordinates it is assumed at.
@@ -492,8 +695,19 @@ pub struct PhaseRef {
     /// Detected baselines that the fits left out, over all intervals and bands: they did not
     /// close with the others ([`antenna::Solution::dropped`]).
     pub dropped: usize,
-    /// The connected solutions of every station in every band: `series[station * bands + band]`.
+    /// The connected solutions of every station in every group of bands:
+    /// `series[station * groups + group]`.
     pub series: Vec<Series>,
+    /// The mounts the rotation of the feeds was taken out with, per station; empty where it was
+    /// left in.
+    pub mounts: Vec<(String, Mount)>,
+    /// The alignment of bands and hands, where any were fitted together.
+    pub alignment: Option<Alignment>,
+    /// The cross hands against the parallel hands, where RR and LL were fitted together and the
+    /// file has all four.
+    pub cross_hands: Option<CrossHands>,
+    /// What the bands and hands of each station (but the reference) add up to after it.
+    pub coherence: Vec<Coherence>,
     /// The calibrated sources: the calibrator itself, the target, the check source.
     pub sources: Vec<Calibrated>,
     /// What was chosen where nothing was asked for.
@@ -502,18 +716,63 @@ pub struct PhaseRef {
     pub warnings: Vec<String>,
 }
 
-/// Frequencies of the channels of a band in ascending order, and the stored channel of each.
-fn ascending(band: &Band, n_chan: usize) -> Vec<(usize, f64)> {
-    let mut channels: Vec<(usize, f64)> = (0..n_chan).map(|c| (c, band.channel(c))).collect();
-    if band.sideband < 0 {
-        channels.reverse();
-    }
-    channels
+/// The rms of phases spread evenly over a turn, each within half a turn of zero [rad]: 104 deg.
+pub const RANDOM_MISS: f64 = PI / 1.732_050_807_568_877_2;
+
+/// From this many gaps on the run says when the misses are those of random phases.
+pub const RANDOM_GAPS: usize = 8;
+
+/// A calibrated source has a position where the flux of its fit is this many times its error.
+/// Below, the fit follows the noise: it gives a flux and a place for any data, and the place
+/// changes with every setting.
+pub const POSITION_SIGMAS: f64 = 5.0;
+
+/// The flux of a fit over its error, the larger of Fisher and bootstrap; `None` where the fit
+/// has no error to compare with.
+pub fn flux_in_errors(fit: &crate::image::PositionFit) -> Option<f64> {
+    let sigma = fit.bootstrap.as_ref().map_or(fit.fisher.flux, |b| b.flux.max(fit.fisher.flux));
+    (sigma.is_finite() && sigma > 0.0).then(|| fit.flux / sigma)
+}
+
+/// Whether a fit is of a source that is not detected ([`POSITION_SIGMAS`]): what to say then.
+pub fn not_detected(fit: &crate::image::PositionFit) -> Option<String> {
+    let ratio = flux_in_errors(fit).filter(|ratio| *ratio < POSITION_SIGMAS)?;
+    let sigma = fit.flux / ratio;
+    let amount = if fit.flux.abs() >= 1e-3 || sigma >= 1e-3 {
+        format!("{:.4} +- {:.4} Jy", fit.flux, sigma)
+    } else {
+        format!("{:.3e} +- {:.1e} in the units of the file", fit.flux, sigma)
+    };
+    Some(format!(
+        "NOT DETECTED: the fit gives a flux of {amount}, {ratio:.1} times its error and below {POSITION_SIGMAS}: \
+         no position"
+    ))
+}
+
+/// RR and LL are fitted together where the cross hands (RL, LR) of a station are no more than this
+/// fraction of its parallel hands on the source of the alignment. Circular feeds leave a few
+/// percent there (their leakage, and the polarization of the source); linear feeds under circular
+/// labels leave the tangent of the angle between the feeds of the two stations.
+pub const CROSS_LIMIT: f64 = 0.25;
+
+/// A baseline says how strong its cross hands are in a band of a scan where RR and LL are both
+/// detected at this: a cross hand at [`CROSS_LIMIT`] of them is then a detection.
+pub const CROSS_DETECTION: f64 = 25.0;
+
+/// How strong the cross hands are against the parallel hands on the source of the alignment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrossHands {
+    pub source: String,
+    /// For every station with a measurement: the median over its baselines, bands and scans of
+    /// the amplitude of RL and LR over that of RR and LL; how many measurements that is of; and
+    /// whether more than half of them are above [`CROSS_LIMIT`].
+    pub stations: Vec<Option<(f64, usize, bool)>>,
 }
 
 /// Calibrate the sources of `opt` in `data`, which holds them.
 pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
     let path = Path::new(&data.input.path);
+    let mistake = |detail: String| Error::out_of_range("phase referencing", detail);
     let source = |name: &str| find(&data.sources, name, data.format, path);
     let calibrator = source(&opt.calibrator)?.clone();
     let mut wanted = vec![(Role::Calibrator, calibrator.clone()), (Role::Target, source(&opt.target)?.clone())];
@@ -522,21 +781,38 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
     }
     for (k, (role, s)) in wanted.iter().enumerate() {
         if wanted[..k].iter().any(|(_, other)| other.id == s.id) {
-            let detail = format!("{} is named twice: the {} is another source", s.name, role.name());
-            return Err(Error::out_of_range("phase referencing", detail));
+            return Err(mistake(format!("{} is named twice: the {} is another source", s.name, role.name())));
         }
     }
     if let Some((from, to)) = opt.target_channels
         && !(from < to && to <= data.n_chan)
     {
         let detail = format!("channels {from} to {to} of the target: the bands have channels 0 to {}", data.n_chan);
-        return Err(Error::out_of_range("phase referencing", detail));
+        return Err(mistake(detail));
     }
     if opt.solint.is_some_and(|s| s.is_nan() || s <= 0.0) {
-        return Err(Error::out_of_range("phase referencing", "a solution interval that is not positive"));
+        return Err(mistake("a solution interval that is not positive".into()));
     }
-    let (n_band, n_chan) = (data.bands.len(), data.n_chan);
-    let per_row = n_band * n_chan;
+    let (n_hand, n_band, n_chan) = (data.hands.len(), data.bands.len(), data.n_chan);
+    if opt.combine.hands() != (n_hand == 2) {
+        return Err(mistake(if n_hand == 2 {
+            "RR and LL were read apart: they are there to be fitted together (combine hands or all)".into()
+        } else {
+            "hands are fitted together from data that hold RR and LL apart (Data::read_with)".into()
+        }));
+    }
+    let n_window = n_hand * n_band;
+    let cell =
+        |row: usize, hand: usize, band: usize, chan: usize| ((row * n_hand + hand) * n_band + band) * n_chan + chan;
+    // what is fitted together, and each band by itself
+    let groups = align::groups(&data.bands, n_chan, opt.combine)?;
+    let single = align::groups(&data.bands, n_chan, Combine::None)?;
+    let n_group = groups.len();
+    let group_of: Vec<usize> =
+        (0..n_band).map(|b| groups.iter().position(|g| g.bands.contains(&b)).unwrap_or(0)).collect();
+    let middle: Vec<f64> = single.iter().map(Group::reference_frequency).collect();
+    let reference_frequency: Vec<f64> = groups.iter().map(Group::reference_frequency).collect();
+    let aligning = opt.combine != Combine::None;
 
     // stations: the antennas with data, in the order of their numbers
     let mut numbers: Vec<i32> = data.baseline.iter().flat_map(|b| [b.0, b.1]).collect();
@@ -545,6 +821,8 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
     let station = |no: i32| numbers.binary_search(&no).unwrap_or(0);
     let name = |no: &i32| data.antennas.iter().find(|a| a.0 == *no).map_or_else(|| no.to_string(), |a| a.1.clone());
     let stations: Vec<String> = numbers.iter().map(name).collect();
+    let ns = stations.len();
+    let pair = |row: usize| (station(data.baseline[row].0), station(data.baseline[row].1));
     let cal_rows: Vec<usize> = (0..data.rows()).filter(|r| data.source[*r] == calibrator.id).collect();
     if cal_rows.is_empty() {
         return Err(Error::Missing(format!(
@@ -553,21 +831,185 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             path.display()
         )));
     }
-    let mut count = vec![0usize; stations.len()];
+    let mut count = vec![0usize; ns];
     for &row in &cal_rows {
-        count[station(data.baseline[row].0)] += 1;
-        count[station(data.baseline[row].1)] += 1;
+        count[pair(row).0] += 1;
+        count[pair(row).1] += 1;
     }
-    let most = |of: &dyn Fn(usize) -> usize| (0..stations.len()).max_by_key(|s| (of(*s), std::cmp::Reverse(*s)));
+    let most = |of: &dyn Fn(usize) -> usize| (0..ns).max_by_key(|s| (of(*s), std::cmp::Reverse(*s)));
     let mut reference = match &opt.reference {
         Some(wanted) => stations.iter().position(|s| s.eq_ignore_ascii_case(wanted)).ok_or_else(|| {
             Error::Missing(format!("reference station {wanted}: {} has {}", path.display(), stations.join(", ")))
         })?,
         None => most(&|s| count[s]).unwrap_or(0),
     };
+    if let Some((unknown, _)) = opt.mounts.iter().find(|m| !stations.iter().any(|s| s.eq_ignore_ascii_case(&m.0))) {
+        return Err(Error::Missing(format!(
+            "station {unknown}, whose mount is named: the data have {}",
+            stations.join(", ")
+        )));
+    }
 
-    // the calibrator's scans, cut into solution intervals
+    // the rotation of the feeds: of every row, the feed angle of its second station minus that
+    // of its first, on the source of the row
+    let rotate = opt.feed_rotation.unwrap_or(opt.combine != Combine::None);
+    // why not, where the feed angles cannot be computed
+    let without = if opt.combine.hands() {
+        "RR and LL are not fitted together without it"
+    } else {
+        "the rotation of the feeds is not taken out without it (it can be left in: feed_rotation false, \
+         --no-feed-rotation)"
+    };
+    type Feeds = (Vec<f64>, Vec<Feed>, Vec<(String, Mount)>);
+    let feeds_of = || -> std::result::Result<Feeds, String> {
+        let (mut signs, mut feeds, mut mounts) = (Vec::new(), Vec::new(), Vec::new());
+        for code in &data.hands {
+            signs.push(feed::hand(*code).ok_or_else(|| {
+                format!(
+                    "the rotation of the feeds is taken out of RR and of LL, each by itself; {} is neither",
+                    Polarization::Product(*code).name()
+                )
+            })?);
+        }
+        for (no, name) in numbers.iter().zip(&stations) {
+            let antenna = data.geometry.iter().find(|a| a.no == *no);
+            let named = opt.mounts.iter().find(|m| m.0.eq_ignore_ascii_case(name)).map(|m| m.1);
+            let Some(mount) = named.or_else(|| antenna.and_then(|a| Mount::of_code(a.mount))) else {
+                let said =
+                    antenna.map_or("no antenna table".to_string(), |a| format!("mount {}", feed::code_name(a.mount)));
+                return Err(format!(
+                    "station {name} has {said} in the file: its feed angle is not computed, and {without}. A mount can \
+                     be named ({})",
+                    Mount::ALL.map(Mount::name).join(", ")
+                ));
+            };
+            let Some(feed) = antenna.and_then(|a| Feed::new(mount, a.xyz)) else {
+                return Err(format!(
+                    "station {name} has no coordinates in the file: its feed angle is not computed, and {without}"
+                ));
+            };
+            feeds.push(feed);
+            mounts.push((name.clone(), mount));
+        }
+        Ok((signs, feeds, mounts))
+    };
+    let (first, last) = data.time.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| (a.min(*t), b.max(*t)));
+    let sky = Sky::new(data.day0, (first + last) / 2.0);
+    let place: BTreeMap<i32, (f64, f64)> = data.sources.iter().map(|s| (s.id, (s.ra, s.dec))).collect();
+    // the feed angle of the second station of a row minus that of its first, toward a source
+    let turned = |feeds: &[Feed], row: usize, source: i32| {
+        let (ra, dec) = place.get(&source).copied().unwrap_or((0.0, 0.0));
+        let toward = sky.toward(ra, dec, data.time[row]);
+        feeds[pair(row).1].angle(toward) - feeds[pair(row).0].angle(toward)
+    };
+    let (mut signs, mut mounts, mut turn) = (Vec::new(), Vec::new(), Vec::new());
+    let mut left_in = Vec::new();
+    if rotate {
+        let feeds: Vec<Feed>;
+        (signs, feeds, mounts) = feeds_of().map_err(mistake)?;
+        turn = (0..data.rows()).into_par_iter().map(|row| turned(&feeds, row, data.source[row])).collect();
+    } else if let Ok((_, feeds, _)) = feeds_of() {
+        // left in: how far the feeds turn between the calibrator and each of the other sources
+        for (_, s) in &wanted[1..] {
+            let rows: Vec<usize> = (0..data.rows()).filter(|r| data.source[*r] == s.id).collect();
+            let square: f64 =
+                rows.par_iter().map(|r| (turned(&feeds, *r, s.id) - turned(&feeds, *r, calibrator.id)).powi(2)).sum();
+            let rms = (square / rows.len().max(1) as f64).sqrt();
+            if rms >= FEEDS_APART {
+                left_in.push(format!(
+                    "the feeds of a baseline turn by {:.1} deg rms between {} and {}: one hand carries that into \
+                     the phases of {}; the rotation of the feeds can be taken out (feed_rotation, --feed-rotation)",
+                    rms.to_degrees(),
+                    calibrator.name,
+                    s.name,
+                    s.name
+                ));
+            }
+        }
+    }
+
+    // What is taken out of a row in one band and hand before any fit: the phase [rad] at the
+    // middle of the band and the delay [s] of the alignment, second station minus first, and the
+    // rotation of the feeds. `None` where a station has no alignment there.
+    let correction = |row: usize, hand: usize, band: usize, alignment: Option<&Alignment>| -> Option<(f64, f64)> {
+        let (mut phase, mut delay) = (0.0, 0.0);
+        if let Some(a) = alignment {
+            let (first, second) = (pair(row).0, pair(row).1);
+            let (first, second) = (a.at(first, hand, band, data.time[row])?, a.at(second, hand, band, data.time[row])?);
+            (phase, delay) = (second[0] - first[0], second[1] - first[1]);
+        }
+        if rotate {
+            phase += signs[hand] * turn[row];
+        }
+        Some((phase, delay))
+    };
+    // The visibilities of `rows` in `hands` of the bands of a group, on its grid, with that
+    // taken out. Two that fall in one cell (two hands, bands that overlap) are averaged. Where
+    // more than one band and hand go in, each is kept by itself too, for the fit to ask.
+    let gather = |rows: &[usize], group: &Group, hands: &[usize], alignment: Option<&Alignment>| -> antenna::Scan {
+        let nf = group.freq.len();
+        let pieces = if hands.len() * group.bands.len() > 1 { hands.len() * group.bands.len() } else { 0 };
+        let first: Vec<usize> = group.cell.iter().map(|cells| cells.iter().copied().min().unwrap_or(0)).collect();
+        let empty = |piece: usize| antenna::Part {
+            first: first[piece % group.bands.len()],
+            channels: n_chan,
+            ..Default::default()
+        };
+        let mut baselines: BTreeMap<(usize, usize), antenna::Baseline> = BTreeMap::new();
+        for &row in rows {
+            let b = baselines.entry(pair(row)).or_insert_with(|| antenna::Baseline {
+                stations: pair(row),
+                parts: (0..pieces).map(empty).collect(),
+                ..Default::default()
+            });
+            b.time.push(data.time[row]);
+            let base = b.vis.len();
+            b.vis.resize(base + nf, Complex::new(0.0, 0.0));
+            b.weight.resize(base + nf, 0.0);
+            for part in &mut b.parts {
+                part.vis.resize(part.vis.len() + n_chan, Complex::new(0.0, 0.0));
+                part.weight.resize(part.weight.len() + n_chan, 0.0);
+            }
+            for (h, &hand) in hands.iter().enumerate() {
+                for (k, &band) in group.bands.iter().enumerate() {
+                    let Some((phase, delay)) = correction(row, hand, band, alignment) else { continue };
+                    for chan in 0..n_chan {
+                        let at = cell(row, hand, band, chan);
+                        let w = f64::from(data.weight[at]);
+                        if w <= 0.0 {
+                            continue;
+                        }
+                        let mut vis = Complex::new(f64::from(data.vis[at].re), f64::from(data.vis[at].im));
+                        if phase != 0.0 || delay != 0.0 {
+                            let model = phase - TAU * (data.bands[band].channel(chan) - middle[band]) * delay;
+                            vis *= Complex::from_polar(1.0, -model);
+                        }
+                        let to = base + group.cell[k][chan];
+                        let before = b.weight[to];
+                        b.vis[to] = if before > 0.0 { (b.vis[to] * before + vis * w) / (before + w) } else { vis };
+                        b.weight[to] = before + w;
+                        if let Some(part) = b.parts.get_mut(h * group.bands.len() + k) {
+                            let to = part.vis.len() - n_chan + group.cell[k][chan] - first[k];
+                            (part.vis[to], part.weight[to]) = (vis, w);
+                        }
+                    }
+                }
+            }
+        }
+        antenna::Scan { stations: ns, freq: group.freq.clone(), baselines: baselines.into_values().collect() }
+    };
+    let fittable = |scan: &antenna::Scan| scan.baselines.iter().any(|b| b.time.len() >= 2);
+
+    // the scans of every source, and the calibrator's cut into solution intervals
     let scan = data.scans(opt.scan_gap);
+    let scans_of = |id: i32| -> Vec<Vec<usize>> {
+        let mut by_scan: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        (0..data.rows()).filter(|r| data.source[*r] == id).for_each(|r| by_scan.entry(scan[r]).or_default().push(r));
+        let mut scans: Vec<Vec<usize>> = by_scan.into_values().collect();
+        scans.iter_mut().for_each(|rows| rows.sort_by(|a, b| data.time[*a].total_cmp(&data.time[*b])));
+        scans.sort_by(|a, b| data.time[a[0]].total_cmp(&data.time[b[0]]));
+        scans
+    };
     let mut extent: BTreeMap<u32, (f64, f64)> = BTreeMap::new();
     for &row in &cal_rows {
         let e = extent.entry(scan[row]).or_insert((data.time[row], data.time[row]));
@@ -591,51 +1033,350 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
     }
     rows_of.iter_mut().for_each(|rows| rows.sort_by(|a, b| data.time[*a].total_cmp(&data.time[*b])));
 
-    // 1. the fringe fit of every interval in every band
-    let jobs: Vec<(usize, usize)> = (0..intervals.len()).flat_map(|i| (0..n_band).map(move |b| (i, b))).collect();
-    let fit_against = |reference: usize| -> Vec<Result<antenna::Solution>> {
+    // 0. the alignment of bands and hands: every scan of a bright source, every band and hand
+    // by itself
+    let shared: Vec<(Vec<usize>, f64)> = groups.iter().map(|g| (g.bands.clone(), g.reference_frequency())).collect();
+    let align_on = |on: &Source, chosen: bool, reference: usize| -> Alignment {
+        let scans = scans_of(on.id);
+        let jobs: Vec<(usize, usize, usize)> = (0..scans.len())
+            .flat_map(|k| (0..n_hand).flat_map(move |hand| (0..n_band).map(move |band| (k, hand, band))))
+            .collect();
         let solve_options = SolveOptions { reference, limit: opt.limit, ..Default::default() };
-        jobs.par_iter()
-            .map(|&(interval, band)| {
-                let channels = ascending(&data.bands[band], n_chan);
+        let fits: Vec<Option<antenna::Solution>> = jobs
+            .par_iter()
+            .map(|&(k, hand, band)| {
+                let scan = gather(&scans[k], &single[band], &[hand], None);
+                if fittable(&scan) { antenna::solve(&scan, &solve_options).ok() } else { None }
+            })
+            .collect();
+        let mut alignment = Alignment {
+            source: on.name.clone(),
+            chosen,
+            reference,
+            scans: Vec::new(),
+            hands: n_hand,
+            bands: n_band,
+            offsets: vec![Vec::new(); ns * n_window],
+            left_out: Vec::new(),
+        };
+        // Every scan gives each station an alignment in the bands and hands it is solved in, and
+        // every one is used, with what it has. Two scans of a station are tied together by the
+        // bands and hands that both have: a scan that has none of those before it is left out.
+        let found: Vec<Vec<(usize, usize, usize, align::Offset)>> = (0..scans.len())
+            .map(|k| {
+                align::offsets_of(&fits[k * n_window..(k + 1) * n_window], n_hand, n_band, &shared, ns, reference, k)
+            })
+            .collect();
+        let mut kept = vec![false; scans.len()];
+        let mut chosen = Vec::new();
+        for station in 0..ns {
+            for (group, _) in &shared {
+                let of = |k: usize| found[k].iter().filter(move |o| o.0 == station && group.contains(&o.2));
+                // from the scan with the most bands and hands (the first of those), to both sides
+                let size = |k: usize| of(k).count();
+                let Some(from) = (0..scans.len()).rev().max_by_key(|k| size(*k)).filter(|k| size(*k) > 0) else {
+                    continue;
+                };
+                let mut seen: Vec<(usize, usize)> = Vec::new();
+                for k in (from..scans.len()).chain((0..from).rev()).filter(|k| size(*k) > 0) {
+                    if !seen.is_empty() && !of(k).any(|o| seen.contains(&(o.1, o.2))) {
+                        let rows = &scans[k];
+                        alignment.left_out.push((station, (data.time[rows[0]], data.time[rows[rows.len() - 1]])));
+                        continue;
+                    }
+                    kept[k] = true;
+                    of(k).for_each(|o| {
+                        if !seen.contains(&(o.1, o.2)) {
+                            seen.push((o.1, o.2));
+                        }
+                    });
+                    chosen.extend(of(k).copied());
+                }
+            }
+        }
+        // the scans that are used, numbered in time
+        let number: Vec<usize> = kept.iter().scan(0, |n, k| Some(std::mem::replace(n, *n + usize::from(*k)))).collect();
+        for rows in scans.iter().zip(&kept).filter(|(_, kept)| **kept).map(|(rows, _)| rows) {
+            alignment.scans.push((data.time[rows[0]], data.time[rows[rows.len() - 1]]));
+        }
+        chosen.sort_by(|a, b| a.3.time.total_cmp(&b.3.time));
+        for (station, hand, band, mut offset) in chosen {
+            offset.scan = number[offset.scan];
+            let at = alignment.index(station, hand, band);
+            alignment.offsets[at].push(offset);
+        }
+        alignment.settle(&groups.iter().map(|g| g.bands.clone()).collect::<Vec<_>>(), &middle);
+        alignment
+    };
+    // the sources to align on: the one that is named, or the best of all but the target and the
+    // check source
+    let mut candidates: Vec<&Source> = match &opt.align {
+        Some(name) if aligning && source(name)?.id == wanted[1].1.id => {
+            return Err(Error::out_of_range(
+                "the source to align on",
+                format!(
+                    "{} is the target: the alignment is fitted to a source that is a point at its phase center and \
+                     bright in every band and hand, and what is fitted to the target is taken out of the target",
+                    wanted[1].1.name
+                ),
+            ));
+        }
+        Some(name) => vec![source(name)?],
+        None => {
+            let seen: std::collections::BTreeSet<i32> = data.source.iter().copied().collect();
+            let other = |s: &&Source| seen.contains(&s.id) && !wanted[1..].iter().any(|(_, w)| w.id == s.id);
+            data.sources.iter().filter(other).collect()
+        }
+    };
+    let align = |candidates: &[&Source], reference: usize| -> Option<Alignment> {
+        let all: Vec<Alignment> = candidates.iter().map(|on| align_on(on, opt.align.is_none(), reference)).collect();
+        // the one that is worth the most over all stations, bands and hands, by the errors it
+        // has there; the calibrator itself only where it is clearly ahead
+        let worth = |a: &Alignment| {
+            let own = if a.source == wanted[0].1.name { align::CALIBRATOR_HANDICAP } else { 1.0 };
+            own * groups.iter().map(|g| a.worth(ns, &g.bands)).sum::<f64>()
+        };
+        all.into_iter().filter(|a| worth(a) > 0.0).max_by(|a, b| worth(a).total_cmp(&worth(b)))
+    };
+    let mut notes = data.notes.clone();
+    let mut alignment: Option<Alignment> = None;
+    if aligning {
+        // the reference station is one that the bright source has
+        let mut order: Vec<usize> = (0..ns).collect();
+        order.sort_by_key(|s| (std::cmp::Reverse(count[*s]), *s));
+        let tried = if opt.reference.is_some() { vec![reference] } else { order };
+        let found = tried.iter().find_map(|r| align(&candidates, *r).map(|a| (*r, a)));
+        let Some((with, found)) = found else {
+            let names: Vec<&str> = candidates.iter().map(|s| s.name.as_str()).collect();
+            return Err(Error::Missing(format!(
+                "a scan in which a station is solved in each band and hand by itself, with {}, on {}: the bands and \
+                 hands are aligned on a bright source; --align names one",
+                if opt.reference.is_some() { stations[reference].as_str() } else { "any reference station" },
+                if names.len() > 6 { format!("any of {} sources", names.len()) } else { names.join(", ") }
+            )));
+        };
+        if with != reference {
+            notes.push(format!(
+                "reference station {}: {} has the most visibilities of the calibrator and no alignment on {}",
+                stations[with], stations[reference], found.source
+            ));
+            reference = with;
+        }
+        // the choice stays if the reference changes
+        candidates.retain(|s| s.name == found.source);
+        alignment = Some(found);
+    }
+
+    // RR and LL are one signal in two copies for circular feeds alone: the cross hands say
+    // whether the feeds are, on the source the hands are aligned on
+    let mut cross_hands: Option<CrossHands> = None;
+    if let (true, Some(a)) = (opt.combine.hands(), &alignment) {
+        if data.cross.is_empty() {
+            notes.push(
+                "the file has no cross hands (RL, LR) to tell circular feeds from linear ones: that RR and LL are \
+                 the hands of circular feeds is taken from its labels"
+                    .into(),
+            );
+        } else {
+            let on = candidates.iter().find(|s| s.name == a.source).copied().unwrap_or(&calibrator);
+            let scans = scans_of(on.id);
+            // one product (RR, LL, RL, LR) of one band in a scan, as it is in the file
+            let product = |rows: &[usize], band: usize, which: usize| -> antenna::Scan {
+                let group = &single[band];
+                let nf = group.freq.len();
                 let mut baselines: BTreeMap<(usize, usize), antenna::Baseline> = BTreeMap::new();
-                for &row in &rows_of[interval] {
-                    let pair = (station(data.baseline[row].0), station(data.baseline[row].1));
+                for &row in rows {
                     let b = baselines
-                        .entry(pair)
-                        .or_insert_with(|| antenna::Baseline { stations: pair, ..Default::default() });
+                        .entry(pair(row))
+                        .or_insert_with(|| antenna::Baseline { stations: pair(row), ..Default::default() });
                     b.time.push(data.time[row]);
-                    for (chan, _) in &channels {
-                        let at = row * per_row + band * n_chan + chan;
-                        b.vis.push(Complex::new(f64::from(data.vis[at].re), f64::from(data.vis[at].im)));
-                        b.weight.push(f64::from(data.weight[at]));
+                    let base = b.vis.len();
+                    b.vis.resize(base + nf, Complex::new(0.0, 0.0));
+                    b.weight.resize(base + nf, 0.0);
+                    for chan in 0..n_chan {
+                        let (vis, w) = if which < 2 {
+                            let at = cell(row, which, band, chan);
+                            (data.vis[at], data.weight[at])
+                        } else {
+                            let at = ((row * 2 + which - 2) * n_band + band) * n_chan + chan;
+                            (data.cross[at], data.cross_weight[at])
+                        };
+                        let to = base + group.cell[0][chan];
+                        (b.vis[to], b.weight[to]) = (Complex::new(f64::from(vis.re), f64::from(vis.im)), f64::from(w));
                     }
                 }
-                let scan = antenna::Scan {
-                    stations: stations.len(),
-                    freq: channels.iter().map(|c| c.1).collect(),
-                    baselines: baselines.into_values().collect(),
-                };
-                if scan.baselines.iter().all(|b| b.time.len() < 2) {
+                antenna::Scan { stations: ns, freq: group.freq.clone(), baselines: baselines.into_values().collect() }
+            };
+            let jobs: Vec<(usize, usize)> = (0..scans.len()).flat_map(|k| (0..n_band).map(move |b| (k, b))).collect();
+            let ratios: Vec<Vec<((usize, usize), f64)>> = jobs
+                .par_iter()
+                .map(|&(k, band)| {
+                    let products: Vec<antenna::Scan> = (0..4).map(|which| product(&scans[k], band, which)).collect();
+                    let mut ratios = Vec::new();
+                    for (at, b) in products[0].baselines.iter().enumerate() {
+                        let peak = |which: usize| {
+                            let of = products[which].baselines.get(at).filter(|other| other.stations == b.stations)?;
+                            antenna::peak(of, &products[which].freq, opt.limit).ok().flatten()
+                        };
+                        let (Some(rr), Some(ll)) = (peak(0), peak(1)) else { continue };
+                        if rr.detection.min(ll.detection) < CROSS_DETECTION {
+                            continue;
+                        }
+                        // a cross hand that is not detected is nothing
+                        let cross: Vec<f64> = [peak(2), peak(3)]
+                            .iter()
+                            .flatten()
+                            .map(|p| if p.detected { p.amplitude } else { 0.0 })
+                            .collect();
+                        if !cross.is_empty() {
+                            let ratio =
+                                cross.iter().sum::<f64>() / cross.len() as f64 * 2.0 / (rr.amplitude + ll.amplitude);
+                            ratios.push((b.stations, ratio));
+                        }
+                    }
+                    ratios
+                })
+                .collect();
+            let of_station = |s: usize| -> Vec<f64> {
+                let mut of: Vec<f64> =
+                    ratios.iter().flatten().filter(|(pair, _)| pair.0 == s || pair.1 == s).map(|r| r.1).collect();
+                of.sort_by(f64::total_cmp);
+                of
+            };
+            let found = CrossHands {
+                source: a.source.clone(),
+                stations: (0..ns)
+                    .map(|s| {
+                        let of = of_station(s);
+                        let above = of.iter().filter(|r| **r > CROSS_LIMIT).count();
+                        (!of.is_empty()).then(|| (of[of.len() / 2], of.len(), 2 * above > of.len()))
+                    })
+                    .collect(),
+            };
+            let shown = |pick: &dyn Fn(&(f64, usize, bool)) -> bool| -> Vec<String> {
+                let of = found.stations.iter().enumerate().filter_map(|(s, x)| x.filter(|x| pick(x)).map(|x| (s, x)));
+                of.map(|(s, x)| format!("{} {:.2}", stations[s], x.0)).collect()
+            };
+            let linear = shown(&|x| x.2);
+            if !linear.is_empty() {
+                return Err(Error::out_of_range(
+                    "RR and LL fitted together",
+                    format!(
+                        "the feeds do not look circular: on {} the cross hands (RL, LR) are this fraction of the \
+                         parallel hands (RR, LL), the median over the baselines of a station: {}; above the limit \
+                         of {CROSS_LIMIT} on most of its baselines: {}. Circular feeds leave a few percent on a \
+                         source that is not polarized. The hands of linear feeds are not one signal in two copies, \
+                         whatever their labels, and are not fitted together: --combine bands fits the bands of one \
+                         hand",
+                        a.source,
+                        shown(&|_| true).join(", "),
+                        linear.iter().map(|x| x.split(' ').next().unwrap_or("")).collect::<Vec<_>>().join(", ")
+                    ),
+                ));
+            }
+            notes.push(match shown(&|_| true) {
+                all if all.is_empty() => format!(
+                    "whether the feeds are circular could not be told from the cross hands: no baseline of {} is \
+                     detected at {CROSS_DETECTION} in RR and in LL of a band; it is taken from the labels",
+                    a.source
+                ),
+                all => format!(
+                    "the feeds look circular: on {} the cross hands (RL, LR) are this fraction of the parallel hands, \
+                     the median over the baselines of a station: {} (linear feeds under circular labels are \
+                     refused above {CROSS_LIMIT})",
+                    a.source,
+                    all.join(", ")
+                ),
+            });
+            cross_hands = Some(found);
+        }
+    }
+
+    // 1. the fringe fit of every interval in every group of bands: the solution, and what each
+    // station's bands and hands are left at with it taken out
+    let jobs: Vec<(usize, usize)> = (0..intervals.len()).flat_map(|i| (0..n_group).map(move |g| (i, g))).collect();
+    let all_hands: Vec<usize> = (0..n_hand).collect();
+    let residuals = |rows: &[usize], group: &Group, alignment: Option<&Alignment>, fit: &antenna::Solution| {
+        let mut out = vec![Residual::default(); ns * n_window];
+        let mut weights = vec![0.0; ns * n_window];
+        // the variance of a visibility of unit weight, from channels next to each other
+        let mut noise = vec![(0.0, 0usize); n_window];
+        for &row in rows {
+            let (i, j) = pair(row);
+            let (Some(first), Some(second)) = (fit.stations[i].solved(), fit.stations[j].solved()) else { continue };
+            let d = [second.phase - first.phase, second.delay - first.delay, second.rate - first.rate];
+            let dt = data.time[row] - fit.time;
+            for hand in 0..n_hand {
+                for &band in &group.bands {
+                    let Some((phase, delay)) = correction(row, hand, band, alignment) else { continue };
+                    let window = hand * n_band + band;
+                    let (mut sum, mut weight) = (Complex::new(0.0, 0.0), 0.0);
+                    let mut last: Option<(Complex<f64>, f64)> = None;
+                    for chan in 0..n_chan {
+                        let at = cell(row, hand, band, chan);
+                        let w = f64::from(data.weight[at]);
+                        if w <= 0.0 {
+                            last = None;
+                            continue;
+                        }
+                        let nu = data.bands[band].channel(chan);
+                        let model = phase - TAU * (nu - middle[band]) * delay + d[0]
+                            - TAU * (nu - fit.freq) * d[1]
+                            - TAU * nu * dt * d[2];
+                        let vis = Complex::new(f64::from(data.vis[at].re), f64::from(data.vis[at].im));
+                        let left = vis * Complex::from_polar(1.0, -model);
+                        (sum, weight) = (sum + left * w, weight + w);
+                        if let Some((before, wb)) = last {
+                            noise[window].0 += (left - before).norm_sqr() / (1.0 / w + 1.0 / wb);
+                            noise[window].1 += 1;
+                        }
+                        last = Some((left, w));
+                    }
+                    out[j * n_window + window].sum += sum;
+                    out[i * n_window + window].sum += sum.conj();
+                    weights[j * n_window + window] += weight;
+                    weights[i * n_window + window] += weight;
+                }
+            }
+        }
+        for (k, r) in out.iter_mut().enumerate() {
+            let (sum, pairs) = noise[k % n_window];
+            r.variance = if pairs > 0 { sum / pairs as f64 * weights[k] } else { 0.0 };
+        }
+        out
+    };
+    type Fitted = Result<(antenna::Solution, Vec<Residual>)>;
+    const KINDS: usize = 3;
+    let fit_against = |reference: usize, alignment: Option<&Alignment>| -> Vec<Fitted> {
+        let solve_options = SolveOptions { reference, limit: opt.limit, ..Default::default() };
+        jobs.par_iter()
+            .map(|&(interval, group)| {
+                let scan = gather(&rows_of[interval], &groups[group], &all_hands, alignment);
+                if !fittable(&scan) {
                     return Err(Error::Missing("two integrations on a baseline: no rate to fit".into()));
                 }
-                antenna::solve(&scan, &solve_options)
+                let solution = antenna::solve(&scan, &solve_options)?;
+                let left = if aligning {
+                    residuals(&rows_of[interval], &groups[group], alignment, &solution)
+                } else {
+                    Vec::new()
+                };
+                Ok((solution, left))
             })
             .collect()
     };
-    let solved_in = |fits: &[Result<antenna::Solution>]| {
+    let solved_in = |fits: &[Fitted]| {
         let solved = |s: &antenna::Solution| s.stations.iter().filter(|o| o.solved().is_some()).count() - 1;
-        fits.iter().flatten().map(solved).sum::<usize>()
+        fits.iter().flatten().map(|f| solved(&f.0)).sum::<usize>()
     };
-    let mut fitted = fit_against(reference);
-    let mut notes = data.notes.clone();
+    let mut fitted = fit_against(reference, alignment.as_ref());
     if opt.reference.is_none() {
         // The station with the most visibilities is not the one to hang the others on if it is
         // the one that fails: a station is at fault in a fit where it has no solution, the
         // reference where its own rate is not unique, where it is not there, or where stations
         // are detected and none of them with it. The station with the fewest takes over if the
         // others then have more solutions.
-        let mut faults = vec![0usize; stations.len()];
+        let mut faults = vec![0usize; ns];
         let lost = |solution: &antenna::Solution| {
             let alone = solution.stations.iter().filter(|o| o.solved().is_some()).count() <= 1;
             solution.stations.contains(&Outcome::Unsure(Why::Reference))
@@ -643,16 +1384,18 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         };
         for fit in &fitted {
             match fit {
-                Ok(solution) if !lost(solution) => {
+                Ok((solution, _)) if !lost(solution) => {
                     let unsolved = |s: &usize| *s != reference && solution.stations[*s].solved().is_none();
-                    (0..stations.len()).filter(unsolved).for_each(|s| faults[s] += 1);
+                    (0..ns).filter(unsolved).for_each(|s| faults[s] += 1);
                 }
                 _ => faults[reference] += 1,
             }
         }
-        let better = (0..stations.len()).min_by_key(|s| (faults[*s], std::cmp::Reverse(count[*s]), *s)).unwrap_or(0);
-        if faults[better] < faults[reference] {
-            let again = fit_against(better);
+        let better = (0..ns).min_by_key(|s| (faults[*s], std::cmp::Reverse(count[*s]), *s)).unwrap_or(0);
+        // bands and hands are aligned against the reference: another reference, another alignment
+        let other = if aligning { align(&candidates, better) } else { None };
+        if faults[better] < faults[reference] && (other.is_some() || !aligning) {
+            let again = fit_against(better, other.as_ref());
             if solved_in(&again) > solved_in(&fitted) {
                 notes.push(format!(
                     "reference station {}: {} has the most visibilities of the calibrator and no solution to hang \
@@ -663,15 +1406,20 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
                     jobs.len()
                 ));
                 (reference, fitted) = (better, again);
+                if aligning {
+                    alignment = other;
+                }
             }
         }
     }
 
-    // 2. the solutions of each station in each band, connected
-    let reference_frequency: Vec<f64> =
-        data.bands.iter().map(|b| (b.channel(0) + b.channel(n_chan.saturating_sub(1))) / 2.0).collect();
+    // 2. the solutions of each station in each group, connected
     let (mut solutions, mut failed, mut dropped) = (Vec::new(), Vec::new(), 0);
-    let mut points: Vec<Vec<Point>> = vec![Vec::new(); stations.len() * n_band];
+    let mut points: Vec<Vec<Point>> = vec![Vec::new(); ns * n_group];
+    // the fit each solution of a series came from, and the covariance of each fit
+    let mut origin: Vec<Vec<usize>> = vec![Vec::new(); ns * n_group];
+    let mut covariances: Vec<Vec<f64>> = vec![Vec::new(); jobs.len()];
+    let mut left: Vec<Vec<Vec<Residual>>> = vec![Vec::new(); ns * n_group];
     let spans: Vec<Interval> = rows_of
         .iter()
         .zip(&intervals)
@@ -680,15 +1428,23 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             _ => Interval { start: i.0, stop: i.1 },
         })
         .collect();
-    for (&(interval, band), fit) in jobs.iter().zip(fitted) {
+    for (job, (&(interval, group), fit)) in jobs.iter().zip(fitted).enumerate() {
         match fit {
-            Err(e) => failed.push(Failed { interval, band, reason: e.to_string() }),
-            Ok(solution) => {
+            Err(e) => failed.push(Failed { interval, band: group, reason: e.to_string() }),
+            Ok((solution, residuals)) => {
                 dropped += solution.dropped.len();
+                covariances[job] = solution.covariance.clone();
                 for (station, outcome) in solution.stations.iter().enumerate() {
-                    solutions.push(StationSolution { interval, band, station, time: solution.time, outcome: *outcome });
+                    solutions.push(StationSolution {
+                        interval,
+                        band: group,
+                        station,
+                        time: solution.time,
+                        outcome: *outcome,
+                    });
                     if let Outcome::Solved(s) = outcome {
-                        points[station * n_band + band].push(Point {
+                        origin[station * n_group + group].push(job);
+                        points[station * n_group + group].push(Point {
                             time: solution.time,
                             start: spans[interval].start,
                             stop: spans[interval].stop,
@@ -699,6 +1455,10 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
                             sigma_delay: s.sigma_delay,
                             sigma_rate: s.sigma_rate,
                         });
+                        if station != reference && !residuals.is_empty() {
+                            left[station * n_group + group]
+                                .push(residuals[station * n_window..(station + 1) * n_window].to_vec());
+                        }
                     }
                 }
             }
@@ -707,8 +1467,10 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
     let series: Vec<Series> = points
         .into_iter()
         .enumerate()
-        .map(|(k, points)| Series::connect(reference_frequency[k % n_band], points, &opt.connect))
+        .map(|(k, points)| Series::connect(reference_frequency[k % n_group], points, &opt.connect))
         .collect();
+    let coherence: Vec<Coherence> =
+        (0..ns * n_group).filter_map(|k| align::coherence(k / n_group, k % n_group, &left[k])).collect();
 
     // 3. the sources, turned back by the phases of their stations
     let day = Epoch::<Utc>::new(data.day0, 0.0);
@@ -729,11 +1491,21 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             .collect();
         let mut set = VisSet { mjd0: data.day0, ..Default::default() };
         let (mut left_out, mut scans, mut seen, mut sigmas) = (LeftOut::default(), Vec::new(), Vec::new(), Vec::new());
+        // how a fitted offset takes the errors of the calibration: the normal matrix of the
+        // offset, and its right-hand side for a unit error of every parameter of every fit and
+        // of every measurement of the alignment
+        let mut normal = [0.0; 3];
+        let mut response = vec![[0.0; 2]; jobs.len() * ns * KINDS];
+        let measured: Vec<usize> = alignment.as_ref().map_or_else(Vec::new, |a| {
+            a.offsets.iter().scan(0, |total, o| Some(std::mem::replace(total, *total + o.len()))).collect()
+        });
+        let mut aligned_response = vec![[0.0; 2]; 2 * alignment.as_ref().map_or(0, Alignment::measurements)];
         for row in (0..data.rows()).filter(|r| data.source[*r] == s.id) {
-            let pair = (station(data.baseline[row].0), station(data.baseline[row].1));
+            let pair = pair(row);
             for band in 0..n_band {
+                let group = group_of[band];
                 let of = |station: usize| {
-                    let series = &series[station * n_band + band];
+                    let series = &series[station * n_group + group];
                     series.value(data.time[row]).map_err(|why| if series.points.is_empty() { None } else { Some(why) })
                 };
                 let (first, second) = match (of(pair.0), of(pair.1)) {
@@ -748,30 +1520,79 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
                     }
                 };
                 let (phase, delay) = (second.phase - first.phase, second.delay - first.delay);
-                let (mut sum, mut weight) = (Complex::new(0.0, 0.0), 0.0);
-                for chan in range.0..range.1 {
-                    let at = row * per_row + band * n_chan + chan;
-                    let w = f64::from(data.weight[at]);
-                    if w > 0.0 {
-                        let model = phase - TAU * (data.bands[band].channel(chan) - reference_frequency[band]) * delay;
-                        let vis = Complex::new(f64::from(data.vis[at].re), f64::from(data.vis[at].im));
-                        sum += vis * Complex::from_polar(w, -model);
-                        weight += w;
+                let (mut sum, mut weight, mut aligned) = (Complex::new(0.0, 0.0), 0.0, false);
+                for hand in 0..n_hand {
+                    let Some((own, own_delay)) = correction(row, hand, band, alignment.as_ref()) else { continue };
+                    aligned = true;
+                    for chan in range.0..range.1 {
+                        let at = cell(row, hand, band, chan);
+                        let w = f64::from(data.weight[at]);
+                        if w > 0.0 {
+                            let nu = data.bands[band].channel(chan);
+                            let model = phase - TAU * (nu - reference_frequency[group]) * delay + own
+                                - TAU * (nu - middle[band]) * own_delay;
+                            let vis = Complex::new(f64::from(data.vis[at].re), f64::from(data.vis[at].im));
+                            sum += vis * Complex::from_polar(w, -model);
+                            weight += w;
+                        }
                     }
                 }
                 if weight > 0.0 {
                     let freq = out_bands[band].freq;
-                    let away = TAU * (freq - reference_frequency[band]);
-                    let sigma = |v: &doppio_fringe::transfer::Value| v.sigma_phase.hypot(away * v.sigma_delay);
+                    let away = TAU * (freq - reference_frequency[group]);
+                    // the noise of the solutions, and of the alignment in the hands that are averaged
+                    let own = |station: usize| {
+                        let Some(a) = alignment.as_ref() else { return 0.0 };
+                        let hands = (0..n_hand).filter_map(|hand| a.at(station, hand, band, data.time[row]));
+                        hands.map(|x| x[2] * x[2]).sum::<f64>().sqrt() / n_hand as f64
+                    };
+                    let sigma = |v: &doppio_fringe::transfer::Value, station: usize| {
+                        v.sigma_phase.hypot(away * v.sigma_delay).hypot(own(station))
+                    };
                     // seconds to wavelengths
                     let uvw = data.uvw[row].map(|x| x * freq);
                     let numbers = (data.baseline[row].0 as u16, data.baseline[row].1 as u16);
                     set.push(uvw, sum / weight, weight, data.time[row], numbers, band as u16);
+                    let (wu, wv) = (weight * uvw[0], weight * uvw[1]);
+                    normal = [normal[0] + wu * uvw[0], normal[1] + wu * uvw[1], normal[2] + wv * uvw[1]];
+                    for (station, sign) in [(pair.0, -1.0), (pair.1, 1.0)] {
+                        let q = station * n_group + group;
+                        for (k, share, along) in series[q].shares(data.time[row]).into_iter().flatten() {
+                            let at = (origin[q][k] * ns + station) * KINDS;
+                            let takes = [share, -share * away, -TAU * freq * along];
+                            for (kind, c) in takes.into_iter().enumerate() {
+                                response[at + kind][0] += sign * c * wu;
+                                response[at + kind][1] += sign * c * wv;
+                            }
+                        }
+                        // An error of the alignment of one band and hand is in the hands of this band
+                        // that are averaged, and, through the calibrator's fit of all of them, in every
+                        // band and hand by its share with the other sign.
+                        let Some(a) = alignment.as_ref() else { continue };
+                        let windows = (n_hand * groups[group].bands.len()) as f64;
+                        for hand in 0..n_hand {
+                            for &other in &groups[group].bands {
+                                let Some(shares) = a.shares(station, hand, other, data.time[row]) else { continue };
+                                let own = if other == band { 1.0 / n_hand as f64 } else { 0.0 };
+                                for (k, share) in shares {
+                                    let at = 2 * (measured[a.index(station, hand, other)] + k);
+                                    let takes =
+                                        [share * (own - 1.0 / windows), -share * own * TAU * (freq - middle[band])];
+                                    for (kind, c) in takes.into_iter().enumerate() {
+                                        aligned_response[at + kind][0] += sign * c * wu;
+                                        aligned_response[at + kind][1] += sign * c * wv;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     scans.push(scan[row]);
                     seen.extend([pair.0, pair.1]);
-                    sigmas.push(sigma(&first).hypot(sigma(&second)));
-                } else {
+                    sigmas.push(sigma(&first, pair.0).hypot(sigma(&second, pair.1)));
+                } else if aligned {
                     left_out.flagged += 1;
+                } else {
+                    left_out.unsolved += 1;
                 }
             }
         }
@@ -829,6 +1650,40 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             left_out,
             integration,
             calibration_sigma: sigmas.get(sigmas.len() / 2).copied().unwrap_or(0.0),
+            position_noise: {
+                let det = normal[0] * normal[2] - normal[1] * normal[1];
+                // the offset [rad] that a right-hand side moves the fit by
+                let moved = |g: [f64; 2]| {
+                    [
+                        (normal[2] * g[0] - normal[1] * g[1]) / det / TAU,
+                        (normal[0] * g[1] - normal[1] * g[0]) / det / TAU,
+                    ]
+                };
+                let mut noise = [0.0; 3];
+                let mut add = |a: [f64; 2], b: [f64; 2], covariance: f64| {
+                    noise[0] += a[0] * b[0] * covariance;
+                    noise[1] += a[0] * b[1] * covariance;
+                    noise[2] += a[1] * b[1] * covariance;
+                };
+                let side = ns * KINDS;
+                for (job, covariance) in covariances.iter().enumerate().filter(|(_, c)| !c.is_empty()) {
+                    let takes: Vec<(usize, [f64; 2])> = (0..side)
+                        .filter(|p| response[job * side + p] != [0.0; 2])
+                        .map(|p| (p, moved(response[job * side + p])))
+                        .collect();
+                    for (p, a) in &takes {
+                        takes.iter().for_each(|(q, b)| add(*a, *b, covariance[p * side + q]));
+                    }
+                }
+                if let Some(a) = alignment.as_ref() {
+                    for (at, o) in a.offsets.iter().flatten().enumerate() {
+                        let (phase, delay) = (moved(aligned_response[2 * at]), moved(aligned_response[2 * at + 1]));
+                        add(phase, phase, o.sigma_phase * o.sigma_phase);
+                        add(delay, delay, o.sigma_delay * o.sigma_delay);
+                    }
+                }
+                (*role != Role::Calibrator && det > 0.0 && noise.iter().all(|x| x.is_finite())).then_some(noise)
+            },
         });
     }
     let mut result = PhaseRef {
@@ -836,11 +1691,14 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         input: data.input.clone(),
         options: opt.clone(),
         polarization: data.polarization,
+        hands: data.hands.clone(),
+        parallel_hands: data.parallel_hands,
         stations,
         station_numbers: numbers,
         reference,
         bands: data.bands.clone(),
         band_numbers: data.band_numbers.clone(),
+        groups: groups.iter().map(|g| g.bands.clone()).collect(),
         reference_frequency,
         n_chan,
         calibrator,
@@ -850,28 +1708,52 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         failed,
         dropped,
         series,
+        mounts,
+        alignment,
+        cross_hands,
+        coherence,
         sources,
         notes,
-        warnings: data.warnings.clone(),
+        warnings: data.warnings.iter().cloned().chain(left_in).collect(),
     };
-    if let Some((rms, ratio)) = result.misses()
-        && opt.connect.sigmas * rms >= PI
-    {
-        result.warnings.push(format!(
-            "between its scans the calibrator's phases miss what the rates predict by {:.0} deg rms, {ratio:.1} times \
-             the errors of the fits: those do not hold what happens between scans, and the number of turns across \
-             a gap is not certain, bridged or not; a shorter cycle would tell",
-            rms.to_degrees()
-        ));
+    result.remarks(groups.iter().any(Group::gapped), &count);
+    if let Some((rms, ratio, gaps)) = result.misses() {
+        if result.misses_are_random() {
+            result.warnings.push(format!(
+                "between its scans the calibrator's phases miss what the rates predict by {:.0} deg rms over {gaps} \
+                 gaps, {ratio:.1} times the errors of the fits: that is what phases without any relation to the \
+                 predictions give ({:.0} deg rms). The rates carry nothing from one scan to the next, and no \
+                 --connect-sigma makes them; a shorter cycle, or a calibrator that is detected in less time, would",
+                rms.to_degrees(),
+                RANDOM_MISS.to_degrees()
+            ));
+        } else if opt.connect.sigmas * rms >= PI {
+            result.warnings.push(format!(
+                "between its scans the calibrator's phases miss what the rates predict by {:.0} deg rms, {ratio:.1} \
+                 times the errors of the fits: those do not hold what happens between scans, and the number of \
+                 turns across a gap is not certain, bridged or not; a shorter cycle would tell",
+                rms.to_degrees()
+            ));
+        }
     }
     Ok(result)
 }
 
-/// Read a file and calibrate it: [`Data::read`], then [`calibrate`].
+/// Read a file and calibrate it: [`Data::read_with`], then [`calibrate`]. Where bands or hands
+/// are fitted together and no source is named to align them on, every source of the file is read.
 pub fn phaseref(path: impl AsRef<Path>, opt: &Options) -> Result<PhaseRef> {
     let mut wanted = vec![opt.calibrator.as_str(), opt.target.as_str()];
     wanted.extend(opt.check.as_deref());
-    calibrate(&Data::read(path, opt.polarization, &opt.bands, &wanted)?, opt)
+    wanted.extend(opt.align.as_deref());
+    if opt.combine.hands() && matches!(opt.polarization, Some(Polarization::Product(_))) {
+        return Err(Error::out_of_range(
+            "phase referencing",
+            "one polarization product and both hands fitted together: it is one or the other",
+        ));
+    }
+    let sources = if opt.combine != Combine::None && opt.align.is_none() { None } else { Some(wanted.as_slice()) };
+    let reading = Reading { polarization: opt.polarization, bands: &opt.bands, sources, apart: opt.combine.hands() };
+    calibrate(&Data::read_with(path, &reading)?, opt)
 }
 
 impl Calibrated {
@@ -936,7 +1818,7 @@ impl PhaseRef {
 
     /// The gaps between the solutions of all stations but the reference, in all bands.
     pub fn connection(&self) -> Connection {
-        let n_band = self.bands.len();
+        let n_band = self.groups.len();
         let mut c = Connection::default();
         for series in self.series.iter().enumerate().filter(|(k, _)| k / n_band != self.reference).map(|(_, s)| s) {
             c.gaps += series.gaps.len();
@@ -947,18 +1829,29 @@ impl PhaseRef {
         c
     }
 
-    /// How far the phases miss what the rates predict across the gaps whose prediction the fits'
-    /// errors call certain (bridged, or a jump): the rms of the misses [rad], and of the misses
-    /// over their expected errors. The errors of the fits hold the noise of the scans; what the
-    /// atmosphere does between scans is in the misses alone. `None` without such gaps.
-    pub fn misses(&self) -> Option<(f64, f64)> {
-        let n_band = self.bands.len();
+    /// How far the phases miss what the rates predict across the gaps between solutions, bridged
+    /// or not: the rms of the misses [rad] (each within half a turn), of the misses over their
+    /// expected errors, and how many gaps that is of. The errors of the fits hold the noise of the
+    /// scans; what the atmosphere does between scans is in the misses alone. `None` without gaps.
+    pub fn misses(&self) -> Option<(f64, f64, usize)> {
+        let n_band = self.groups.len();
         let others = self.series.iter().enumerate().filter(|(k, _)| k / n_band != self.reference);
-        let gaps = others.flat_map(|(_, s)| &s.gaps).filter(|g| g.link != Link::NotUnique && g.sigma > 0.0);
-        let (n, miss, scaled) = gaps.fold((0.0, 0.0, 0.0), |(n, miss, scaled), g| {
-            (n + 1.0, miss + g.remainder * g.remainder, scaled + (g.remainder / g.sigma).powi(2))
+        let gaps = others.flat_map(|(_, s)| &s.gaps).filter(|g| g.sigma > 0.0 && g.remainder.is_finite());
+        let (n, miss, scaled) = gaps.fold((0usize, 0.0, 0.0), |(n, miss, scaled), g| {
+            (n + 1, miss + g.remainder * g.remainder, scaled + (g.remainder / g.sigma).powi(2))
         });
-        (n > 0.0).then(|| ((miss / n).sqrt(), (scaled / n).sqrt()))
+        (n > 0).then(|| ((miss / n as f64).sqrt(), (scaled / n as f64).sqrt(), n))
+    }
+
+    /// Whether the misses of [`PhaseRef::misses`] are what phases without any relation to the
+    /// predictions give: an rms of [`RANDOM_MISS`], or within two standard deviations of what
+    /// that many random phases scatter by below it (from [`RANDOM_GAPS`] gaps on). The rates then
+    /// carry nothing from one scan of the calibrator to the next.
+    pub fn misses_are_random(&self) -> bool {
+        self.misses().is_some_and(|(rms, _, n)| {
+            // the rms of n phases spread evenly over a turn scatters by 0.447 / sqrt(n) of itself
+            n >= RANDOM_GAPS && rms >= RANDOM_MISS * (1.0 - 2.0 * 0.447 / (n as f64).sqrt())
+        })
     }
 
     /// Station solutions (the reference station apart) that are solved, weak (not detected),
@@ -977,8 +1870,8 @@ impl PhaseRef {
     }
 
     /// The unsure solutions by why, in the order of [`Why::ALL`].
-    pub fn unsure(&self) -> [usize; 6] {
-        let mut count = [0; 6];
+    pub fn unsure(&self) -> [usize; 7] {
+        let mut count = [0; 7];
         for s in self.solutions.iter().filter(|s| s.station != self.reference) {
             if let Outcome::Unsure(why) = s.outcome {
                 count[Why::ALL.iter().position(|w| *w == why).unwrap_or(0)] += 1;
@@ -1006,13 +1899,19 @@ impl PhaseRef {
     /// The solution table: every station of every calibrator interval and band, and every gap
     /// between two solutions with how it was connected.
     pub fn solutions_json(&self) -> Value {
-        let n_band = self.bands.len();
+        let n_band = self.groups.len();
+        // one band by its number in the file; bands that were fitted together have none
+        let band = |group: usize| match self.groups[group][..] {
+            [one] => json!(self.band_numbers[one]),
+            _ => Value::Null,
+        };
+        let bands = |group: usize| self.groups[group].iter().map(|b| self.band_numbers[*b]).collect::<Vec<_>>();
         let solution = |s: &StationSolution| {
             let mut row = json!({
                 "interval": s.interval,
                 "time": self.stamp(s.time),
                 "seconds": s.time,
-                "band": self.band_numbers[s.band],
+                "band": band(s.band),
                 "station": self.stations[s.station],
                 "status": match s.outcome {
                     Outcome::Solved(_) if s.station == self.reference => "reference",
@@ -1042,7 +1941,7 @@ impl PhaseRef {
             for (gap, pair) in series.gaps.iter().zip(series.points.windows(2)) {
                 gaps.push(json!({
                     "station": self.stations[k / n_band],
-                    "band": self.band_numbers[k % n_band],
+                    "band": band(k % n_band),
                     "from": self.stamp(pair[0].time),
                     "to": self.stamp(pair[1].time),
                     "seconds": pair[1].time - pair[0].time,
@@ -1058,8 +1957,7 @@ impl PhaseRef {
             }
         }
         let interval = |(k, i): (usize, &Interval)| json!({"interval": k, "start": self.stamp(i.start), "stop": self.stamp(i.stop), "seconds": [i.start, i.stop]});
-        let failed =
-            |f: &Failed| json!({"interval": f.interval, "band": self.band_numbers[f.band], "reason": f.reason});
+        let failed = |f: &Failed| json!({"interval": f.interval, "band": band(f.band), "reason": f.reason});
         json!({
             "is": "station phase psi, delay tau and delay rate rho against the reference station: a signal at \
                    the frequency nu and the time t has the phase psi - 2 pi (nu - nu_ref) tau - 2 pi nu (t - t_ref) rho \
@@ -1067,8 +1965,11 @@ impl PhaseRef {
                    delay is a signal that is late",
             "calibrator": calibrator_json(&self.calibrator),
             "reference_station": self.stations[self.reference],
-            "bands": self.band_numbers.iter().zip(&self.reference_frequency)
-                .map(|(band, freq)| json!({"band": band, "reference_frequency_hz": freq})).collect::<Vec<_>>(),
+            "bands": (0..n_band)
+                .map(|g| json!({"band": band(g), "bands": bands(g), "reference_frequency_hz": self.reference_frequency[g]}))
+                .collect::<Vec<_>>(),
+            "combined": self.options.combine.name(),
+            "alignment": self.alignment_json(),
             "intervals": self.intervals.iter().enumerate().map(interval).collect::<Vec<_>>(),
             "solutions": self.solutions.iter().map(solution).collect::<Vec<_>>(),
             "gaps": gaps,
@@ -1098,6 +1999,12 @@ impl PhaseRef {
                     "flagged_in_file": s.left_out.flagged,
                 },
                 "calibration_phase_sigma_deg": s.calibration_sigma.to_degrees(),
+                "calibration_position_sigma_mas": s.calibration_error().map(|e| json!({
+                    "east": e[0] / doppio_image::MAS,
+                    "north": e[1] / doppio_image::MAS,
+                    "is": "what the noise of the calibrator's solutions and of the alignment adds to the errors \
+                           of an offset fitted to the visibilities, in quadrature",
+                })),
                 "warnings": s.info.warnings,
             })
         };
@@ -1113,6 +2020,39 @@ impl PhaseRef {
             },
             "calibrator": calibrator_json(&self.calibrator),
             "reference_station": self.stations[self.reference],
+            "combined": {
+                "what": self.options.combine.name(),
+                "hands": self.hands.iter().map(|code| Polarization::Product(*code).name()).collect::<Vec<_>>(),
+                "fits_of_bands": self.groups.iter()
+                    .map(|g| g.iter().map(|b| self.band_numbers[*b]).collect::<Vec<_>>()).collect::<Vec<_>>(),
+                "gain_expected": ((self.hands.len() * self.groups[0].len()) as f64).sqrt(),
+            },
+            "feed_rotation": if self.mounts.is_empty() { Value::Null } else {
+                json!({
+                    "removed": true,
+                    "mounts": self.mounts.iter().map(|(name, mount)| (name.clone(), json!(mount.name())))
+                        .collect::<serde_json::Map<String, Value>>(),
+                })
+            },
+            "alignment": self.alignment_json(),
+            "coherence": self.coherence.iter().map(|c| json!({
+                "station": self.stations[c.station],
+                "bands": self.groups[c.group].iter().map(|b| self.band_numbers[*b]).collect::<Vec<_>>(),
+                "figure": c.figure,
+                "below_limit": c.figure < align::COHERENCE_LIMIT,
+                "offsets_deg": c.offsets.iter().map(|x| x.map(f64::to_degrees)).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "coherence_limit": align::COHERENCE_LIMIT,
+            "cross_hands": self.cross_hands.as_ref().map(|c| json!({
+                "is": "the amplitude of the cross hands (RL, LR) over that of the parallel hands (RR, LL) on the \
+                       source of the alignment, the median over the baselines, bands and scans of a station: a \
+                       few percent for circular feeds; above the limit RR and LL are not fitted together",
+                "source": c.source,
+                "limit": CROSS_LIMIT,
+                "stations": c.stations.iter().enumerate().filter_map(|(s, x)| x.map(|x| json!({
+                    "station": self.stations[s], "ratio": x.0, "measurements": x.1,
+                }))).collect::<Vec<_>>(),
+            })),
             "solutions": {
                 "intervals": self.intervals.len(),
                 "solution_interval_s": self.options.solint,
@@ -1137,6 +2077,9 @@ impl PhaseRef {
                 "max_jump_deg": self.options.connect.max_jump.to_degrees(),
                 "miss_rms_deg": self.misses().map(|m| m.0.to_degrees()),
                 "miss_over_sigma_rms": self.misses().map(|m| m.1),
+                "miss_gaps": self.misses().map(|m| m.2),
+                "miss_is_random": self.misses_are_random(),
+                "miss_rms_of_random_phases_deg": RANDOM_MISS.to_degrees(),
             },
             "sources": self.sources.iter().map(source).collect::<Vec<_>>(),
             "notes": self.notes,
@@ -1147,12 +2090,260 @@ impl PhaseRef {
             "doppio_version": env!("CARGO_PKG_VERSION"),
         })
     }
+
+    /// A band and hand by name: `band 3 RR`.
+    pub fn window(&self, hand: usize, band: usize) -> String {
+        let hand =
+            self.hands.get(hand).map_or_else(String::new, |code| format!(" {}", Polarization::Product(*code).name()));
+        format!("band {}{}", self.band_numbers[band], if self.hands.len() > 1 { hand.as_str() } else { "" })
+    }
+
+    /// The alignment as a table: the scans, and every measurement of every station.
+    fn alignment_json(&self) -> Value {
+        let Some(a) = &self.alignment else { return Value::Null };
+        let mut rows = Vec::new();
+        for station in (0..self.stations.len()).filter(|s| *s != a.reference) {
+            for hand in 0..a.hands {
+                for band in 0..a.bands {
+                    for o in a.of(station, hand, band) {
+                        rows.push(json!({
+                            "station": self.stations[station],
+                            "band": self.band_numbers[band],
+                            "hand": Polarization::Product(self.hands[hand]).name(),
+                            "scan": o.scan,
+                            "time": self.stamp(o.time),
+                            "seconds": o.time,
+                            "phase_deg": o.phase.to_degrees(),
+                            "delay_ns": o.delay * 1e9,
+                            "phase_sigma_deg": o.sigma_phase.to_degrees(),
+                            "delay_sigma_ns": o.sigma_delay * 1e9,
+                        }));
+                    }
+                }
+            }
+        }
+        let moved = |m: &align::Moved| {
+            json!({
+                "station": self.stations[m.station],
+                "band": self.band_numbers[m.band],
+                "hand": Polarization::Product(self.hands[m.hand]).name(),
+                "from": self.stamp(m.from),
+                "to": self.stamp(m.to),
+                "phase_deg": m.phase.to_degrees(),
+                "delay_ns": m.delay * 1e9,
+                "sigmas": m.sigmas,
+            })
+        };
+        json!({
+            "is": "what the electronics of a station add in a band and hand, against the reference station and \
+                   apart from what all bands and hands that are fitted together share: a phase at the middle of \
+                   the band and a delay, taken out of every source before the fit; linear in time between two \
+                   scans, constant before the first and after the last",
+            "source": a.source,
+            "chosen": a.chosen,
+            "scans": a.scans.iter().map(|s| json!({"start": self.stamp(s.0), "stop": self.stamp(s.1), "seconds": [s.0, s.1]})).collect::<Vec<_>>(),
+            "stations": (0..self.groups.len()).flat_map(|g| a.aligned(self.stations.len(), &self.groups[g])).map(|s| self.stations[s].clone())
+                .collect::<std::collections::BTreeSet<_>>(),
+            "offsets": rows,
+            "moved": a.moved().iter().map(moved).collect::<Vec<_>>(),
+            "moved_sigmas": align::MOVED_SIGMAS,
+            "on_calibrator": a.source == self.calibrator.name,
+            "missed": {
+                "is": "bands and hands that a station is aligned in and has no solution of in a scan of the \
+                       alignment: there its alignment is what its other scans give",
+                "list": a.missed(self.stations.len(), &self.groups.iter().flatten().copied().collect::<Vec<_>>()).iter().map(|(station, scan, without)| json!({
+                    "station": self.stations[*station],
+                    "scan": scan,
+                    "without": without.iter().map(|(hand, band)| self.window(*hand, *band)).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            },
+            "left_out": a.left_out.iter().map(|(station, (from, to))| json!({
+                "station": self.stations[*station], "start": self.stamp(*from), "stop": self.stamp(*to),
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The notes and warnings on what was fitted together: the mounts, the scans of the
+    /// alignment, what it left out, where it moved, and the stations whose bands and hands do not
+    /// add up. `count`: the visibilities of the calibrator that each station has.
+    fn remarks(&mut self, gapped: bool, count: &[usize]) {
+        if !self.mounts.is_empty() {
+            let mut by_mount: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+            self.mounts.iter().for_each(|(name, mount)| by_mount.entry(mount.name()).or_default().push(name));
+            let list: Vec<String> =
+                by_mount.iter().map(|(mount, names)| format!("{mount} {}", names.join(" "))).collect();
+            self.notes.push(format!(
+                "the rotation of the feeds is taken out, by mount: {}; a mount that the file has wrong can be named",
+                list.join(", ")
+            ));
+        }
+        let Some(a) = &self.alignment else { return };
+        let clock = |t: f64| self.stamp(t).split('T').nth(1).map_or_else(String::new, |x| x.chars().take(8).collect());
+        let scans: Vec<String> = a.scans.iter().map(|s| format!("{} to {}", clock(s.0), clock(s.1))).collect();
+        let shown = if scans.len() > 6 {
+            format!("{} scans from {} to {}", scans.len(), clock(a.scans[0].0), clock(a.scans[scans.len() - 1].1))
+        } else {
+            format!("its scan{} of {}", if scans.len() == 1 { "" } else { "s" }, scans.join(", "))
+        };
+        let mut notes = vec![format!(
+            "bands and hands are aligned on {} ({}): {shown}. What the electronics of a station add to each band \
+             and hand is taken to be the same on every source, linear in time between two scans and constant \
+             outside them",
+            a.source,
+            if a.chosen {
+                "chosen: its alignment has the smallest errors over the stations, bands and hands"
+            } else {
+                "as named"
+            },
+        )];
+        if gapped && self.options.combine.bands() {
+            notes.push(
+                "the bands leave gaps between them: a delay across them is ambiguous by one over their spacing, \
+                 settled by the delay each band has by itself or refused (delay_ambiguous)"
+                    .into(),
+            );
+        }
+        let (mut warnings, mut partial) = (Vec::new(), Vec::new());
+        for group in &self.groups {
+            let aligned = a.aligned(self.stations.len(), group);
+            // (a station that the calibrator has and the alignment does not)
+            let lacking = |s: &usize| !aligned.contains(s) && count[*s] > 0;
+            let names: Vec<&str> =
+                (0..self.stations.len()).filter(lacking).map(|s| self.stations[s].as_str()).collect();
+            if !names.is_empty() {
+                warnings.push(format!(
+                    "{} {} no scan of {} in which {} solved in a band and hand by itself{}: not aligned, and left out",
+                    names.join(", "),
+                    if names.len() == 1 { "has" } else { "have" },
+                    a.source,
+                    if names.len() == 1 { "it is" } else { "they are" },
+                    if self.groups.len() > 1 {
+                        format!(" in band {}", self.band_numbers[group[0]])
+                    } else {
+                        String::new()
+                    }
+                ));
+            }
+            // aligned in some and not in others: those are left out of its fits
+            for s in aligned.iter().filter(|s| **s != a.reference) {
+                let lacking = a.lacking(*s, group);
+                if !lacking.is_empty() {
+                    let list: Vec<String> = lacking.iter().map(|(hand, band)| self.window(*hand, *band)).collect();
+                    partial.push(format!("{} without {}", self.stations[*s], list.join(", ")));
+                }
+            }
+        }
+        if !partial.is_empty() {
+            notes.push(format!(
+                "aligned in the bands and hands that {} has a solution in by itself, and fitted in those: {}",
+                a.source,
+                partial.join("; ")
+            ));
+        }
+        // a scan that lacks bands or hands of a station, or that could not be used for it
+        let all_bands: Vec<usize> = self.groups.iter().flatten().copied().collect();
+        let mut by_station: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+        for (station, scan, without) in a.missed(self.stations.len(), &all_bands) {
+            let list: Vec<String> = without.iter().map(|(hand, band)| self.window(*hand, *band)).collect();
+            let (from, to) = a.scans[scan];
+            by_station.entry(station).or_default().push(format!(
+                "{} in its scan of {} to {}",
+                if list.len() > 6 { format!("{} bands and hands", list.len()) } else { list.join(", ") },
+                clock(from),
+                clock(to)
+            ));
+        }
+        for (station, lists) in by_station {
+            let shown = if lists.len() > 4 {
+                format!("{}, and in {} more scans", lists[..3].join("; "), lists.len() - 3)
+            } else {
+                lists.join("; ")
+            };
+            warnings.push(format!(
+                "{} has no solution on {} in {shown}: there its alignment is what its other scans give, and a change \
+                 in those bands and hands goes unseen",
+                self.stations[station], a.source
+            ));
+        }
+        for (station, (from, to)) in &a.left_out {
+            warnings.push(format!(
+                "the scan of {} of {} to {} is not used for {}: it has none of the bands and hands of the scans \
+                 before it, and nothing ties the two together",
+                a.source,
+                clock(*from),
+                clock(*to),
+                self.stations[*station]
+            ));
+        }
+        if a.source == self.calibrator.name {
+            notes.push(
+                "the alignment is measured on the calibrator itself: the coherence is then 1 by construction and \
+                 checks nothing; a scan of another bright source (--align) makes it a check"
+                    .into(),
+            );
+        }
+        let moved = a.moved();
+        let mut told = Vec::new();
+        for m in &moved {
+            if told.contains(&m.station) {
+                continue;
+            }
+            told.push(m.station);
+            let more = moved.iter().filter(|other| other.station == m.station).count() - 1;
+            warnings.push(format!(
+                "the alignment of {} in {} moved by {:.0} deg and {:.2} ns between {} and {}, {:.0} times its \
+                 errors{}: it is taken to go linearly from one to the other, which nothing shows",
+                self.stations[m.station],
+                self.window(m.hand, m.band),
+                m.phase.to_degrees(),
+                m.delay * 1e9,
+                clock(m.from),
+                clock(m.to),
+                m.sigmas,
+                if more > 0 { format!(" ({more} more of its bands and hands moved too)") } else { String::new() },
+            ));
+        }
+        for c in self.coherence.iter().filter(|c| c.figure < align::COHERENCE_LIMIT) {
+            let worst = c
+                .offsets
+                .iter()
+                .enumerate()
+                .filter_map(|(k, x)| x.map(|x| (k, x)))
+                .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
+            let worst = worst.map_or_else(String::new, |(k, x)| {
+                format!("; the furthest off is {} at {:.0} deg", self.window(k / a.bands, k % a.bands), x.to_degrees())
+            });
+            // hands that were joined on the word of their labels: linear feeds do this too
+            let unchecked = self.hands.len() > 1 && self.cross_hands.is_none();
+            let feeds = if unchecked {
+                "; so do feeds that are not circular, which this file has no cross hands to tell (--combine bands \
+                 joins the bands of one hand)"
+            } else {
+                ""
+            };
+            warnings.push(format!(
+                "the {} of {} add up to {:.2} of what they have one by one, below {:.2}: the alignment \
+                 does not hold on the calibrator{worst}{feeds}",
+                match (&self.groups[c.group][..], self.hands.len()) {
+                    ([one], _) => format!("hands of band {}", self.band_numbers[*one]),
+                    (_, 1) => "bands".to_string(),
+                    _ => "bands and hands".to_string(),
+                },
+                self.stations[c.station],
+                c.figure,
+                align::COHERENCE_LIMIT,
+            ));
+        }
+        self.notes.extend(notes);
+        self.warnings.extend(warnings);
+    }
 }
 
 /// A synthetic phase-referencing run ([`doppio_image::synth::Array::nod`]) as the tables of a
 /// FITS-IDI file and its visibilities, for [`doppio_io::idi::write`]: tests and examples run the
 /// commands on what a correlator would have written. `stations`: a name for each; `start`: the
-/// time the run starts at. The weights are `1 / sigma^2` of a channel (1 without noise).
+/// time the run starts at. The weights are `1 / sigma^2` of a channel (1 without noise). The one
+/// hand is RR and the mounts are equatorial: no rotation of the feeds ([`synthetic_hands`] has it).
 pub fn synthetic_idi(run: &Nodded, stations: &[&str], start: Epoch<Utc>) -> (Idi, Visibilities) {
     let rdate = Epoch::<Utc>::new(start.day(), 0.0);
     let mut idi = Idi::new("SYNTH", "NODDING", rdate);
@@ -1174,7 +2365,8 @@ pub fn synthetic_idi(run: &Nodded, stations: &[&str], start: Epoch<Utc>) -> (Idi
             name: stations.get(k).map_or_else(|| format!("S{:02}", k + 1), |s| s.to_string()),
             xyz: run.positions.get(k).copied().map_or([0.0; 3], turned),
             velocity: [0.0; 3],
-            mount: 0,
+            // equatorial: feeds that do not turn, as these visibilities have none that do
+            mount: 1,
             axis_offset: 0.0,
         })
         .collect();
@@ -1223,4 +2415,239 @@ mod tests {
         assert_eq!(choose(&[-2], None), (Polarization::Product(-2), vec![], vec![]));
         assert_eq!(choose(&[-6, -5], None).0, Polarization::Product(-5));
     }
+}
+
+/// What the two hands of a synthetic run differ by, for [`synthetic_hands`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hands {
+    /// The mount of every station; a station past the list is alt-azimuth.
+    pub mounts: Vec<Mount>,
+    /// What the electronics of a station add in a band and hand: a phase [rad] at the middle of
+    /// the band and a delay [s], `electronics[(station * 2 + hand) * bands + band]` with the
+    /// hands RR, LL. Empty: nothing.
+    pub electronics: Vec<[f64; 2]>,
+    /// The same per second of the run: electronics that drift. Empty: they do not.
+    pub drift: Vec<[f64; 2]>,
+    /// Noise of the real and of the imaginary part of every visibility of a hand [Jy], and the
+    /// seed of its realization.
+    pub sigma: f64,
+    pub seed: u64,
+    /// The cross hands of circular feeds, as a fraction of the parallel hands.
+    pub leakage: f64,
+    /// Linear feeds under the labels of circular ones.
+    pub linear: bool,
+}
+
+impl Hands {
+    /// The feed angle [rad] of a station of `mount` at the latitude `lat` that sees a source of
+    /// declination `dec` at the hour angle `hour` and the elevation `elevation` [rad]: the
+    /// formulas of the textbooks, apart from the vectors of [`crate::feed`].
+    pub fn feed_angle(mount: Mount, lat: f64, dec: f64, hour: f64, elevation: f64) -> f64 {
+        let ((sl, cl), (sd, cd), (sh, ch)) = (lat.sin_cos(), dec.sin_cos(), hour.sin_cos());
+        let parallactic = (cl * sh).atan2(sl * cd - cl * sd * ch);
+        match mount {
+            Mount::AltAz => parallactic,
+            Mount::Equatorial => 0.0,
+            Mount::XyEast => ch.atan2(sd * sh),
+            Mount::XyNorth => (-sl * sh).atan2(cl * cd + sl * sd * ch),
+            Mount::NasmythRight => parallactic + elevation,
+            Mount::NasmythLeft => parallactic - elevation,
+        }
+    }
+}
+
+/// A synthetic run as a FITS-IDI file with RR and LL, for [`doppio_io::idi::write_products`]:
+/// the visibilities of `run` (without noise) in each hand with the rotation of the feeds, the
+/// electronics and noise of its own. The feed angle `chi` of a station is in its phase as `-chi`
+/// in RR and `+chi` in LL ([`crate::feed`]).
+pub fn synthetic_hands(run: &Nodded, hands: &Hands, stations: &[&str], start: Epoch<Utc>) -> (Idi, Vec<Visibilities>) {
+    synthetic_products(run, hands, stations, start, &[-1, -2])
+}
+
+/// [`synthetic_hands`] for any of the four products of two hands, by their Stokes codes: RR, LL,
+/// RL, LR (-1 to -4). The cross hands of circular feeds are the parallel hands times
+/// [`Hands::leakage`]; with [`Hands::linear`] the feeds are linear ones under these labels, and
+/// every product is what a source that is not polarized gives them: the cosine of the angle
+/// between the feeds of the two stations in the parallel hands, its sine in the cross hands.
+pub fn synthetic_products(
+    run: &Nodded,
+    hands: &Hands,
+    stations: &[&str],
+    start: Epoch<Utc>,
+    codes: &[i32],
+) -> (Idi, Vec<Visibilities>) {
+    let (n_band, n_chan) = (run.freq.len(), run.channels);
+    let mount = |station: usize| hands.mounts.get(station).copied().unwrap_or(Mount::AltAz);
+    // the stations where the file has them, and the sky where the date has it: the hour angles
+    // and the latitudes of the textbook formulas
+    let tables = synthetic_idi(run, stations, start).0;
+    let place: Vec<(f64, f64)> = tables
+        .antennas
+        .iter()
+        .map(|a| {
+            let geodetic =
+                doppio_station::geodesy::geodetic_from_itrs(doppio_core::Vec3::new(a.xyz[0], a.xyz[1], a.xyz[2]));
+            (geodetic.lat, geodetic.lon)
+        })
+        .collect();
+    let day = start.day();
+    let since = |time: f64| (start.mjd() - f64::from(day)) * 86400.0 + time;
+    let sky = Sky::new(day, since(run.time.last().copied().unwrap_or(0.0) / 2.0));
+    let middle = |band: usize| run.frequency(band, 0) + run.channel_width * (n_chan - 1) as f64 / 2.0;
+    let mut out = Vec::new();
+    for &code in codes {
+        let mut one = run.clone();
+        // the hand of the first station and of the second
+        let of = match code {
+            -1 => [0, 0],
+            -2 => [1, 1],
+            -3 => [0, 1],
+            _ => [1, 0],
+        };
+        let sign = of.map(|hand| feed::hand(-1 - hand as i32).unwrap_or(0.0));
+        for row in 0..one.rows() {
+            let ((a, b), time) = (one.baseline[row], one.time[row]);
+            let (a, b) = (usize::from(a) - 1, usize::from(b) - 1);
+            let source = &one.sources[one.source[row]];
+            let toward = sky.toward(source.ra, source.dec, since(time));
+            let dec = toward.z.asin();
+            let angle = |station: usize| {
+                let (lat, lon) = place[station];
+                let hour = lon - toward.y.atan2(toward.x);
+                let elevation = (lat.sin() * dec.sin() + lat.cos() * dec.cos() * hour.cos()).asin();
+                Hands::feed_angle(mount(station), lat, dec, hour, elevation)
+            };
+            // what the feeds make of a source that is not polarized: a factor and a turn
+            let (factor, turn) = match (hands.linear, of[0] == of[1]) {
+                (false, true) => (1.0, sign[1] * angle(b) - sign[0] * angle(a)),
+                (false, false) => (hands.leakage, sign[1] * angle(b) - sign[0] * angle(a)),
+                (true, true) => ((angle(a) - angle(b)).cos(), 0.0),
+                (true, false) => ((angle(a) - angle(b)).sin() * if of[0] == 0 { 1.0 } else { -1.0 }, 0.0),
+            };
+            for band in 0..n_band {
+                let own = |station: usize, hand: usize| {
+                    let at = (station * 2 + hand) * n_band + band;
+                    let (fixed, drift) = (hands.electronics.get(at), hands.drift.get(at));
+                    [0, 1].map(|k| fixed.map_or(0.0, |x| x[k]) + drift.map_or(0.0, |x| x[k]) * time)
+                };
+                let (first, second) = (own(a, of[0]), own(b, of[1]));
+                for chan in 0..n_chan {
+                    let away = TAU * (one.frequency(band, chan) - middle(band));
+                    let phase = turn + second[0] - first[0] - away * (second[1] - first[1]);
+                    one.vis[(row * n_band + band) * n_chan + chan] *= Complex::from_polar(factor, phase);
+                }
+            }
+        }
+        if hands.sigma > 0.0 {
+            one.add_noise(hands.sigma, hands.seed.wrapping_mul(2).wrapping_add((-1 - code) as u64));
+        }
+        let mut vis = synthetic_idi(&one, stations, start).1;
+        vis.stokes = code;
+        out.push(vis);
+    }
+    let mut idi = tables;
+    idi.stokes = codes.to_vec();
+    idi.antennas.iter_mut().enumerate().for_each(|(k, a)| a.mount = mount(k).code());
+    (idi, out)
+}
+
+/// The run that fitting bands and hands together is for ([`weak_calibrator`]), before noise.
+#[derive(Clone, Debug)]
+pub struct WeakRun {
+    /// The visibilities of one hand without feeds, electronics or noise: clocks alone.
+    pub run: Nodded,
+    /// The mounts, the electronics and the noise, for [`synthetic_hands`].
+    pub hands: Hands,
+    pub stations: [&'static str; 3],
+    pub start: Epoch<Utc>,
+    /// The clocks of the stations: what the solutions hold besides the electronics.
+    pub clocks: StationErrors,
+}
+
+impl WeakRun {
+    /// The run as the tables and the two hands of a FITS-IDI file.
+    pub fn file(&self) -> (Idi, Vec<Visibilities>) {
+        synthetic_hands(&self.run, &self.hands, &self.stations, self.start)
+    }
+
+    /// The cross hands RL and LR of the same run.
+    pub fn cross(&self) -> Vec<Visibilities> {
+        synthetic_products(&self.run, &self.hands, &self.stations, self.start, &[-3, -4]).1
+    }
+}
+
+/// A calibrator too weak for one band in one hand, as a simulated run: three stations (two
+/// alt-azimuth, one equatorial) of an array 550 to 1500 km across observe 4 bands of 32 MHz at
+/// 8.4 GHz in RR and LL for an hour. The calibrator CAL has scans of 60 s every 300 s with a
+/// signal-to-noise ratio, in one band and hand over a scan, of 9 on the baseline AA-BB and of
+/// 3.6 on the two to CC; between them the target (0.3 Jy against the calibrator's 1 Jy, 0.8
+/// mas east and 0.5 mas south of its phase center) and the check source (1 Jy, at its own) take
+/// turns. BRIGHT, 30 deg away, is observed for 3 minutes at the
+/// start and at the end, 55 minutes later: 115 on AA-BB and 40 on the others. Every station has
+/// a phase and a delay of its own in every band and hand, and a clock that is off and runs.
+/// `seed`: of the noise.
+pub fn weak_calibrator(seed: u64) -> WeakRun {
+    weak_run(seed, 32, 4.0)
+}
+
+/// [`weak_calibrator`] with `channels` in each band of 32 MHz and integrations of `integration`
+/// seconds, the signal-to-noise ratios of a scan as they are there: a small file of the same run.
+pub fn weak_run(seed: u64, channels: usize, integration: f64) -> WeakRun {
+    weak_bands(seed, &[8.400e9, 8.432e9, 8.464e9, 8.496e9], 32e6, channels, integration)
+}
+
+/// [`weak_run`] with its four bands elsewhere: the first channel of each at `freq` [Hz], each
+/// `width` Hz wide.
+pub fn weak_bands(seed: u64, freq: &[f64; 4], width: f64, channels: usize, integration: f64) -> WeakRun {
+    let array = Array::at(&[(36.0, -106.0), (31.0, -104.0), (40.0, -90.0)]);
+    let mut sources = vec![
+        Pointing::new("CAL", 150.0, 30.0, 1.0, 60.0),
+        Pointing::new("TARGET", 150.0, 31.5, 0.3, 210.0),
+        Pointing::new("CHECK", 151.0, 29.0, 1.0, 210.0),
+        Pointing::new("BRIGHT", 120.0, 45.0, 7.4, 180.0),
+    ];
+    sources[1].offset = [0.8 * doppio_image::MAS, -0.5 * doppio_image::MAS];
+    let mut schedule = vec![3];
+    (0..5).for_each(|_| schedule.extend([0, 1, 0, 2]));
+    schedule.extend([0, 3]);
+    let plan = Nodding {
+        sources,
+        schedule,
+        slew: 15.0,
+        integration,
+        freq: freq.to_vec(),
+        channel_width: width / channels as f64,
+        channels,
+        // the calibrator is 20 deg east of the meridian of the first station when the run starts
+        sidereal_time: (150.0f64 + 106.0 - 20.0).to_radians(),
+        ..Default::default()
+    };
+    let clocks =
+        StationErrors { clock: vec![0.0, 31e-9, -18e-9], clock_rate: vec![0.0, 3e-13, -2e-13], ..Default::default() };
+    let mut run = array.nod(&plan);
+    run.corrupt(&clocks);
+    // the calibrator and the bright source are resolved on the baselines to the third station
+    let per_row = run.freq.len() * run.channels;
+    for row in (0..run.rows()).filter(|r| run.baseline[*r].1 == 3) {
+        let seen = match run.source[row] {
+            0 => 0.4,
+            3 => 0.35,
+            _ => 1.0,
+        };
+        run.vis[row * per_row..(row + 1) * per_row].iter_mut().for_each(|v| *v *= seen);
+    }
+    // a phase anywhere on the circle and a delay of a few ns, for every station, hand and band
+    let electronics = (0..3 * 2 * 4).map(|k| [3.0 * (2.4 * k as f64).sin(), 4e-9 * (1.3 * k as f64).cos()]).collect();
+    // 9 = 1 Jy sqrt(integrations of a scan of 60 s x channels) / sigma
+    let sigma = ((60.0 / integration).round() * channels as f64).sqrt() / 9.0;
+    let hands = Hands {
+        mounts: vec![Mount::AltAz, Mount::AltAz, Mount::Equatorial],
+        electronics,
+        drift: Vec::new(),
+        sigma,
+        seed,
+        leakage: 0.03,
+        linear: false,
+    };
+    WeakRun { run, hands, stations: ["AA", "BB", "CC"], start: Epoch::from_ymd(2026, 3, 1, 3600.0), clocks }
 }

@@ -23,6 +23,7 @@ ln -s raw/n24l2.vix n24l2.vix; ln -s raw/n24l2_cm_no0004.vdif cm.vdif; ln -s raw
 | | [Predict a carrier frequency](#predict-a-carrier-frequency) | [Correlate and watch the fringe](#correlate-and-watch-the-fringe) | [Image a source and measure its position](#image-a-source-and-measure-its-position) |
 | | [Write the delay tables for SFXC](#write-the-delay-tables-for-sfxc) | [Find a station clock offset](#find-a-station-clock-offset) | [Compare with SFXC](#compare-with-sfxc) |
 | | | [Track a spacecraft carrier](#track-a-spacecraft-carrier) | [Reference a target to its calibrator](#reference-a-target-to-its-calibrator) |
+| | | | [A calibrator too weak for one band](#a-calibrator-too-weak-for-one-band) |
 | | | | [Bring back an old answer](#bring-back-an-old-answer) |
 
 ## Plan an observation
@@ -360,12 +361,12 @@ connection    384 of 384 gaps between solutions bridged with the rates
 
 target        TARGET  10h00m00.0000000s 32d00'00.000000" (J2000)
 visibilities  5760 calibrated in 24 scans, 0 left out
-offset east   +0.8003 mas  +- 0.0026 (Fisher), 0.0025 (bootstrap)
-offset north  -0.4959 mas  +- 0.0067 (Fisher), 0.0057 (bootstrap)
+offset east   +0.8003 mas  +- 0.0026 (Fisher), 0.0025 (bootstrap), 0.0003 (calibration)
+offset north  -0.4959 mas  +- 0.0067 (Fisher), 0.0057 (bootstrap), 0.0007 (calibration)
 
 check         CHECK  10h04m00.0000000s 28d30'00.000000" (J2000)
-offset east   -0.0029 mas  +- 0.0026 (Fisher), 0.0022 (bootstrap)
-offset north  +0.0112 mas  +- 0.0066 (Fisher), 0.0064 (bootstrap)
+offset east   -0.0029 mas  +- 0.0026 (Fisher), 0.0022 (bootstrap), 0.0003 (calibration)
+offset north  +0.0112 mas  +- 0.0066 (Fisher), 0.0064 (bootstrap), 0.0007 (calibration)
 verdict       from its phase center: -1.1 sigma east, +1.7 sigma north; the errors cover it
 $ doppio position calibrated/TARGET.uvf
 relative to   the calibrator CAL at 10h00m00.0000000s 30d00'00.000000" (J2000), as it was assumed when the phases
@@ -374,8 +375,8 @@ relative to   the calibrator CAL at 10h00m00.0000000s 30d00'00.000000" (J2000), 
 
 (A simulated run, not an observation: five stations nod for three hours between a 2 Jy
 calibrator, a 0.2 Jy target 2 deg north of it, put 0.8 mas east and 0.5 mas south of its phase
-center, and a check source, with station clocks up to 42 ns off and running. Run on 2026-12-23
-with a release build, 0.06 s; some lines cut.)
+center, and a check source, with station clocks up to 42 ns off and running. Run on 2026-12-23,
+0.08 s; some lines cut.)
 
 ![Simulated phase referencing: the station delays found on the calibrator, the dirty image of the calibrated target, and the errors of the fitted positions of target and check source with and without a zenith-delay error at one station](verification/phaseref.png)
 
@@ -398,6 +399,88 @@ is 0.3 and 0.5 mas off, several of its errors, which is what a check source is t
 ([the numbers](VERIFICATION.md#a-public-observation-eg069f)). More:
 [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing),
 [predicted against measured bias](VERIFICATION.md#phase-referencing).
+
+## A calibrator too weak for one band
+
+*Small dishes, a faint calibrator: in one band and one hand a scan shows nothing. Can the bands
+and both hands be put together?*
+
+```
+$ cargo run --release -p doppio --example weak -- weak.fits
+weak.fits: 2355 visibilities of 4 bands x 32 channels in RR and LL, 3 stations, 1.0 h, 5.0 MB
+$ doppio phaseref weak.fits --calibrator CAL --target TARGET --check CHECK
+solutions     reference AA; 11 intervals (one per scan) x 4 bands: 44 station solutions, 44 not detected, 0 without data
+              --combine bands, hands or all fits the bands and hands of a station together: more is detected, and the rates say more
+connection    0 of 40 gaps between solutions bridged with the rates; NOT BRIDGED: 40 where the number of turns is not certain, 0 phase jumps
+              the phases miss the predictions by 76.3 deg rms, 1.0 times the errors of the fits (40 gaps, bridged or not)
+error: no visibility of TARGET could be calibrated
+$ doppio phaseref weak.fits --calibrator CAL --target TARGET --check CHECK --combine all
+data          FITS-IDI, RR and LL, 3 stations, 4 bands of 32 channels, 8.4000 to 8.5280 GHz
+alignment     on BRIGHT (chosen), 2 scans: 3 of 3 stations aligned; median error 1.00 deg
+solutions     reference AA; 11 intervals (one per scan) x 1 fit of all 4 bands, RR and LL together: 22 station solutions, 0 not detected, 0 without data
+              median errors: phase 3.67 deg, delay 0.276 ns, rate 0.0696 ps/s
+coherence     together over one by one: BB 1.00, CC 1.01
+connection    14 of 20 gaps between solutions bridged with the rates; NOT BRIDGED: 6 where the number of turns is not certain, 0 phase jumps
+              the phases miss the predictions by 45.8 deg rms, 1.0 times the errors of the fits (20 gaps, bridged or not)
+
+target        TARGET  10h00m00.0000000s 31d30'00.000000" (J2000)
+visibilities  1908 calibrated in 5 scans, 1272 left out: 1272 in gaps that are not bridged, 0 outside the calibrator scans, 0 of stations without solutions
+offset east   +0.813 mas  +- 0.036 (Fisher), 1.534 (bootstrap), 0.029 (calibration)
+offset north  -0.482 mas  +- 0.052 (Fisher), 0.296 (bootstrap), 0.024 (calibration)
+fit           0.3076 +- 0.0070 Jy, reduced chi2 1.008, 5 scans; AMBIGUOUS: another lobe fits nearly as well
+
+check         CHECK  10h04m00.0000000s 29d00'00.000000" (J2000)
+offset east   -0.014 mas  +- 0.011 (Fisher), 0.110 (bootstrap), 0.028 (calibration)
+offset north  +0.003 mas  +- 0.016 (Fisher), 0.022 (bootstrap), 0.023 (calibration)
+verdict       from its phase center: -0.1 sigma east, +0.1 sigma north; the errors cover it
+note: the rotation of the feeds is taken out, by mount: altaz AA BB, equatorial CC; a mount that the file has wrong can be named
+note: bands and hands are aligned on BRIGHT (chosen: its alignment has the smallest errors over the stations, bands and hands): its scans of 01:00:01 to 01:02:58, 01:54:31 to 01:57:28. ...
+```
+
+(A simulated run, not an observation: three 12 m stations, two on alt-azimuth mounts and one
+equatorial, observe 4 bands of 32 MHz at 8.4 GHz in RR and LL for an hour. The calibrator has
+60 s every 300 s at a signal to noise, per band and hand, of 9 on one baseline and 3.6 on the
+other two; a bright source is observed for 3 minutes at the start and at the end. The target is
+0.3 Jy, 0.8 mas east and 0.5 mas south of its phase center. Run on 2026-12-23, 0.09 s; some
+lines cut.)
+
+![Simulated run on a weak calibrator: the detection of the weak station per scan with each band and hand alone and with all together, the error of a station phase against the number of bands and hands in one fit, and the share of gaps between calibrator scans that are bridged](verification/combine.png)
+
+Each band by itself, the third station is never found and no gap between two calibrator scans
+can be bridged: nothing is calibrated. `--combine all` fits one phase, one delay across the
+whole 128 MHz and one rate per station from the 4 bands and 2 hands at once. Three things make
+that possible. The feeds of a station turn against the sky as it tracks, which shifts RR and LL
+in opposite directions and differently on every source: that is taken out by the mount of each
+station. The electronics give every band and hand a phase and a delay of their own: those are
+measured on the bright source (found by itself here; `--align` names one) and taken out. And the
+delay across separated bands has ambiguities, which the delay inside each band settles or the
+station has no solution. Then the errors fall as the square root of what is joined (middle: 6.2
+deg in one band and hand, 2.1 deg in all eight, a gain of 2.9), the weak station is found in
+every scan, and all gaps of the stronger station and 4 of 10 of the weak one are bridged. The
+`coherence` line is the check: the amplitude of everything together over the sum of the parts,
+1.00 when the alignment is right, and a warning below 0.90. It is a check because the alignment
+comes from another source: aligned on the calibrator itself (`--align CAL`) it is 1 by
+construction, and the line says so.
+
+RR and LL are one signal in two copies for circular feeds only. Where a file has the cross hands
+too, the run measures them on the bright source and refuses to join the hands of feeds that are
+linear under circular labels; `--combine bands` still joins the bands of one hand. The line
+under `connection` says how far the phases miss what the rates predict, bridged or not: at
+104 deg rms they are random, the rates carry nothing across the cycle, and no setting helps. A
+target whose fitted flux is below 5 of its errors is `NOT DETECTED` and gets no position.
+
+Two things the output says and means. The weak station's other six gaps stay open, because a
+60 s scan at this signal does not give a rate good enough to count turns over 300 s: what is in
+them is left out, not guessed. And an hour with three stations does not single out one lobe for
+the 0.3 Jy target: the fit says `AMBIGUOUS`, and the bootstrap error shows it. The third error,
+`calibration`, is the noise of the solutions and of the alignment carried to the position; here
+it is as large as the Fisher error, and over 120 simulated runs the positions scatter by the
+two together (0.94 to 1.09 of them).
+
+On the EVN's EG069F, where the calibrator is strong, `--combine all` puts both sources between
+the positions of the two hands per band, with an error a third smaller for the target, and has
+a coherence of 1.00 at every station ([the numbers](VERIFICATION.md#bands-and-hands-together)). More:
+[`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing).
 
 ## Bring back an old answer
 

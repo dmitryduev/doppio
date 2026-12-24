@@ -660,6 +660,26 @@ doppio.position(u=data["u"], v=data["v"], vis=data["vis"], weight=data["weight"]
 run.write("target.uvf"); run.write_solutions("solutions.json")
 ```
 
+A calibrator too weak for one band in one hand ([`--combine`](CLI.md#phaseref)):
+
+```python
+run = doppio.phaseref("weak.fits", calibrator="CAL", target="TARGET", check="CHECK", combine="all")
+run.alignment["source"], run.alignment["scans"]   # the bright source it was aligned on, and when
+run.coherence                        # per station: figure (1 when bands and hands add up), offsets_deg
+run.calibration_error("target")      # (east, north) [mas]: add in quadrature to fit.sigma_mas
+```
+
+`run.position()` raises `doppio.MissingError` for a source whose fitted flux is below 5 of its
+errors: not detected, no position. `run.summary["connection"]` has `miss_rms_deg` over all gaps
+and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
+`run.alignment["on_calibrator"]` says when the coherence checks nothing. RR and LL of linear
+feeds are not fitted together: with cross hands in the file, `combine="hands"` and `"all"` raise
+`ValueError` (`summary["cross_hands"]` has the ratios otherwise).
+
+`combine="bands"`, `"hands"` or `"all"`, `align="3C84"`, `feed_rotation=False` (or `True` for one
+hand) and `mounts={"YS": "nasmyth-right"}` are `--combine`, `--align`, `--no-feed-rotation` /
+`--feed-rotation` and `--mount`.
+
 `reference`, `solint`, `polarization`, `bands`, `scan_gap`, `target_channels=(first, end)`,
 `detection`, `connect_sigma` and `max_jump_deg` are the options of the command; without
 `polarization` one hand of a correlator's file is read, not the mean of two that are not aligned.
@@ -880,7 +900,10 @@ ssssssss................ssss                                             [100%]
   south, a check source, clocks tens of ns off): the solutions against the clocks put in, the
   target within three sigma and the check source at zero, the arrays through `position` with
   their scans (the same errors as from the object) and without (a warning), the files, the
-  options and the mistakes.
+  options and the mistakes. `combine=` on a second one (`tests/fixtures/weak.fits`: a calibrator
+  too weak for one band in one hand): the alignment, the coherence, the gain, the target within
+  its errors; and on a third whose target has no flux (`tests/fixtures/absent.fits`): no
+  position.
 
 Regenerate the reference when the physics or the data behind it change (the test then fails and
 says so):

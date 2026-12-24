@@ -686,6 +686,24 @@ class PhaseRef:
         """The table of station solutions (``solutions``: ``status``, ``phase_deg``, ``delay_ns``,
         ``rate_ps_per_s``, their errors, ``detection``, ``seconds``) and of the ``gaps`` between
         them (``link``, ``turns``, ``remainder_deg``). A late station has a positive delay."""
+    @property
+    def coherence(self) -> list[dict[str, Any]]:
+        """Where bands and hands were fitted together (``combine=``): per station and fit, ``figure``,
+        the amplitude of all together over the sum of the amplitudes one by one (1 when the
+        alignment is right; a warning below ``summary["coherence_limit"]``), and ``offsets_deg``,
+        how far each band and hand is from the rest. A check only where the alignment is from
+        another source than the calibrator (``alignment["on_calibrator"]``). Empty otherwise."""
+    @property
+    def alignment(self) -> dict[str, Any] | None:
+        """The alignment of bands and hands on the bright source (``combine=``): ``source``,
+        ``chosen``, ``scans``, ``stations`` and ``offsets`` (``phase_deg``, ``delay_ns`` and their
+        errors per station, hand, band and scan); ``on_calibrator`` (the coherence is then 1 by
+        construction), and what a scan ``missed`` of a station's bands and hands. ``None`` where
+        each band was fitted by itself."""
+    def calibration_error(self, source: str = "target") -> tuple[float, float] | None:
+        """What the noise of the calibrator's solutions and of the alignment adds to the errors of
+        a position of ``source``: (east, north) [mas], to add in quadrature to those of
+        `position()`. With a weak calibrator it can be most of the error."""
     def visibilities(self, source: str = "target") -> dict[str, Any]:
         """The calibrated visibilities of a source (``"target"``, ``"check"``, ``"calibrator"`` or
         its name), channels averaged per band: arrays ``u``, ``v``, ``w`` [wavelengths], ``vis``,
@@ -703,7 +721,9 @@ class PhaseRef:
         lobes: int = 5,
     ) -> Position:
         """The position of a calibrated source: the offset from its phase center, relative to the
-        calibrator as assumed (``summary["relative_to"]``). Statistical errors only."""
+        calibrator as assumed (``summary["relative_to"]``). Statistical errors only. A source whose
+        fitted flux is below 5 of its errors is not detected, and has no position: `MissingError`
+        (the fit of noise gives a flux and a place all the same)."""
     def image(self, source: str = "target", *, npix: int = 512, cell_mas: float | None = None) -> Image:
         """The dirty image of a calibrated source."""
     def write(self, path: str | os.PathLike[str], source: str = "target") -> None:
@@ -726,6 +746,10 @@ def phaseref(
     detection: float | None = None,
     connect_sigma: float = 3.0,
     max_jump_deg: float = 90.0,
+    combine: Literal["bands", "hands", "all"] | None = None,
+    align: str | None = None,
+    feed_rotation: bool | None = None,
+    mounts: Mapping[str, str] | None = None,
 ) -> PhaseRef:
     """Phase-reference a target to its calibrator, from a FITS-IDI file with channels or a
     multi-source UVFITS file: station phases, delays and rates are fitted on each scan of
@@ -735,4 +759,12 @@ def phaseref(
     out and counted. The target is never calibrated on itself. ``target_channels=(first, end)``
     keeps those channels of the target: a spacecraft carrier. ``polarization``: one product, or
     ``"I"`` for the mean of the two hands before the fit (right for hands that are aligned);
-    ``None`` is Stokes I where the file has it, else its first parallel hand."""
+    ``None`` is Stokes I where the file has it, else its first parallel hand.
+
+    ``combine="bands"``, ``"hands"`` or ``"all"`` fits the bands, RR and LL, or all of them of a
+    station together, for a calibrator too weak for a band and a hand alone. They are first
+    aligned on the scans of a bright source (``align``; ``None`` takes the source that aligns the
+    most stations), and the rotation of the feeds is taken out by the mount of each station
+    (``feed_rotation=False`` leaves it in; ``mounts={"YS": "nasmyth-right"}`` where the file has
+    one wrong; ``feed_rotation=True`` takes it out of a single hand too). `PhaseRef.coherence`
+    says how well the bands and hands add up."""

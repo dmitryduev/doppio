@@ -64,6 +64,46 @@
 - Python: `doppio.position` and `doppio.image` take `scan`, or `antenna1` and `antenna2`, with
   arrays. With times alone the scans of the bootstrap are found from the steps between all
   times, and the result now says so: a `UserWarning` and a sentence in `warnings`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
+- `doppio phaseref --combine bands|hands|all` (Python: `combine=`): the bands, RR and LL, or all
+  of them of a station in one fit, for a calibrator too weak for a band and a hand alone: one
+  phase at the middle of the bands, one delay across them, one rate, with the safeguards of the
+  per-band fit. The bands and hands are aligned on the scans of a bright source (`--align NAME`,
+  or the source of the file whose alignment has the smallest errors over all stations, bands
+  and hands; the target is refused; two scans that disagree are interpolated and reported, and
+  a scan that lacks a band or hand of a station is used with the rest and named), the rotation
+  of the feeds is taken out by the mount the file
+  states for each station (alt-azimuth, equatorial, X-Y, Nasmyth; `--mount STATION=TYPE`
+  overrides, an unknown mount stops the run; `--feed-rotation` does it for one hand too), and a
+  delay across separated bands that the bands themselves cannot settle is `delay_ambiguous`,
+  not a solution. The output has a `coherence` figure per station (all together over the sum of
+  the parts, warned below 0.90). Per band stays the default and names `--combine` where it
+  fails. On a simulated run of three 12 m stations the weak station goes from 0 of 44 solutions
+  to 11 of 11 scans and the phase errors fall by 2.9 (`cargo run -p doppio --example weak`). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- `doppio phaseref` gives a third error for each position, `calibration`: the noise of the
+  station solutions (and of the alignment) carried through the interpolation to the fitted
+  offset (`PhaseRef.calibration_error()` in Python, `errors_with_calibration_mas` in `--json`).
+  The verdict on the check source counts it. With a strong calibrator it is a tenth of the
+  Fisher error; with a weak one the errors were a half to a third of the scatter without it. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- Joining bands or hands in `doppio phaseref` cannot make a rate look unique that is not: each
+  band and hand of a joint fit that has the signal to answer is asked by itself whether another
+  rate fits as well, since one that is noise at a station hides fringes in two bursts in the
+  sum. On EG069F with `--combine hands` the Effelsberg scan at 17:34:40 is refused in all 8
+  bands. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- `--combine hands` and `all` are for circular feeds, and check it where the file has the cross
+  hands: on the alignment source RL and LR above 0.25 of RR and LL at a station (linear feeds
+  under circular labels) stop the run before anything is joined; `--combine bands` still works.
+  `cross_hands` in `--json`. Linear feeds are not supported for combining hands. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- `doppio phaseref` always says how far the phases miss what the rates predict, over every gap
+  with solutions on both sides, bridged or not, and when the misses are what random phases
+  give (104 deg rms; `miss_is_random` in `--json`): the rates then carry nothing between scans
+  and no `--connect-sigma` helps. Aligned on the calibrator itself, the coherence is 1 by
+  construction, and the output says so (`alignment.on_calibrator`). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- A calibrated source whose fitted flux is below 5 of its errors is `NOT DETECTED` and gets no
+  position: `position.not_detected` in `--json`, `MissingError` from `PhaseRef.position()` in
+  Python, exit code 1 for the target. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- `doppio_io::idi::write_products` writes several polarization products into one FITS-IDI file;
+  `doppio::phaseref::synthetic_hands` simulates RR and LL with feed rotation and per-band
+  electronics; `doppio_image::synth::Nodding::schedule` takes an explicit order of scans. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
 
 ## Changed
 
