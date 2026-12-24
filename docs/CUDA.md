@@ -185,17 +185,17 @@ and transfers. It makes no throughput assumption.
 
 On an NVIDIA RTX PRO 6000 Blackwell Server Edition with driver 615.71.09,
 a fresh process reconstructed 380,000 synthetic visibilities on a 512 by 512
-grid, in single precision, with 15 RML iterations. The CPU path used two
+grid, in single precision, with a 15-iteration limit and convergence after 9 RML iterations. The CPU path used two
 Rayon threads on a Xeon Platinum 8562Y+ in the same sandbox. The times
 include reconstruction and restoration. The input was already in memory.
 
 | Trial | CPU NUFFT (s) | CUDA (s) | Largest restored pixel difference (Jy/beam) |
 | --- | ---: | ---: | ---: |
-| 1 | 1.728 | 0.960 | 1.137e-7 |
-| 2 | 1.719 | 0.620 | 1.092e-7 |
-| 3 | 1.752 | 0.639 | 5.134e-8 |
+| 1 | 0.971 | 0.837 | 1.199e-7 |
+| 2 | 0.967 | 0.580 | 7.902e-8 |
+| 3 | 0.966 | 0.578 | 1.199e-7 |
 
-The median ratio was 2.70 on this allocation. CPU thread count, CUDA startup
+The median ratio was 1.67 on this allocation. CPU thread count, CUDA startup
 and the workload matter. Run `cargo test --release --locked -p doppio-image
 --features cuda --test cuda -- --ignored --nocapture --test-threads=1` on
 the host of interest for the parity and benchmark tests.
