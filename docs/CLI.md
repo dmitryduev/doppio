@@ -1123,8 +1123,12 @@ $ doppio fringe exp.FITS --baseline Hh-Ur --source J1232-0224 --band 0,1 --json
 $ doppio fringe exp.FITS --spacecraft mex --near-field 'MEX*' --model doppio --vex exp.vex
 ```
 
-* **Scans** are the file's: one ends where the source changes or the data stop for more than 5 s.
-  They are numbered `No0001`..., or carry the names of the schedule with `--vex`.
+* **Scans** are grouped by source ID, so simultaneous phase centers keep their own scans.
+  A gap longer than 5 s or 2.5 integrations, whichever is longer, starts another scan.
+  Scans are numbered `No0001`... or carry the names of the schedule with `--vex`.
+  When a scheduled scan splits, only its first part takes the scheduled name.
+  Multiple `UV_DATA` tables must agree on their dimensions, polarization codes,
+  reference frequency and reference pixel.
 * **Rows** start with `baseline`, `source` and `band`; `-o` and `--txt` name their files
   `<file>.<st1><st2>.<source>.sub<band>`. `--baseline`, `--source` and `--band` choose,
   `--polarization` takes another product than the first, autocorrelations are skipped.
