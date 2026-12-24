@@ -619,10 +619,12 @@ def image(
     precision: Literal["f64", "f32"] = "f64",
     output: str | os.PathLike[str] | None = None,
     beam_output: str | os.PathLike[str] | None = None,
-    deconvolve: Literal["clean"] | None = None,
+    deconvolve: Literal["clean", "rml"] | None = None,
     iterations: int | None = None,
     threshold: float | None = None,
     self_cal: bool = False,
+    regularization: float | None = None,
+    smoothness: float | None = None,
 ) -> Image:
     """An image and beam of calibrated visibilities from ``file`` (UVFITS of one source, or
     FITS-IDI), or arrays ``u``, ``v`` [wavelengths], ``vis`` [Jy, complex] with optional ``weight``

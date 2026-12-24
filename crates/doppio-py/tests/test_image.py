@@ -189,3 +189,16 @@ def test_image_selfcal():
     assert len(gains) == 90
     for gain in gains:
         assert gain["radians"] == pytest.approx(0.05 * (gain["antenna"] - gain["reference"]), abs=0.01)
+
+
+def test_positive_rml_model():
+    options = dict(npix=32, cell_mas=0.05, deconvolve="rml", iterations=150)
+    result = doppio.image(SYNTH, regularization=0.01, smoothness=0.0, **options)
+    assert result.peak_offset_mas == pytest.approx(TRUTH, abs=0.003)
+    assert result.model.sum() == pytest.approx(1.49, abs=0.03)
+    assert result.model.min() >= 0
+    stats = result.summary["reconstruction"]["rml"]
+    assert stats["objective"] < stats["initial_objective"] * 0.05
+    assert stats["regularization_jy"] == 0.01
+    with pytest.raises(ValueError, match="threshold"):
+        doppio.image(SYNTH, threshold=1, **options)

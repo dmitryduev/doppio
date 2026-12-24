@@ -78,3 +78,35 @@ Compare images and residuals before and after. Avoid it on a faint target,
 on incoherent scans and whenever the position relative to a calibrator is
 the measurement. A self-calibrated FITS file retains the input tangent point
 as a coordinate convention and warns in HISTORY about the loss of registration.
+
+## Regularized maximum likelihood
+
+```sh
+doppio image cal.uvf --deconvolve rml --iterations 300 --regularization 0.01 \
+  --smoothness 0.001 --model-output model.fits --residual-output residual.fits \
+  -o restored.fits --json
+```
+
+```python
+im = doppio.image("cal.uvf", deconvolve="rml", iterations=300,
+                  regularization=0.01, smoothness=0.001)
+print(im.summary["reconstruction"]["rml"])
+```
+
+Use RML on total intensity (Stokes I). It fits nonnegative pixels directly to
+complex visibilities, with penalties for total flux and for differences between
+neighboring pixels. Natural weighting gives the Gaussian likelihood for independent
+data with the recorded variances. The [design note](RML_DESIGN.md) gives the
+objective, references, assumptions and tests. For reconstructions the repeated
+transforms use a gridded NUFFT unless you request `--method direct`.
+
+* Raise `--regularization` for fewer faint components, at the cost of reducing
+  the recovered flux. The default is 1% of the absolute dirty peak in Jy.
+* Raise `--smoothness` to prefer smoother models of extended emission. The
+  default is 0.001. Try zero for a point source.
+* The cap is 200 iterations by default. The stopping test compares the norm
+  of the projected gradient to 1e-7 times the model norm. The JSON field
+  `reconstruction.converged` distinguishes this from hitting the cap.
+  Inspect the objective, model flux and residual and try increasing the cap
+  to see whether the result is stable. CLEAN's `--threshold` applies only
+  to CLEAN.

@@ -499,6 +499,8 @@ pub struct ReconstructionRequest<'a> {
     pub iterations: Option<usize>,
     pub threshold: Option<f64>,
     pub self_cal: bool,
+    pub regularization: Option<f64>,
+    pub smoothness: Option<f64>,
 }
 
 /// Shared image command and Python binding, including the settings written into FITS history.
@@ -508,26 +510,37 @@ pub fn make_image(
     opt: &ImageOptions,
     request: ReconstructionRequest<'_>,
 ) -> Result<(DirtyImage, ImageProvenance)> {
-    let ReconstructionRequest { deconvolve, iterations, threshold, self_cal } = request;
+    let ReconstructionRequest { deconvolve, iterations, threshold, self_cal, regularization, smoothness } = request;
     let mut options = format!("{opt:?}");
     let image = if let Some(name) = deconvolve {
         let algorithm = match name {
             "clean" => Algorithm::Clean,
-            _ => return Err(Error::out_of_range("deconvolve", "expected clean")),
+            "rml" => {
+                if info.is_some_and(|source| source.polarization != Polarization::I) {
+                    return Err(Error::out_of_range(
+                        "polarization",
+                        "RML assumes nonnegative total intensity. Select Stokes I",
+                    ));
+                }
+                Algorithm::Rml
+            }
+            _ => return Err(Error::out_of_range("deconvolve", "expected clean or rml")),
         };
         let cfg = ReconstructionOptions {
             algorithm,
             threshold,
             self_cal,
+            regularization,
+            smoothness,
             iterations: iterations.unwrap_or(ReconstructionOptions::default().iterations),
         };
         options.push_str(&format!(" {cfg:?}"));
         reconstruct(vis, opt, &cfg)?
     } else {
-        if iterations.is_some() || threshold.is_some() || self_cal {
+        if iterations.is_some() || threshold.is_some() || self_cal || regularization.is_some() || smoothness.is_some() {
             return Err(Error::out_of_range(
                 "deconvolution",
-                "iterations, threshold and self-calibration require deconvolve",
+                "iterations, threshold, penalties and self-calibration require deconvolve",
             ));
         }
         dirty_image(vis, opt)?
@@ -676,6 +689,7 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
         report["reconstruction"] = json!({
             "algorithm":sky.algorithm.name(),
             "iterations":sky.iterations,
+            "converged":sky.converged,
             "threshold_jy_per_beam":sky.threshold,
             "model_flux_jy":sky.model.iter().sum::<f64>(),
             "residual_rms_jy_per_beam":sky.residual_rms,
@@ -683,6 +697,12 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
                 "scan":phase.scan,"antenna":phase.antenna,"reference":phase.reference,"radians":phase.radians
             })).collect::<Vec<_>>(),
         });
+        if let Some(r) = sky.rml {
+            report["reconstruction"]["rml"] = json!({
+                "regularization_jy":r.regularization, "smoothness":r.smoothness,
+                "initial_objective":r.initial_objective, "objective":r.objective
+            });
+        }
         if !sky.phases.is_empty() {
             report["warnings"].as_array_mut().unwrap().push(json!(SELF_CAL_WARNING));
         }

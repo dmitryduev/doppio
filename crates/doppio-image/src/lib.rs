@@ -8,7 +8,7 @@
 //! | [`nufft`] | the gridded non-uniform FFT (exponential-of-semicircle kernel) between visibilities and an image |
 //! | [`backend`] | grid, degrid and fft2 of the NUFFT behind one trait; the CPU implementation |
 //! | [`dirty`] | dirty image and beam (direct transform or NUFFT), peak, rms |
-//! | [`reconstruct`] | CLEAN model, residual and restored image |
+//! | [`reconstruct`] | CLEAN or RML model, residual and restored image |
 //! | [`beam`] | the elliptical Gaussian restoring beam fitted to the dirty beam |
 //! | [`fit`] | point source or circular Gaussian fitted to the visibilities: offset, flux, Fisher and bootstrap errors |
 //! | [`synth`] | synthetic observations for tests and benchmarks |
@@ -50,7 +50,7 @@ pub use beam::{Beam, fit_beam};
 pub use dirty::{DirtyImage, ImageOptions, Method, Peak, Precision, dirty_image};
 pub use fit::{Errors, FitOptions, Lobe, LobeSearch, Model, PositionFit, fit_position, fit_source, locate};
 pub use nufft::Nufft;
-pub use reconstruct::{Algorithm, Reconstruction, ReconstructionOptions, reconstruct};
+pub use reconstruct::{Algorithm, Reconstruction, ReconstructionOptions, RmlDiagnostics, reconstruct};
 pub use selfcal::Phase;
 pub use vis::VisSet;
 pub use weight::{Weighting, imaging_weights};

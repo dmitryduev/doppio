@@ -123,7 +123,7 @@ pub struct Image {
     #[command(flatten)]
     common: Common,
     /// Restore a model and add the residual back [default: dirty image]
-    #[arg(long, value_parser = ["clean"])]
+    #[arg(long, value_parser = ["clean","rml"])]
     deconvolve: Option<String>,
     /// Maximum number of deconvolution updates [default: 200]
     #[arg(long, requires = "deconvolve", value_name = "N")]
@@ -131,6 +131,12 @@ pub struct Image {
     /// Stop CLEAN below this absolute residual [Jy/beam, default: four residual rms]
     #[arg(long, requires = "deconvolve", value_name = "JY")]
     threshold: Option<f64>,
+    /// RML sparsity penalty [Jy, default: 1% of the dirty peak magnitude]
+    #[arg(long, requires = "deconvolve", value_name = "JY")]
+    regularization: Option<f64>,
+    /// RML quadratic penalty for neighboring pixels [default: 0.001]
+    #[arg(long, requires = "deconvolve", value_name = "FACTOR")]
+    smoothness: Option<f64>,
     /// Solve one antenna phase per scan and image again (loses the absolute astrometric reference)
     #[arg(long, requires = "deconvolve")]
     self_cal: bool,
@@ -343,6 +349,8 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
             iterations: args.iterations,
             threshold: args.threshold,
             self_cal: args.self_cal,
+            regularization: args.regularization,
+            smoothness: args.smoothness,
         };
         image::make_image(&vis, Some(&info), &opt, request).map_err(mistake)?
     };
@@ -393,11 +401,19 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
         if let Some(sky) = &dirty.reconstruction {
             writeln!(
                 out,
-                "restoration   {}, {} iterations, {:.5} Jy in the model",
+                "restoration   {}, {} iterations ({}), {:.5} Jy in the model",
                 sky.algorithm.name(),
                 sky.iterations,
+                if sky.converged { "converged" } else { "at cap" },
                 sky.model.iter().sum::<f64>()
             )?;
+            if let Some(r) = sky.rml {
+                writeln!(
+                    out,
+                    "RML objective {:.6e} to {:.6e}, sparsity {:.6e} Jy, smoothness {:.6e}",
+                    r.initial_objective, r.objective, r.regularization, r.smoothness
+                )?;
+            }
             writeln!(
                 out,
                 "rms           {:.3} mJy/beam residual, {:.3} mJy/beam thermal from the weights",
