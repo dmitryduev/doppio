@@ -14,6 +14,7 @@ import doppio
 NODDING = pathlib.Path(__file__).parent / "fixtures" / "nodding.fits"
 WEAK = pathlib.Path(__file__).parent / "fixtures" / "weak.fits"
 ABSENT = pathlib.Path(__file__).parent / "fixtures" / "absent.fits"
+LINEAR = pathlib.Path(__file__).parent / "fixtures" / "linear.fits"
 TRUTH = (0.8, -0.5)  # the target: east, north [mas]
 
 
@@ -218,3 +219,36 @@ def test_a_target_that_is_not_there():
         run.position(npix=8, bootstrap=0)
     check = run.position("check", npix=8, bootstrap=0)
     assert check.flux == pytest.approx(1.0, abs=0.1)
+
+
+def test_linear_feeds():
+    """The weak run with linear feeds on an X-Y, an equatorial and an alt-azimuth mount, its four
+    products under the labels of circular feeds (crates/doppio/tests/linear.rs)."""
+    names = dict(calibrator="CAL", target="TARGET", check="CHECK")
+    run = doppio.phaseref(LINEAR, **names, combine="all")
+    feeds = run.feeds
+    assert [(s["station"], s["feeds"], s["known_from"]) for s in feeds["stations"]] == [
+        ("AA", "linear", "cross hands"), ("BB", "linear", "cross hands"), ("CC", "linear", "cross hands")]
+    assert feeds["source"] == "BRIGHT" and feeds["chosen"] is True and feeds["undetermined"] == []
+    # a phase and a delay between X and Y per station and band, in the scan that has them
+    assert len(feeds["xy"]) == 12 and all(row["phase_sigma_deg"] < 5 for row in feeds["xy"])
+    assert feeds["cross_hands_as_labeled"] > 0.25 > feeds["cross_hands_converted"]
+    assert run.summary["solutions"]["solved"] == 22
+    assert all(abs(c["figure"] - 1) < 0.05 for c in run.coherence)
+    fit = run.position(npix=8, bootstrap=0)
+    for got, sigma, more, truth in zip(fit.offset_mas, fit.sigma_mas, run.calibration_error(), TRUTH):
+        assert abs(got - truth) < 3 * np.hypot(sigma, more)
+
+    named = doppio.phaseref(LINEAR, **names, combine="all", feeds={"aa": "linear", "BB": "linear", "CC": "linear"})
+    assert {s["known_from"] for s in named.feeds["stations"]} == {"named"}
+    assert named.summary["solutions"] == run.summary["solutions"]
+    # circular feeds: nothing of the kind
+    assert doppio.phaseref(WEAK, **names, combine="all").feeds is None
+    with pytest.raises(ValueError, match="linear"):
+        doppio.phaseref(LINEAR, **names, combine="all", feeds={"AA": "elliptical"})
+    with pytest.raises(ValueError, match="combine"):
+        doppio.phaseref(LINEAR, **names, feeds={"AA": "linear"})
+    with pytest.raises(doppio.MissingError, match="ZZ"):
+        doppio.phaseref(LINEAR, **names, combine="all", feeds={"ZZ": "linear"})
+    with pytest.raises(ValueError, match="do not look circular"):
+        doppio.phaseref(LINEAR, **names, combine="all", feeds={s: "circular" for s in ("AA", "BB", "CC")})

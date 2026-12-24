@@ -672,13 +672,18 @@ run.calibration_error("target")      # (east, north) [mas]: add in quadrature to
 `run.position()` raises `doppio.MissingError` for a source whose fitted flux is below 5 of its
 errors: not detected, no position. `run.summary["connection"]` has `miss_rms_deg` over all gaps
 and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
-`run.alignment["on_calibrator"]` says when the coherence checks nothing. RR and LL of linear
-feeds are not fitted together: with cross hands in the file, `combine="hands"` and `"all"` raise
-`ValueError` (`summary["cross_hands"]` has the ratios otherwise).
+`run.alignment["on_calibrator"]` says when the coherence checks nothing.
+
+Linear feeds ([how](CLI.md#phaseref)): with `combine="hands"` or `"all"` and all four products in
+the file, the products of linear stations are made into circular hands first. `run.feeds` says
+which stations (`feeds={"AA": "linear"}` names them; else the file, else the cross hands), on
+which source the phase between X and Y was measured and what it is per station, band and scan
+(`xy`); it is `None` for circular feeds. `ValueError` where it cannot be done: no cross products,
+a phase that nothing determines, a bright source polarized by more than 0.25.
 
 `combine="bands"`, `"hands"` or `"all"`, `align="3C84"`, `feed_rotation=False` (or `True` for one
-hand) and `mounts={"YS": "nasmyth-right"}` are `--combine`, `--align`, `--no-feed-rotation` /
-`--feed-rotation` and `--mount`.
+hand), `mounts={"YS": "nasmyth-right"}` and `feeds={"AA": "linear"}` are `--combine`, `--align`,
+`--no-feed-rotation` / `--feed-rotation`, `--mount` and `--feeds`.
 
 `reference`, `solint`, `polarization`, `bands`, `scan_gap`, `target_channels=(first, end)`,
 `detection`, `connect_sigma` and `max_jump_deg` are the options of the command; without

@@ -17,9 +17,29 @@
 //! (`docs/VERIFICATION.md`). Correlators leave it in. One hand alone does not notice between
 //! a calibrator and a target next to it; the two hands of a station differ by twice the angle, and
 //! by twice its change from a source to another tens of degrees away.
+//!
+//! Linear feeds mix their hands with the angle instead ([`response`]). The X feed of a station is
+//! taken to lie along the feed angle `chi` and the Y feed a quarter turn further from north through
+//! east. With the field at the source as its parts toward north and east, `(e_n, e_e)`, the feeds
+//! see `X = e_n cos chi + e_e sin chi` and `Y = -e_n sin chi + e_e cos chi`, and
+//!
+//! `R = (X + i Y) / sqrt 2 = exp(-i chi) (e_n + i e_e) / sqrt 2`, `L = (X - i Y) / sqrt 2`
+//!
+//! are the circular hands with the phases above: `-chi` in R, `+chi` in L. That fixes the sign of
+//! `i`: with the other one R and L change places. A source of unit flux that is not polarized so
+//! gives, on a baseline of stations 1 and 2 (a visibility being the conjugate of its first station
+//! times its second) with `d = chi_1 - chi_2`,
+//!
+//! * two linear stations: `XX = YY = cos d`, `XY = sin d`, `YX = -sin d`;
+//! * a linear first and a circular second station: `XR = exp(i d) / sqrt 2`,
+//!   `XL = exp(-i d) / sqrt 2`, `YR = i XR`, `YL = -i XL`.
+//!
+//! A Y feed that lies the other way round is a Y with the opposite sign: half a turn in the phase
+//! between X and Y, which is measured anyway ([`crate::linear`]).
 
 use doppio_core::{Epoch, Mat3, Utc, Vec3};
 use doppio_earth::rotation::itrs_to_gcrs;
+use doppio_image::Complex;
 use doppio_station::geodesy::{enu_basis, geodetic_from_itrs};
 
 /// Rotation rate of the Earth [rad/s] against the stars.
@@ -104,6 +124,90 @@ pub fn hand(stokes: i32) -> Option<f64> {
         _ => None,
     }
 }
+
+/// The kind of the feeds of a station.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Circular,
+    Linear,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Circular => "circular",
+            Kind::Linear => "linear",
+        }
+    }
+
+    /// A kind by its [`Kind::name`], whatever the case.
+    pub fn parse(text: &str) -> Option<Kind> {
+        [Kind::Circular, Kind::Linear].into_iter().find(|k| k.name().eq_ignore_ascii_case(text.trim()))
+    }
+
+    /// The kind that a feed letter of a FITS-IDI file (`POLTYA`) says: `R` and `L` circular, `X`
+    /// and `Y` linear.
+    pub fn of_letter(letter: char) -> Option<Kind> {
+        match letter.to_ascii_uppercase() {
+            'R' | 'L' => Some(Kind::Circular),
+            'X' | 'Y' => Some(Kind::Linear),
+            _ => None,
+        }
+    }
+}
+
+/// Two by two complex numbers: what the two hands of a station (rows) make of two parts of a
+/// signal (columns).
+pub type Jones = [[Complex<f64>; 2]; 2];
+
+/// The circular hands from the linear ones, as the module says: the rows R and L, the columns X
+/// and Y, with the Y feed ahead of the X feed in phase by `xy` [rad] (its electronics), which is
+/// taken out: `R = (X + i exp(-i xy) Y) / sqrt 2`, `L = (X - i exp(-i xy) Y) / sqrt 2`.
+pub fn circular_from_linear(xy: f64) -> Jones {
+    let (h, y) = (std::f64::consts::FRAC_1_SQRT_2, Complex::from_polar(std::f64::consts::FRAC_1_SQRT_2, -xy));
+    let i = Complex::new(0.0, 1.0);
+    [[Complex::new(h, 0.0), i * y], [Complex::new(h, 0.0), -i * y]]
+}
+
+/// What the two hands of feeds of `kind` at the feed angle `chi` [rad] make of the field at the
+/// source: the rows the hands (X and Y, or R and L), the columns the parts of the field toward
+/// north and toward east.
+pub fn response(kind: Kind, chi: f64) -> Jones {
+    let (sin, cos) = chi.sin_cos();
+    let real = |x: f64| Complex::new(x, 0.0);
+    let linear = [[real(cos), real(sin)], [real(-sin), real(cos)]];
+    match kind {
+        Kind::Linear => linear,
+        Kind::Circular => times(&circular_from_linear(0.0), &linear),
+    }
+}
+
+/// The product of two such matrices.
+pub fn times(a: &Jones, b: &Jones) -> Jones {
+    let cell = |p: usize, q: usize| a[p][0] * b[0][q] + a[p][1] * b[1][q];
+    [[cell(0, 0), cell(0, 1)], [cell(1, 0), cell(1, 1)]]
+}
+
+/// The four products of a baseline, `[p][q]` with the hand `p` of its first and `q` of its second
+/// station, from what its stations make of two parts of a signal (`first`, `second`) and how those
+/// parts are correlated (`between`, `[k][l]` the conjugate of part `k` times part `l`): a
+/// visibility is the conjugate of its first station times its second.
+pub fn products(first: &Jones, between: &Jones, second: &Jones) -> Jones {
+    let cell = |p: usize, q: usize| {
+        let mut sum = Complex::new(0.0, 0.0);
+        for k in 0..2 {
+            for l in 0..2 {
+                sum += first[p][k].conj() * between[k][l] * second[q][l];
+            }
+        }
+        sum
+    };
+    [[cell(0, 0), cell(0, 1)], [cell(1, 0), cell(1, 1)]]
+}
+
+/// A source of unit flux that is not polarized, for [`products`].
+pub const UNPOLARIZED: Jones =
+    [[Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)], [Complex::new(0.0, 0.0), Complex::new(1.0, 0.0)]];
 
 /// Where the sky is over the Earth during a run: the celestial-to-terrestrial rotation (IAU
 /// 2006/2000A; UT1 taken as UTC and no polar motion, 0.004 deg at most) at one epoch, and the
@@ -238,6 +342,42 @@ mod tests {
         assert!(Mount::parse("dobsonian").is_none() && code_name(2).contains("orbiting") && code_name(0) == "altaz");
         assert_eq!([hand(-1), hand(-2), hand(-5), hand(1)], [Some(-1.0), Some(1.0), None, None]);
         assert!(Feed::new(Mount::AltAz, [0.0; 3]).is_none());
+    }
+
+    /// What the module says of linear feeds, hand by hand: the products of a source that is not
+    /// polarized on baselines of two linear stations and of a linear and a circular one, and the
+    /// circular hands made of linear ones. With the other sign of `i` the hands change places.
+    #[test]
+    fn linear_feeds_mix_their_hands_with_the_angle() {
+        let (a, b) = (0.7, -0.4);
+        let d: f64 = a - b;
+        let near = |x: Complex<f64>, y: Complex<f64>| (x - y).norm() < 1e-12;
+        let real = |x: f64| Complex::new(x, 0.0);
+        let i = Complex::new(0.0, 1.0);
+        let both = products(&response(Kind::Linear, a), &UNPOLARIZED, &response(Kind::Linear, b));
+        assert!(near(both[0][0], real(d.cos())) && near(both[1][1], real(d.cos())));
+        assert!(near(both[0][1], real(d.sin())) && near(both[1][0], real(-d.sin())));
+        let mixed = products(&response(Kind::Linear, a), &UNPOLARIZED, &response(Kind::Circular, b));
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(near(mixed[0][0], Complex::from_polar(h, d)) && near(mixed[0][1], Complex::from_polar(h, -d)));
+        assert!(near(mixed[1][0], i * mixed[0][0]) && near(mixed[1][1], -i * mixed[0][1]));
+        // circular feeds: RR turns by -chi of the second station plus chi of the first, LL the
+        // other way, and the cross hands of a source that is not polarized are empty
+        let round = products(&response(Kind::Circular, a), &UNPOLARIZED, &response(Kind::Circular, b));
+        assert!(near(round[0][0], Complex::from_polar(1.0, hand(-1).unwrap() * (b - a))));
+        assert!(near(round[1][1], Complex::from_polar(1.0, hand(-2).unwrap() * (b - a))));
+        assert!(round[0][1].norm() < 1e-12 && round[1][0].norm() < 1e-12);
+        // linear feeds with a phase between X and Y, made circular with it: the same hands
+        let xy = 1.9;
+        let ahead = [[real(1.0), real(0.0)], [real(0.0), Complex::from_polar(1.0, xy)]];
+        let made = times(&circular_from_linear(xy), &times(&ahead, &response(Kind::Linear, a)));
+        let circular = response(Kind::Circular, a);
+        assert!((0..4).all(|k| near(made[k / 2][k % 2], circular[k / 2][k % 2])));
+        // with the phase half a turn off (the other sign of i) R is L and L is R
+        let swapped = times(&circular_from_linear(xy + PI), &times(&ahead, &response(Kind::Linear, a)));
+        assert!((0..4).all(|k| near(swapped[k / 2][k % 2], circular[1 - k / 2][k % 2])));
+        assert_eq!([Kind::parse("Linear"), Kind::parse("round")], [Some(Kind::Linear), None]);
+        assert_eq!(['r', 'Y', ' '].map(Kind::of_letter), [Some(Kind::Circular), Some(Kind::Linear), None]);
     }
 
     /// The sky turns west with the Earth, and where a source is over the Earth agrees with the

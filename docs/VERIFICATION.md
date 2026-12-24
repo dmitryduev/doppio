@@ -652,10 +652,33 @@ of its own, and clocks tens of ns off.
   runs each: the piece alone is refused in 43 to 58; the sum alone passed 10 to 44 of them,
   17, 5 and 5 at a wrong rate; with each piece asked, all 180 are refused and none is wrong,
   and the steady source next to it is solved in 180 of 180.
-- **Linear feeds under circular labels are refused.** Cross hands over parallel hands on the
-  bright source: 0.09 for circular feeds with 10 % leakage, 0.89 at the equatorial station with
-  linear feeds, where the run stops before joining the hands (joined all the same: coherence
-  0.85 at BB). `--combine bands` goes through.
+- **Linear feeds keep the amplitude at every feed angle** (`tests/linear.rs`). Three stations
+  with linear feeds on an X-Y, an equatorial and an alt-azimuth mount for 7 hours, all four
+  products under circular labels, each feed leaking a tenth into the other, the bright source
+  polarized by 4 %. One labeled hand holds 0.001 to 1.000 of the check source, the cosine of
+  the angle between the feeds to 1e-4. The four products together hold 0.967 to 1.014 on every
+  baseline in every scan (117), with the stations found linear from the cross hands (1.39 of
+  the parallel hands as labeled, 0.14 after) and all 158 gaps bridged. The phase between X and
+  Y comes back as simulated: 108 measurements, the furthest 17 deg off (the leakage; without
+  it, and with the source polarized by 10 %, 0.3 deg). With the third station circular, the
+  mixed baselines hold 0.993 to 1.011; with one station's feeds a quarter turn on, that is
+  found and said, 0.995 to 1.005.
+- **Signs of the linear feeds.** Products made feed by feed from the field (`X` at the feed
+  angle, `Y` a quarter turn on, `Y` ahead by `d`): the estimator returns `d` as put in on
+  baselines of two linear stations and of a linear and a circular one, and the converted hands
+  turn as RR and LL of circular feeds do. With the feed angles of the other sign `d` comes
+  back half a turn off; with `d` of the other sign the cross hands do not empty.
+- **Solutions with linear feeds are unbiased.** The weak calibrator with linear feeds, 300
+  realizations, 6600 station solutions, (fitted - true) / sigma: phase mean +0.01, rms 1.03;
+  rate +0.01, 1.01; target and check positions rms 0.98 to 1.04. The delays have rms 1.37:
+  the delay between X and Y of the one bright scan is the same for a whole run and in no
+  error bar; about the mean of their run they have 0.96 (0.95 expected), and it is the same
+  on the target, where it cancels.
+- **What cannot be done with linear feeds is refused.** No cross products; three equatorial
+  mounts named linear (feeds always parallel: nothing says how far Y is ahead of X); a bright
+  source polarized by 35 % (0.35 in the cross hands after the conversion, limit 0.25); a
+  circular station named linear (its baselines contradict each other). Circular feeds with
+  10 % leakage: 0.09, and nothing changes.
 - **Misses and a target that is not there.** Each scan of the calibrator at a phase of its own:
   the misses are 105 deg rms (random: 104) and the run says that no setting bridges them; the
   design case has 76 deg per band and 46 deg together, at 1.0 of the errors, and is not called

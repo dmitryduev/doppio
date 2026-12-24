@@ -348,6 +348,39 @@ pub fn peak(b: &Baseline, freq: &[f64], limit: f64) -> Result<Option<Peak>> {
     Ok(Some(Peak { amplitude, detection: found.detection, detected: found.detection >= found.limit }))
 }
 
+/// The fringe of one baseline fitted by itself: [`solve`] on that baseline alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fringe {
+    /// The epoch [s] and the frequency [Hz] the phase is at.
+    pub time: f64,
+    pub freq: f64,
+    /// Phase, delay and rate of the second station against the first, with their errors.
+    pub station: Station,
+    /// The amplitude of the visibilities added up with that phase, delay and rate taken out.
+    pub amplitude: f64,
+}
+
+/// The fringe of one baseline in channels at `freq` [Hz], fitted by itself (`opt.reference` is
+/// not used: the first station of the baseline is the reference). `None` where the baseline has
+/// no solution: not detected, or with a rate that is not unique.
+pub fn fringe(b: &Baseline, freq: &[f64], opt: &SolveOptions) -> Result<Option<Fringe>> {
+    let nf = freq.len();
+    if nf == 0 || b.vis.len() != b.time.len() * nf || b.weight.len() != b.vis.len() {
+        return Err(Error::out_of_range("baseline", "rows x channels of visibilities and weights".to_string()));
+    }
+    let weight: f64 = b.weight.iter().sum();
+    if weight.is_nan() || weight <= 0.0 {
+        return Ok(None);
+    }
+    let alone = Baseline { stations: (0, 1), parts: Vec::new(), ..b.clone() };
+    let scan = Scan { stations: 2, freq: freq.to_vec(), baselines: vec![alone] };
+    let solution = solve(&scan, &SolveOptions { reference: 0, ..*opt })?;
+    let Some(station) = solution.stations[1].solved().copied() else { return Ok(None) };
+    let d = [station.phase, station.delay, station.rate];
+    let amplitude = coherent(&scan.baselines[0], freq, (solution.time, solution.freq), &d).0.norm() / weight;
+    Ok(Some(Fringe { time: solution.time, freq: solution.freq, station, amplitude }))
+}
+
 /// The inverse of a symmetric positive definite matrix (row-major `n x n`); if it is not one, the
 /// row that shows it. The matrix is brought to a unit diagonal first: whether it can be inverted
 /// does not depend on the units of the visibilities or of their weights.

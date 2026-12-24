@@ -816,9 +816,30 @@ fn phaseref_fits_bands_and_hands_together() {
     let file = out.join("linear.fits");
     std::fs::write(&file, idi::write_products(&tables, &four)).unwrap();
     let file = path(&file);
-    let refused = expect(2, &cat(&[&["phaseref", file, "--combine", "all"], &sources]));
-    assert!(refused.err.contains("the feeds do not look circular: on BRIGHT"), "{}", refused.err);
+    let made = expect(0, &cat(&[&["phaseref", file, "--combine", "all", "--no-position"], &sources]));
+    assert!(
+        made.out.contains("feeds         linear at AA, BB, CC: X-Y phase on BRIGHT (chosen), 2 scans"),
+        "{}",
+        made.out
+    );
+    assert!(made.err.contains("note: linear feeds at AA, BB, CC (by their cross hands"), "{}", made.err);
+    let named = [&["phaseref", file, "--combine", "all", "--no-position", "--json", "-q"][..], &sources];
+    let named = cat(&[named[0], named[1], &["--feeds", "aa=linear", "--feeds", "BB=linear", "--feeds", "CC=linear"]]);
+    let report = json(&expect(0, &named).out);
+    let stations = report["feeds"]["stations"].as_array().unwrap();
+    assert!(stations.iter().all(|s| s["feeds"] == "linear" && s["known_from"] == "named"), "{report}");
+    assert!(report["feeds"]["xy"].as_array().unwrap().len() >= 12 && report["feeds"]["source"] == "BRIGHT");
     expect(0, &cat(&[&["phaseref", file, "--combine", "bands", "--no-position"], &sources]));
+    // mistakes: a kind that is none, a station that is not there, hands that are not fitted together
+    expect(2, &cat(&[&["phaseref", file, "--combine", "all", "--feeds", "AA=elliptical"], &sources]));
+    let absent = expect(3, &cat(&[&["phaseref", file, "--combine", "all", "--feeds", "ZZ=linear"], &sources]));
+    assert!(absent.err.contains("station ZZ, whose feeds are named"), "{}", absent.err);
+    let alone = expect(2, &cat(&[&["phaseref", file, "--feeds", "AA=linear"], &sources]));
+    assert!(alone.err.contains("--combine hands or --combine all"), "{}", alone.err);
+    // named circular, they are what they are: the cross hands refuse
+    let circular = ["--feeds", "AA=circular", "--feeds", "BB=circular", "--feeds", "CC=circular"];
+    let refused = expect(2, &cat(&[&["phaseref", file, "--combine", "all"], &sources, &circular]));
+    assert!(refused.err.contains("the feeds do not look circular: on BRIGHT"), "{}", refused.err);
 }
 
 #[test]

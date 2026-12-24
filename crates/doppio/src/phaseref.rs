@@ -56,7 +56,8 @@ use doppio_image::{Complex, VisSet};
 use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
 
 use crate::align::{self, Alignment, Coherence, Group, Residual};
-use crate::feed::{self, Feed, Mount, Sky};
+use crate::feed::{self, Feed, Kind, Mount, Sky};
+use crate::linear::{self, Feeds};
 use doppio_io::uvfits::{Uvfits, equinox_of, is_uvfits};
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -112,6 +113,9 @@ pub struct Options {
     pub feed_rotation: Option<bool>,
     /// Mounts of stations by name, in place of what the file says.
     pub mounts: Vec<(String, Mount)>,
+    /// The kind of the feeds of stations by name, in place of what the file and its cross hands
+    /// say ([`crate::linear`]). Linear feeds take the hands fitted together (`combine`).
+    pub feeds: Vec<(String, Kind)>,
 }
 
 impl Options {
@@ -132,6 +136,7 @@ impl Options {
             align: None,
             feed_rotation: None,
             mounts: Vec::new(),
+            feeds: Vec::new(),
         }
     }
 }
@@ -157,6 +162,9 @@ pub struct Data {
     pub parallel_hands: bool,
     /// The antenna table of a FITS-IDI file: coordinates and mounts. Empty for UVFITS.
     pub geometry: Vec<Antenna>,
+    /// The kind of the feeds of the antennas (by number) of which the file says it: by its
+    /// `POLTYA` column, or linear for all where its products are XX to YX.
+    pub feeds: Vec<(i32, Kind)>,
     /// MJD of the day the times count from.
     pub day0: i32,
     /// Per row (a baseline at a time): seconds since 0 h of `day0`, antenna numbers, source id,
@@ -168,12 +176,14 @@ pub struct Data {
     pub uvw: Vec<[f64; 3]>,
     pub inttim: Vec<f32>,
     /// Row-major `rows x hands x bands x channels`, channels as stored; a weight of 0 is a flagged
-    /// channel.
+    /// channel. Where two hands are held apart they are the parallel products of the file: RR and
+    /// LL, or XX and YY, which [`calibrate`] makes into RR and LL ([`crate::linear`]).
     pub vis: Vec<Complex<f32>>,
     pub weight: Vec<f32>,
-    /// The cross hands RL and LR of a file that has them, where RR and LL are held apart:
-    /// row-major `rows x 2 x bands x channels`; empty otherwise. They are not calibrated: they
-    /// say whether the feeds are circular ([`CROSS_LIMIT`]).
+    /// The cross hands RL and LR (or XY and YX) of a file that has them, where the parallel hands
+    /// are held apart: row-major `rows x 2 x bands x channels`; empty otherwise. They say
+    /// whether the feeds are circular ([`CROSS_LIMIT`]), and linear feeds are made into circular
+    /// hands with them.
     pub cross: Vec<Complex<f32>>,
     pub cross_weight: Vec<f32>,
     /// What the reader chose where nothing was asked for, and what it cannot vouch for.
@@ -340,24 +350,36 @@ impl Data {
             };
             if reading.apart {
                 let at = |code: i32| idi.stokes.iter().position(|s| *s == code);
-                let (Some(rr), Some(ll)) = (at(-1), at(-2)) else {
+                // RR and LL of circular feeds, or XX and YY of linear ones
+                let first = if at(-1).is_some() && at(-2).is_some() { -1 } else { -5 };
+                let (Some(rr), Some(ll)) = (at(first), at(first - 1)) else {
                     return Err(Error::Missing(format!(
-                        "RR and LL in {}: its Stokes codes are {:?}, and the hands that are fitted together are \
-                         those of circular feeds",
+                        "RR and LL, or XX and YY, in {}: its Stokes codes are {:?}, and the hands that are fitted \
+                         together are the two of a station's feeds",
                         path.display(),
                         idi.stokes
                     )));
                 };
                 let data = Data::from_idi_apart(&idi, &read(&[rr, ll])?, &numbers, input)?;
-                // the cross hands too, where the file has them: they tell circular feeds from linear
-                return match (at(-3), at(-4)) {
+                // the cross hands too, where the file has them: they tell circular feeds from
+                // linear ones, and linear ones are made into circular hands with them
+                return match (at(first - 2), at(first - 3)) {
                     (Some(rl), Some(lr)) => data.with_cross(&read(&[rl, lr])?),
                     _ => Ok(data),
                 };
             }
-            let (polarization, notes, warnings) = choose(&idi.stokes, polarization);
+            let (polarization, notes, mut warnings) = choose(&idi.stokes, polarization);
             let picked = products(&idi.stokes, polarization, path)?;
             let hands = read(&picked)?;
+            if hands.iter().any(|h| (-8..=-5).contains(&h.stokes)) {
+                warnings.push(
+                    "the products of linear feeds are read as they are: XX and YY hold a source by the cosine of \
+                     the angle between the feeds of the two stations, with its sign, and the rest is in XY and YX; \
+                     the four are made into the total intensity where the hands are fitted together (combine hands \
+                     or all)"
+                        .into(),
+                );
+            }
             let mut data = Data::from_idi(&idi, &hands, polarization, &numbers, input)?;
             (data.notes, data.warnings) = (notes, warnings);
             Ok(data)
@@ -380,6 +402,7 @@ impl Data {
             }],
             parallel_hands: false,
             geometry: Vec::new(),
+            feeds: Vec::new(),
             day0: 0,
             time: Vec::new(),
             baseline: Vec::new(),
@@ -414,23 +437,28 @@ impl Data {
         Data::build(idi, hands, polarization, bands, input, false)
     }
 
-    /// The same with RR and LL (`hands`, in that order) kept apart, to be fitted together
-    /// ([`Options::combine`]).
+    /// The same with RR and LL, or XX and YY (`hands`, in that order), kept apart, to be fitted
+    /// together ([`Options::combine`]).
     pub fn from_idi_apart(idi: &Idi, hands: &[Visibilities], bands: &[usize], input: InputFile) -> Result<Data> {
-        if hands.iter().map(|h| h.stokes).ne([-1, -2]) {
-            return Err(Error::Missing("RR and LL, in that order: the hands that are fitted together".into()));
+        if hands.iter().map(|h| h.stokes).ne([-1, -2]) && hands.iter().map(|h| h.stokes).ne([-5, -6]) {
+            return Err(Error::Missing(
+                "RR and LL, or XX and YY, in that order: the hands that are fitted together".into(),
+            ));
         }
         let mut data = Data::build(idi, hands, Polarization::I, bands, input, true)?;
         data.hands = vec![-1, -2];
         Ok(data)
     }
 
-    /// The same data with the cross hands of the file, RL and LR (`cross`, in that order, with the
-    /// rows of the parallel hands and the bands of the file), for the check that the feeds are
-    /// circular.
+    /// The same data with the cross hands of the file, RL and LR or XY and YX (`cross`, in that
+    /// order, with the rows of the parallel hands and the bands of the file): for the check that
+    /// the feeds are circular, and for linear feeds.
     pub fn with_cross(mut self, cross: &[Visibilities]) -> Result<Data> {
-        if cross.iter().map(|h| h.stokes).ne([-3, -4]) || self.hands != [-1, -2] {
-            return Err(Error::Missing("RL and LR, in that order, beside RR and LL held apart".into()));
+        let codes = |codes: [i32; 2]| cross.iter().map(|h| h.stokes).eq(codes);
+        if !(codes([-3, -4]) || codes([-7, -8])) || self.hands != [-1, -2] {
+            return Err(Error::Missing(
+                "RL and LR, or XY and YX, in that order, beside the parallel hands held apart".into(),
+            ));
         }
         if cross.iter().any(|h| h.rows() != self.rows() || h.n_chan != self.n_chan) {
             return Err(Error::Missing("cross hands with the rows and channels of the parallel hands".into()));
@@ -474,6 +502,15 @@ impl Data {
         let mut data = Data::empty("FITS-IDI", input, polarization, idi.n_chan);
         data.antennas = idi.antennas.iter().map(|a| (a.no, a.name.clone())).collect();
         data.geometry = idi.antennas.clone();
+        let linear_products = (-8..=-5).contains(&first.stokes);
+        data.feeds = idi
+            .antennas
+            .iter()
+            .filter_map(|a| {
+                let said = idi.feeds.iter().find(|f| f.0 == a.no).and_then(|f| Kind::of_letter(f.1[0]));
+                said.or(linear_products.then_some(Kind::Linear)).map(|kind| (a.no, kind))
+            })
+            .collect();
         data.parallel_hands = idi.stokes.contains(&-1) && idi.stokes.contains(&-2);
         data.sources = idi.sources.clone();
         let (sign, warning) = direction(idi, first);
@@ -703,8 +740,11 @@ pub struct PhaseRef {
     pub mounts: Vec<(String, Mount)>,
     /// The alignment of bands and hands, where any were fitted together.
     pub alignment: Option<Alignment>,
+    /// What was made of linear feeds, where the file has any: its products were made into
+    /// circular hands first ([`crate::linear`]).
+    pub feeds: Option<Feeds>,
     /// The cross hands against the parallel hands, where RR and LL were fitted together and the
-    /// file has all four.
+    /// file has all four: after linear feeds were made into circular hands, where there are any.
     pub cross_hands: Option<CrossHands>,
     /// What the bands and hands of each station (but the reference) add up to after it.
     pub coherence: Vec<Coherence>,
@@ -755,6 +795,9 @@ pub fn not_detected(fit: &crate::image::PositionFit) -> Option<String> {
 /// labels leave the tangent of the angle between the feeds of the two stations.
 pub const CROSS_LIMIT: f64 = 0.25;
 
+/// How the refusal of hands that are not those of circular feeds begins.
+const NOT_CIRCULAR: &str = "the feeds do not look circular";
+
 /// A baseline says how strong its cross hands are in a band of a scan where RR and LL are both
 /// detected at this: a cross hand at [`CROSS_LIMIT`] of them is then a detection.
 pub const CROSS_DETECTION: f64 = 25.0;
@@ -769,8 +812,38 @@ pub struct CrossHands {
     pub stations: Vec<Option<(f64, usize, bool)>>,
 }
 
-/// Calibrate the sources of `opt` in `data`, which holds them.
+/// Calibrate the sources of `opt` in `data`, which holds them. Stations with linear feeds have
+/// their products made into circular hands first ([`crate::linear`]): where they are named or the
+/// file says so, and where the cross hands of a file that labels its products as circular say so.
 pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
+    if data.hands.len() != 2 && opt.feeds.iter().any(|f| f.1 == Kind::Linear) {
+        return Err(Error::out_of_range(
+            "linear feeds",
+            "the products of linear feeds are made into the total intensity where the hands are fitted together: \
+             combine hands (every band by itself) or all",
+        ));
+    }
+    if data.hands.len() == 2 && linear::stated(data, opt) {
+        return match linear::prepare(data, opt)? {
+            Some((converted, feeds)) => calibrate_as(&converted, opt, Some(feeds)),
+            None => calibrate_as(data, opt, None),
+        };
+    }
+    match calibrate_as(data, opt, None) {
+        // what fails with the products as they are labeled may be linear feeds under those labels
+        Err(first) if !data.cross.is_empty() && first.to_string().contains(NOT_CIRCULAR) => {
+            match linear::prepare(data, opt)? {
+                Some((converted, feeds)) => calibrate_as(&converted, opt, Some(feeds)),
+                None => Err(first),
+            }
+        }
+        other => other,
+    }
+}
+
+/// [`calibrate`] of data whose hands are those of circular feeds: as read, or as made of linear
+/// ones (`made`).
+fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<PhaseRef> {
     let path = Path::new(&data.input.path);
     let mistake = |detail: String| Error::out_of_range("phase referencing", detail);
     let source = |name: &str| find(&data.sources, name, data.format, path);
@@ -849,10 +922,18 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             stations.join(", ")
         )));
     }
+    if let Some((unknown, _)) = opt.feeds.iter().find(|f| !stations.iter().any(|s| s.eq_ignore_ascii_case(&f.0))) {
+        return Err(Error::Missing(format!(
+            "station {unknown}, whose feeds are named: the data have {}",
+            stations.join(", ")
+        )));
+    }
 
     // the rotation of the feeds: of every row, the feed angle of its second station minus that
     // of its first, on the source of the row
-    let rotate = opt.feed_rotation.unwrap_or(opt.combine != Combine::None);
+    // (one product of linear feeds is not a hand: nothing turns it, and it is left as it is)
+    let circular = data.hands.iter().all(|code| feed::hand(*code).is_some());
+    let rotate = opt.feed_rotation.unwrap_or(opt.combine != Combine::None && circular);
     // why not, where the feed angles cannot be computed
     let without = if opt.combine.hands() {
         "RR and LL are not fitted together without it"
@@ -1122,6 +1203,8 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             ));
         }
         Some(name) => vec![source(name)?],
+        // linear feeds were made into circular hands with one source: the hands are aligned on it
+        None if made.is_some() => vec![source(&made.as_ref().map_or_else(String::new, |f| f.source.clone()))?],
         None => {
             let seen: std::collections::BTreeSet<i32> = data.source.iter().copied().collect();
             let other = |s: &&Source| seen.contains(&s.id) && !wanted[1..].iter().any(|(_, w)| w.id == s.id);
@@ -1139,6 +1222,7 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         all.into_iter().filter(|a| worth(a) > 0.0).max_by(|a, b| worth(a).total_cmp(&worth(b)))
     };
     let mut notes = data.notes.clone();
+    notes.extend(made.iter().flat_map(|f| f.notes.iter().cloned()));
     let mut alignment: Option<Alignment> = None;
     if aligning {
         // the reference station is one that the bright source has
@@ -1259,20 +1343,34 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             };
             let linear = shown(&|x| x.2);
             if !linear.is_empty() {
-                return Err(Error::out_of_range(
-                    "RR and LL fitted together",
-                    format!(
-                        "the feeds do not look circular: on {} the cross hands (RL, LR) are this fraction of the \
+                let above = linear.iter().map(|x| x.split(' ').next().unwrap_or("")).collect::<Vec<_>>().join(", ");
+                let detail = match &made {
+                    None => format!(
+                        "{NOT_CIRCULAR}: on {} the cross hands (RL, LR) are this fraction of the \
                          parallel hands (RR, LL), the median over the baselines of a station: {}; above the limit \
-                         of {CROSS_LIMIT} on most of its baselines: {}. Circular feeds leave a few percent on a \
-                         source that is not polarized. The hands of linear feeds are not one signal in two copies, \
-                         whatever their labels, and are not fitted together: --combine bands fits the bands of one \
-                         hand",
+                         of {CROSS_LIMIT} on most of its baselines: {above}. Circular feeds leave a few percent on a \
+                         source that is not polarized. Linear feeds are made into circular hands where their cross \
+                         hands allow it (--feeds names the kind of a station), and these do not: that is what a \
+                         polarized source leaves, or feeds that leak, or mounts other than those taken (--mount). \
+                         Hands that are not one signal in two copies are not fitted together: --combine bands fits \
+                         the bands of one hand",
                         a.source,
                         shown(&|_| true).join(", "),
-                        linear.iter().map(|x| x.split(' ').next().unwrap_or("")).collect::<Vec<_>>().join(", ")
                     ),
-                ));
+                    Some(feeds) => format!(
+                        "{NOT_CIRCULAR} after the products of the linear ones ({}) were made into \
+                         circular hands: on {} the cross hands (RL, LR) are still this fraction of the parallel \
+                         hands (RR, LL), the median over the baselines of a station: {}; above the limit of \
+                         {CROSS_LIMIT} on most of its baselines: {above}. That is what a source polarized by that \
+                         much leaves, or feeds of another kind than was taken (--feeds), or mounts other than those \
+                         taken (--mount), or feeds that are turned in their dish by an angle that is not a quarter \
+                         turn; --align names another source",
+                        feeds.linear().iter().map(|s| stations[*s].as_str()).collect::<Vec<_>>().join(", "),
+                        a.source,
+                        shown(&|_| true).join(", "),
+                    ),
+                };
+                return Err(Error::out_of_range("RR and LL fitted together", detail));
             }
             notes.push(match shown(&|_| true) {
                 all if all.is_empty() => format!(
@@ -1280,10 +1378,17 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
                      detected at {CROSS_DETECTION} in RR and in LL of a band; it is taken from the labels",
                     a.source
                 ),
+                all if made.is_some() => format!(
+                    "after the linear feeds were made into circular hands the cross hands (RL, LR) on {} are this \
+                     fraction of the parallel hands, the median over the baselines of a station: {} (what the \
+                     polarization of the source and the leakage of the feeds leave; refused above {CROSS_LIMIT})",
+                    a.source,
+                    all.join(", ")
+                ),
                 all => format!(
                     "the feeds look circular: on {} the cross hands (RL, LR) are this fraction of the parallel hands, \
-                     the median over the baselines of a station: {} (linear feeds under circular labels are \
-                     refused above {CROSS_LIMIT})",
+                     the median over the baselines of a station: {} (above {CROSS_LIMIT} they are taken for linear \
+                     feeds under circular labels)",
                     a.source,
                     all.join(", ")
                 ),
@@ -1714,7 +1819,14 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         coherence,
         sources,
         notes,
-        warnings: data.warnings.iter().cloned().chain(left_in).collect(),
+        warnings: data
+            .warnings
+            .iter()
+            .cloned()
+            .chain(made.iter().flat_map(|f| f.warnings.iter().cloned()))
+            .chain(left_in)
+            .collect(),
+        feeds: made,
     };
     result.remarks(groups.iter().any(Group::gapped), &count);
     if let Some((rms, ratio, gaps)) = result.misses() {
@@ -2043,6 +2155,7 @@ impl PhaseRef {
                 "offsets_deg": c.offsets.iter().map(|x| x.map(f64::to_degrees)).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
             "coherence_limit": align::COHERENCE_LIMIT,
+            "feeds": self.feeds_json(),
             "cross_hands": self.cross_hands.as_ref().map(|c| json!({
                 "is": "the amplitude of the cross hands (RL, LR) over that of the parallel hands (RR, LL) on the \
                        source of the alignment, the median over the baselines, bands and scans of a station: a \
@@ -2088,6 +2201,66 @@ impl PhaseRef {
                             ionosphere through the difference in elevation and direction), and the calibrator's \
                             position and structure; the check source shows their size",
             "doppio_version": env!("CARGO_PKG_VERSION"),
+        })
+    }
+
+    /// What was made of linear feeds, as a table; null where the file has none.
+    fn feeds_json(&self) -> Value {
+        let Some(f) = &self.feeds else { return Value::Null };
+        let mut rows = Vec::new();
+        for station in f.linear() {
+            for band in 0..f.xy.bands {
+                for o in f.xy.of(station, 0, band) {
+                    rows.push(json!({
+                        "station": self.stations[station],
+                        "band": self.band_numbers[band],
+                        "scan": o.scan,
+                        "time": self.stamp(o.time),
+                        "seconds": o.time,
+                        "phase_deg": o.phase.to_degrees(),
+                        "delay_ns": o.delay * 1e9,
+                        "phase_sigma_deg": o.sigma_phase.to_degrees(),
+                        "delay_sigma_ns": o.sigma_delay * 1e9,
+                    }));
+                }
+            }
+        }
+        let moved = |m: &align::Moved| {
+            json!({
+                "station": self.stations[m.station],
+                "band": self.band_numbers[m.band],
+                "from": self.stamp(m.from),
+                "to": self.stamp(m.to),
+                "phase_deg": m.phase.to_degrees(),
+                "delay_ns": m.delay * 1e9,
+                "sigmas": m.sigmas,
+            })
+        };
+        json!({
+            "is": "stations with linear feeds: the four products of their baselines were made into the circular \
+                   hands RR and LL before anything else, R = (X + i exp(-i d) Y) / sqrt 2 and L = (X - i exp(-i d) Y) \
+                   / sqrt 2, with the phase d by which the Y feed of a station is ahead of its X feed measured on a \
+                   bright source: a phase at the middle of each band and a delay, linear in time between two scans, \
+                   constant before the first and after the last",
+            "stations": f.stations.iter().enumerate().map(|(s, x)| json!({
+                "station": self.stations[s],
+                "feeds": x.kind.name(),
+                "known_from": x.known.name(),
+                "quarter_turn": x.turned,
+            })).collect::<Vec<_>>(),
+            "source": f.source,
+            "chosen": f.chosen,
+            "scans": f.xy.scans.iter().map(|s| json!({"start": self.stamp(s.0), "stop": self.stamp(s.1), "seconds": [s.0, s.1]})).collect::<Vec<_>>(),
+            "xy": rows,
+            "moved": f.xy.moved().iter().map(moved).collect::<Vec<_>>(),
+            "moved_sigmas": align::MOVED_SIGMAS,
+            "undetermined": f.undetermined.iter().map(|(station, band)| json!({
+                "station": self.stations[*station], "band": self.band_numbers[*band],
+            })).collect::<Vec<_>>(),
+            "xy_sigma_limit_deg": linear::XY_SIGMA.to_degrees(),
+            "xy_least_part": linear::XY_PART,
+            "cross_hands_as_labeled": f.cross_as_labeled,
+            "cross_hands_converted": f.cross_converted,
         })
     }
 
@@ -2436,6 +2609,19 @@ pub struct Hands {
     pub leakage: f64,
     /// Linear feeds under the labels of circular ones.
     pub linear: bool,
+    /// From here on the feeds are simulated one by one ([`crate::feed::response`]) where any of
+    /// the four is given, and `leakage` is not used. The kind of the feeds of every station; a
+    /// station past the list is linear with `linear`, else circular.
+    pub feeds: Vec<Kind>,
+    /// What each hand of a station takes of its other hand, first and second hand; a station past
+    /// the list leaks nothing.
+    pub leak: Vec<[Complex<f64>; 2]>,
+    /// The linear polarization of every source of the run as fractions of its flux, Q and U
+    /// (north-south against east-west, and the diagonals); a source past the list has none.
+    pub polarization: Vec<[f64; 2]>,
+    /// The angle [rad] by which the feeds of a station are turned in its dish beyond the feed
+    /// angle of its mount; a station past the list is not turned.
+    pub turned: Vec<f64>,
 }
 
 impl Hands {
@@ -2465,7 +2651,8 @@ pub fn synthetic_hands(run: &Nodded, hands: &Hands, stations: &[&str], start: Ep
 }
 
 /// [`synthetic_hands`] for any of the four products of two hands, by their Stokes codes: RR, LL,
-/// RL, LR (-1 to -4). The cross hands of circular feeds are the parallel hands times
+/// RL, LR (-1 to -4), or the same four under the labels of linear feeds, XX, YY, XY, YX (-5 to
+/// -8). With [`Hands::feeds`] and what follows it the feeds are simulated one by one. The cross hands of circular feeds are the parallel hands times
 /// [`Hands::leakage`]; with [`Hands::linear`] the feeds are linear ones under these labels, and
 /// every product is what a source that is not polarized gives them: the cosine of the angle
 /// between the feeds of the two stations in the parallel hands, its sine in the cross hands.
@@ -2494,14 +2681,16 @@ pub fn synthetic_products(
     let since = |time: f64| (start.mjd() - f64::from(day)) * 86400.0 + time;
     let sky = Sky::new(day, since(run.time.last().copied().unwrap_or(0.0) / 2.0));
     let middle = |band: usize| run.frequency(band, 0) + run.channel_width * (n_chan - 1) as f64 / 2.0;
+    let one_by_one =
+        !(hands.feeds.is_empty() && hands.leak.is_empty() && hands.polarization.is_empty() && hands.turned.is_empty());
     let mut out = Vec::new();
     for &code in codes {
         let mut one = run.clone();
         // the hand of the first station and of the second
         let of = match code {
-            -1 => [0, 0],
-            -2 => [1, 1],
-            -3 => [0, 1],
+            -1 | -5 => [0, 0],
+            -2 | -6 => [1, 1],
+            -3 | -7 => [0, 1],
             _ => [1, 0],
         };
         let sign = of.map(|hand| feed::hand(-1 - hand as i32).unwrap_or(0.0));
@@ -2519,6 +2708,24 @@ pub fn synthetic_products(
             };
             // what the feeds make of a source that is not polarized: a factor and a turn
             let (factor, turn) = match (hands.linear, of[0] == of[1]) {
+                _ if one_by_one => {
+                    let station = |k: usize| {
+                        let kind = hands.feeds.get(k).copied().unwrap_or(if hands.linear {
+                            Kind::Linear
+                        } else {
+                            Kind::Circular
+                        });
+                        let leak = hands.leak.get(k).copied().unwrap_or([Complex::new(0.0, 0.0); 2]);
+                        let one = Complex::new(1.0, 0.0);
+                        let turned = hands.turned.get(k).copied().unwrap_or(0.0);
+                        feed::times(&[[one, leak[0]], [leak[1], one]], &feed::response(kind, angle(k) + turned))
+                    };
+                    let [q, u] = hands.polarization.get(one.source[row]).copied().unwrap_or([0.0; 2]);
+                    let real = |x: f64| Complex::new(x, 0.0);
+                    let sky = [[real(1.0 + q), real(u)], [real(u), real(1.0 - q)]];
+                    let product = feed::products(&station(a), &sky, &station(b))[of[0]][of[1]];
+                    (product.norm(), product.arg())
+                }
                 (false, true) => (1.0, sign[1] * angle(b) - sign[0] * angle(a)),
                 (false, false) => (hands.leakage, sign[1] * angle(b) - sign[0] * angle(a)),
                 (true, true) => ((angle(a) - angle(b)).cos(), 0.0),
@@ -2539,7 +2746,8 @@ pub fn synthetic_products(
             }
         }
         if hands.sigma > 0.0 {
-            one.add_noise(hands.sigma, hands.seed.wrapping_mul(2).wrapping_add((-1 - code) as u64));
+            // (the same noise under the codes of linear feeds as under those of circular ones)
+            one.add_noise(hands.sigma, hands.seed.wrapping_mul(2).wrapping_add(((-1 - code) % 4) as u64));
         }
         let mut vis = synthetic_idi(&one, stations, start).1;
         vis.stokes = code;
@@ -2647,7 +2855,7 @@ pub fn weak_bands(seed: u64, freq: &[f64; 4], width: f64, channels: usize, integ
         sigma,
         seed,
         leakage: 0.03,
-        linear: false,
+        ..Default::default()
     };
     WeakRun { run, hands, stations: ["AA", "BB", "CC"], start: Epoch::from_ymd(2026, 3, 1, 3600.0), clocks }
 }
