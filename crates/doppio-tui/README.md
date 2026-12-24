@@ -24,6 +24,33 @@ the pipeline's own error (file, store, URL) with a hint at `doppio data fetch <V
 `crema --demo` shows `Scene::demo()`: a synthetic stand-in for GR035 from simple self-contained models, with a
 DEMO badge on every frame. It needs no data and is what the snapshot tests of the nine screens run on.
 
+## Images and positions
+
+![BL Lac, 2019-06-13. CLEAN map and point fit on the original MOJAVE visibilities](docs/image.svg)
+
+```sh
+crema --image 2200+420.u.2019_06_13.uvf --cell 0.1 --deconvolve clean --threshold 0.003 --iterations 1000 --zoom 1
+crema --image calibrated.FITS --source J2202+4216 --deconvolve rml
+```
+
+Open a calibrated UVFITS file or a FITS-IDI field locally. The default is a
+256 × 256 dirty Stokes I map. For a [restored map](../../docs/DECONVOLUTION.md)
+use CLEAN or RML. The point fit uses the original visibilities even when
+`--self-cal` changes the map registration. Its statistical errors omit
+structure, propagation and reference position errors. A fit with a large
+reduced χ² deserves particular scrutiny.
+
+* **Tab** or **1–5** selects a plane. The blue edge marks locate the sample.
+  **Arrows** pan by one pixel, **p** goes to the strongest absolute signal
+  and **r** resets the field.
+* **+** and **−** zoom. **l** switches between linear and inverse hyperbolic
+  sine scaling. The strongest sample in each bin sets its color. Gold is
+  positive and blue is negative. The slice spans the whole input field.
+* **?** opens the notes and warnings. **q** exits. Use `--snapshot image` for
+  a text frame or `--export-svg field.svg --size 160x48` for a figure.
+  Set `CREMA_BL_LAC` to the public [MOJAVE](https://www.cv.nrao.edu/MOJAVE/)
+  UVFITS file to regenerate the example with `docs/render.sh`.
+
 ## Explore
 
 `crema` without an experiment browses what there is to observe and with what, at a clock that starts now

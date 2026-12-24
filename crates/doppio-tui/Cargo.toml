@@ -13,6 +13,9 @@ publish.workspace = true
 name = "crema"
 path = "src/main.rs"
 
+[features]
+cuda = ["doppio/cuda"]
+
 [dependencies]
 doppio.workspace = true
 anyhow.workspace = true

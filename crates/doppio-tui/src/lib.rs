@@ -11,6 +11,7 @@ pub mod demo;
 pub mod draw;
 pub mod explore;
 pub mod export;
+pub mod image;
 pub mod math;
 #[rustfmt::skip]
 pub mod papers_data;
