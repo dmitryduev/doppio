@@ -17,6 +17,7 @@ import re
 import struct
 import sys
 import termios
+import textwrap
 from html import escape
 
 W, H = 8, 16
@@ -154,6 +155,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out")
     parser.add_argument("--size", default="110x30", help="columns x rows of the terminal")
+    parser.add_argument("--wrap", action="store_true", help="wrap plain reports at word boundaries")
     parser.add_argument("--title", action="append", help="a dim line above the screen, for example the command (repeatable)")
     argv = sys.argv[1:]
     cut = argv.index("--") if "--" in argv else len(argv)
@@ -162,9 +164,18 @@ def main():
         parser.error("give the command after --")
     cols, rows = (int(n) for n in args.size.split("x"))
     text, status = run(command, cols, rows)
+    if status:
+        sys.stderr.write(text)
+        sys.exit(status)
+    if args.wrap:
+        if "\x1b" in text:
+            parser.error("--wrap needs a plain report without terminal control sequences")
+        wrapper = textwrap.TextWrapper(
+            width=cols, subsequent_indent=" " * 14, break_long_words=False, break_on_hyphens=False
+        )
+        text = "\r\n".join(row for line in text.splitlines() for row in (wrapper.wrap(line) or [""]))
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(svg(screen(text, cols), cols, args.title))
-    sys.exit(status)
 
 
 if __name__ == "__main__":

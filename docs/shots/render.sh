@@ -42,13 +42,13 @@ if [ -n "$raw" ]; then
 fi
 
 ln -s "$repo/crates/doppio-py/tests/fixtures/linear.fits" linear.fits
-shot phaseref-linear --size 124x50 \
+shot phaseref-linear --size 124x50 --wrap \
     --title '$ doppio phaseref linear.fits --calibrator CAL --target TARGET --check CHECK --combine all -q' \
     -- doppio phaseref linear.fits --calibrator CAL --target TARGET --check CHECK --combine all -q
 
 if [ -n "$eg069f" ]; then
     ln -s "$eg069f" eg069f.IDI
-    shot phaseref-eg069f --size 124x50 \
+    shot phaseref-eg069f --size 124x50 --wrap \
         --title '$ doppio phaseref eg069f.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 \' \
         --title '      --combine all --mount YS=nasmyth-right -q' \
         -- doppio phaseref eg069f.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 \
@@ -57,7 +57,7 @@ fi
 
 if [ -n "$bllac" ]; then
     ln -s "$bllac" 2200+420.uvf
-    shot image-position --size 124x50 \
+    shot image-position --size 124x50 --wrap \
         --title '$ doppio image 2200+420.uvf --npix 1024 --cell 0.1 -q && doppio position 2200+420.uvf -q' \
         -- sh -c 'doppio image 2200+420.uvf --npix 1024 --cell 0.1 -q && echo && doppio position 2200+420.uvf -q'
 fi
