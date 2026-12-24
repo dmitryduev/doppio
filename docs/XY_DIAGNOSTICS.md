@@ -37,7 +37,7 @@ can give the pattern, but those ratios alone cannot reach 57 degrees.
 Reversing the circular convention reverses the signs.
 
 Keep the 0.35 rad cut for astrometry. For one station with independent
-zero-mean Gaussian error of width s, the converted parallel-hand gain
+zero-mean Gaussian error of width s, the coherent complex gain of the converted parallel hand
 is (1 + exp(-s²/2))/2 on average. At 0.35, 0.6 and 1 rad this gives
 0.970, 0.918 and 0.803. The station phase also changes by half the X-Y
 error (10, 17 and 29 degrees rms). This simple calculation assumes no

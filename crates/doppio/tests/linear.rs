@@ -1441,3 +1441,32 @@ fn xy_audit_separates_native_frequencies_and_pointings() {
         }
     }
 }
+
+#[test]
+fn simultaneous_tone_pointings_keep_separate_measurements() {
+    let run = stepping(3, 1.0, 3);
+    let mut d = data(&run.weak, false);
+    let times = |name| {
+        let id = d.sources.iter().find(|s| s.name == name).unwrap().id;
+        let rows: Vec<_> = (0..d.rows()).filter(|&r| d.source[r] == id).collect();
+        let first = d.time[rows[0]];
+        (first, rows)
+    };
+    let (first, _) = times("TARGET");
+    let (second, rows) = times("TARGET-B");
+    for i in rows {
+        if d.time[i] - second < 210. {
+            d.time[i] -= second - first;
+        }
+    }
+    let result = phaseref::calibrate(&d, &tone_options()).unwrap();
+    let feeds = result.feeds.unwrap();
+    for name in ["TARGET", "TARGET-B"] {
+        assert!(
+            feeds.raw.iter().any(|r| r.method == "tone"
+                && feeds.track.sources[r.point.source] == name
+                && (r.point.time - first).abs() < 210.),
+            "missing {name}"
+        );
+    }
+}

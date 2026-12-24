@@ -2,6 +2,8 @@
 
 ## Added
 
+- Inspect raw X-Y phase, native frequency and feed geometry per measurement. Keep simultaneous pointings separate. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/91)
+
 - `doppio image FILE` and `doppio position FILE` (Python: `doppio.image`, `doppio.position`):
   calibrated visibilities (UVFITS of one source, or FITS-IDI) to a dirty image, its beam and the
   position of a compact source. The position is a point source or circular Gaussian fitted to the
