@@ -332,6 +332,11 @@ chi2          reduced 42.605 with the weights of the file; the Fisher errors are
 [MOJAVE](https://www.cv.nrao.edu/MOJAVE/) survey publishes, 1.2 MB, not in the repository. Run on
 2026-12-21 with a release build, 0.05 s and 0.16 s; some lines cut.)
 
+![doppio image and doppio position in a terminal on BL Lac at 15 GHz: beam, peak and rms, then offsets with Fisher and bootstrap errors](shots/image-position.svg)
+
+*The same two commands with nothing cut (`-q` silences stderr). Run on 2026-12-24 and drawn by
+[`docs/shots/render.sh`](shots/render.sh).*
+
 ![BL Lac at 15 GHz: the dirty beam, the dirty image, and the image with the fitted point source taken out, which leaves the jet to the south](verification/bllac_dirty.png)
 
 The survey's CLEAN image of the same file has a beam of 1.163 x 0.645 mas at -33.8 deg, a peak of
@@ -399,6 +404,13 @@ is 0.3 and 0.5 mas off, several of its errors, which is what a check source is t
 ([the numbers](VERIFICATION.md#a-public-observation-eg069f)). More:
 [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing),
 [predicted against measured bias](VERIFICATION.md#phase-referencing).
+
+![doppio phaseref in a terminal on EG069F with --combine all: AM Her 45.70 mas west and 28.47 mas north of its phase center, and a check source flagged MORE THAN 3 SIGMA](shots/phaseref-eg069f.svg)
+
+*EG069F with all bands and both hands [in one fit](#a-calibrator-too-weak-for-one-band) (2026-12-24), so the
+numbers differ a little from those above: AM Her 45.70 mas west and 28.47 mas north. `MORE THAN 3 SIGMA`
+is expected here: the check source was correlated about 12 mas east and 14 mas south of its published
+position, and the run finds that.*
 
 ## A calibrator too weak for one band
 
@@ -499,6 +511,27 @@ On the EVN's EG069F, where the calibrator is strong, `--combine all` puts both s
 the positions of the two hands per band, with an error a third smaller for the target, and has
 a coherence of 1.00 at every station ([the numbers](VERIFICATION.md#bands-and-hands-together)). More:
 [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing).
+
+With linear feeds the same command does the conversion first. `linear.fits` is a simulated file in
+the repository (`crates/doppio-py/tests/fixtures/linear.fits`): the run above with linear feeds at
+all three stations, its four products labeled as circular ones.
+
+```
+$ doppio phaseref linear.fits --calibrator CAL --target TARGET --check CHECK --combine all
+feeds         linear at AA, BB, CC: X-Y phase on BRIGHT (chosen), 1 scan, median error 1.88 deg; cross hands 2.52 of the parallel hands before, 0.02 after
+coherence     together over one by one: BB 1.00, CC 1.01
+connection    12 of 20 gaps between solutions bridged with the rates; NOT BRIDGED: 8 where the number of turns is not certain, 0 phase jumps
+fit           0.3118 +- 0.0090 Jy, reduced chi2 0.959, 5 scans; AMBIGUOUS: another lobe fits nearly as well
+```
+
+The stations were found by their cross hands, whatever the labels say, and the `feeds` line says
+what was done. The target's flux comes back (0.31 Jy for the 0.3 Jy put in), which one labeled
+product of linear feeds would not give. An hour with three stations still does not single out one
+lobe: the `fit` line says `AMBIGUOUS`, and its offsets are not to be quoted.
+
+![doppio phaseref in a terminal on a simulated file with linear feeds: the feeds line, the connection, and a target marked AMBIGUOUS](shots/phaseref-linear.svg)
+
+*The whole output (2026-12-24, simulated data), drawn by [`docs/shots/render.sh`](shots/render.sh).*
 
 ## Bring back an old answer
 

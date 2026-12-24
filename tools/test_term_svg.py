@@ -57,5 +57,33 @@ class Picture(unittest.TestCase):
         self.assertEqual(root.get("height"), str(3 * H))
 
 
+
+class Capture(unittest.TestCase):
+    def capture(self, *args):
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d, "shot.svg")
+            out.write_text("original")
+            result = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("term_svg.py")), str(out), "--size", "24x4",
+                 "--wrap", "--", sys.executable, "-c", *args], capture_output=True
+            )
+            return result.returncode, out.read_text()
+
+    def test_plain_report_breaks_at_a_word(self):
+        status, content = self.capture("print('phase         123456 source')")
+        self.assertEqual(status, 0)
+        self.assertEqual([e.text for e in ET.fromstring(content).iter() if e.tag.endswith('}text')],
+                         ["phase         123456", "              source"])
+
+    def test_failed_command_preserves_the_old_picture(self):
+        self.assertEqual(self.capture("raise SystemExit(7)"), (7, "original"))
+
+
+
 if __name__ == "__main__":
     unittest.main()
