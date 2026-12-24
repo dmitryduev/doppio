@@ -65,19 +65,21 @@ band are averaged. The target is never calibrated on itself.
 A calibrator too weak for one band in one hand: --combine fits a station's bands (bands), the RR
 and LL of each band (hands) or everything (all) at once, one phase at the middle of what is
 fitted, one delay across it and one rate, with sqrt(bands x hands) the sensitivity. For that the
-bands and hands are first aligned on a bright source (--align, or the source of the file that
-aligns the most stations): in each of its scans every band and hand is fitted by itself, and
-what each has apart from the others, a phase and a delay per station, is taken out of every
-source. That is taken to be the same on every source, linear in time between two such scans
-and constant outside them; a change beyond the errors is reported. The rotation of the feeds,
-which turns RR and LL in opposite directions and differently on every source, is taken out
-first, by the mount the file states for each station (--mount where the file is wrong; a mount
-that is not handled is refused). The coherence line says what the bands and hands of a station
-add up to on the calibrator against the sum of their amplitudes: 1 if the alignment holds. A
-delay across bands that leave gaps is ambiguous by one over their spacing: it is settled by
-the delay each band has by itself, or the station has no solution there (delay ambiguous).
-Not removed: the curvature of the ionosphere's phase across the bands (0.002 deg per TEC unit
-over 128 MHz at 8.4 GHz, 0.011 at 5 GHz).
+bands and hands are first aligned on a bright source (--align, or the source of the file whose
+alignment has the smallest errors): in each of its scans every band and hand is fitted by itself,
+and what each has apart from the others, a phase and a delay per station, is taken out of every
+source. That is taken to be the same on every source, linear in time between two such scans and
+constant outside them; a change beyond the errors is reported. The rotation of the feeds, which
+turns RR and LL in opposite directions and differently on every source, is taken out first, by the
+mount the file states for each station (--mount where the file is wrong; a mount that is not
+handled is refused). RR and LL are one signal in two copies for circular feeds alone: where the
+file has the cross hands and they are more than 0.25 of the parallel hands on that source, the
+feeds are linear under circular labels, and the hands are not fitted together. The coherence line
+says what the bands and hands of a station add up to on the calibrator against the sum of their
+amplitudes: 1 if the alignment holds. A delay across bands that leave gaps is ambiguous by one
+over their spacing: it is settled by the delay each band has by itself, or the station has no
+solution there (delay ambiguous). Not removed: the curvature of the ionosphere's phase across the
+bands (0.002 deg per TEC unit over 128 MHz at 8.4 GHz, 0.011 at 5 GHz).
 
 A delay of a station is counted positive when its signal is late. What is removed is what the
 calibrator and the source share: clocks, and the part of the troposphere and ionosphere that is
@@ -85,8 +87,9 @@ the same toward both. What differs between them stays, and no error bar knows of
 source, a second calibrator treated as a target, shows how large it is.
 
 The positions are offsets from each source's phase center, relative to the coordinates the
-calibrator was correlated at, which is assumed a point there. FILE is a FITS-IDI file with
-channels, as DiFX and SFXC write, or a multi-source UVFITS file.")]
+calibrator was correlated at, which is assumed a point there. A source whose fitted flux is below
+5 of its errors is NOT DETECTED and has no position. FILE is a FITS-IDI file with channels, as
+DiFX and SFXC write, or a multi-source UVFITS file.")]
 pub struct Phaseref {
     /// A multi-source FITS-IDI or UVFITS file of the calibrator, the target and others
     #[arg(value_name = "FILE")]
@@ -118,7 +121,7 @@ pub struct Phaseref {
     #[arg(long, value_name = "WHAT", default_value = "none", value_parser = combine)]
     combine: Combine,
     /// The bright source the bands and hands are aligned on [default: the source of the file,
-    /// other than the target and the check source, that aligns the most stations]
+    /// other than the target and the check source, whose alignment has the smallest errors]
     #[arg(long, value_name = "NAME")]
     align: Option<String>,
     /// Take the rotation of the feeds out [default: with --combine]
@@ -316,7 +319,10 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
             low if low.is_empty() => String::new(),
             low => format!("; BELOW {COHERENCE_LIMIT:.2}: {low}"),
         };
-        writeln!(out, "coherence     together over one by one: {}{low}", list(false))?;
+        // on the calibrator itself the alignment is fitted to these very data
+        let own = result.alignment.as_ref().is_some_and(|a| a.source == result.calibrator.name);
+        let own = if own { " (1 by construction: aligned on the calibrator itself)" } else { "" };
+        writeln!(out, "coherence     together over one by one: {}{low}{own}", list(false))?;
     }
     let connection = result.connection();
     // what the file has that could be fitted together and is not
@@ -342,12 +348,20 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         "connection    {} of {} gaps between solutions bridged with the rates{refused}",
         connection.connected, connection.gaps
     )?;
-    if let Some((rms, ratio)) = result.misses() {
+    if let Some((rms, ratio, gaps)) = result.misses() {
         writeln!(
             out,
-            "              the phases miss the predictions by {:.1} deg rms, {ratio:.1} times the errors of the fits",
+            "              the phases miss the predictions by {:.1} deg rms, {ratio:.1} times the errors of the fits \
+             ({gaps} gaps, bridged or not)",
             rms.to_degrees()
         )?;
+        if result.misses_are_random() {
+            writeln!(
+                out,
+                "              THAT IS WHAT RANDOM PHASES GIVE ({:.0} deg rms): the rates carry nothing across the gaps",
+                phaseref::RANDOM_MISS.to_degrees()
+            )?;
+        }
     }
     Ok(())
 }
@@ -383,6 +397,9 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
         Ok(found) => found,
         Err(reason) => return writeln!(out, "position      NONE: {reason}"),
     };
+    if let Some(reason) = phaseref::not_detected(fit) {
+        return writeln!(out, "position      {reason}");
+    }
     let boot = fit.bootstrap.as_ref();
     let calibration = source.calibration_error();
     for (k, axis) in ["east ", "north"].iter().enumerate() {
@@ -515,6 +532,18 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
             match &positions[i] {
                 None => {}
                 Some(Err(reason)) => entry["position"] = json!({ "failed": reason }),
+                Some(Ok((_, fit))) if phaseref::not_detected(fit).is_some() => {
+                    let ratio = phaseref::flux_in_errors(fit).unwrap_or(0.0);
+                    entry["position"] = json!({
+                        "not_detected": true,
+                        "is": "the flux of the fit is below the limit times its error: the fit follows the noise, \
+                               and no position is given",
+                        "flux": fit.flux,
+                        "flux_sigma": if ratio > 0.0 { fit.flux / ratio } else { fit.fisher.flux },
+                        "flux_over_sigma": ratio,
+                        "limit": phaseref::POSITION_SIGMAS,
+                    });
+                }
                 Some(Ok((dirty, fit))) => {
                     let provenance = ImageProvenance::new(Some(&source.info), format!("{options:?} {fit_options:?}"));
                     let full = image::position_report(Some(&source.info), &source.vis, dirty, fit, &provenance);
@@ -573,7 +602,9 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
             source.info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
         }
         for (i, position) in positions.iter().enumerate() {
-            if let Some(Ok((_, fit))) = position {
+            if let Some(Ok((_, fit))) =
+                position.as_ref().filter(|p| !p.as_ref().is_ok_and(|p| phaseref::not_detected(&p.1).is_some()))
+            {
                 let name = &result.sources[i].info.source;
                 image::position_warnings(None, fit).iter().for_each(|warning| eprintln!("warning: {name}: {warning}"));
             }
@@ -588,6 +619,9 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
             anyhow::bail!("no visibility of {} could be calibrated", source.info.source)
         }
         Some((source, Some(Err(reason)))) => anyhow::bail!("{}: no position: {reason}", source.info.source),
+        Some((source, Some(Ok((_, fit))))) if phaseref::not_detected(fit).is_some() => {
+            anyhow::bail!("{}: {}", source.info.source, phaseref::not_detected(fit).unwrap_or_default())
+        }
         _ => Ok(0),
     }
 }

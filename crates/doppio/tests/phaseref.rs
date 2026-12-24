@@ -357,7 +357,7 @@ fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
     calm.corrupt(&clocks());
     calm.add_noise(0.2, 1);
     let result = phaseref::calibrate(&data(&calm), &options()).unwrap();
-    let (rms, ratio) = result.misses().unwrap();
+    let (rms, ratio, _) = result.misses().unwrap();
     println!("clocks alone: misses of {:.1} deg rms, {ratio:.2} times their errors", rms.to_degrees());
     assert!((0.8..1.25).contains(&ratio) && rms.to_degrees() < 15.0 && result.warnings.is_empty());
 
@@ -367,7 +367,7 @@ fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
         wet.corrupt(&StationErrors { wander: Some(walk), ..clocks() });
         wet.add_noise(0.2, 1);
         let result = phaseref::calibrate(&data(&wet), &options()).unwrap();
-        let (rms, ratio) = result.misses().unwrap();
+        let (rms, ratio, _) = result.misses().unwrap();
         let c = result.connection();
         println!(
             "a zenith delay that wanders {:.0} ps in an hour: misses of {:.1} deg rms, {ratio:.1} times their errors; \

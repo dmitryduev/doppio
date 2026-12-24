@@ -14,7 +14,9 @@ use doppio::doppio_io::idi::{self, Idi, Visibilities};
 use doppio::feed::Mount;
 use doppio::fringe::InputFile;
 use doppio::image::{self, FitOptions, Polarization};
-use doppio::phaseref::{self, Combine, Data, Hands, Options, PhaseRef, Role, WeakRun, weak_calibrator};
+use doppio::phaseref::{
+    self, Combine, Data, Hands, Options, PhaseRef, Role, WeakRun, weak_bands, weak_calibrator, weak_run,
+};
 use rayon::prelude::*;
 
 const BANDS: [usize; 4] = [0, 1, 2, 3];
@@ -433,6 +435,318 @@ fn what_cannot_be_combined_is_refused() {
     let result = phaseref::calibrate(&two, &named("bright")).unwrap();
     assert!(!result.alignment.as_ref().unwrap().chosen && result.outcomes()[0] == 22);
     assert!(result.notes.iter().any(|n| n.contains("aligned on BRIGHT (as named)")));
+}
+
+/// The run with its noise and the flux of the bright source times a factor each.
+fn scaled(mut weak: WeakRun, noise: f64, bright: f64) -> WeakRun {
+    weak.hands.sigma *= noise;
+    let per_row = weak.run.freq.len() * weak.run.channels;
+    for row in (0..weak.run.rows()).filter(|r| weak.run.source[*r] == 3) {
+        weak.run.vis[row * per_row..(row + 1) * per_row].iter_mut().for_each(|v| *v *= bright);
+    }
+    weak
+}
+
+/// The mean amplitude of a calibrated source in every scan on every baseline.
+fn amplitudes(result: &PhaseRef, role: Role) -> Vec<f64> {
+    let vis = &result.source(role).unwrap().vis;
+    let mut sums = std::collections::BTreeMap::new();
+    for k in 0..vis.len() {
+        let sum = sums.entry((vis.scan[k], vis.baseline[k])).or_insert((Complex::new(0.0, 0.0), 0.0));
+        (sum.0, sum.1) = (sum.0 + vis.vis[k], sum.1 + 1.0);
+    }
+    sums.values().map(|(sum, n): &(Complex<f64>, f64)| sum.norm() / n).collect()
+}
+
+/// Bands far apart and a bright source that is not very bright: the common delay of each of its
+/// two scans is the mean of noisy delays, and their difference turns the outer bands by more
+/// than half a turn. The alignment of the second scan is still that of the first, since the
+/// electronics did not move: no change above half a radian, and the check source keeps its
+/// amplitude in every scan on every baseline. (Bands at 8.2, 8.4, 8.6 and 8.9 GHz, the bright
+/// source at a signal-to-noise ratio of 23 in a band and hand on AA-BB and 8 on the others.)
+#[test]
+fn two_bright_scans_of_far_bands_agree() {
+    let (mut largest, mut lowest, mut all) = (0.0f64, f64::INFINITY, Vec::new());
+    for seed in 1..=24 {
+        let weak = scaled(weak_bands(seed, &[8.2e9, 8.4e9, 8.6e9, 8.9e9], 32e6, 8, 20.0), 0.5, 0.1);
+        let result = phaseref::calibrate(&data(&weak, Combine::All), &options(Combine::All)).unwrap();
+        let alignment = result.alignment.as_ref().unwrap();
+        assert_eq!((alignment.source.as_str(), alignment.scans.len()), ("BRIGHT", 2));
+        for offsets in alignment.offsets.iter().filter(|o| o.len() == 2) {
+            largest = largest.max(wrap(offsets[1].phase - offsets[0].phase).abs());
+        }
+        let amplitudes = amplitudes(&result, Role::Check);
+        lowest = amplitudes.iter().copied().fold(lowest, f64::min);
+        all.extend(amplitudes);
+    }
+    let middle = median(all.clone());
+    println!(
+        "largest change {largest:.2} rad; amplitude of the check source: median {middle:.3}, lowest {lowest:.3} of {}",
+        all.len()
+    );
+    assert!(largest < 0.5 && middle > 0.95 && lowest > 0.8, "{largest} {middle} {lowest}");
+}
+
+/// A scan of the bright source that lacks one band of a station is used for that station with
+/// the bands and hands it has, and the run says which it lacks. LL of BB drifts against RR by 90
+/// deg an hour, and one band of RR is flagged at BB in the second bright scan: the drift is
+/// seen, and the bands and hands of BB still add up on the calibrator. (Before, the whole
+/// scan was dropped for BB without a word, and the drift went unseen.)
+#[test]
+fn a_bright_scan_that_lacks_a_band_is_used_for_the_rest() {
+    let mut weak = weak_run(3, 8, 20.0);
+    let rate = 90f64.to_radians() / 3600.0;
+    weak.hands.drift = vec![[0.0; 2]; 3 * 2 * 4];
+    (0..4).for_each(|band| weak.hands.drift[(2 + 1) * 4 + band][0] = rate);
+    let (tables, mut hands) = weak.file();
+    let whole = phaseref::calibrate(&read(&tables, &hands, Combine::All, &BANDS), &options(Combine::All)).unwrap();
+    // band 2 of RR on the baselines of BB, in the last scan of BRIGHT
+    let rr = &mut hands[0];
+    let last = rr.rows() - rr.source.iter().rev().take_while(|s| **s == 4).count();
+    for row in (last..rr.rows()).filter(|r| rr.baseline[*r].0 == 2 || rr.baseline[*r].1 == 2) {
+        rr.weight[row * rr.n_band + 1] = 0.0;
+    }
+    let result = phaseref::calibrate(&read(&tables, &hands, Combine::All, &BANDS), &options(Combine::All)).unwrap();
+    let alignment = result.alignment.as_ref().unwrap();
+    let counts: Vec<usize> = (0..8).map(|w| alignment.of(1, w / 4, w % 4).len()).collect();
+    assert_eq!(counts, [2, 1, 2, 2, 2, 2, 2, 2]);
+    assert_eq!(alignment.missed(3, &BANDS), vec![(1, 1, vec![(0, 1)])]);
+    let said: Vec<&String> = result.warnings.iter().filter(|w| w.contains("has no solution on BRIGHT")).collect();
+    assert!(
+        said.len() == 1 && said[0].starts_with("BB has no solution on BRIGHT in band 1 RR in its scan of"),
+        "{:?}",
+        result.warnings
+    );
+    // the seven that both scans have moved, as with the whole scan: LL forward, RR back
+    let moved = alignment.moved();
+    assert_eq!(moved.iter().filter(|m| m.station == 1).count(), 7, "{moved:?}");
+    assert!(result.warnings.iter().any(|w| w.contains("the alignment of BB") && w.contains("moved by")));
+    let gained = rate * (alignment.scans[1].0 - alignment.scans[0].0);
+    for m in moved.iter().filter(|m| m.station == 1) {
+        let expected = if m.hand == 1 { gained * 3.0 / 7.0 } else { -gained * 4.0 / 7.0 };
+        assert!((m.phase - expected).abs() < 0.1, "{m:?} against {expected}");
+    }
+    let figure = |r: &PhaseRef| r.coherence.iter().find(|c| c.station == 1).unwrap().figure;
+    println!(
+        "coherence of BB: {:.3} with the whole scan, {:.3} with a band of it flagged",
+        figure(&whole),
+        figure(&result)
+    );
+    assert!(figure(&result) > 0.97 && (figure(&result) - figure(&whole)).abs() < 0.02);
+    let flux = |r: &PhaseRef| fit(r, Role::Check).flux;
+    println!("flux of the check source: {:.3} and {:.3}", flux(&whole), flux(&result));
+    assert!((flux(&result) - flux(&whole)).abs() < 0.03);
+}
+
+/// The source to align on is chosen by the errors it gives every station in every band and
+/// hand, not by how many stations it gives anything. With CC missing from the bright source the
+/// bright source is still the one: the weak calibrator detects CC in a band and hand by itself
+/// now and then, which counted as a third station aligned and made it the choice in most runs,
+/// with every station's alignment at the errors of the calibrator. The
+/// target is not a source to align on; and on the calibrator itself the run says that the
+/// coherence checks nothing.
+#[test]
+fn the_source_to_align_on_is_chosen_by_its_errors() {
+    let mut chosen = std::collections::BTreeMap::new();
+    for seed in 1..=24 {
+        let weak = weak_run(seed, 8, 20.0);
+        let (tables, mut hands) = weak.file();
+        // CC is off for the scans of BRIGHT
+        for hand in &mut hands {
+            for row in (0..hand.rows()).filter(|r| hand.source[*r] == 4 && hand.baseline[*r].1 == 3) {
+                (0..hand.n_band).for_each(|band| hand.weight[row * hand.n_band + band] = 0.0);
+            }
+        }
+        let read = read(&tables, &hands, Combine::All, &BANDS);
+        let result = phaseref::calibrate(&read, &options(Combine::All)).unwrap();
+        let alignment = result.alignment.as_ref().unwrap();
+        *chosen.entry(alignment.source.clone()).or_insert(0) += 1;
+        if seed > 1 {
+            continue;
+        }
+        assert!(alignment.chosen && result.warnings.iter().any(|w| w.starts_with("CC has no scan of BRIGHT")));
+        assert!(!result.notes.iter().any(|n| n.contains("by construction")));
+        let named = |name: &str| Options { align: Some(name.into()), ..options(Combine::All) };
+        let refused = phaseref::calibrate(&read, &named("TARGET")).unwrap_err().to_string();
+        assert!(refused.contains("TARGET is the target"), "{refused}");
+        let own = phaseref::calibrate(&read, &named("CAL")).unwrap();
+        assert!(own.notes.iter().any(|n| n.contains("the coherence is then 1 by construction")), "{:?}", own.notes);
+        let (worth_bright, worth_cal) = (alignment.worth(3, &BANDS), own.alignment.as_ref().unwrap().worth(3, &BANDS));
+        println!("worth: BRIGHT {worth_bright:.2}, CAL {worth_cal:.2}");
+        assert!(worth_bright > worth_cal);
+    }
+    println!("chosen: {chosen:?}");
+    assert_eq!(chosen.get("BRIGHT"), Some(&24), "{chosen:?}");
+}
+
+/// A file can label the hands of linear feeds RR and LL. They are not one signal in two copies:
+/// a source that is not polarized gives the parallel hands the cosine of the angle between the
+/// feeds of two stations and the cross hands its sine, where circular feeds leave the cross
+/// hands a few percent. The cross hands of the source of the alignment tell the two apart
+/// before anything is fitted together: linear feeds are refused, and the bands of one hand
+/// are still fitted together.
+#[test]
+fn linear_feeds_under_circular_labels_are_not_fitted_together() {
+    let mut weak = weak_run(1, 8, 20.0);
+    weak.hands.leakage = 0.1;
+    let with_cross = |weak: &WeakRun, combine: Combine| {
+        let (tables, hands) = weak.file();
+        let data = Data::from_idi_apart(&tables, &hands, &BANDS, input()).unwrap().with_cross(&weak.cross()).unwrap();
+        phaseref::calibrate(&data, &options(combine))
+    };
+    // circular feeds that leak a tenth: measured, and fitted together
+    let circular = with_cross(&weak, Combine::All).unwrap();
+    let cross = circular.cross_hands.as_ref().unwrap();
+    let ratios: Vec<f64> = cross.stations.iter().map(|s| s.unwrap().0).collect();
+    println!("circular feeds, cross over parallel hands on {}: {ratios:.3?}", cross.source);
+    // (the baselines to CC do not detect a tenth of what they have: nothing, for them)
+    assert!(
+        cross.source == "BRIGHT" && ratios[..2].iter().all(|r| (r - 0.1).abs() < 0.02) && ratios[2] < 0.12,
+        "{ratios:?}"
+    );
+    assert!(circular.notes.iter().any(|n| n.starts_with("the feeds look circular: on BRIGHT")), "{:?}", circular.notes);
+    assert_eq!(circular.outcomes()[0], 22);
+    // without cross hands the labels are taken, and the run says so
+    let plain = calibrate(&weak, Combine::All);
+    assert!(plain.cross_hands.is_none() && plain.notes.iter().any(|n| n.contains("has no cross hands")));
+    assert_eq!(plain.outcomes(), circular.outcomes());
+
+    weak.hands.linear = true;
+    for combine in [Combine::All, Combine::Hands] {
+        let refused = with_cross(&weak, combine).unwrap_err().to_string();
+        println!("{refused}");
+        assert!(
+            refused.contains("the feeds do not look circular: on BRIGHT")
+                && refused.contains("CC ")
+                && refused.contains("--combine bands fits the bands of one hand"),
+            "{refused}"
+        );
+    }
+    // the labels alone do not show it: the hands part, and the coherence says so after the fact
+    let (tables, hands) = weak.file();
+    let blind = phaseref::calibrate(&read(&tables, &hands, Combine::All, &BANDS), &options(Combine::All)).unwrap();
+    let figures: Vec<f64> = blind.coherence.iter().map(|c| c.figure).collect();
+    println!("linear feeds fitted together all the same: coherence {figures:.2?}");
+    assert!(figures.iter().any(|f| *f < COHERENCE_LIMIT), "{figures:?}");
+    // one hand: its bands are fitted together
+    let bands = phaseref::calibrate(&read(&tables, &hands, Combine::Bands, &BANDS), &options(Combine::Bands)).unwrap();
+    assert!(bands.cross_hands.is_none() && bands.outcomes()[0] > 0, "{:?}", bands.outcomes());
+    // cross hands that are not the two of the file's rows are refused
+    let data = Data::from_idi_apart(&tables, &hands, &BANDS, input()).unwrap();
+    assert!(data.clone().with_cross(&hands).is_err() && data.with_cross(&weak.cross()[..1]).is_err());
+    // a file with all four products is read with them
+    let scratch = Scratch::new("linear");
+    let path = scratch.0.join("linear.fits");
+    let four: Vec<Visibilities> = hands.iter().cloned().chain(weak.cross()).collect();
+    std::fs::write(&path, idi::write_products(&tables, &four)).unwrap();
+    let refused = phaseref::phaseref(&path, &options(Combine::All)).unwrap_err().to_string();
+    assert!(refused.contains("the feeds do not look circular: on BRIGHT"), "{refused}");
+    assert!(phaseref::phaseref(&path, &options(Combine::Bands)).is_ok());
+}
+
+/// What the run says of the gaps between its solutions, bridged or not: how far the phases miss
+/// what the rates predict, and when that is what random phases give. Per band in one hand the
+/// calibrator of the run gives BB rates that predict the phase 5 minutes on to 75 deg: no gap is
+/// bridged, and the misses, as large as those errors, say why. With all bands and hands together
+/// they are a fraction of that. And where the phase of a station is anywhere on the circle from
+/// one scan to the next (the atmosphere of a bad night, here a turn of its own for every scan),
+/// the misses are the 104 deg rms of random phases, and the run says that no setting helps.
+#[test]
+fn the_misses_of_the_predictions_say_when_the_rates_carry_nothing() {
+    let weak = weak_calibrator(1);
+    let apart = calibrate(&weak, Combine::None);
+    let (rms, ratio, gaps) = apart.misses().unwrap();
+    println!(
+        "per band: {} of {gaps} gaps bridged, misses {:.0} deg rms, {ratio:.2} times the errors",
+        apart.connection().connected,
+        rms.to_degrees()
+    );
+    assert_eq!((apart.connection().connected, gaps), (0, 40));
+    assert!((1.0..1.6).contains(&rms) && (0.7..1.4).contains(&ratio) && !apart.misses_are_random(), "{rms} {ratio}");
+    let report = apart.report();
+    assert_eq!(
+        (&report["connection"]["miss_is_random"], &report["connection"]["miss_gaps"]),
+        (&false.into(), &40.into())
+    );
+
+    let all = calibrate(&weak, Combine::All);
+    let (rms, ratio, gaps) = all.misses().unwrap();
+    println!(
+        "all together: {} of {gaps} gaps bridged, misses {:.0} deg rms, {ratio:.2} times the errors",
+        all.connection().connected,
+        rms.to_degrees()
+    );
+    assert!(gaps == 20 && rms < 1.0 && !all.misses_are_random());
+    assert!(!all.warnings.iter().any(|w| w.contains("without any relation")));
+
+    // every scan of the calibrator finds BB and CC at a phase of its own
+    let (tables, mut hands) = weak.file();
+    for hand in &mut hands {
+        let per_row = hand.n_band * hand.n_chan;
+        let start = hand.time[0];
+        for row in 0..hand.rows() {
+            let scan = (hand.time[row].since(start) / 150.0).floor();
+            let turned = |station: i32| if station == 1 { 0.0 } else { 2.4 * scan * scan * f64::from(station) };
+            let (sin, cos) = (turned(hand.baseline[row].1) - turned(hand.baseline[row].0)).sin_cos();
+            for v in &mut hand.data[row * per_row..(row + 1) * per_row] {
+                *v = [
+                    (f64::from(v[0]) * cos - f64::from(v[1]) * sin) as f32,
+                    (f64::from(v[0]) * sin + f64::from(v[1]) * cos) as f32,
+                ];
+            }
+        }
+    }
+    let turned = phaseref::calibrate(&read(&tables, &hands, Combine::All, &BANDS), &options(Combine::All)).unwrap();
+    let (rms, ratio, gaps) = turned.misses().unwrap();
+    println!(
+        "a phase of its own in every scan: {} of {gaps} gaps bridged, misses {:.0} deg rms, {ratio:.1} times the errors",
+        turned.connection().connected,
+        rms.to_degrees()
+    );
+    assert!(gaps >= 16 && (rms - phaseref::RANDOM_MISS).abs() < 0.35 && turned.misses_are_random(), "{rms}");
+    assert!(
+        turned.warnings.iter().any(|w| w.contains("phases without any relation to the predictions")),
+        "{:?}",
+        turned.warnings
+    );
+    assert_eq!(turned.report()["connection"]["miss_is_random"], true);
+}
+
+/// A target that is not there has no position. The fit of noise gives a flux of a few of its
+/// errors and a place that changes with every setting: below 5 of its errors the run says NOT
+/// DETECTED. The check source of the same run, which is there, has its position.
+#[test]
+fn a_source_that_is_not_there_has_no_position() {
+    let mut weak = weak_run(1, 8, 20.0);
+    let per_row = weak.run.freq.len() * weak.run.channels;
+    for row in (0..weak.run.rows()).filter(|r| weak.run.source[*r] == 1) {
+        weak.run.vis[row * per_row..(row + 1) * per_row].iter_mut().for_each(|v| *v *= 0.0);
+    }
+    let result = calibrate(&weak, Combine::All);
+    let (target, check) = (fit(&result, Role::Target), fit(&result, Role::Check));
+    let (absent, there) = (phaseref::flux_in_errors(&target).unwrap(), phaseref::flux_in_errors(&check).unwrap());
+    println!("flux over its error: target {absent:.1}, check source {there:.1}");
+    let said = phaseref::not_detected(&target).unwrap();
+    assert!(
+        absent < 5.0 && said.starts_with("NOT DETECTED: the fit gives a flux of") && said.ends_with("no position"),
+        "{said}"
+    );
+    assert!(there > 20.0 && phaseref::not_detected(&check).is_none());
+    // the file of the Python tests (`crates/doppio-py/tests/fixtures/absent.fits`), written anew with
+    // `DOPPIO_WRITE_FIXTURES=1`: the same run with 4 channels in a band
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../doppio-py/tests/fixtures/absent.fits");
+    if std::env::var_os("DOPPIO_WRITE_FIXTURES").is_some() {
+        let mut small = weak_run(1, 4, 30.0);
+        let per_row = small.run.freq.len() * small.run.channels;
+        for row in (0..small.run.rows()).filter(|r| small.run.source[*r] == 1) {
+            small.run.vis[row * per_row..(row + 1) * per_row].iter_mut().for_each(|v| *v *= 0.0);
+        }
+        let (tables, hands) = small.file();
+        std::fs::write(&path, idi::write_products(&tables, &hands)).unwrap();
+    }
+    let small = phaseref::phaseref(&path, &options(Combine::All)).unwrap();
+    assert!(phaseref::not_detected(&fit(&small, Role::Target)).is_some());
+    assert!(phaseref::not_detected(&fit(&small, Role::Check)).is_none());
 }
 
 /// Two bands 64 MHz apart leave a delay ambiguous by 1 / (96 MHz): the delay of a band by itself

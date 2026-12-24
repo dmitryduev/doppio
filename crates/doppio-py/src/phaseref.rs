@@ -128,7 +128,8 @@ impl PhaseRef {
     /// The position of a calibrated source, as `position()` gives it for a file: the offset from
     /// its phase center, relative to the calibrator as assumed (`summary["relative_to"]`).
     /// Statistical errors only: what differs between the calibrator and the source is not in
-    /// them, and the check source shows how large that is.
+    /// them, and the check source shows how large that is. A source whose fitted flux is below 5
+    /// of its errors is not detected and has no position: `MissingError`.
     #[pyo3(signature = (source="target", *, npix=512, cell_mas=None, model="point", bootstrap=200, seed=1, lobes=5))]
     #[allow(clippy::too_many_arguments)]
     fn position(
@@ -156,6 +157,10 @@ impl PhaseRef {
             ..Default::default()
         };
         let (dirty, fit) = py.detach(|| pipeline::locate(&found.vis, &opt, &fit_options)).map_err(err)?;
+        // a source that is not there has no position: the fit of noise gives one all the same
+        if let Some(reason) = calibration::not_detected(&fit) {
+            return Err(crate::MissingError::new_err(format!("{}: {reason}", found.info.source)));
+        }
         let provenance = ImageProvenance::new(Some(&found.info), format!("{:?} {fit_options:?}", self.result.options));
         let report = pipeline::position_report(Some(&found.info), &found.vis, &dirty, &fit, &provenance);
         Ok(Position { fit, report })

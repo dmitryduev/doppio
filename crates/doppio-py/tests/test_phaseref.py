@@ -13,6 +13,7 @@ import doppio
 
 NODDING = pathlib.Path(__file__).parent / "fixtures" / "nodding.fits"
 WEAK = pathlib.Path(__file__).parent / "fixtures" / "weak.fits"
+ABSENT = pathlib.Path(__file__).parent / "fixtures" / "absent.fits"
 TRUTH = (0.8, -0.5)  # the target: east, north [mas]
 
 
@@ -30,6 +31,8 @@ def test_calibration(run):
     connection = summary["connection"]
     # the phases miss their predictions across the gaps by what the errors of the fits say
     assert connection.pop("miss_rms_deg") < 5 and 0.7 < connection.pop("miss_over_sigma_rms") < 1.4
+    assert (connection.pop("miss_gaps"), connection.pop("miss_is_random")) == (72, False)
+    assert connection.pop("miss_rms_of_random_phases_deg") == pytest.approx(103.92, abs=0.01)
     solutions = summary["solutions"]
     assert (solutions["weak"], solutions["unsure"], solutions["baselines_left_out"]) == (0, 0, 0)
     assert set(solutions["unsure_why"]) == {"ambiguous", "contradicted", "unsettled", "undetermined", "reference_ambiguous", "untied", "delay_ambiguous"}
@@ -193,3 +196,25 @@ def test_bands_and_hands_together():
         doppio.phaseref(WEAK, **names, combine="all", mounts={"CC": "dobsonian"})
     with pytest.raises(doppio.MissingError, match="3C84"):
         doppio.phaseref(WEAK, **names, combine="all", align="3C84")
+    # the target is no source to align on; on the calibrator itself the coherence checks nothing
+    with pytest.raises(ValueError, match="TARGET is the target"):
+        doppio.phaseref(WEAK, **names, combine="all", align="TARGET")
+    assert run.alignment["on_calibrator"] is False and run.alignment["missed"]["list"] == []
+    own = doppio.phaseref(WEAK, **names, combine="all", align="CAL")
+    assert own.alignment["on_calibrator"] is True
+    assert any("1 by construction" in note for note in own.summary["notes"])
+    # how far the phases miss what the rates predict, over all gaps, bridged or not
+    connection = apart.summary["connection"]
+    assert connection["miss_gaps"] == connection["gaps"] > 0 and connection["miss_rms_deg"] > 30
+    assert connection["miss_is_random"] is False
+
+
+def test_a_target_that_is_not_there():
+    """The run of the test above with a target of no flux (crates/doppio/tests/combine.rs wrote the
+    file): the fit of noise gives a flux and a place, and the run gives neither."""
+    run = doppio.phaseref(ABSENT, calibrator="CAL", target="TARGET", check="CHECK", combine="all")
+    assert len(run.visibilities()["vis"]) > 0
+    with pytest.raises(doppio.MissingError, match="TARGET: NOT DETECTED: the fit gives a flux of"):
+        run.position(npix=8, bootstrap=0)
+    check = run.position("check", npix=8, bootstrap=0)
+    assert check.flux == pytest.approx(1.0, abs=0.1)

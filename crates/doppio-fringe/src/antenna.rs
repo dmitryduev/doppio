@@ -64,6 +64,23 @@ pub struct Baseline {
     pub vis: Vec<Complex64>,
     /// Weight of each visibility: `1 / sigma^2` up to a factor common to the scan; 0: flagged.
     pub weight: Vec<f64>,
+    /// What was put together into `vis`, piece by piece (each band and hand of a joint fit), in
+    /// the same order on every baseline; empty for data of one piece. The fit is of `vis`. The
+    /// pieces are asked, each by itself, whether another rate fits as well: a piece that is
+    /// noise must not hide what the piece with the signal shows.
+    pub parts: Vec<Part>,
+}
+
+/// One piece of the data of a baseline: some channels of the scan, before pieces that share them
+/// (two hands) were averaged.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Part {
+    /// Its first channel among those of the scan, and how many it has.
+    pub first: usize,
+    pub channels: usize,
+    /// Row-major `rows x channels`, the rows of the baseline.
+    pub vis: Vec<Complex64>,
+    pub weight: Vec<f64>,
 }
 
 /// One scan on one source in one band.
@@ -106,6 +123,14 @@ impl Default for SolveOptions {
 /// Baselines keep [`SolveOptions::share`] of their coherence at another rate when they do so by
 /// this many standard deviations of the noise.
 const SHARE_SIGMAS: f64 = 3.0;
+
+/// A piece of a joint fit ([`Baseline::parts`]) is asked by itself at another rate where it can
+/// answer: where a steady source would keep this many standard deviations of the noise less
+/// than the share. There it has another rate unless the noise excludes it: unless what it keeps
+/// is [`SHARE_SIGMAS`] below the share. (A steady source has then to throw 5 standard deviations
+/// of noise at that rate to be refused; a piece that cannot answer is left to the joint fit,
+/// where the noise of many weak baselines would otherwise look like coherence that is kept.)
+const PART_SIGMAS: f64 = 8.0;
 
 /// With fewer channels than this a band has no delay to fit: the delay is held at zero.
 pub const MIN_CHANNELS: usize = 4;
@@ -291,6 +316,38 @@ fn search(b: &Baseline, freq: &[f64], limit: f64) -> Result<Option<RateFound>> {
     search_delay_rate(&spectra, &opt, 2)
 }
 
+/// The fringe of one baseline by itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Peak {
+    /// The amplitude of the visibilities added up at the delay and rate of the search peak.
+    pub amplitude: f64,
+    /// The peak in robust standard deviations of its background, and whether that is a detection.
+    pub detection: f64,
+    pub detected: bool,
+}
+
+/// The fringe of one baseline in channels at `freq` [Hz], by the search that [`solve`] starts
+/// from; `limit` as [`SolveOptions::limit`]. `None` where there is nothing to search.
+pub fn peak(b: &Baseline, freq: &[f64], limit: f64) -> Result<Option<Peak>> {
+    let nf = freq.len();
+    if nf == 0 || b.vis.len() != b.time.len() * nf || b.weight.len() != b.vis.len() {
+        return Err(Error::out_of_range("baseline", "rows x channels of visibilities and weights".to_string()));
+    }
+    let Some(found) = search(b, freq, limit)? else { return Ok(None) };
+    let (mut weight, mut moment) = (0.0, 0.0);
+    for (row, time) in b.time.iter().enumerate() {
+        let w: f64 = b.weight[row * nf..(row + 1) * nf].iter().sum();
+        (weight, moment) = (weight + w, moment + w * time);
+    }
+    if weight.is_nan() || weight <= 0.0 {
+        return Ok(None);
+    }
+    let at = (moment / weight, (freq[0] + freq[nf - 1]) / 2.0);
+    let d = [0.0, if nf >= MIN_CHANNELS { -found.delay } else { 0.0 }, -found.rate / at.1];
+    let amplitude = coherent(b, freq, at, &d).0.norm() / weight;
+    Ok(Some(Peak { amplitude, detection: found.detection, detected: found.detection >= found.limit }))
+}
+
 /// The inverse of a symmetric positive definite matrix (row-major `n x n`); if it is not one, the
 /// row that shows it. The matrix is brought to a unit diagonal first: whether it can be inverted
 /// does not depend on the units of the visibilities or of their weights.
@@ -340,6 +397,23 @@ struct Edge<'a> {
     b: &'a Baseline,
     m: Moments,
     peak: Option<Found>,
+}
+
+/// One piece of a baseline with the fit taken out ([`Problem::pieces`]).
+struct Piece {
+    amplitude: f64,
+    weight: f64,
+    rows: Vec<(Complex64, f64)>,
+}
+
+/// A baseline, or a piece of one, as [`Problem::level`] asks it.
+struct Line {
+    /// The amplitude of the fit, and the variance of `|sum w V|` times it.
+    amplitude: f64,
+    noise: f64,
+    /// Of each row with data: its time, `sum w V` with the fit taken out (a station of the set
+    /// second), and `sum w`.
+    rows: Vec<(f64, Complex64, f64)>,
 }
 
 /// The peak of the search of one baseline.
@@ -664,6 +738,38 @@ impl Problem<'_> {
         used.iter().map(one).collect()
     }
 
+    /// Every piece of every baseline ([`Baseline::parts`]) with the fit taken out and its
+    /// channels summed: its amplitude, its weight, and `sum w V exp(-i phase)` and `sum w` of
+    /// each row. `[baseline][piece]`.
+    fn pieces(&self, used: &[&Edge], p: &[[f64; P]]) -> Vec<Vec<Piece>> {
+        let one = |e: &&Edge| {
+            let (i, j) = e.b.stations;
+            let d: [f64; P] = std::array::from_fn(|k| p[j][k] - p[i][k]);
+            let piece = |part: &Part| {
+                let rows = e.b.time.iter().enumerate().map(|(row, time)| {
+                    let (mut sum, mut weight) = (Complex64::new(0.0, 0.0), 0.0);
+                    for chan in 0..part.channels {
+                        let w = part.weight[row * part.channels + chan];
+                        if w > 0.0 {
+                            let g = partials(self.freq[part.first + chan], *time, self.at);
+                            let phase = d[0] * g[0] + d[1] * g[1] + d[2] * g[2];
+                            sum += part.vis[row * part.channels + chan] * Complex64::from_polar(w, -phase);
+                            weight += w;
+                        }
+                    }
+                    (sum, weight)
+                });
+                let rows: Vec<(Complex64, f64)> = rows.collect();
+                let weight: f64 = rows.iter().map(|r| r.1).sum();
+                let amplitude =
+                    if weight > 0.0 { rows.iter().map(|r| r.0).sum::<Complex64>().re.max(0.0) / weight } else { 0.0 };
+                Piece { amplitude, weight, rows }
+            };
+            e.b.parts.iter().map(piece).collect()
+        };
+        used.iter().map(one).collect()
+    }
+
     /// The stations `inside` moved together to every other delay against the rest, at the
     /// amplitudes of the fit, as [`Problem::other_rate`] does in rate: the height where they are,
     /// and the highest other maximum, out to half a turn per channel with four cells to a turn
@@ -753,32 +859,32 @@ impl Problem<'_> {
     /// what the model says: a dish that sweeps across the source). The other rate is beyond
     /// those at which the baselines with a say keep less than half of that: the end of the
     /// maximum the fit is on.
+    ///
+    /// Where the data were put together from pieces (`pieces`, of [`Problem::pieces`]), every
+    /// piece is asked by itself too, where it has the signal to answer ([`PART_SIGMAS`]): the
+    /// noise of the other pieces lowers what the sum keeps at the other rate, and takes nothing
+    /// from what the piece with the signal says. A piece is asked the other way around: it has
+    /// another rate unless it keeps less than the share there by three standard deviations.
     fn level(
         &self,
         inside: &[bool],
         used: &[&Edge],
         series: &[(f64, Vec<Complex64>)],
+        pieces: &[Vec<Piece>],
         variance: f64,
         share: f64,
     ) -> bool {
-        struct Line {
-            /// The amplitude of the fit, and the variance of `|sum w V|` times it.
-            amplitude: f64,
-            noise: f64,
-            /// Of each row with data: its time, `sum w V` with the fit taken out (a station of
-            /// the set second), and `sum w`.
-            rows: Vec<(f64, Complex64, f64)>,
-        }
         let nf = self.freq.len();
-        let mut lines: Vec<Line> = Vec::new();
-        for (e, (amplitude, sums)) in used.iter().zip(series) {
+        let crossing = |e: &&Edge| {
             let (i, j) = e.b.stations;
-            if inside[i] == inside[j] || !e.peak.is_some_and(|f| f.detected) {
-                continue;
-            }
+            inside[i] != inside[j] && e.peak.is_some_and(|f| f.detected)
+        };
+        let mut lines: Vec<Line> = Vec::new();
+        for (e, (amplitude, sums)) in used.iter().zip(series).filter(|(e, _)| crossing(e)) {
+            let second = inside[e.b.stations.1];
             let rows = e.b.time.iter().zip(sums).enumerate().filter_map(|(row, (t, z))| {
                 let weight: f64 = e.b.weight[row * nf..(row + 1) * nf].iter().sum();
-                (weight > 0.0).then(|| (t - self.at.0, if inside[j] { *z } else { z.conj() }, weight))
+                (weight > 0.0).then(|| (t - self.at.0, if second { *z } else { z.conj() }, weight))
             });
             lines.push(Line {
                 amplitude: *amplitude,
@@ -786,40 +892,70 @@ impl Problem<'_> {
                 rows: rows.collect(),
             });
         }
-        let mut times: Vec<f64> = lines.iter().flat_map(|l| l.rows.iter().map(|r| r.0)).collect();
-        let Some((cell, half)) = rates(&mut times) else { return false };
-        // what the baselines with a say keep at a rate, of what, and the variance of the first
-        let kept = |rate: f64| {
-            let (mut kept, mut whole, mut noise) = (0.0, 0.0, 0.0);
-            for line in &lines {
-                let (mut data, mut sampling, mut here, mut weight) =
-                    (Complex64::new(0.0, 0.0), Complex64::new(0.0, 0.0), Complex64::new(0.0, 0.0), 0.0);
-                for (t, z, w) in &line.rows {
-                    let turn = Complex64::from_polar(1.0, TAU * rate * t);
-                    (data, sampling, here, weight) = (data + z * turn, sampling + turn * *w, here + z, weight + w);
-                }
-                if sampling.norm() < share * weight {
-                    kept += line.amplitude * data.norm();
-                    whole += line.amplitude * here.norm();
-                    noise += line.noise;
-                }
+        if another_rate(&lines, share, false) {
+            return true;
+        }
+        let parts = pieces.iter().map(Vec::len).max().unwrap_or(0);
+        (0..parts).any(|part| {
+            let mut lines: Vec<Line> = Vec::new();
+            for (e, of) in used.iter().zip(pieces).filter(|(e, _)| crossing(e)) {
+                let Some(piece) = of.get(part) else { continue };
+                let second = inside[e.b.stations.1];
+                let rows = e.b.time.iter().zip(&piece.rows).filter(|(_, r)| r.1 > 0.0);
+                lines.push(Line {
+                    amplitude: piece.amplitude,
+                    noise: piece.amplitude * piece.amplitude * piece.weight * variance,
+                    rows: rows.map(|(t, (z, w))| (t - self.at.0, if second { *z } else { z.conj() }, *w)).collect(),
+                });
             }
-            (kept, whole, noise)
-        };
-        let over = |rate: f64| {
-            let (kept, whole, _) = kept(rate);
-            kept < 0.5 * share * whole
-        };
-        let level = |rate: f64| {
-            let (kept, whole, noise) = kept(rate);
-            kept >= share * whole + SHARE_SIGMAS * noise.sqrt()
-        };
-        [1.0, -1.0].iter().any(|side| {
-            let mut cells = (1..=half).map(|k| side * k as f64 * cell);
-            // to the end of the maximum the fit is on, then on from there
-            cells.any(over) && cells.any(level)
+            another_rate(&lines, share, true)
         })
     }
+}
+
+/// Whether baselines that the fit was taken out of keep `share` of their coherence at another
+/// rate ([`Problem::level`]); of a `piece` of them, whether the noise leaves that open at a rate
+/// where the piece can answer ([`PART_SIGMAS`]).
+fn another_rate(lines: &[Line], share: f64, piece: bool) -> bool {
+    let mut times: Vec<f64> = lines.iter().flat_map(|l| l.rows.iter().map(|r| r.0)).collect();
+    let Some((cell, half)) = rates(&mut times) else { return false };
+    // what the baselines with a say keep at a rate, of what, the variance of the first, and
+    // what a steady source would keep
+    let kept = |rate: f64| {
+        let (mut kept, mut whole, mut noise, mut steady) = (0.0, 0.0, 0.0, 0.0);
+        for line in lines {
+            let (mut data, mut sampling, mut here, mut weight) =
+                (Complex64::new(0.0, 0.0), Complex64::new(0.0, 0.0), Complex64::new(0.0, 0.0), 0.0);
+            for (t, z, w) in &line.rows {
+                let turn = Complex64::from_polar(1.0, TAU * rate * t);
+                (data, sampling, here, weight) = (data + z * turn, sampling + turn * *w, here + z, weight + w);
+            }
+            if sampling.norm() < share * weight {
+                kept += line.amplitude * data.norm();
+                whole += line.amplitude * here.norm();
+                noise += line.noise;
+                steady += line.amplitude * here.norm() * sampling.norm() / weight;
+            }
+        }
+        (kept, whole, noise, steady)
+    };
+    let over = |rate: f64| {
+        let (kept, whole, ..) = kept(rate);
+        kept < 0.5 * share * whole
+    };
+    let level = |rate: f64| {
+        let (kept, whole, noise, steady) = kept(rate);
+        if piece {
+            share * whole - steady >= PART_SIGMAS * noise.sqrt() && kept >= share * whole - SHARE_SIGMAS * noise.sqrt()
+        } else {
+            kept >= share * whole + SHARE_SIGMAS * noise.sqrt()
+        }
+    };
+    [1.0, -1.0].iter().any(|side| {
+        let mut cells = (1..=half).map(|k| side * k as f64 * cell);
+        // to the end of the maximum the fit is on, then on from there
+        cells.any(over) && cells.any(level)
+    })
 }
 
 /// Fit the stations of a scan. An error where the scan cannot be fitted at all: no data, or
@@ -836,7 +972,11 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
     }
     for b in &scan.baselines {
         let (i, j) = b.stations;
-        let sizes = b.vis.len() == b.time.len() * nf && b.weight.len() == b.vis.len();
+        let whole = |part: &Part| {
+            let size = b.time.len() * part.channels;
+            part.first + part.channels <= nf && part.vis.len() == size && part.weight.len() == size
+        };
+        let sizes = b.vis.len() == b.time.len() * nf && b.weight.len() == b.vis.len() && b.parts.iter().all(whole);
         if i >= ns || j >= ns || i == j || !sizes || b.weight.iter().any(|w| w.is_nan() || *w < 0.0) {
             return Err(Error::out_of_range("fringe fit", format!("baseline {i}-{j}: stations, sizes or weights")));
         }
@@ -989,6 +1129,7 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
         let mut rounds = 0;
         let (ambiguous, lobes) = loop {
             let series = problem.series(&used, &p);
+            let pieces = problem.pieces(&used, &p);
             let spectra = if gapped { problem.spectra(&used, &p) } else { Vec::new() };
             let (mut ambiguous, mut lobes, mut jump) = (Vec::new(), Vec::new(), None::<(usize, usize, Other, f64)>);
             for (k, (s, inside)) in sets.iter().enumerate() {
@@ -996,7 +1137,7 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
                 let near = |found: &Option<(f64, Other)>| {
                     found.is_some_and(|(main, other)| 2.0 * (main - other.height) <= opt.ambiguity * fit.variance)
                 };
-                if (near(&found) || problem.level(inside, &used, &series, fit.variance, opt.share))
+                if (near(&found) || problem.level(inside, &used, &series, &pieces, fit.variance, opt.share))
                     && !ambiguous.contains(s)
                 {
                     ambiguous.push(*s);
@@ -1164,7 +1305,7 @@ pub(crate) mod tests {
                     }
                 }
                 let weight = vec![1.0 / (sigma * sigma).max(1e-12); vis.len()];
-                baselines.push(Baseline { stations: (i, j), time: time.clone(), vis, weight });
+                baselines.push(Baseline { stations: (i, j), time: time.clone(), vis, weight, parts: Vec::new() });
             }
         }
         Scan { stations: truth.len(), freq, baselines }
@@ -1514,6 +1655,117 @@ pub(crate) mod tests {
         assert!(ambiguous >= 35 && hubs >= 35, "{ambiguous} ambiguous, {solved} solved, {weak} weak; {hubs} hubs");
     }
 
+    /// Data that were put together must not make a rate look unique that a piece of them shows
+    /// is not. Station 3 has fringes in two bursts in one hand (or one band) and nothing in the
+    /// others: summed, the noise of the empty pieces lowers what the sum keeps at the next rate
+    /// by less than the test asks for, and the station was solved, at whichever of the rates the
+    /// noise preferred. With the pieces given ([`Baseline::parts`]) the piece with the fringes is
+    /// asked by itself, and the station has no solution. Of 60 realizations, with two hands: 16
+    /// were refused and 17 solved at the other rate before, 60 are refused now (43 in the hand
+    /// with the fringes by itself); with fringes all through that hand all 60 are solved.
+    #[test]
+    fn a_piece_that_is_noise_does_not_hide_a_rate_that_is_not_unique() {
+        // (delays of whole turns over the 16 MHz of a piece: bands side by side are then one band)
+        let truth: Vec<Truth> =
+            vec![[0.0, 0.0, 0.0], [1.0, 62.5e-9, 2e-13], [-2.5, -125e-9, -1e-12], [0.4, 62.5e-9, 5e-13]];
+        let burst = |row: usize| !(4..26).contains(&row);
+        let of = |i: usize, j: usize| i == 3 || j == 3;
+        // (pieces, each of 32 channels; side by side as bands, or over each other as hands)
+        for (pieces, bands, sigma) in [(2usize, false, 0.48), (4, true, 0.48), (8, true, 0.3)] {
+            let (mut alone, mut together, mut asked, mut wrong, mut kept, mut steady) = (0, 0, 0, 0, 0, 0);
+            let seeds = 60;
+            for seed in 0..2 * seeds {
+                // (the second half: fringes all through, in the first hand or in every band: solved)
+                let (seed, bursts) = (seed % seeds, seed < seeds);
+                // every piece by itself: the first has the bursts, the others nothing of station 3
+                let piece = |k: usize| {
+                    let empty = k > 0 && (bursts || !bands);
+                    let flux = move |i: usize, j: usize| if of(i, j) && empty { 0.0 } else { 1.0 };
+                    let mut one = scan(&truth, 30, &flux, sigma, 1 + seed * 16 + k as u64);
+                    for b in one.baselines.iter_mut().filter(|b| of(b.stations.0, b.stations.1) && k == 0 && bursts) {
+                        // between the bursts the first piece has its noise alone
+                        let quiet = scan(&truth, 30, &|_, _| 0.0, sigma, 7919 + seed * 16);
+                        let from = quiet.baselines.iter().find(|q| q.stations == b.stations).unwrap();
+                        (0..30)
+                            .filter(|r| !burst(*r))
+                            .for_each(|r| b.vis[r * 32..(r + 1) * 32].copy_from_slice(&from.vis[r * 32..(r + 1) * 32]));
+                    }
+                    one
+                };
+                let parts: Vec<Scan> = (0..pieces).map(piece).collect();
+                let first = solve(&parts[0], &SolveOptions::default()).unwrap();
+                // put together: bands side by side on one grid, or hands averaged
+                let nf = if bands { 32 * pieces } else { 32 };
+                let freq: Vec<f64> = (0..nf).map(|c| NU + 0.5e6 * (c as f64 - 15.5)).collect();
+                let baselines = (0..parts[0].baselines.len()).map(|b| {
+                    let from: Vec<&Baseline> = parts.iter().map(|p| &p.baselines[b]).collect();
+                    let mut joint =
+                        Baseline { stations: from[0].stations, time: from[0].time.clone(), ..Default::default() };
+                    for row in 0..30 {
+                        if bands {
+                            for one in &from {
+                                joint.vis.extend_from_slice(&one.vis[row * 32..(row + 1) * 32]);
+                                joint.weight.extend_from_slice(&one.weight[row * 32..(row + 1) * 32]);
+                            }
+                        } else {
+                            for chan in 0..32 {
+                                let at = row * 32 + chan;
+                                joint.vis.push(from.iter().map(|one| one.vis[at]).sum::<Complex64>() / pieces as f64);
+                                joint.weight.push(from.iter().map(|one| one.weight[at]).sum());
+                            }
+                        }
+                    }
+                    joint.parts = from
+                        .iter()
+                        .enumerate()
+                        .map(|(k, one)| Part {
+                            first: if bands { 32 * k } else { 0 },
+                            channels: 32,
+                            vis: one.vis.clone(),
+                            weight: one.weight.clone(),
+                        })
+                        .collect();
+                    joint
+                });
+                let mut joint = Scan { stations: 4, freq, baselines: baselines.collect() };
+                let with = solve(&joint, &SolveOptions::default()).unwrap();
+                let off =
+                    |s: &Solution| s.stations[3].solved().is_some_and(|x| ((x.rate - truth[3][2]) * NU).abs() > 0.01);
+                if !bursts {
+                    steady += usize::from(with.stations[3].solved().is_some() && !off(&with));
+                    continue;
+                }
+                joint.baselines.iter_mut().for_each(|b| b.parts.clear());
+                let without = solve(&joint, &SolveOptions::default()).unwrap();
+                let refused = |s: &Solution| s.stations[3].solved().is_none();
+                (alone, together, asked) = (
+                    alone + usize::from(refused(&first)),
+                    together + usize::from(refused(&without)),
+                    asked + usize::from(refused(&with)),
+                );
+                // what the piece with the fringes refuses, the whole refuses
+                assert!(
+                    !refused(&first) || refused(&with),
+                    "{pieces} pieces, seed {seed}: {:?} {:?}",
+                    first.stations[3],
+                    with.stations[3]
+                );
+                (wrong, kept) = (wrong + usize::from(off(&without)), kept + usize::from(off(&with)));
+                // and the others are solved all the same
+                assert!((1..3).all(|k| with.stations[k].solved().is_some()), "{with:?}");
+            }
+            let kind = if bands { "bands" } else { "hands" };
+            println!(
+                "{pieces} {kind}: station 3 refused in {alone} of {seeds} in its piece alone, {together} summed, \
+                 {asked} with the pieces asked; at another rate: {wrong} summed, {kept} with the pieces asked; with fringes all through, solved in {steady}"
+            );
+            assert!(
+                asked == seeds as usize && wrong > 0 && kept == 0 && steady == seeds as usize,
+                "{alone} {together} {asked} {wrong} {kept} {steady}"
+            );
+        }
+    }
+
     /// A baseline whose phases do not close with the others (interference, an error of the
     /// baseline and of no station) is a detection that the fit of all cannot keep: it is left
     /// out, and its stations are solved from the baselines that agree.
@@ -1569,7 +1821,7 @@ pub(crate) mod tests {
                         weight.push(if keep(chan) { 1.0 } else { 0.0 });
                     }
                 }
-                baselines.push(Baseline { stations: (i, j), time: time.clone(), vis, weight });
+                baselines.push(Baseline { stations: (i, j), time: time.clone(), vis, weight, parts: Vec::new() });
             }
         }
         Scan { stations: truth.len(), freq, baselines }

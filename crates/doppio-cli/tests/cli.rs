@@ -730,6 +730,8 @@ fn phaseref_fits_bands_and_hands_together() {
         "{}",
         apart.out
     );
+    // how far the phases miss the predictions is said where nothing is bridged too
+    assert!(apart.out.contains("the phases miss the predictions by ") && apart.out.contains("gaps, bridged or not)"));
 
     let run = expect(0, &cat(&[&["phaseref", file, "--combine", "all", "--npix", "8"], &sources]));
     for line in [
@@ -779,6 +781,44 @@ fn phaseref_fits_bands_and_hands_together() {
     expect(2, &cat(&[&["phaseref", file, "--combine", "everything"], &sources]));
     let absent = expect(3, &cat(&[&["phaseref", file, "--combine", "all", "--align", "3C84"], &sources]));
     assert!(absent.err.contains("3C84"), "{}", absent.err);
+    let target = expect(2, &cat(&[&["phaseref", file, "--combine", "all", "--align", "TARGET"], &sources]));
+    assert!(target.err.contains("TARGET is the target"), "{}", target.err);
+    // on the calibrator itself the coherence checks nothing, and the line says so
+    let own = expect(0, &cat(&[&["phaseref", file, "--combine", "all", "--align", "CAL", "--no-position"], &sources]));
+    assert!(own.out.contains("(1 by construction: aligned on the calibrator itself)"), "{}", own.out);
+
+    // a target that is not there: no position, in words and in the report
+    let mut weak = doppio::phaseref::weak_run(1, 8, 20.0);
+    let per_row = weak.run.freq.len() * weak.run.channels;
+    for row in (0..weak.run.rows()).filter(|r| weak.run.source[*r] == 1) {
+        weak.run.vis[row * per_row..(row + 1) * per_row].iter_mut().for_each(|v| *v *= 0.0);
+    }
+    let (tables, hands) = weak.file();
+    let file = out.join("absent.fits");
+    std::fs::write(&file, idi::write_products(&tables, &hands)).unwrap();
+    let file = path(&file);
+    let run = expect(1, &cat(&[&["phaseref", file, "--combine", "all", "--npix", "8"], &sources]));
+    assert!(run.out.contains("position      NOT DETECTED: the fit gives a flux of "), "{}", run.out);
+    assert!(run.err.contains("TARGET: NOT DETECTED") && !run.err.contains("warning: TARGET:"), "{}", run.err);
+    // (the check source is there, and has its two lines; the target has none)
+    assert_eq!(run.out.matches("offset east").count(), 1, "{}", run.out);
+    let report =
+        json(&expect(1, &cat(&[&["--json", "-q", "phaseref", file, "--combine", "all", "--npix", "8"], &sources])).out);
+    let position = &report["sources"][1]["position"];
+    assert!(position["not_detected"] == true && position["limit"] == 5.0 && position.get("offset").is_none());
+    assert!(position["flux_over_sigma"].as_f64().unwrap() < 5.0, "{position}");
+    assert!(report["sources"][2]["position"]["offset"]["east_mas"].is_number());
+
+    // linear feeds under the labels of circular ones, in a file with all four products
+    weak.hands.linear = true;
+    let (tables, hands) = weak.file();
+    let four: Vec<idi::Visibilities> = hands.into_iter().chain(weak.cross()).collect();
+    let file = out.join("linear.fits");
+    std::fs::write(&file, idi::write_products(&tables, &four)).unwrap();
+    let file = path(&file);
+    let refused = expect(2, &cat(&[&["phaseref", file, "--combine", "all"], &sources]));
+    assert!(refused.err.contains("the feeds do not look circular: on BRIGHT"), "{}", refused.err);
+    expect(0, &cat(&[&["phaseref", file, "--combine", "bands", "--no-position"], &sources]));
 }
 
 #[test]

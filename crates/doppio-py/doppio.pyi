@@ -691,12 +691,15 @@ class PhaseRef:
         """Where bands and hands were fitted together (``combine=``): per station and fit, ``figure``,
         the amplitude of all together over the sum of the amplitudes one by one (1 when the
         alignment is right; a warning below ``summary["coherence_limit"]``), and ``offsets_deg``,
-        how far each band and hand is from the rest. Empty otherwise."""
+        how far each band and hand is from the rest. A check only where the alignment is from
+        another source than the calibrator (``alignment["on_calibrator"]``). Empty otherwise."""
     @property
     def alignment(self) -> dict[str, Any] | None:
         """The alignment of bands and hands on the bright source (``combine=``): ``source``,
         ``chosen``, ``scans``, ``stations`` and ``offsets`` (``phase_deg``, ``delay_ns`` and their
-        errors per station, hand, band and scan). ``None`` where each band was fitted by itself."""
+        errors per station, hand, band and scan); ``on_calibrator`` (the coherence is then 1 by
+        construction), and what a scan ``missed`` of a station's bands and hands. ``None`` where
+        each band was fitted by itself."""
     def calibration_error(self, source: str = "target") -> tuple[float, float] | None:
         """What the noise of the calibrator's solutions and of the alignment adds to the errors of
         a position of ``source``: (east, north) [mas], to add in quadrature to those of
@@ -718,7 +721,9 @@ class PhaseRef:
         lobes: int = 5,
     ) -> Position:
         """The position of a calibrated source: the offset from its phase center, relative to the
-        calibrator as assumed (``summary["relative_to"]``). Statistical errors only."""
+        calibrator as assumed (``summary["relative_to"]``). Statistical errors only. A source whose
+        fitted flux is below 5 of its errors is not detected, and has no position: `MissingError`
+        (the fit of noise gives a flux and a place all the same)."""
     def image(self, source: str = "target", *, npix: int = 512, cell_mas: float | None = None) -> Image:
         """The dirty image of a calibrated source."""
     def write(self, path: str | os.PathLike[str], source: str = "target") -> None:

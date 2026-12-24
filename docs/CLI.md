@@ -1323,7 +1323,7 @@ calibrator    CAL  10h00m00.0000000s 30d00'00.000000" (J2000), taken for a point
 solutions     reference MK; 49 intervals (one per scan) x 2 bands: 392 station solutions, 0 not detected, 0 without data
               median errors: phase 0.92 deg, delay 0.556 ns, rate 0.0178 ps/s
 connection    384 of 384 gaps between solutions bridged with the rates
-              the phases miss the predictions by 8.5 deg rms, 1.0 times the errors of the fits
+              the phases miss the predictions by 8.5 deg rms, 1.0 times the errors of the fits (384 gaps, bridged or not)
 
 target        TARGET  10h00m00.0000000s 32d00'00.000000" (J2000)
 visibilities  5760 calibrated in 24 scans, 0 left out
@@ -1382,7 +1382,9 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   is within a chi-square of 25 of the best, or the baselines that can tell the two rates apart
   keep 80 % of their coherence at it, whatever the noise (a baseline with a few integrations
   cannot, and has no say). Fringes in two bursts do that, and so does a dish that sweeps across
-  the source. So
+  the source. Where bands or hands are fitted together, each band and hand that has the signal
+  to answer is asked by itself as well: one that is noise at a station adds nothing but noise
+  to the sum, and must not hide two bursts in the one that has the fringes. So
   has a station that most of its own detected baselines contradict; a single baseline that does
   not close with the others (interference) is left out and counted. A station that fails takes
   no other with it, except those that are detected with it alone (`on baselines that do not
@@ -1396,7 +1398,7 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   the one above, on one wide band with the hands averaged, with all of its safeguards. Per band
   stays the default: it assumes nothing about the electronics and needs no bright source; where
   it fails (`not detected`, `NOT BRIDGED`) and the file has more to join, the output says that
-  `--combine` exists. Three things are done first:
+  `--combine` exists. Four things are done first:
   * **Feed rotation.** A feed turns against the sky by the angle of its mount, which shifts the
     phase of a station by minus that angle in RR and plus in LL: the hands of a baseline part by
     twice the difference of the two stations' angles, differently on every source. It is taken
@@ -1412,13 +1414,30 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     band and hand. On each scan of a bright source every band and hand is fitted by itself, and
     what is not common to them, per station, is the alignment: taken out of every source before
     anything is joined. Without `--align` the source of the file (other than the target and the
-    check source) that aligns the most stations is taken, and a note names it and its scans.
+    check source) whose alignment has the smallest errors is taken: every band and hand of every
+    station counts by its error (a half at 6 deg, nothing without a solution), so that a source
+    that gives one more station a single band does not win over one that gives the others all
+    of theirs well; the calibrator itself only where it is a tenth ahead. A note names the source
+    and its scans. The target is refused: what is fitted to it would be taken out of it.
     **Assumed:** these phases and delays are the same on every source and change linearly in
     time between two scans of the bright source (constant before the first and after the last).
-    Two scans that disagree are interpolated, and a warning names every band and hand that
-    moved by more than 3 of its errors. A station with a dead band or hand is aligned, and
-    fitted, in the others (a note lists them); one that the bright source does not detect is
-    left out with a warning.
+    Two scans are compared with what each took out as common made the same in both, the
+    delay between them from the delays of the bands (wrapping the phases first turns the outer
+    bands of a wide setup by a turn too many). Two scans that disagree are interpolated, and a
+    warning names every band and hand that moved by more than 3 of its errors. A scan that lacks
+    bands or hands of a station is used for it with those it has, and a warning names what it
+    lacks: there the alignment is what the other scans give. A station with a dead band or hand
+    is aligned, and fitted, in the others (a note lists them); one that the bright source does
+    not detect is left out with a warning.
+  * **Circular feeds.** RR and LL are one signal in two copies for circular feeds alone, and a
+    file can label the hands of linear feeds RR and LL. Where the file has the cross hands (RL,
+    LR), their amplitude against the parallel hands is measured on the source of the alignment,
+    on every baseline that detects RR and LL at 25 in a band: a few percent for circular feeds,
+    the tangent of the angle between the two feeds for linear ones. A station whose baselines
+    are mostly above 0.25 stops the run before anything is joined (`--combine bands` still fits
+    the bands of one hand); a note gives the ratios otherwise, or says that the file has no
+    cross hands and its labels are taken. **Linear feeds are not supported** for `hands` and
+    `all`.
   * **The delay across bands** has ambiguities of one over the band spacing wherever the bands
     leave gaps. They are settled by the delay each band shows by itself: the fit is also tried
     at every other delay, and a station with a second delay within a chi-square of 25 of its
@@ -1426,7 +1445,9 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   * **Coherence.** The `coherence` line gives, per station, the amplitude of all bands and hands
     together over the sum of their amplitudes one by one, over the run: 1.00 when they add up.
     One of N that is off by an angle `e` lowers it to `|N - 1 + exp(i e)| / N` (0.94 for 60 deg
-    of 8); below 0.90 a warning names the station and the band and hand furthest off.
+    of 8); below 0.90 a warning names the station and the band and hand furthest off. It is a
+    check only when the alignment comes from another source: aligned on the calibrator itself
+    it is 1 by construction, and the line and a note say so.
   * **Neglected:** the dispersive delay of the ionosphere across the span. Its mean over the
     bands goes into the delay and phase of each scan like any other; what one phase and one
     delay cannot follow is its curvature, 0.002 deg per TECU over 128 MHz at 8.4 GHz and
@@ -1448,10 +1469,13 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   guessing either: the visibilities in it are left out and counted, per source and by reason.
   Shorten the cycle, or lengthen the calibrator scans, when `connection` says `NOT BRIDGED`.
   The errors of the fits hold the noise of the scans, not what the atmosphere does between
-  them. The second line says how far the phases miss their predictions, in degrees and in
-  units of those errors: 1.0 with clocks alone, 15 under a zenith delay that wanders by 20 ps in
-  an hour. Where the misses reach 60 deg rms (`--connect-sigma` of them half a turn) the run
-  warns that the number of turns is not safe, bridged or not.
+  them. The second line says how far the phases miss their predictions over all gaps, bridged
+  or not, in degrees and in units of those errors: 1.0 with clocks alone, 15 under a zenith
+  delay that wanders by 20 ps in an hour. Where the misses reach 60 deg rms (`--connect-sigma`
+  of them half a turn) the run warns that the number of turns is not safe, bridged or not.
+  Phases with no relation to the predictions miss by 104 deg rms: from 8 gaps on, misses that
+  large get `THAT IS WHAT RANDOM PHASES GIVE` and a warning. The rates then carry nothing from
+  one scan to the next, and no `--connect-sigma` makes them.
 * **Transfer.** Each visibility of the target and of the check source is corrected with the
   station solutions at its own time (phase and delay on the line between the two solutions
   around it) and at the frequency of each channel: the phase at the middle of the band, turned by
@@ -1464,6 +1488,10 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   at: move the calibrator by 0.3 mas and every position moves by 0.3 mas the other way (tested).
   The UVFITS files carry the calibrator (`PHSREF`, `PHSREFRA`, `PHSREFDE`), and `doppio position`
   on them prints a `relative to` line and has `relative_to` in its JSON.
+* **Not detected.** The fit gives a flux and a place for any data, noise included. Where the
+  flux is below 5 of its errors (the larger of Fisher and bootstrap) the source has `position
+  NOT DETECTED` and no offsets, in the JSON `position.not_detected` with the flux and its error
+  and no `offset`; for the target the run then ends with exit code 1.
 * **The noise of the calibration** is the third error of each offset (`calibration`): what the
   errors of the station solutions and of the alignment, carried through the interpolation to
   every visibility, do to a point fitted to them. It adds in quadrature to the others. With a
@@ -1500,16 +1528,18 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `remainder_deg`, `prediction_sigma_deg`. `--json` prints the report: `calibrator`,
   `reference_station`, `solutions` (`solved`, `weak`, `unsure` with `unsure_why`, `absent`,
   `failed_fits`, `baselines_left_out`), `connection` (with
-  `miss_rms_deg` and `miss_over_sigma_rms`), `notes`, `warnings`, and per source `visibilities`,
+  `miss_rms_deg`, `miss_over_sigma_rms`, `miss_gaps` and `miss_is_random`), `notes`, `warnings`, and per source `visibilities`,
   `left_out` (by reason), `calibration_position_sigma_mas` and `position` (the report of
   `position --json` with `errors_with_calibration_mas`, for the check source with
   `offset_in_sigma`); with `--combine` also `combined`, `feed_rotation` (the mounts used),
-  `alignment` (source, scans, and the offsets of every station, hand and band) and `coherence`
-  (per station `figure`, `below_limit`, `offsets_deg`). In the table a joint fit has `band` null
+  `alignment` (source, scans, the offsets of every station, hand and band, `on_calibrator`,
+  what a scan `missed`), `cross_hands` (per station the `ratio` to the parallel hands) and
+  `coherence` (per station `figure`, `below_limit`, `offsets_deg`). In the table a joint fit has `band` null
   and its `bands` listed. `--no-position` calibrates only. A file that is not calibrated in
   amplitude has its fit in the units of the file, and a reduced chi-square of its weights.
 * **Exit codes.** 0 also when gaps were refused, as long as the target has calibrated
-  visibilities and a position; 1 when it has none (the report is printed first); 3 for a source
+  visibilities and a position; 1 when it has none or is not detected (the report is printed
+  first); 3 for a source
   or station the file does not have; 2 for a file that is not multi-source.
 
 ## data

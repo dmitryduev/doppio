@@ -669,6 +669,13 @@ run.coherence                        # per station: figure (1 when bands and han
 run.calibration_error("target")      # (east, north) [mas]: add in quadrature to fit.sigma_mas
 ```
 
+`run.position()` raises `doppio.MissingError` for a source whose fitted flux is below 5 of its
+errors: not detected, no position. `run.summary["connection"]` has `miss_rms_deg` over all gaps
+and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
+`run.alignment["on_calibrator"]` says when the coherence checks nothing. RR and LL of linear
+feeds are not fitted together: with cross hands in the file, `combine="hands"` and `"all"` raise
+`ValueError` (`summary["cross_hands"]` has the ratios otherwise).
+
 `combine="bands"`, `"hands"` or `"all"`, `align="3C84"`, `feed_rotation=False` (or `True` for one
 hand) and `mounts={"YS": "nasmyth-right"}` are `--combine`, `--align`, `--no-feed-rotation` /
 `--feed-rotation` and `--mount`.
@@ -895,7 +902,8 @@ ssssssss................ssss                                             [100%]
   their scans (the same errors as from the object) and without (a warning), the files, the
   options and the mistakes. `combine=` on a second one (`tests/fixtures/weak.fits`: a calibrator
   too weak for one band in one hand): the alignment, the coherence, the gain, the target within
-  its errors.
+  its errors; and on a third whose target has no flux (`tests/fixtures/absent.fits`): no
+  position.
 
 Regenerate the reference when the physics or the data behind it change (the test then fails and
 says so):

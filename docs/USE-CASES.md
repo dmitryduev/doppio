@@ -412,6 +412,7 @@ $ doppio phaseref weak.fits --calibrator CAL --target TARGET --check CHECK
 solutions     reference AA; 11 intervals (one per scan) x 4 bands: 44 station solutions, 44 not detected, 0 without data
               --combine bands, hands or all fits the bands and hands of a station together: more is detected, and the rates say more
 connection    0 of 40 gaps between solutions bridged with the rates; NOT BRIDGED: 40 where the number of turns is not certain, 0 phase jumps
+              the phases miss the predictions by 76.3 deg rms, 1.0 times the errors of the fits (40 gaps, bridged or not)
 error: no visibility of TARGET could be calibrated
 $ doppio phaseref weak.fits --calibrator CAL --target TARGET --check CHECK --combine all
 data          FITS-IDI, RR and LL, 3 stations, 4 bands of 32 channels, 8.4000 to 8.5280 GHz
@@ -420,6 +421,7 @@ solutions     reference AA; 11 intervals (one per scan) x 1 fit of all 4 bands, 
               median errors: phase 3.67 deg, delay 0.276 ns, rate 0.0696 ps/s
 coherence     together over one by one: BB 1.00, CC 1.01
 connection    14 of 20 gaps between solutions bridged with the rates; NOT BRIDGED: 6 where the number of turns is not certain, 0 phase jumps
+              the phases miss the predictions by 45.8 deg rms, 1.0 times the errors of the fits (20 gaps, bridged or not)
 
 target        TARGET  10h00m00.0000000s 31d30'00.000000" (J2000)
 visibilities  1908 calibrated in 5 scans, 1272 left out: 1272 in gaps that are not bridged, 0 outside the calibrator scans, 0 of stations without solutions
@@ -432,7 +434,7 @@ offset east   -0.014 mas  +- 0.011 (Fisher), 0.110 (bootstrap), 0.028 (calibrati
 offset north  +0.003 mas  +- 0.016 (Fisher), 0.022 (bootstrap), 0.023 (calibration)
 verdict       from its phase center: -0.1 sigma east, +0.1 sigma north; the errors cover it
 note: the rotation of the feeds is taken out, by mount: altaz AA BB, equatorial CC; a mount that the file has wrong can be named
-note: bands and hands are aligned on BRIGHT (chosen: it aligns the most stations): its scans of 01:00:01 to 01:02:58, 01:54:31 to 01:57:28. ...
+note: bands and hands are aligned on BRIGHT (chosen: its alignment has the smallest errors over the stations, bands and hands): its scans of 01:00:01 to 01:02:58, 01:54:31 to 01:57:28. ...
 ```
 
 (A simulated run, not an observation: three 12 m stations, two on alt-azimuth mounts and one
@@ -456,7 +458,16 @@ station has no solution. Then the errors fall as the square root of what is join
 deg in one band and hand, 2.1 deg in all eight, a gain of 2.9), the weak station is found in
 every scan, and all gaps of the stronger station and 4 of 10 of the weak one are bridged. The
 `coherence` line is the check: the amplitude of everything together over the sum of the parts,
-1.00 when the alignment is right, and a warning below 0.90.
+1.00 when the alignment is right, and a warning below 0.90. It is a check because the alignment
+comes from another source: aligned on the calibrator itself (`--align CAL`) it is 1 by
+construction, and the line says so.
+
+RR and LL are one signal in two copies for circular feeds only. Where a file has the cross hands
+too, the run measures them on the bright source and refuses to join the hands of feeds that are
+linear under circular labels; `--combine bands` still joins the bands of one hand. The line
+under `connection` says how far the phases miss what the rates predict, bridged or not: at
+104 deg rms they are random, the rates carry nothing across the cycle, and no setting helps. A
+target whose fitted flux is below 5 of its errors is `NOT DETECTED` and gets no position.
 
 Two things the output says and means. The weak station's other six gaps stay open, because a
 60 s scan at this signal does not give a rate good enough to count turns over 300 s: what is in

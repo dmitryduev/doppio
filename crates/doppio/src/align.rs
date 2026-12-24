@@ -200,12 +200,86 @@ pub struct Alignment {
     pub bands: usize,
     /// `offsets[(station * hands + hand) * bands + band]`, in time order.
     pub offsets: Vec<Vec<Offset>>,
+    /// Scans that a station is solved in and that were not used for it: a station, and the first
+    /// and last time [s] of a scan that has none of the bands and hands of its scans before, so
+    /// that nothing ties the two together.
+    pub left_out: Vec<(usize, (f64, f64))>,
 }
+
+/// The change of one band and hand from a scan to the next, for [`line`]: where it is in
+/// frequency (`2 pi` times its distance from the middle of the bands), the changes of its phase
+/// [rad] and delay [s], and the weights of the two (one over the variances).
+#[derive(Clone, Copy, Debug)]
+struct Change {
+    x: f64,
+    phase: f64,
+    delay: f64,
+    weight: f64,
+    weight_delay: f64,
+}
+
+/// The slope of the line is looked for this many of its standard deviations to either side of
+/// what the delays give.
+const SLOPE_SIGMAS: f64 = 6.0;
+
+/// The level [rad] and the slope [s] of the line that the phase changes are on, as
+/// [`Alignment::settle`] says; `None` without changes.
+fn line(changes: &[Change]) -> Option<(f64, f64)> {
+    let total: f64 = changes.iter().map(|c| c.weight).sum();
+    let total_delay: f64 = changes.iter().map(|c| c.weight_delay).sum();
+    if changes.is_empty() || total.is_nan() || total <= 0.0 || total_delay.is_nan() || total_delay <= 0.0 {
+        return None;
+    }
+    // what the delays say of the slope: they change by its opposite
+    let expected = -changes.iter().map(|c| c.weight_delay * c.delay).sum::<f64>() / total_delay;
+    let sigma = (1.0 / total_delay).sqrt();
+    let mean = changes.iter().map(|c| c.weight * c.x).sum::<f64>() / total;
+    let reach = changes.iter().map(|c| (c.x - mean).abs()).fold(0.0, f64::max);
+    let sum = |slope: f64| -> Complex<f64> {
+        changes.iter().map(|c| Complex::from_polar(c.weight, c.phase - slope * (c.x - mean))).sum()
+    };
+    let merit = |slope: f64| sum(slope).norm() - 0.5 * ((slope - expected) / sigma).powi(2);
+    // steps of a twentieth of a turn at the outermost band
+    let mut slope = expected;
+    if reach > 0.0 {
+        let step = TAU / 20.0 / reach;
+        let half = ((SLOPE_SIGMAS * sigma / step).ceil() as usize).min(100_000);
+        let tried = (0..=2 * half).map(|k| expected + (k as f64 - half as f64) * step);
+        slope = tried.max_by(|a, b| merit(*a).total_cmp(&merit(*b))).unwrap_or(expected);
+    }
+    // from there, least squares on what is left, with the slope of the delays as one more point
+    let mut level = sum(slope).arg();
+    for _ in 0..3 {
+        let (mut n, mut sx, mut sxx, mut sy, mut sxy) = (0.0, 0.0, 1.0 / (sigma * sigma), 0.0, 0.0);
+        sxy += (expected - slope) / (sigma * sigma);
+        for c in changes {
+            let (x, y) = (c.x - mean, wrap(c.phase - level - slope * (c.x - mean)));
+            (n, sx, sxx, sy, sxy) =
+                (n + c.weight, sx + c.weight * x, sxx + c.weight * x * x, sy + c.weight * y, sxy + c.weight * x * y);
+        }
+        let more = (sxy - sx * sy / n) / (sxx - sx * sx / n);
+        (level, slope) = (level + (sy - more * sx) / n, slope + more);
+    }
+    Some((level - slope * mean, slope))
+}
+
+/// A station, a scan of the alignment, and the bands and hands `(hand, band)` that the station has
+/// no measurement of in it: [`Alignment::missed`].
+pub type Missed = (usize, usize, Vec<(usize, usize)>);
 
 /// Bring an angle to `-pi..pi`.
 pub fn wrap(x: f64) -> f64 {
     (x + PI).rem_euclid(TAU) - PI
 }
+
+/// The error of an alignment phase [rad] at which a band and hand counts half in
+/// [`Alignment::worth`]: 6 deg, which costs half a percent of the amplitude of a sum.
+pub const WORTH_SIGMA: f64 = 0.1;
+
+/// The calibrator itself is aligned on only where it is worth this much more than any other
+/// source: on it the alignment is fitted to the data that [`coherence`] is then measured on,
+/// which is 1 whatever the alignment is worth on another source.
+pub const CALIBRATOR_HANDICAP: f64 = 0.9;
 
 /// A change of an alignment is reported from this many of its standard deviations.
 pub const MOVED_SIGMAS: f64 = 3.0;
@@ -286,47 +360,100 @@ impl Alignment {
         all.filter(|(hand, band)| self.of(station, *hand, *band).is_empty()).collect()
     }
 
-    /// Make the common part of every scan after a station's first the one of that first scan: of
-    /// the changes of its phases from the first scan, one phase and (where the bands differ in
-    /// frequency) one delay across the bands of a group are taken out, with the delay taken out
-    /// of the delays too. What stays is what changed between the bands and hands. `frequency`:
-    /// the middle of each band [Hz].
+    /// Make the common part of every scan of a station the one of its scan with the most bands
+    /// and hands: what a scan took out as common to the bands and hands of a group (one phase,
+    /// and one delay across the bands) is its own choice, and two scans are compared, and joined
+    /// by a line, only once it is the same choice in both. `frequency`: the middle of each band
+    /// [Hz].
+    ///
+    /// Between two scans of electronics that did not move, the phases of the bands and hands
+    /// change by a line in frequency: a level, and a slope that is the difference of the two
+    /// common delays, each the mean of noisy delays of single bands (and of other bands, where a
+    /// scan lacks some). Over bands that are far apart that slope turns the outer ones by more
+    /// than half a turn, so the changes cannot be wrapped and fitted by a line. The slope is
+    /// known from the delays themselves, which change by its opposite, to their errors: the line
+    /// is the one that the phases add up best on among those the delays allow (the sum of the
+    /// cosines of what is left, less half the square of the slope's distance from that of the
+    /// delays in its error).
     pub fn settle(&mut self, groups: &[Vec<usize>], frequency: &[f64]) {
         let stations = self.offsets.len() / (self.hands * self.bands).max(1);
         for station in 0..stations {
             for group in groups {
-                // the bands and hands the station has: the same in every scan that was kept
                 let windows: Vec<usize> = (0..self.hands)
                     .flat_map(|hand| group.iter().map(move |band| (hand, *band)))
                     .map(|(h, b)| self.index(station, h, b))
                     .filter(|w| !self.offsets[*w].is_empty())
                     .collect();
-                let scans = windows.iter().map(|w| self.offsets[*w].len()).min().unwrap_or(0);
                 let center = group.iter().map(|b| frequency[*b]).sum::<f64>() / group.len().max(1) as f64;
                 let x = |w: usize| TAU * (frequency[w % self.bands] - center);
-                for k in 1..scans {
-                    // a line through the changes, by least squares
-                    let (mut n, mut sx, mut sxx, mut sy, mut sxy) = (0.0, 0.0, 0.0, 0.0, 0.0);
-                    for &w in &windows {
-                        let (now, first) = (self.offsets[w][k], self.offsets[w][0]);
-                        let weight = 1.0 / (now.sigma_phase.powi(2) + first.sigma_phase.powi(2)).max(f64::MIN_POSITIVE);
-                        let (x, y) = (x(w), wrap(now.phase - first.phase));
-                        (n, sx, sxx, sy, sxy) =
-                            (n + weight, sx + weight * x, sxx + weight * x * x, sy + weight * y, sxy + weight * x * y);
-                    }
-                    let spread = sxx - sx * sx / n;
-                    let slope =
-                        if spread > 1e-6 * sxx.max(f64::MIN_POSITIVE) { (sxy - sx * sy / n) / spread } else { 0.0 };
-                    let level = (sy - slope * sx) / n;
-                    for &w in &windows {
-                        let x = x(w);
-                        let o = &mut self.offsets[w][k];
-                        o.phase = wrap(o.phase - level - slope * x);
-                        o.delay += slope;
+                // from the scan with the most bands and hands (the first of those) to both sides:
+                // each against the measurements nearest in time that are settled already
+                // (where each band and hand has its measurement of each scan)
+                let scans = self.scans.len();
+                let place: Vec<Vec<Option<usize>>> = windows
+                    .iter()
+                    .map(|w| (0..scans).map(|scan| self.offsets[*w].iter().position(|o| o.scan == scan)).collect())
+                    .collect();
+                let size = |scan: usize| place.iter().filter(|of| of[scan].is_some()).count();
+                let Some(root) = (0..scans).rev().max_by_key(|k| size(*k)).filter(|k| size(*k) > 0) else { continue };
+                let mut settled: Vec<Vec<bool>> = self.offsets.iter().map(|of| vec![false; of.len()]).collect();
+                for scan in (root..scans).chain((0..root).rev()) {
+                    let here: Vec<(usize, usize)> =
+                        windows.iter().zip(&place).filter_map(|(w, of)| of[scan].map(|k| (*w, k))).collect();
+                    let changes: Vec<Change> = here
+                        .iter()
+                        .filter_map(|&(w, k)| {
+                            let now = self.offsets[w][k];
+                            let near = (0..self.offsets[w].len()).filter(|j| settled[w][*j]);
+                            let near = near.min_by(|a, b| {
+                                let apart = |j: &usize| (self.offsets[w][*j].time - now.time).abs();
+                                apart(a).total_cmp(&apart(b))
+                            })?;
+                            let before = self.offsets[w][near];
+                            Some(Change {
+                                x: x(w),
+                                phase: now.phase - before.phase,
+                                delay: now.delay - before.delay,
+                                weight: 1.0
+                                    / (now.sigma_phase.powi(2) + before.sigma_phase.powi(2)).max(f64::MIN_POSITIVE),
+                                weight_delay: 1.0
+                                    / (now.sigma_delay.powi(2) + before.sigma_delay.powi(2)).max(f64::MIN_POSITIVE),
+                            })
+                        })
+                        .collect();
+                    let found = line(&changes);
+                    for &(w, k) in &here {
+                        if let Some((level, slope)) = found {
+                            let x = x(w);
+                            let o = &mut self.offsets[w][k];
+                            o.phase = wrap(o.phase - level - slope * x);
+                            o.delay += slope;
+                        }
+                        // (the first scan is settled as it is)
+                        settled[w][k] = found.is_some() || scan == root;
                     }
                 }
             }
         }
+    }
+
+    /// The bands and hands that a station is aligned in and that a scan of the alignment has no
+    /// measurement of, of `bands`: `(station, scan, (hand, band))`, a scan being an index into
+    /// [`Alignment::scans`]. There the alignment is what the scans around it gave.
+    pub fn missed(&self, stations: usize, bands: &[usize]) -> Vec<Missed> {
+        let mut missed = Vec::new();
+        for station in (0..stations).filter(|s| *s != self.reference) {
+            let windows = (0..self.hands).flat_map(|hand| bands.iter().map(move |band| (hand, *band)));
+            let windows: Vec<(usize, usize)> = windows.filter(|(h, b)| !self.of(station, *h, *b).is_empty()).collect();
+            for scan in 0..self.scans.len() {
+                let lacks = |(h, b): &(usize, usize)| self.of(station, *h, *b).iter().all(|o| o.scan != scan);
+                let without: Vec<(usize, usize)> = windows.iter().filter(|w| lacks(w)).copied().collect();
+                if !without.is_empty() {
+                    missed.push((station, scan, without));
+                }
+            }
+        }
+        missed
     }
 
     /// How many measurements there are, over all stations, bands and hands.
@@ -364,6 +491,23 @@ impl Alignment {
         }
         moved.sort_by(|a, b| b.sigmas.total_cmp(&a.sigmas));
         moved
+    }
+
+    /// What the alignment is worth, to choose among sources: every band and hand of `bands` of
+    /// every station but the reference counts by the error of its phase, as
+    /// `1 / (1 + (sigma / WORTH_SIGMA)^2)` with the rms of its measurements: 1 where the error is
+    /// far below [`WORTH_SIGMA`], a half at it, nothing where there is no measurement. A source
+    /// that gives one station a band at a poor error does not outweigh one that gives another
+    /// station all of its bands at a good one, as a count of stations would have it.
+    pub fn worth(&self, stations: usize, bands: &[usize]) -> f64 {
+        let of = |points: &[Offset]| {
+            let variance = points.iter().map(|p| p.sigma_phase.powi(2)).sum::<f64>() / points.len().max(1) as f64;
+            if points.is_empty() { 0.0 } else { 1.0 / (1.0 + variance / (WORTH_SIGMA * WORTH_SIGMA)) }
+        };
+        let windows =
+            |station: usize| (0..self.hands).flat_map(move |hand| bands.iter().map(move |band| (station, hand, *band)));
+        let all = (0..stations).filter(|s| *s != self.reference).flat_map(windows);
+        all.map(|(station, hand, band)| of(self.of(station, hand, band))).sum()
     }
 
     /// Median one-sigma error of the phases [rad].
@@ -598,6 +742,7 @@ mod tests {
             hands: 2,
             bands: 2,
             offsets: vec![Vec::new(); 8],
+            left_out: Vec::new(),
         };
         let noise = [0.004, -0.003, 0.001, -0.002];
         for (station, hand, band, mut o) in first.iter().chain(&second).copied() {
@@ -631,6 +776,138 @@ mod tests {
         );
     }
 
+    /// Two scans of electronics that did not move give the same alignment, however far apart the
+    /// bands are and however noisy the delays of the single bands. The common delay of a scan is
+    /// the mean of those delays, and the difference of two such means, times the distance of the
+    /// outer bands from the middle, passes half a turn: wrapped before a line was fitted, the
+    /// changes came out as moves of about 145 deg, most often with narrow bands at low signal.
+    /// Also with a band missing from the second scan, where the two means are of different
+    /// bands; and electronics that did move are still seen to.
+    #[test]
+    fn scans_of_far_bands_are_compared_without_a_turn_too_many() {
+        // (bands [Hz], their width [Hz], signal to noise of a band and hand in the two scans)
+        let narrow = [8.40e9, 8.44e9, 8.48e9, 8.60e9];
+        let wide = [8.2e9, 8.4e9, 8.6e9, 8.9e9];
+        let cases =
+            [(narrow, 8e6, 58.0, 20.0), (narrow, 8e6, 23.0, 8.0), (wide, 32e6, 23.0, 8.0), (wide, 32e6, 12.0, 8.0)];
+        for (nu, width, strong, weak) in cases {
+            let center = nu.iter().sum::<f64>() / 4.0;
+            let (mut false_moves, mut reported, mut largest, mut seen) = (0, 0, 0.0f64, 0);
+            for seed in 0..300u64 {
+                let mut state = (seed + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+                let mut normal = || {
+                    let mut uniform = || {
+                        state ^= state << 13;
+                        state ^= state >> 7;
+                        state ^= state << 17;
+                        ((state >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+                    };
+                    (-2.0 * uniform().ln()).sqrt() * (TAU * uniform()).cos()
+                };
+                // the electronics of station 1 in the 8 bands and hands: a phase and a delay
+                let own: Vec<[f64; 2]> =
+                    (0..8).map(|w| [3.0 * (2.4 * w as f64).sin(), 4e-9 * (1.3 * w as f64).cos()]).collect();
+                // (what moved by the second scan [rad], which of its bands and hands are there)
+                let mut scan = |snr: f64, clock: f64, time: f64, moved: [f64; 8], there: [bool; 8]| {
+                    let (sigma_phase, sigma_delay) = (1.0 / snr, 12f64.sqrt() / (TAU * width * snr));
+                    let one = |w: usize, noise: [f64; 2]| {
+                        let freq = nu[w % 4];
+                        let phase = own[w][0] + moved[w] + 0.7 - TAU * freq * clock + sigma_phase * noise[0];
+                        let station = Station {
+                            phase: wrap(phase),
+                            delay: own[w][1] + clock + sigma_delay * noise[1],
+                            sigma_phase,
+                            sigma_delay,
+                            sigma_rate: 1e-14,
+                            ..Default::default()
+                        };
+                        let stations = vec![Outcome::Solved(Station::default()), Outcome::Solved(station)];
+                        Solution {
+                            time,
+                            freq,
+                            stations,
+                            delay_fitted: true,
+                            iterations: 0,
+                            dropped: vec![],
+                            covariance: vec![],
+                        }
+                    };
+                    let fits: Vec<Option<Solution>> = (0..8)
+                        .map(|w| (w, [normal(), normal()]))
+                        .map(|(w, noise)| there[w].then(|| one(w, noise)))
+                        .collect();
+                    fits
+                };
+                let all = [true; 8];
+                let mut lacks = all;
+                lacks[2] = false;
+                let mut drift = [0.0; 8];
+                drift[4..].iter_mut().for_each(|x| *x = 1.2);
+                // (the second scan: what moved, what is there)
+                for (kind, (moved, there)) in
+                    [([0.0; 8], all), ([0.0; 8], lacks), (drift, lacks)].into_iter().enumerate()
+                {
+                    let first = offsets_of(
+                        &scan(strong, 12e-9, 100.0, [0.0; 8], all),
+                        2,
+                        4,
+                        &[((0..4).collect(), center)],
+                        2,
+                        0,
+                        0,
+                    );
+                    let second = offsets_of(
+                        &scan(weak, -7.3e-9, 3400.0, moved, there),
+                        2,
+                        4,
+                        &[((0..4).collect(), center)],
+                        2,
+                        0,
+                        1,
+                    );
+                    let mut both = Alignment {
+                        source: "BRIGHT".into(),
+                        chosen: false,
+                        reference: 0,
+                        scans: vec![(10.0, 190.0), (3310.0, 3490.0)],
+                        hands: 2,
+                        bands: 4,
+                        offsets: vec![Vec::new(); 16],
+                        left_out: Vec::new(),
+                    };
+                    for (station, hand, band, o) in first.iter().chain(&second).copied() {
+                        let at = both.index(station, hand, band);
+                        both.offsets[at].push(o);
+                    }
+                    both.settle(&[(0..4).collect()], &nu);
+                    let changes = (8..16).filter(|w| both.offsets[*w].len() == 2);
+                    let changes: Vec<f64> =
+                        changes.map(|w| wrap(both.offsets[w][1].phase - both.offsets[w][0].phase)).collect();
+                    assert_eq!(changes.len(), there.iter().filter(|t| **t).count());
+                    if kind == 2 {
+                        // RR is seen to have gone one way and LL the other, by 1.2 rad between them
+                        let (rr, ll) = (changes[..3].iter().sum::<f64>() / 3.0, changes[3..].iter().sum::<f64>() / 4.0);
+                        seen += usize::from((ll - rr - 1.2).abs() < 0.3 && !both.moved().is_empty());
+                        continue;
+                    }
+                    let most = changes.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+                    (false_moves, largest) = (false_moves + usize::from(most > 0.5), largest.max(most));
+                    reported += usize::from(!both.moved().is_empty());
+                    if kind == 1 {
+                        assert_eq!(both.missed(2, &[0, 1, 2, 3]), vec![(1, 1, vec![(0, 2)])]);
+                    }
+                }
+            }
+            println!(
+                "bands from {:.2} GHz of {:.0} MHz at {strong}/{weak}: {false_moves} of 600 with a change above 0.5 rad \
+                 (largest {largest:.2}), {reported} reported as moved; a move of 1.2 rad seen in {seen} of 300",
+                nu[0] / 1e9,
+                width / 1e6
+            );
+            assert!(false_moves == 0 && reported < 60 && seen >= 295, "{false_moves} {reported} {seen}");
+        }
+    }
+
     /// Between two measurements the alignment goes from one to the other, and says when they
     /// differ by more than their errors.
     #[test]
@@ -651,6 +928,7 @@ mod tests {
             hands: 2,
             bands: 1,
             offsets: vec![Vec::new(); 6],
+            left_out: Vec::new(),
         };
         // across the cut at half a turn, by the shorter way; the other hand does not move
         alignment.offsets[2] = vec![point(90.0, 0, 3.0, 1e-9), point(3090.0, 1, -3.0, 2e-9)];
