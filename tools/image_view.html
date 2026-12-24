@@ -84,15 +84,18 @@ function palette(x) {
 function decode(str,n) {
     if(typeof str!=="string" || str.length!==4*Math.ceil(n*n*4/3)) throw Error("Invalid plane length");
     const bytes=Uint8Array.from(atob(str),c=>c.charCodeAt(0));
+    if(bytes.length!==n*n*4) throw Error("Invalid pixel count");
     const view=new DataView(bytes.buffer);
-    return Float32Array.from({length:n*n},(_,i)=>view.getFloat32(4*i,true));
+    const pixels=Float32Array.from({length:n*n},(_,i)=>view.getFloat32(4*i,true));
+    if(!pixels.every(Number.isFinite)) throw Error("Invalid pixel");
+    return pixels;
 }
 function render(info,encoded) {
     const n=info.npix, cell=info.cell_mas, map=info.map, fit=info.fit;
     if(!Number.isInteger(n)||n<8||n>512||!Number.isFinite(cell)||cell<=0) throw Error("Invalid field");
     const planes=new Map(), order=["RESTORED","RESIDUAL","MODEL","DIRTY","DIRTY BEAM"];
-    for(const name of order) if(encoded[name]) planes.set(name,decode(encoded[name],n));
-    if(!planes.has("DIRTY")||!planes.has("DIRTY BEAM")) throw Error("Missing maps");
+    if(!["dirty","clean","rml"].includes(map.algorithm)) throw Error("Unknown algorithm");
+    for(const name of map.algorithm==="dirty"?order.slice(-2):order) planes.set(name,decode(encoded[name],n));
     for(const id of ["planes","field","fit","warnings"]) $(id).replaceChildren();
     $("source").textContent=info.source;
     $("metadata").textContent=info.epoch.slice(0,10)+"   ·   "+fmt(info.frequency_ghz,3)+" GHz   ·   "+info.visibilities.toLocaleString("en-US")+" visibilities";
@@ -190,29 +193,49 @@ function render(info,encoded) {
         if(!delta)return;
         e.preventDefault(); x=x0+clamp(x-x0+delta[0]);y=y0+clamp(y-y0+delta[1]);probing=true;draw();
     };
-    $("message").textContent="";$("ready").hidden=false;rebuild();
+    $("zoom").textContent="1×";rebuild();$("message").textContent="";$("ready").hidden=false;
 }
 const snapshot = null;
 if(snapshot) render(snapshot.info,snapshot.planes);
 else if(window.parent!==window){
     const send=message=>parent.postMessage({jsonrpc:"2.0",...message},"*");
+    const hide=message=>{
+        $("ready").hidden=true;
+        $("source").textContent="Sky image";
+        $("metadata").textContent=$("algorithm").textContent="";
+        $("message").textContent=message;
+    };
     let observer;
     const receive=event=>{
         const msg=event.data;
         if(event.source!==window.parent || msg?.jsonrpc!=="2.0")return;
         if(msg.method==="ui/resource-teardown"){
-            observer?.disconnect();window.removeEventListener("message",receive);send({id:msg.id,result:{}});
-        }else if(msg.method==="ui/notifications/tool-result"){
-            try{render(msg.params.structuredContent,msg.params._meta.planes);}
-            catch{ $("message").textContent="No valid image returned. Open an exported HTML snapshot instead."; }
-        }else if(msg.id===1 && msg.result && !observer){
+            observer?.disconnect();window.removeEventListener("message",receive);hide("");
+            if(msg.id!=null)send({id:msg.id,result:{}});
+        }else if(msg.method==="ping" && msg.id!=null){
+            send({id:msg.id,result:{}});
+        }else if(!msg.method && msg.id===1 && !observer){
+            if(!msg.result)return hide("The host could not initialize this viewer.");
+            observer=new ResizeObserver(()=>send({method:"ui/notifications/size-changed",
+                params:{width:document.body.offsetWidth,height:document.body.offsetHeight}}));
             send({method:"ui/notifications/initialized",params:{}});
-            observer=new ResizeObserver(()=>send({method:"ui/notifications/size-changed",params:{height:document.body.offsetHeight}}));
             observer.observe(document.body);
+        }else if(observer && msg.method==="ui/notifications/tool-input"){
+            hide("Waiting for the selected field…");
+        }else if(observer && msg.method==="ui/notifications/tool-cancelled"){
+            hide("Image request cancelled.");
+        }else if(observer && msg.method==="ui/notifications/tool-result"){
+            try{
+                if(msg.params.isError)throw Error("Tool failed");
+                render(msg.params.structuredContent,msg.params._meta.planes);
+            }catch{
+                hide("No valid image returned. Open an exported HTML snapshot instead.");
+            }
         }
     };
     window.addEventListener("message",receive);
-    send({id:1,method:"ui/initialize",params:{appInfo:{name:"Crema image",version:"1.0.0"},appCapabilities:{},protocolVersion:"2026-01-26"}});
+    send({id:1,method:"ui/initialize",params:{appInfo:{name:"Crema image",version:"1.0.0"},
+        appCapabilities:{availableDisplayModes:["inline"]},protocolVersion:"2026-01-26"}});
 }
 </script>
 </html>

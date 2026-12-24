@@ -7,7 +7,10 @@ import sys
 import json
 import os
 from pathlib import Path
+import shutil
+import stat
 import struct
+import subprocess
 import tempfile
 import unittest
 
@@ -63,6 +66,28 @@ class Viewer(unittest.TestCase):
         self.assertNotIn("const snapshot = null;", text)
         with self.assertRaises(FileExistsError):
             image_view.export(out, info, planes)
+
+    @unittest.skipUnless(os.name == "posix", "requires Unix permissions")
+    def test_html_is_private_even_in_a_shared_directory(self):
+        self.write(sample())
+        out = self.path.with_suffix(".html")
+        previous = os.umask(0o022)
+        try:
+            image_view.export(out, *image_view.load(self.path))
+        finally:
+            os.umask(previous)
+        self.assertEqual(stat.S_IMODE(out.stat().st_mode), 0o600)
+
+    @unittest.skipUnless(shutil.which("node"), "optional Node.js for the MCP Apps bridge")
+    def test_host_messages(self):
+        self.write(sample())
+        info, planes = image_view.load(self.path)
+        subprocess.run(
+            ["node", Path(__file__).with_suffix(".mjs")],
+            input=json.dumps({"structuredContent": info, "_meta": {"planes": planes}}),
+            text=True,
+            check=True,
+        )
 
     @unittest.skipUnless(importlib.util.find_spec("mcp"), "optional MCP SDK")
     def test_stdio(self):
