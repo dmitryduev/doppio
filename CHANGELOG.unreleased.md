@@ -2,6 +2,8 @@
 
 ## Added
 
+- Use a tracked carrier to measure a weak continuum source and its inverse position in `doppio.astrometry`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/92)
+
 - Inspect raw X-Y phase, native frequency and feed geometry per measurement. Keep simultaneous pointings separate. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/91)
 
 - `doppio image FILE` and `doppio position FILE` (Python: `doppio.image`, `doppio.position`):
