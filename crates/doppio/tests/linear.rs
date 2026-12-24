@@ -923,7 +923,8 @@ fn between_at(weak: &WeakRun, station: usize, band: usize, time: f64) -> f64 {
 
 /// The seconds of the day at which the run starts: the times of the data count from there.
 fn start_of(weak: &WeakRun) -> f64 {
-    (weak.start.mjd() - f64::from(weak.start.day())) * 86400.0
+    // A round trip through fractional MJD can move a midpoint across a step.
+    weak.start.sec()
 }
 
 /// What the phases between X and Y that were followed keep of the calibrator: the least, over
@@ -1289,8 +1290,8 @@ fn scans_of_a_bright_source_in_another_state_are_told_apart() {
         assert_eq!(said.len(), 1, "{:?}", result.warnings);
         println!("{}", said[0]);
         for part in [
-            "between the scan of BRIGHT that ends",
-            "and that of CAL that starts",
+            "(BRIGHT before, CAL after)",
+            "(CAL before, BRIGHT after)",
             "4 of the 4 are between the scans of two sources (CAL and BRIGHT 4)",
             "the data do not say which",
         ] {
