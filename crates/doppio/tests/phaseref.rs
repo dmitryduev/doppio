@@ -362,6 +362,19 @@ fn a_cycle_too_long_for_the_rate_error_is_refused() {
     let off = [0, 1].map(|k| (fit.offset[k] - plan.sources[1].offset[k]) / fit.fisher.sigma[k]);
     println!("the target across gaps of 2500 s: off by {:+.1} and {:+.1} sigma", off[0], off[1]);
     assert!(off[0].hypot(off[1]) < 3.5, "{off:?}");
+
+    // The same calibrated visibilities, with the fitted excursion replaced by a known
+    // walk. Increasing its size must increase the position covariance as well.
+    let uncertainty = |walk: f64| {
+        let mut opt = options();
+        opt.connect.stiffness = Some(phaseref::Stiffness { walk: walk.to_radians(), scatter: 0.0 });
+        let r = phaseref::calibrate(&data(&run), &opt).unwrap();
+        let t = r.source(Role::Target).unwrap();
+        assert_eq!(t.vis.len(), target.vis.len());
+        t.calibration_error().unwrap()
+    };
+    let (small, large) = (uncertainty(0.5), uncertainty(5.0));
+    assert!(large[0] > small[0] && large[1] > small[1]);
 }
 
 /// A calibrator weak enough that two scans rarely decide the gap between them (its rates predict
@@ -431,9 +444,8 @@ fn the_whole_run_gives_the_target_its_visibilities_back() {
 /// that is in how far the phases miss their predictions across the gaps. With clocks alone the
 /// misses are what the errors say; under a troposphere that wanders they are many times that, and
 /// where they reach a third of a turn in the rule's three sigma the run says that the turns are
-/// not safe. There the whole run, asked for the gaps that two scans left open, finds the rates
-/// off by many times their errors as well, says so, and opens the gaps again that two scans
-/// bridged on the word of those errors.
+/// not safe. The scatter of the rates exposes even the milder walk before its phase misses
+/// reach the warning threshold. Both walks reopen pairs that looked safe by the fits alone.
 #[test]
 fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
     let mut calm = array().nod(&plan());
@@ -464,16 +476,13 @@ fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
         assert!(ratio > 3.0, "{ratio}");
         assert_eq!(result.warnings.iter().any(|w| w.contains("miss what the rates predict")), warned, "{rms}");
         let rates = "the rates of the calibrator's scans miss by more than their errors allow";
-        assert_eq!(result.warnings.iter().any(|w| w.contains(rates) && w.contains("were opened again")), warned);
-        let severe = result.series.iter().any(|s| {
-            s.rate_scatter().is_some_and(|x| x >= 3.0) || s.whole.as_ref().is_some_and(|w| w.rates >= 3.0)
-        });
+        assert!(result.warnings.iter().any(|w| w.contains(rates) && w.contains("were opened again")));
+        assert!(result.series.iter().any(|s| s.rate_scatter().is_some_and(|x| x >= 3.0)));
         let report = result.report();
-        assert_eq!(report["warnings"].to_string().contains("wrong by a turn per cycle"), severe);
-        assert_eq!(report["warnings"].as_array().unwrap().len(), 2 * usize::from(warned) + usize::from(severe));
-        assert!(!warned || severe);
+        assert!(report["warnings"].to_string().contains("wrong by a turn per cycle"));
+        assert_eq!(report["warnings"].as_array().unwrap().len(), 2 + usize::from(warned));
         let whole = result.whole_run();
-        assert_eq!(whole.is_some_and(|w| w.rates_are_beyond_their_errors() && w.reopened > 0), warned, "{whole:?}");
+        assert!(whole.is_some_and(|w| w.rates_are_beyond_their_errors() && w.reopened > 0), "{whole:?}");
     }
 }
 

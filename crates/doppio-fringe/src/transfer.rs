@@ -243,13 +243,28 @@ impl Series {
     /// and the phase wanders between them as it does over a cycle, by the power 1.5 of the length
     /// of the gap; it is taken to be off the line by as much as a phase that walks would be
     /// (`sqrt(x (1 - x))` of that), which is twice what a rate that walks leaves in the middle.
-    /// Zero in a gap that two scans bridged: their errors were small enough for a straight line.
+    /// Excess rate noise in the fitted model may also be a phase random walk during a scan.
+    /// A line fitted over T seconds then has slope variance 6 D / (5 T) at phase diffusion D.
+    /// Use that interpretation as a floor for the excursion, without adding the same process
+    /// twice. An explicit stiffness opts out of that estimate. Zero for a pair-only gap.
     pub fn between(&self, gap: usize, x: f64) -> f64 {
         let Some(whole) = self.whole.as_ref().filter(|w| w.gaps.get(gap).is_some_and(Option::is_some)) else {
             return 0.0;
         };
         let length = self.points[gap + 1].time - self.points[gap].time;
-        let walk = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
+        let mut walk = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
+        if whole.rates > 1.0 && !whole.stated {
+            let diffusion = |p: &Point| {
+                (5.0 / 6.0)
+                    * (p.stop - p.start)
+                    * (TAU * self.freq * p.sigma_rate).powi(2)
+                    * (whole.rates.powi(2) - 1.0)
+            };
+            let mean = (diffusion(&self.points[gap]) + diffusion(&self.points[gap + 1])) / 2.0;
+            if mean.is_finite() {
+                walk = walk.max((length * mean).sqrt());
+            }
+        }
         let scatter = whole.stiffness.scatter;
         (walk * walk * x * (1.0 - x) + scatter * scatter * ((1.0 - x).powi(2) + x * x)).max(0.0).sqrt()
     }

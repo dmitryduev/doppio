@@ -659,7 +659,8 @@ pub struct Calibrated {
     /// What the noise of the calibration does to a position fitted to `vis`: the covariance
     /// `[east east, east north, north north]` [rad^2] of the offset of a point source, from the
     /// covariances of the calibrator's fits (the stations of a fit share the noise of the
-    /// reference station), the errors of the alignment, and how every visibility takes them:
+    /// reference station), the errors of the alignment, and phase excursions in gaps bridged by
+    /// the run. Excursions are treated as coherent within a station, fit group and gap:
     /// linear in the phase errors, which holds while they are small. It adds to the errors of a
     /// fit to `vis`, which hold the noise of `vis` alone. `None` for the calibrator, whose
     /// position is its phase center by construction, and without visibilities.
@@ -2051,6 +2052,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         // of every measurement of the alignment
         let mut normal = [0.0; 3];
         let mut response = vec![[0.0; 2]; jobs.len() * ns * KINDS];
+        let mut gap_response = vec![[0.0; 2]; jobs.len() * ns];
         let measured: Vec<usize> = alignment.as_ref().map_or_else(Vec::new, |a| {
             a.offsets.iter().scan(0, |total, o| Some(std::mem::replace(total, *total + o.len()))).collect()
         });
@@ -2112,7 +2114,17 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     normal = [normal[0] + wu * uvw[0], normal[1] + wu * uvw[1], normal[2] + wv * uvw[1]];
                     for (station, sign) in [(pair.0, -1.0), (pair.1, 1.0)] {
                         let q = station * n_group + group;
-                        for (k, share, along) in series[q].shares(data.time[row]).into_iter().flatten() {
+                        let Ok(shares) = series[q].shares(data.time[row]) else { continue };
+                        // The same station error is in every baseline and channel that uses
+                        // this gap. Sum their signed responses before forming the variance.
+                        let [(first, _, _), (second, x, _)] = shares;
+                        if first != second {
+                            let at = origin[q][first] * ns + station;
+                            let excursion = sign * series[q].between(first, x);
+                            gap_response[at][0] += excursion * wu;
+                            gap_response[at][1] += excursion * wv;
+                        }
+                        for (k, share, along) in shares {
                             let at = (origin[q][k] * ns + station) * KINDS;
                             let takes = [share, -share * away, -TAU * freq * along];
                             for (kind, c) in takes.into_iter().enumerate() {
@@ -2221,6 +2233,10 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     noise[2] += a[1] * b[1] * covariance;
                 };
                 let side = ns * KINDS;
+                for g in gap_response.into_iter().filter(|g| *g != [0.0; 2]) {
+                    let offset = moved(g);
+                    add(offset, offset, 1.0);
+                }
                 for (job, covariance) in covariances.iter().enumerate().filter(|(_, c)| !c.is_empty()) {
                     let takes: Vec<(usize, [f64; 2])> = (0..side)
                         .filter(|p| response[job * side + p] != [0.0; 2])

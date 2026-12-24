@@ -52,8 +52,9 @@
 //! in some runs (`docs/VERIFICATION.md` has the counts).
 //!
 //! What is accepted. The stiffness is not known: `q` and `s` run over a grid, and every pair
-//! within a log-likelihood of [`ALLOWED`] of the most likely one (of half as much again in a
-//! run of 16 scans or fewer: [`allowed`]) is a stiffness the data allow.
+//! within a log-likelihood of [`ALLOWED`] of the most likely one is a stiffness the data allow.
+//! Short runs use a wider range ([`allowed`]) unless the scans are regular and the rates agree
+//! with their errors.
 //! A gap is decided where the best assignment gives it the same turns for every allowed
 //! stiffness, and the margin is at least `4 sigmas^2` for each of them (36 for the 3 sigma of
 //! [`ConnectOptions::sigmas`]: the least that the test of two scans asks of the next number of
@@ -72,12 +73,25 @@ pub const ALLOWED: f64 = 3.0;
 /// A run of fewer scans than this allows more ([`allowed`]).
 pub const LONG: usize = 24;
 
-/// What a run of `scans` scans allows ([`ALLOWED`]): half as much again with 16 scans or fewer,
+/// The conservative range for `scans` scans ([`ALLOWED`]): half as much again with 16 scans or fewer,
 /// and that less from there to [`LONG`]. The likelihood of a stiffness is that of its best
 /// turns, and in a short run wrong turns that happen to look like a straight phase make a
 /// stiff phase the most likely one by more than the loose phase that is true is behind.
 pub fn allowed(scans: usize) -> f64 {
     ALLOWED * (LONG as f64 / scans.max(1) as f64).clamp(1.0, 1.5)
+}
+
+/// A long gap in a short run can make the wrong turns look unusually smooth. There is
+/// no such gap on a regular grid. Use the ordinary likelihood range there only if the
+/// rates need no inflation, every turn is free and we have at least eight measurements.
+/// Keep the same margin against competing turns everywhere, including a whole turn per
+/// cycle (the exact alias of a regular grid).
+fn likelihood_range(points: &[Point], cycle: f64, rates: f64, given: &[Given]) -> f64 {
+    let regular = points.len() >= 8
+        && rates == 1.0
+        && given.iter().all(|g| *g == Given::Open)
+        && points.windows(2).all(|p| ((p[1].time - p[0].time) / cycle - 1.0).abs() <= 0.01);
+    if regular { ALLOWED } else { allowed(points.len()) }
 }
 
 /// What the errors of the rates may be multiplied by: the factor that the run makes most likely
@@ -688,16 +702,17 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         };
         let floor =
             if !two_scans && sigma_now <= sigma { PairTarget::default() } else { settings(&|c, e| of(c, e) <= sigma) };
-        // Central 80% of a normal residual. The mean of the endpoint rates leaves a phase
-        // variance q c^3 / 12 for a rate random walk. Include that and independent scatter
-        // at both ends even in the uncertainty term of the pair test. This is deliberately
-        // conservative and needs no assumption about turns elsewhere in a long run.
+        // Central 80% of a normal residual. Averaging the endpoint rates leaves variance
+        // q c^3 / 12 from rate wander. The pre-fit check also sees the change of rate:
+        // its variance q c over half a cycle contributes q c^3 / 4. Budget the larger
+        // of those, with independent phase scatter at both ends. Increasing S/N cannot
+        // make this term vanish. A fast wander can require a shorter cycle.
         const Z80: f64 = 1.281_551_565_544_600_4;
         let limit = (PI / (opt.sigmas + Z80)).min(opt.max_jump / Z80);
         let pair_target = settings(&|c, e| {
             let variance = 2.0 * (e[0].powi(2) + likely.scatter.powi(2))
                 + (c * rates * e[1]).powi(2) / 2.0
-                + density(likely.walk) * c.powi(3) / 12.0;
+                + density(likely.walk) * c.powi(3) / 4.0;
             variance.sqrt() <= limit
         });
         Needed {
@@ -793,7 +808,7 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         }
     };
     // every stiffness the data allow
-    let allow = allowed(points.len());
+    let allow = likelihood_range(points, cycle, rates, given);
     let within: Vec<&(Stiffness, Found)> = found.iter().filter(|(_, f)| f.cost <= best.cost + 2.0 * allow).collect();
     let allowed: Vec<&Found> = within.iter().map(|(_, f)| f).collect();
     for g in (0..given.len()).filter(|g| given[*g] == Given::Open) {
@@ -1204,6 +1219,28 @@ mod tests {
         }
     }
 
+    /// The regular short-run case from the independent review. Require recovery at the
+    /// stated errors without lowering the margin or weakening the irregular-run guard.
+    #[test]
+    fn a_regular_short_run_can_use_the_ordinary_likelihood_range() {
+        let station = Wanderer { walk: 0.0, over: CYCLE, scatter: 0.0, phase: 9f64.to_radians() };
+        let (mut bridged, mut wrong) = (0, 0);
+        for seed in 0..100 {
+            let (points, turns) = station.run(8, CYCLE, 60.0, 1.0, &mut Rng(90_000 + seed));
+            let (b, w) = score(&Series::connect(NU, points, &ConnectOptions::default()), &turns);
+            bridged += b;
+            wrong += w;
+        }
+        println!("{bridged} of 700 regular gaps bridged, {wrong} wrong");
+        assert!(bridged > 350 && wrong == 0);
+        let (mut points, _) = station.run(8, CYCLE, 60.0, 1.0, &mut Rng(1));
+        let open = [Given::Open; 7];
+        assert_eq!(likelihood_range(&points, CYCLE, 1.0, &open), ALLOWED);
+        assert_eq!(likelihood_range(&points, CYCLE, 1.5, &open), allowed(8));
+        points[7].time += 2.0 * CYCLE;
+        assert_eq!(likelihood_range(&points, CYCLE, 1.0, &open), allowed(8));
+    }
+
     /// A short run with long gaps under a rough atmosphere: six scans 810, 810, 810, 270 and 270 s
     /// apart, phases to 4 deg, a phase that wanders by 50 deg rms in 270 s (a case of an
     /// independent review, its numbers as they were). One turn too many in the first gap makes
@@ -1454,6 +1491,23 @@ mod tests {
             assert!(gaps > 100 && (0.5..1.1).contains(&rms(stated)), "{gaps} {}", rms(stated));
             assert!(walk < 20.0 || rms(by_line) > 2.0, "{}", rms(by_line));
         }
+    }
+
+    #[test]
+    fn excess_rate_noise_limits_precision_inside_a_long_gap() {
+        let clock = Clock { rate: 2.1e-12, amplitude: 0.0, period: 1.0 };
+        let rate = 0.05f64.to_radians() / (TAU * NU);
+        let (points, _) = measured(24, 2500.0, clock, [1f64.to_radians(), WEAK[1], rate], &mut Rng(77));
+        let mut series = Series::connect(NU, points, &ConnectOptions::default());
+        let g = series.gaps.iter().position(|gap| gap.link == Link::Connected).unwrap();
+        let run = series.whole.as_mut().unwrap();
+        assert!(run.gaps[g].is_some());
+        run.rates = 3.0;
+        run.stiffness = Stiffness { walk: 0.0, scatter: 0.0 };
+        let point = series.points[g];
+        let expected = 0.05 * (2500.0 * (point.stop - point.start) * 5.0 / 6.0 * 8.0 / 4.0).sqrt();
+        assert!((series.between(g, 0.5).to_degrees() - expected).abs() < 1e-9);
+        assert_eq!(series.between(g, 0.0), 0.0);
     }
 
     /// What a run names for the gaps that stay open is the least that could decide one, and it
