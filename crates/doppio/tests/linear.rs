@@ -316,7 +316,9 @@ fn a_circular_station_among_linear_ones() {
         "mixed array: {n} X-Y phases, the furthest {:.1} deg off; amplitude {low:.3} to {high:.3}",
         far.to_degrees()
     );
-    assert!(n >= 2 * 4 * 6 && far < 0.35 && sigmas < 8.0, "{n} {far} {sigmas}");
+    // (the leakage, not the noise, is what the phases are off by: the two hands of the circular
+    // station are one measurement, with the error of the noise alone)
+    assert!(n >= 2 * 4 * 6 && far < 0.35 && sigmas > 8.0, "{n} {far} {sigmas}");
     assert!(low > 0.95 && high < 1.05, "{low} {high}");
     assert_eq!((result.outcomes()[0], result.connection().connected), (160, 158));
     // named, the same: nothing is asked of the cross hands but the phases
@@ -327,12 +329,26 @@ fn a_circular_station_among_linear_ones() {
     let same = phaseref::calibrate(&data(&weak, false), &named).unwrap();
     assert_eq!(kinds(&same).iter().map(|k| k.1).collect::<Vec<_>>(), vec![Known::Named; 3]);
     assert_eq!(same.solutions, result.solutions);
-    // the circular station named linear: its hands are not two feeds, the baselines do not agree on
-    // the phases, and the run is refused
+    // the circular station named linear: its hands are not two feeds, nothing empties the cross
+    // hands, and the run is refused
     let wrong = Options { feeds: vec![("CC".into(), Kind::Linear)], ..options(Combine::All) };
     let refused = phaseref::calibrate(&data(&weak, false), &wrong).unwrap_err().to_string();
     println!("{refused}");
-    assert!(refused.contains("is not determined on BRIGHT") && refused.contains("feeds of another kind"), "{refused}");
+    assert!(refused.contains("the linear ones (AA, BB, CC)") && refused.contains("feeds of another kind"), "{refused}");
+
+    // a bright source polarized by 20 % moves the phase between X and Y by up to 2 atan 0.2 = 23 deg
+    // in each hand of the circular station, by opposite amounts: the two as one leave nothing of it
+    let mut polarized = long_run(8, 2, 10.0);
+    polarized.hands.feeds[2] = Kind::Circular;
+    polarized.hands.polarization = vec![[0.0; 2], [0.0; 2], [0.0; 2], [0.12, 0.16]];
+    let result = phaseref::calibrate(&data(&polarized, false), &named).unwrap();
+    let (far, _, n) = xy_misses(&result, &polarized);
+    let (low, high) = kept(&result);
+    println!(
+        "mixed array, BRIGHT polarized by 20 %: {n} X-Y phases within {:.1} deg, amplitude {low:.3} to {high:.3}",
+        far.to_degrees()
+    );
+    assert!(n >= 2 * 4 * 6 && far < 0.05 && low > 0.97 && high < 1.03, "{n} {far} {low} {high}");
 }
 
 /// Which feed a station calls X is its own matter: feeds a quarter turn from the axis of the
@@ -411,6 +427,27 @@ fn a_file_that_says_linear_is_believed() {
             let one = one.unwrap();
             assert!(one.warnings.iter().any(|w| w.contains("linear feeds")), "{:?}", one.warnings);
         }
+    }
+
+    // products of linear feeds in a file whose antenna table says R and L everywhere: the products
+    // are believed, and it is said
+    let (mut tables, products) = four(&weak, true);
+    tables.feeds = vec![(1, ['R', 'L']), (2, ['R', 'L']), (3, ['R', 'L'])];
+    let path = scratch.0.join("linear-products.fits");
+    std::fs::write(&path, idi::write_products(&tables, &products)).unwrap();
+    let read = phaseref::phaseref(&path, &options(Combine::All)).unwrap();
+    assert_eq!(kinds(&read), vec![(Kind::Linear, Known::File, false); 3]);
+    assert!(read.warnings.iter().any(|w| w.contains("the products are believed")), "{:?}", read.warnings);
+
+    // the phases between X and Y are measured on the source that is named, the check source too
+    // (it is bright enough here): nothing is fitted with the products as they are
+    let on_check = Options { align: Some("CHECK".into()), ..options(Combine::All) };
+    match phaseref::calibrate(&data(&weak, true), &on_check) {
+        Ok(result) => {
+            let feeds = result.feeds.as_ref().expect("the products were converted");
+            assert_eq!((feeds.source.as_str(), feeds.linear()), ("CHECK", vec![0, 1, 2]));
+        }
+        Err(why) => assert!(why.to_string().contains("is not determined on CHECK"), "{why}"),
     }
 }
 

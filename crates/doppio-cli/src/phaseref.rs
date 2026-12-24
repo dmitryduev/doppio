@@ -97,8 +97,8 @@ as the file says (products XX to YX, or X and Y in its antenna table), else the 
 cross hands are above 0.25 of the parallel hands, whatever the labels. Refused: linear feeds
 without cross products; a phase between X and Y that nothing determines (it takes a baseline with
 feeds 14.5 to 75.5 deg apart, or one to a circular station, in a scan of the bright source); and
-cross hands still above 0.25 after that, as a source polarized by that much leaves them (its
-polarization moves the phase by up to that many radians, 3 % of the amplitude at the limit).
+cross hands still above 0.25 after that, as a source polarized by that much leaves them (below
+that its polarization does not move the phase between X and Y: docs/CLI.md says why).
 
 A delay of a station is counted positive when its signal is late. What is removed is what the
 calibrator and the source share: clocks, and the part of the troposphere and ionosphere that is

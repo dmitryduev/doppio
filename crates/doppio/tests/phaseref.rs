@@ -540,6 +540,13 @@ fn hands_that_are_not_aligned_are_not_averaged() {
         (vec![rr, ll], Polarization::I),
     ] {
         let data = Data::from_idi(&tables, &hands, polarization, &[0, 1], input.clone()).unwrap();
+        if polarization == Polarization::I {
+            // the mean of the hands is neither hand: with the bands fitted together, where the feed
+            // rotation is taken out, it is refused
+            let bands = Options { combine: phaseref::Combine::Bands, ..options() };
+            let why = phaseref::calibrate(&data, &bands).unwrap_err().to_string();
+            assert!(why.contains("is neither"), "{why}");
+        }
         let result = phaseref::calibrate(&data, &options()).unwrap();
         let target = result.source(Role::Target).unwrap();
         let fit = image::fit_position(&target.vis, &ImageOptions::default(), &FitOptions::default());

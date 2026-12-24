@@ -51,14 +51,17 @@
 //!
 //! What is tolerated, and why the limit is where it is. A source polarized by the fraction `m`
 //! leaves `m` in the cross hands after the conversion. It leaves the products of two linear
-//! stations real, and their phases as they were, as long as it does not turn the sign of one:
-//! no product with less than [`XY_PART`] of the flux is used, and `m` below [`CROSS_LIMIT`], the
-//! same number, cannot do that. Against a circular station it moves the phase by up to `asin m`.
-//! A phase between X and Y that is off by `e` leaves `cos(e / 2)` of the amplitude of that
-//! station: 0.8 % less at the limit. Leakage is another matter, since what leaks has the phase
-//! of the other feed: a product with the part `a` of the flux is moved by up to the leakage over
-//! `a`. Feeds that leak a tenth each (0.14 in the cross hands afterwards) move the phases by up
-//! to 17 deg in the simulated runs of `tests/linear.rs` and the amplitudes by up to 3.3 %.
+//! stations real, and their phases as they were, as long as it does not turn the sign of one: no
+//! product with less than [`XY_PART`] of the flux is used, and `m` below [`CROSS_LIMIT`], the same
+//! number, cannot do that. Against a circular station it moves the phase by up to `2 atan m` in
+//! each hand of that station, by opposite amounts in the two: the two are taken as one measurement,
+//! in which nothing is left of it (with one hand flagged it stays, and shows as a change between
+//! the scans). A phase between X and Y that is off by `e` leaves `cos(e / 2)` of the amplitude of
+//! that station: 0.5 % less at [`XY_SIGMA`], beyond which a scan is not used. Leakage is another
+//! matter, since what leaks has the phase of the other feed: a product with the part `a` of the
+//! flux is moved by up to the leakage over `a`. Feeds that leak a tenth each (0.14 in the cross
+//! hands afterwards) move the phases by up to 17 deg in the simulated runs of `tests/linear.rs` and
+//! the amplitudes by up to 3.3 %.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -206,6 +209,11 @@ struct Relation {
     time: f64,
 }
 
+/// The least errors a relation is given [rad, s]: a fit of a band of a few channels states none
+/// for its delay, and weights have to be finite to be summed.
+const LEAST_PHASE: f64 = 1e-6;
+const LEAST_DELAY: f64 = 1e-15;
+
 /// What the quad says: the phase of a product is that of the hand of its second station minus
 /// that of the hand of its first, plus what the feeds give it. Every product that is detected,
 /// and in which an unpolarized source leaves [`XY_PART`] or more, is held against the strongest
@@ -235,13 +243,30 @@ fn relations(quad: &Quad, states: &[u8]) -> Vec<Relation> {
                 first: -(one.0 as f64 - other.0 as f64),
                 second: one.1 as f64 - other.1 as f64,
                 phase: wrap(apart(&quad.fringe) - apart(&model)),
-                variance: variance(&quad.sigma_phase).max(f64::MIN_POSITIVE),
+                variance: variance(&quad.sigma_phase).max(LEAST_PHASE * LEAST_PHASE),
                 delay: quad.delay[one.0][one.1] - quad.delay[other.0][other.1],
-                variance_delay: variance(&quad.sigma_delay).max(f64::MIN_POSITIVE),
+                variance_delay: variance(&quad.sigma_delay).max(LEAST_DELAY * LEAST_DELAY),
                 time: quad.time,
             });
         }
         tied.push(one);
+    }
+    // against a circular station each of its hands gives the phase of the linear one, and a
+    // polarized source moves the two by opposite amounts: taken as one, nothing is left of it
+    if (states[a] == 0) != (states[b] == 0) && out.len() == 2 {
+        let toward = |r: &Relation| if r.first + r.second < 0.0 { -1.0 } else { 1.0 };
+        let (one, other) = (out[0], out[1]);
+        let (s, t) = (toward(&one), toward(&other));
+        let phase = s * one.phase;
+        out = vec![Relation {
+            first: s * one.first,
+            second: s * one.second,
+            phase: wrap(phase + wrap(t * other.phase - phase) / 2.0),
+            variance: (one.variance + other.variance) / 4.0,
+            delay: (s * one.delay + t * other.delay) / 2.0,
+            variance_delay: (one.variance_delay + other.variance_delay) / 4.0,
+            ..one
+        }];
     }
     out
 }
@@ -604,16 +629,15 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
     let (n_band, n_chan) = (data.bands.len(), data.n_chan);
     let pair = |row: usize| (array.station(data.baseline[row].0), array.station(data.baseline[row].1));
 
-    // the sources to look at: the one that is named, or all but the target and the check source
+    // the sources to look at: the one that is named (the target apart, which the alignment
+    // refuses), or all but the target and the check source
     let by_name = |name: &str| data.sources.iter().find(|s| s.name.eq_ignore_ascii_case(name));
-    let others: Vec<i32> = [Some(opt.target.as_str()), opt.check.as_deref()]
-        .into_iter()
-        .flatten()
-        .filter_map(|name| by_name(name).map(|s| s.id))
-        .collect();
+    let target = by_name(&opt.target).map(|s| s.id);
+    let others: Vec<i32> =
+        [target, opt.check.as_deref().and_then(by_name).map(|s| s.id)].into_iter().flatten().collect();
     let seen: std::collections::BTreeSet<i32> = data.source.iter().copied().collect();
     let candidates: Vec<&Source> = match &opt.align {
-        Some(name) => by_name(name).filter(|s| !others.contains(&s.id)).into_iter().collect(),
+        Some(name) => by_name(name).filter(|s| Some(s.id) != target).into_iter().collect(),
         None => data.sources.iter().filter(|s| seen.contains(&s.id) && !others.contains(&s.id)).collect(),
     };
     if candidates.is_empty() {
@@ -773,6 +797,28 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
     if states.iter().all(|s| *s == 0) {
         return Ok(None);
     }
+    // feeds turned at every linear station are the feeds as they are with other names: what
+    // counts is which are turned against the first
+    let turned = |of: &[u8]| -> Vec<bool> {
+        let linear: Vec<bool> = of.iter().filter(|s| **s != 0).map(|s| *s == 2).collect();
+        linear.iter().map(|t| *t != linear[0]).collect()
+    };
+    let rival = tried
+        .iter()
+        .filter(|t| kinds(&t.0) == kinds(states) && t.1 <= 1.2 * best.1 + 0.01 && turned(&t.0) != turned(states))
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let untold = rival.map(|rival| {
+        let which: Vec<&str> =
+            (0..ns).filter(|s| (rival.0[*s] == 2) != (states[*s] == 2)).map(|s| array.names[s].as_str()).collect();
+        format!(
+            "whether the feeds of {} are a quarter turn from where their mount puts them is not told: both leave \
+             about as little in the cross hands and fit the amplitudes about as well (feeds near 45 deg apart on \
+             every scan that counts do that), and they are taken as not turned. If they are turned, R and L of the \
+             linear stations are exchanged and the hands do not add up (the coherence line). A bright source at \
+             more feed angles tells",
+            which.join(" and ")
+        )
+    });
     let measured = measure(&quads, states);
 
     // the source the phases are taken from: the one that is worth the most to the linear stations
@@ -819,10 +865,9 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
     for station in (0..ns).filter(|s| states[*s] != 0) {
         for band in 0..n_band {
             let at = xy.index(station, 0, band);
-            let points = &xy.offsets[at];
-            let rms = (points.iter().map(|p| p.sigma_phase.powi(2)).sum::<f64>() / points.len().max(1) as f64).sqrt();
-            if points.is_empty() || rms > XY_SIGMA {
-                xy.offsets[at].clear();
+            // (each scan by itself: one that is not determined is not there)
+            xy.offsets[at].retain(|p| p.sigma_phase <= XY_SIGMA);
+            if xy.offsets[at].is_empty() {
                 undetermined_bands.push((station, band));
             }
         }
@@ -867,6 +912,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
         notes: Vec::new(),
         warnings: Vec::new(),
     };
+    found.warnings.extend(untold);
     found.remarks(data, &array);
     Ok(Some((converted, found)))
 }

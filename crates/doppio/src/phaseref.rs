@@ -503,12 +503,23 @@ impl Data {
         data.antennas = idi.antennas.iter().map(|a| (a.no, a.name.clone())).collect();
         data.geometry = idi.antennas.clone();
         let linear_products = (-8..=-5).contains(&first.stokes);
+        let said = |no: i32| idi.feeds.iter().find(|f| f.0 == no).and_then(|f| Kind::of_letter(f.1[0]));
+        // products of linear feeds with no feed that is said to be linear: the products are believed
+        let unsaid = linear_products && !idi.antennas.iter().any(|a| said(a.no) == Some(Kind::Linear));
+        if unsaid && idi.antennas.iter().any(|a| said(a.no).is_some()) {
+            data.warnings.push(
+                "the products are those of linear feeds (XX to YX) and the antenna table says no feed is linear \
+                 (POLTYA): the products are believed, and every station is taken as linear (--feeds names others)"
+                    .to_string(),
+            );
+        }
         data.feeds = idi
             .antennas
             .iter()
             .filter_map(|a| {
-                let said = idi.feeds.iter().find(|f| f.0 == a.no).and_then(|f| Kind::of_letter(f.1[0]));
-                said.or(linear_products.then_some(Kind::Linear)).map(|kind| (a.no, kind))
+                let kind =
+                    if unsaid { Some(Kind::Linear) } else { said(a.no).or(linear_products.then_some(Kind::Linear)) };
+                kind.map(|kind| (a.no, kind))
             })
             .collect();
         data.parallel_hands = idi.stokes.contains(&-1) && idi.stokes.contains(&-2);
@@ -832,9 +843,10 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
     match calibrate_as(data, opt, None) {
         // what fails with the products as they are labeled may be linear feeds under those labels
         Err(first) if !data.cross.is_empty() && first.to_string().contains(NOT_CIRCULAR) => {
-            match linear::prepare(data, opt)? {
-                Some((converted, feeds)) => calibrate_as(&converted, opt, Some(feeds)),
-                None => Err(first),
+            // (where that cannot be done either, the first reason is the one to give)
+            match linear::prepare(data, opt) {
+                Ok(Some((converted, feeds))) => calibrate_as(&converted, opt, Some(feeds)),
+                Ok(None) | Err(_) => Err(first),
             }
         }
         other => other,
@@ -932,8 +944,8 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
     // the rotation of the feeds: of every row, the feed angle of its second station minus that
     // of its first, on the source of the row
     // (one product of linear feeds is not a hand: nothing turns it, and it is left as it is)
-    let circular = data.hands.iter().all(|code| feed::hand(*code).is_some());
-    let rotate = opt.feed_rotation.unwrap_or(opt.combine != Combine::None && circular);
+    let linear_product = data.hands.iter().any(|code| (-8..=-5).contains(code));
+    let rotate = opt.feed_rotation.unwrap_or(opt.combine != Combine::None && !linear_product);
     // why not, where the feed angles cannot be computed
     let without = if opt.combine.hands() {
         "RR and LL are not fitted together without it"

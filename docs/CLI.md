@@ -1464,21 +1464,25 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     is a warning, as for the alignment.
 
     Which stations are linear: as `--feeds` says; as the file says (products XX, YY, XY, YX, or
-    X and Y in `POLTYA` of its antenna table); else, where the cross hands of most baselines of
-    a station are above 0.25 of the parallel hands, every station is tried as circular, as
-    linear and as linear with its feeds a quarter turn on (which feed is called X is the
-    station's own matter), and what leaves the least in the cross hands and fits the amplitudes
-    is taken, whatever the labels. A note says what was found and how.
+    X and Y in `POLTYA` of its antenna table); else, where the calibration of the products as
+    they are labeled is refused because the cross hands of a station are above 0.25 of the
+    parallel hands on the bright source, every station is tried as circular, as linear and as
+    linear with its feeds a quarter turn on (which feed is called X is the station's own
+    matter), and what leaves the least in the cross hands and fits the amplitudes is taken,
+    whatever the labels. A note says what was found and how; a warning where a quarter turn is
+    not told (feeds near 45 deg apart in every scan that counts).
 
     **Refused**, with the reason: linear feeds in a file without cross products; a station whose
     `d` nothing determines to 0.2 rad in any band (no baseline in a scan that gives one by
     itself: sums and differences alone leave every `d` half a turn uncertain; or baselines that
     contradict each other, as a wrong `--feeds` or `--mount` makes them); cross hands still
     above 0.25 of the parallel hands at a station afterwards. That is the tolerance for the
-    polarization of the bright source: a fraction `m` leaves `m` there, moves `d` by at most
-    `asin m` (and not at all on a baseline of two linear stations, as long as it turns no sign,
-    which below 0.25 it cannot), and an error `e` in `d` leaves `cos(e / 2)` of the amplitude,
-    0.8 % less at the limit. Leakage moves `d` by more, since what leaks has the phase of the
+    polarization of the bright source: a fraction `m` leaves `m` there. It does not move `d` on
+    a baseline of two linear stations as long as it turns no sign, which below 0.25 it cannot.
+    Against a circular station it moves `d` by up to `2 atan m` in each of that station's
+    hands, by opposite amounts, and the two are taken as one measurement in which nothing of it
+    is left. A scan in which `d` is not determined to 0.2 rad is not used; an error `e` in `d`
+    leaves `cos(e / 2)` of the amplitude, 0.5 % less at that limit. Leakage moves `d` by more, since what leaks has the phase of the
     other feed: feeds that leak a tenth each move it by up to 17 deg and the amplitude by up
     to 3.3 % in the simulated runs. `--combine bands` and `none` read one product as it is.
   * **The delay across bands** has ambiguities of one over the band spacing wherever the bands
