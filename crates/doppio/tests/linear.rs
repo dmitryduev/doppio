@@ -1356,3 +1356,43 @@ fn the_tone_is_read_from_a_zoom_band_of_another_file() {
     let without = phaseref::calibrate(&data(&stepping.weak, false), &options(Combine::All)).unwrap();
     assert!(without.feeds.as_ref().unwrap().tone.is_none());
 }
+
+/// A narrow peak on BRIGHT leaves enough continuum to solve for the feeds. A tone alone
+/// cannot play that role, and the refusal should say which source was left out.
+#[test]
+fn a_bad_channel_does_not_hide_a_bright_continuum() {
+    let mut d = data(&linear_run(1), false);
+    let bright = d.sources.iter().find(|s| s.name == "BRIGHT").unwrap().id;
+    let mut opt = options(Combine::All);
+    for only_line in [false, true] {
+        for row in 0..d.rows() {
+            if d.source[row] != bright {
+                continue;
+            }
+            for h in 0..2 {
+                let start = (row * 2 + h) * d.bands.len() * d.n_chan;
+                for i in start..start + d.bands.len() * d.n_chan {
+                    if i == start + 2 * d.n_chan + 3 {
+                        d.vis[i] *= 4.0;
+                        d.cross[i] *= 4.0;
+                    } else if only_line {
+                        d.vis[i] = Complex::default();
+                        d.cross[i] = Complex::default();
+                    }
+                }
+            }
+        }
+        if only_line {
+            let why = phaseref::calibrate(&d, &opt).err().unwrap().to_string();
+            assert!(why.contains("BRIGHT") && why.contains("line") && why.contains("--align"), "{why}");
+        } else {
+            for stated in [false, true] {
+                if stated {
+                    opt.feeds = d.antennas.iter().map(|(_, name)| (name.clone(), Kind::Linear)).collect();
+                }
+                let result = phaseref::calibrate(&d, &opt).unwrap();
+                assert_eq!(result.feeds.unwrap().source, "BRIGHT");
+            }
+        }
+    }
+}

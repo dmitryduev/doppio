@@ -1054,31 +1054,20 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
         Some(name) => by_name(name).filter(|s| Some(s.id) != target).into_iter().collect(),
         None => data.sources.iter().filter(|s| seen.contains(&s.id) && !others.contains(&s.id)).collect(),
     };
-    // a source whose power is in a line (the carrier of a spacecraft under one name per pointing,
-    // a maser) is none to measure feeds on as on a source that is not polarized: a tone that is
-    // polarized has all four products at one strength whatever the feed angles
-    let rows_of = |of: &Data, id: i32| -> Vec<usize> { (0..of.rows()).filter(|r| of.source[*r] == id).collect() };
-    let mut with_line: Vec<String> = Vec::new();
-    if opt.align.is_none() {
-        candidates.retain(|s| {
-            let line = !lines(data, &rows_of(data, s.id), None, LINE_SURE).is_empty();
-            if line {
-                with_line.push(s.name.clone());
-            }
-            !line || s.name.eq_ignore_ascii_case(&opt.calibrator)
-        });
-    }
     if candidates.is_empty() {
-        // (a source that is not there, or the target: the calibration says which)
-        return Ok(Err(if with_line.is_empty() {
-            "there is no source to look at: the one named to align on is the target, or not there".into()
-        } else {
-            format!(
-                "there is no source to look at: {} {} power in a line, and nothing else is there beside the target",
-                with_line.join(", "),
-                if with_line.len() == 1 { "has its" } else { "have their" }
-            )
-        }));
+        return Ok(Err("there is no source to look at: the one named to align on is the target, or not there".into()));
+    }
+    // A polarized tone has all four products at one strength whatever the feed angles. Test
+    // automatic candidates on their continuum alone: a channel of interference need not cost
+    // the rest of a bright source. Sources named explicitly are the observer's choice.
+    let rows_of = |of: &Data, id: i32| -> Vec<usize> { (0..of.rows()).filter(|r| of.source[*r] == id).collect() };
+    let mut peaks = BTreeMap::new();
+    if opt.align.is_none() {
+        for s in candidates.iter().filter(|s| !s.name.eq_ignore_ascii_case(&opt.calibrator)) {
+            for line in lines(data, &rows_of(data, s.id), None, LINE_SURE) {
+                peaks.insert((s.id, line.band), line.channels);
+            }
+        }
     }
     // the sources that the kinds of the feeds and the table of phases are taken from; the scans
     // of the calibrator say what the phases do between those of a named source besides
@@ -1128,7 +1117,11 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
             let base = b.vis.len();
             b.vis.resize(base + nf, Complex::new(0.0, 0.0));
             b.weight.resize(base + nf, 0.0);
+            let peak = peaks.get(&(data.source[row], band));
             for chan in 0..n_chan {
+                if peak.is_some_and(|&(from, to)| (from..to).contains(&chan)) {
+                    continue;
+                }
                 let at = ((row * 2 + which % 2) * n_band + band) * n_chan + chan;
                 let (vis, w) =
                     if which < 2 { (data.vis[at], data.weight[at]) } else { (data.cross[at], data.cross_weight[at]) };
@@ -1141,7 +1134,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     let jobs: Vec<(usize, usize, usize)> = (0..candidates.len())
         .flat_map(|c| (0..scans[c].len()).flat_map(move |k| (0..n_band).map(move |band| (c, k, band))))
         .collect();
-    let quads: Vec<Quad> = jobs
+    let mut quads: Vec<Quad> = jobs
         .par_iter()
         .flat_map_iter(|&(c, k, band)| {
             let rows = &scans[c][k];
@@ -1189,6 +1182,25 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
         })
         .collect();
 
+    // A line without a detected continuum is no reference for the feeds. Remove it from
+    // the weak scan search too. Keep the source indices stable for the other scans.
+    let mut with_line = Vec::new();
+    let mut excluded = vec![false; candidates.len()];
+    for (c, source) in candidates.iter().enumerate() {
+        if (0..n_band).any(|band| peaks.contains_key(&(source.id, band)))
+            && !quads.iter().any(|q| q.source == c && strong(q))
+        {
+            excluded[c] = true;
+            with_line.push(source.name.clone());
+        }
+    }
+    quads.retain(|q| !excluded[q.source]);
+    let omitted = if with_line.is_empty() {
+        String::new()
+    } else {
+        format!(" ({} left out: line without a detected continuum)", with_line.join(", "))
+    };
+
     // what says something of the kinds of the feeds: the fringes of the sources that were named
     // or found in which two products are well detected. A weak source has most of its fringes
     // without a cross hand that is seen, and that is not a cross hand that is not there
@@ -1213,7 +1225,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     if decisive.is_empty() && !any_linear {
         return Ok(Err(format!(
             "no fringe says what the feeds are: it takes a baseline in a band of a scan of {} in which two products \
-             are detected to {STRONG} rad of phase",
+             are detected to {STRONG} rad of phase{omitted}; --align names a source",
             listed(&candidates[..named])
         )));
     }
@@ -1288,9 +1300,9 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     let as_labeled = cross_left(&decisive, &vec![0; ns], &BTreeMap::new()).0;
     let Some(best) = tried.iter().min_by(|a, b| a.1.total_cmp(&b.1)).filter(|t| t.1.is_finite()) else {
         if !any_linear {
-            return Ok(Err(format!("no fringe of {} says what the feeds are", listed(&candidates[..named]))));
+            return Ok(Err(format!("no fringe of {} says what the feeds are{omitted}", listed(&candidates[..named]))));
         }
-        return Err(undetermined(&array, &stated, &candidates, None));
+        return Err(undetermined(&array, &stated, &candidates, &omitted, None));
     };
     let kinds = |states: &[u8]| states.iter().map(|s| kind_of(*s)).collect::<Vec<_>>();
     let said = |states: &[u8]| -> String {
@@ -1399,7 +1411,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     if !convertible(&best.0) {
         // (a set that is no way to convert: the amplitudes fit it, and nothing measures its phases)
         return Err(if rivals.is_empty() {
-            undetermined(&array, &stated, &candidates, Some(&best.0))
+            undetermined(&array, &stated, &candidates, &omitted, Some(&best.0))
         } else {
             not_told()
         });
@@ -1475,7 +1487,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     let worth = |xy: &Alignment| xy.worth(ns, &all_bands);
     let Some(mut xy) = tables.into_iter().filter(|xy| worth(xy) > 0.0).max_by(|a, b| worth(a).total_cmp(&worth(b)))
     else {
-        return Err(undetermined(&array, &stated, &candidates, Some(states)));
+        return Err(undetermined(&array, &stated, &candidates, &omitted, Some(states)));
     };
     // (in the table of the source: a scan that is not determined is not there)
     for station in (0..ns).filter(|s| states[*s] != 0) {
@@ -1511,7 +1523,8 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     let lacking = |c: usize, k: usize, station: usize, band: usize| {
         states[station] != 0 && !measured.get(&(c, k, band, station)).is_some_and(|m| m.sigma_phase <= XY_SIGMA)
     };
-    let asked = |c: usize| opt.xy_calibrator || !candidates[c].name.eq_ignore_ascii_case(&opt.calibrator);
+    let asked =
+        |c: usize| !excluded[c] && (opt.xy_calibrator || !candidates[c].name.eq_ignore_ascii_case(&opt.calibrator));
     let scan_jobs: Vec<(usize, usize)> =
         (0..candidates.len()).filter(|c| asked(*c)).flat_map(|c| (0..scans[c].len()).map(move |k| (c, k))).collect();
     let seen: Vec<((usize, usize), Seen)> = scan_jobs
@@ -1652,6 +1665,9 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
             |s: &&Source| s.id != on.id && !named_for.iter().flatten().any(|name| s.name.eq_ignore_ascii_case(name));
         let mut same: Vec<&Source> = vec![on];
         for source in held.sources.iter().filter(free) {
+            if other.is_none() && peaks.keys().any(|(id, _)| *id == source.id) && !with_line.contains(&source.name) {
+                continue;
+            }
             let theirs = lines(held, &rows_of(held, source.id), None, LINE_SURE);
             if theirs.iter().any(|line| own.iter().any(|o| !apart(line, o))) {
                 same.push(source);
@@ -1730,9 +1746,18 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                     }
                 }
             }
+            let indices: Vec<usize> = same
+                .iter()
+                .map(|s| {
+                    names.iter().position(|n| *n == s.name).unwrap_or_else(|| {
+                        names.push(s.name.clone());
+                        names.len() - 1
+                    })
+                })
+                .collect();
             let source_at = |time: f64| -> usize {
                 let k = at_time.partition_point(|x| x.0 < time).min(at_time.len().saturating_sub(1));
-                candidates.len() + at_time.get(k).map_or(0, |x| x.1)
+                indices[at_time.get(k).map_or(0, |x| x.1)]
             };
             // as many integrations to a measurement as it takes to know the phase to 0.1 rad,
             // within a scan: a gap of more than five integrations ends one
@@ -1767,7 +1792,6 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                     of_tone[station * n_band + line.into].extend(found);
                 }
             }
-            names.extend(same.iter().map(|s| s.name.clone()));
             // what the tone is: the scans of sources that are not polarized say, in the bands of
             // the tone, station by station. The tone says how the phase changes in time, and
             // those scans what it is: a tone in the other hand is half a turn from them at
@@ -2370,6 +2394,7 @@ fn undetermined(
     array: &Array,
     stated: &[Option<(Kind, Known)>],
     candidates: &[&Source],
+    omitted: &str,
     states: Option<&States>,
 ) -> Error {
     let linear = |s: &usize| match states {
@@ -2381,7 +2406,7 @@ fn undetermined(
     Error::out_of_range(
         "linear feeds",
         format!(
-            "the phase between X and Y of the linear feeds ({}) is not determined on {}: no baseline has a cross \
+            "the phase between X and Y of the linear feeds ({}) is not determined on {}{omitted}: no baseline has a cross \
              product and a parallel product that are both detected in a band of a scan with {XY_PART} of the flux \
              of an unpolarized source or more in each. It takes a bright source, and feeds that are neither \
              parallel nor crossed (within {:.1} deg) on a baseline of two linear stations; --align names a source",
