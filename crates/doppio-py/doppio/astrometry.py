@@ -367,6 +367,11 @@ def inverse(track, calibrator, *, delay_sigma_ns, initial_mas=(0., 0.), check=No
     seed = -np.asarray(initial_mas, dtype=float)
     if seed.shape != (2,) or not np.isfinite(seed).all():
         raise ValueError("initial_mas must be a finite east, north pair")
+    if check is not None and (
+        np.array_equal(check.direction, calibrator.direction)
+        or (carrier_direction is not None and np.array_equal(check.direction, carrier_direction))
+    ):
+        raise ValueError("the check source needs a direction distinct from the calibrator and carrier")
     pos, cov, delay, flux, snr, rows = _local_fit(track, calibrator, seed, delay_sigma_ns)
     check_mas = None
     if check is not None:
@@ -403,6 +408,8 @@ def _main():
     parser.add_argument("--model-applied", action="store_true", required=True,
                         help="confirm input has the intended model. For orbit replacement use read_idi in Python")
     args = parser.parse_args()
+    if args.check is not None and args.check in (args.carrier, args.calibrator):
+        parser.error("--check must name a source distinct from --carrier and --calibrator")
     try:
         d = read_idi(args.file, carrier=args.carrier, calibrator=args.calibrator,
                      hand=args.hand, linear=args.linear)
