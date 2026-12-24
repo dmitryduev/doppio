@@ -188,6 +188,7 @@
   the data without a `WEIGHT` column, the reference date with the array table, a primary header
   with `GROUPS = T` and no axes (it was taken for UVFITS). `doppio fringe`, `image`, `position`
   and `phaseref` all read through this. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
+- Preserve simultaneous FITS-IDI pointings and reject incompatible polarization or frequency tables. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/98)
 - A FITS-IDI file has the phase convention opposite to a UVFITS file as AIPS writes it, with
   the same baseline (AIPS Memo 114): `doppio image` and `doppio position` (not released yet)
   read both alike, which mirrors the sky of a FITS-IDI file through its phase center. Found and

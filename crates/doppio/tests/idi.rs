@@ -151,6 +151,39 @@ fn every_baseline_source_and_band_of_a_file() {
 }
 
 #[test]
+fn simultaneous_phase_centers_keep_their_own_scans() {
+    let (idi, mut vis) = synthetic();
+    // Observe SC0200 simultaneously with SC0100, then again after a gap.
+    for (source, time) in vis.source.iter().zip(&mut vis.time) {
+        if *source == 3 && time.since(rdate()) < 3810.0 {
+            *time = time.shift(-60.0);
+        }
+    }
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("idi-simultaneous.FITS");
+    std::fs::write(&path, write(&idi, &vis)).unwrap();
+    let all = read_idi(&path, &Selection::default(), None).unwrap();
+    assert_eq!(all.scans, ["No0001", "No0002", "No0003", "No0004"]);
+    for (source, count) in [("SC0100", 1), ("SC0200", 2)] {
+        let selection = Selection { source: Some(source.into()), ..Default::default() };
+        let single = read_idi(&path, &selection, None).unwrap();
+        let together = all.fringe((1, 2), source, 0, &options()).unwrap();
+        let alone = single.fringe((1, 2), source, 0, &options()).unwrap();
+        assert_eq!(together.scans.len(), count);
+        assert!(together.scans.iter().map(|(_, f)| f).eq(alone.scans.iter().map(|(_, f)| f)));
+    }
+    // A second center in No0002 must not take the name of the next scheduled scan.
+    let schedule = doppio::doppio_io::Experiment::parse(
+        "VEX_rev = 1.5; $EXPER; def SYNTH; enddef; $SCHED;
+         scan No0002; start=2020y002d01h01m30s; mode=M; station=AA:0 sec:60 sec;
+             source=SC0100; source=SC0200; endscan;
+         scan No0003; start=2020y002d01h05m00s; mode=M; station=AA:0 sec:60 sec; source=SC0200; endscan;",
+    )
+    .unwrap();
+    let named = read_idi(&path, &Selection::default(), Some(&schedule)).unwrap();
+    assert_eq!(named.scans, ["No0001", "No0002", "No0004", "No0003"]);
+}
+
+#[test]
 fn a_file_is_read_in_part() {
     let path = file("idi-part.FITS");
     // one baseline, named either way around; the delays stay those of the file's order

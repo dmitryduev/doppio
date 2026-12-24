@@ -2,8 +2,8 @@
 //! baseline, source and band of the file through the fit of [`crate::fringe`], as the correlator
 //! made them or re-referenced to doppio's own delay model first.
 //!
-//! Scans are those of the file: a new one starts where the source changes or the data stop for
-//! more than [`SCAN_GAP`] seconds. Sources that are pointings at one spacecraft (a correlator
+//! Each source ID has its own scans, separated by a gap longer than [`SCAN_GAP`] seconds or
+//! 2.5 integrations, whichever is longer. Sources that are pointings at one spacecraft (a correlator
 //! gives every scan its own phase center) are fitted as one source: [`Selection::near_field`].
 //!
 //! Re-referencing ([`IdiData::rereference`]). A visibility carries the phase of what the
@@ -159,27 +159,46 @@ pub fn read_idi(path: impl AsRef<Path>, select: &Selection, exp: Option<&Experim
     };
     let vis = idi.visibilities(&mut file, stokes, keep).map_err(named)?;
 
-    // scans: in time order, a new one where the source changes or the data stop
+    // Row order can interleave several phase centers at the same times. Split
+    // each physical source independently, before grouping by a spacecraft name.
     let mut order: Vec<usize> = (0..vis.rows()).collect();
     order.sort_by(|&a, &b| vis.time[a].partial_cmp(&vis.time[b]).unwrap_or(std::cmp::Ordering::Equal));
     let (mut scan, mut scans) = (vec![0; vis.rows()], Vec::new());
-    let mut last: Option<usize> = None;
+    let mut open: HashMap<i32, (Epoch<Utc>, usize)> = HashMap::new();
+    let scheduled: HashSet<&str> = exp.into_iter().flat_map(|e| &e.scans).map(|s| s.name.as_str()).collect();
+    let mut used = HashSet::new();
+    let mut number = 0;
     for &i in &order {
+        let (id, t) = (vis.source[i], vis.time[i]);
         let gap = SCAN_GAP.max(2.5 * f64::from(vis.inttim[i]));
-        if last.is_none_or(|l| vis.source[l] != vis.source[i] || vis.time[i].since(vis.time[l]) > gap) {
-            let t = vis.time[i];
+        let current = if let Some(&(_, current)) = open.get(&id).filter(|(last, _)| t.since(*last) <= gap) {
+            current
+        } else {
             let in_schedule = exp.and_then(|exp| {
                 exp.scans.iter().find(|s| {
                     let stop = s.stations.iter().map(|x| x.data_stop).fold(0.0, f64::max);
                     s.start <= t && t <= s.start.shift(stop)
                 })
             });
-            // a schedule scan the file splits (two sources, a gap) names its first part only
-            let name = in_schedule.map(|s| s.name.clone()).filter(|n| !scans.contains(n));
-            scans.push(name.unwrap_or_else(|| format!("No{:04}", scans.len() + 1)));
-        }
-        scan[i] = scans.len() - 1;
-        last = Some(i);
+            // A schedule scan split across phase centers or a gap names its first part only.
+            // Keep the names of later scheduled scans free when numbering the rest.
+            let name = if let Some(s) = in_schedule.filter(|s| used.insert(s.name.as_str())) {
+                s.name.clone()
+            } else {
+                number = number.max(scans.len());
+                loop {
+                    number += 1;
+                    let name = format!("No{number:04}");
+                    if !scheduled.contains(name.as_str()) {
+                        break name;
+                    }
+                }
+            };
+            scans.push(name);
+            scans.len() - 1
+        };
+        scan[i] = current;
+        open.insert(id, (t, current));
     }
     Ok(IdiData { idi, vis, fitted_as, scan, scans, shift: Vec::new(), stations: Vec::new() })
 }

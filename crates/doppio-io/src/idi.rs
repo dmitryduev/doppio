@@ -564,6 +564,14 @@ impl Idi {
             if (h.count("NO_STKD")?, h.count("NO_BAND")?, h.count("NO_CHAN")?) != (n_stokes, n_band, n_chan) {
                 return Err(bad("UV_DATA tables of different shapes"));
             }
+            // The returned data share a single polarization and frequency grid.
+            // Equal dimensions alone would silently relabel a different hand or band.
+            for (key, expected) in [("STK_1", f64::from(stk1)), ("REF_FREQ", ref_freq), ("REF_PIXL", ref_pixel)] {
+                let actual = h.float(key)?;
+                if actual != expected {
+                    return Err(bad(format!("UV_DATA tables disagree on {key}: {actual} instead of {expected}")));
+                }
+            }
             let (mut strides, mut stride, mut complex) = ([0usize; 4], 1usize, 2);
             for i in 1..=h.count("MAXIS")? {
                 let n = h.count(&format!("MAXIS{i}"))?;
@@ -1016,6 +1024,27 @@ mod tests {
         for (k, given) in [rr, ll].iter().enumerate() {
             let back = read.visibilities(&mut file, k, |_, _, _| true).unwrap();
             assert_eq!((back.stokes, &back.weight, &back.data), (given.stokes, &given.weight, &given.data));
+        }
+    }
+
+    #[test]
+    fn uv_extensions_must_agree_on_polarization_and_spectral_reference() {
+        let (idi, vis) = sample();
+        let bytes = write(&idi, &vis);
+        let uv = bytes.chunks_exact(BLOCK).rposition(|block| block.starts_with(b"XTENSION")).unwrap() * BLOCK;
+        let mut both = bytes.clone();
+        both.extend_from_slice(&bytes[uv..]);
+        let mut file = Cursor::new(&both);
+        let read = Idi::read(&mut file).unwrap();
+        let all = read.visibilities(&mut file, 0, |_, _, _| true).unwrap();
+        assert_eq!(all.data, [vis.data.as_slice(), vis.data.as_slice()].concat());
+
+        for (key, value) in [("STK_1", "-1"), ("REF_FREQ", "8.5E9"), ("REF_PIXL", "2")] {
+            let mut mixed = both.clone();
+            let card = mixed[bytes.len()..].chunks_exact_mut(80).find(|c| c.starts_with(key.as_bytes())).unwrap();
+            card[10..30].copy_from_slice(format!("{value:>20}").as_bytes());
+            let error = Idi::read(&mut Cursor::new(mixed)).unwrap_err();
+            assert!(error.to_string().contains(key), "{error}");
         }
     }
 
