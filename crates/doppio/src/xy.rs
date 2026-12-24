@@ -231,8 +231,8 @@ pub struct Track {
 }
 
 /// The mean of values with errors, or the line through them at `time` (not beyond the first
-/// and the last) where they show a drift, and the error of that. Phases go by the shorter way
-/// round from their mean on the circle.
+/// and the last) where they show a drift, and the error of that. Follow phases in time order, taking
+/// the shorter way round between adjacent measurements.
 ///
 /// A change that the values show is a drift where a line fits them better than two levels
 /// with a step between them do, by a chi-square of [`SIDE`], and a step the other way round
@@ -242,21 +242,19 @@ pub struct Track {
 /// its error, so that the time between is known only as well as the two agree.
 fn estimate(points: &[(f64, f64, f64)], time: f64, turns: bool) -> (f64, f64) {
     let weight = |s: f64| 1.0 / (s * s).max(1e-24);
-    let origin = if turns {
-        let (mut re, mut im) = (0.0, 0.0);
-        for (_, v, s) in points {
-            re += weight(*s) * v.cos();
-            im += weight(*s) * v.sin();
-        }
-        im.atan2(re)
-    } else {
-        points[0].1
-    };
+    // A bright measurement at each end can put the circular mean on the wrong side of
+    // a drift of more than half a turn. The intervening scans say which way it went.
+    let origin = points[0].1;
     let back = |found: f64| if turns { wrap(origin + found) } else { origin + found };
-    // (time, value from the origin, weight), in time order
-    let mut rows: Vec<(f64, f64, f64)> =
-        points.iter().map(|(t, v, s)| (*t, if turns { wrap(v - origin) } else { v - origin }, weight(*s))).collect();
+    let mut rows: Vec<_> = points.iter().map(|&(t, v, s)| (t, v - origin, weight(s))).collect();
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if turns {
+        let mut previous = rows[0].1;
+        for (_, value, _) in &mut rows[1..] {
+            *value = previous + wrap(*value - previous);
+            previous = *value;
+        }
+    }
     // the mean of some of them, the error of that (no less than their scatter says), and
     // their chi-square about it
     let flat = |of: &[(f64, f64, f64)]| -> (f64, f64, f64) {
@@ -266,7 +264,7 @@ fn estimate(points: &[(f64, f64, f64)], time: f64, turns: bool) -> (f64, f64) {
         let scale = if of.len() > 1 { (chi2 / (of.len() - 1) as f64).max(1.0) } else { 1.0 };
         (mean, (scale / w).sqrt(), chi2)
     };
-    let (mean, sigma, chi2_flat) = flat(&rows);
+    let (mean, sigma, _) = flat(&rows);
     let (w, wt): (f64, f64) = rows.iter().fold((0.0, 0.0), |(w, wt), r| (w + r.2, wt + r.2 * r.0));
     let mid = wt / w;
     let (first, last) = (rows[0].0, rows[rows.len() - 1].0);
@@ -288,14 +286,31 @@ fn estimate(points: &[(f64, f64, f64)], time: f64, turns: bool) -> (f64, f64) {
         let (dt, dy) = (t - mid, y - mean);
         least = least.min(sigmas(w - k, -k * dt, -k * dy, wtt - k * dt * dt, wty - k * dt * dy));
     }
+    // A bright endpoint can have nearly all the weight. If even without the worst
+    // weak scan the model fails, its error must reflect the discrepancies of the
+    // intervening scans, not only the small scatter of the endpoints.
+    let misfit = |slope: f64, free: usize| {
+        let (mut chi2, mut worst, mut scatter) = (0.0, 0.0_f64, 0.0);
+        for &(t, y, k) in &rows {
+            let r2 = (y - mean - slope * (t - mid)).powi(2);
+            chi2 += k * r2;
+            scatter += r2;
+            if k < sure {
+                worst = worst.max(k * r2);
+            }
+        }
+        let dof = rows.len().saturating_sub(free + usize::from(worst > 0.0)) as f64;
+        if dof >= 1.0 && chi2 - worst > dof + 3.0 * (2.0 * dof).sqrt() {
+            (scatter / rows.len() as f64).sqrt()
+        } else {
+            0.0
+        }
+    };
     if !(rows.len() >= 2 && last > first && least >= SLOPE_SIGMAS) {
-        // values that do not fit their mean, with any one poor one left out too (3 sigma of
-        // the chi-square): something changes among them that is neither shown as a drift nor
-        // found as a step, and the mean is known no better than they are spread about it
-        let worst = rows.iter().filter(|r| r.2 < sure).map(|r| r.2 * (r.1 - mean).powi(2)).fold(0.0, f64::max);
-        let spare = (rows.len() - usize::from(worst > 0.0)).saturating_sub(1) as f64;
-        let unfit = spare >= 1.0 && chi2_flat - worst > spare + 3.0 * (2.0 * spare).sqrt();
-        return (back(mean), if unfit { sigma.max((chi2_flat / w).sqrt()) } else { sigma });
+        // A trend that disappears when a weak scan is left out is no basis for
+        // extrapolation. Away from the scans allow for its full departure from the mean.
+        let trend = if wtt > 0.0 && wty.abs() >= SLOPE_SIGMAS * wtt.sqrt() { (time - mid) * wty / wtt } else { 0.0 };
+        return (back(mean), sigma.hypot(trend).max(misfit(0.0, 1)));
     }
     // the line, and the two levels that fit best
     let slope = wty / wtt;
@@ -308,7 +323,10 @@ fn estimate(points: &[(f64, f64, f64)], time: f64, turns: bool) -> (f64, f64) {
     let (before, after) = rows.split_at(split);
     let at = time.clamp(first, last) - mid;
     let scale = if rows.len() > 2 { (chi2_line / (rows.len() - 2) as f64).max(1.0) } else { 1.0 };
-    let on_line = (mean + slope * at, ((1.0 / w + at * at / wtt) * scale).sqrt());
+    // Do not extrapolate a measured drift beyond the interval that supports it.
+    // The difference from continuing at the measured rate is unknown there.
+    let beyond = (time - time.clamp(first, last)) * slope;
+    let on_line = (mean + slope * at, ((1.0 / w + at * at / wtt) * scale).sqrt().hypot(beyond).max(misfit(slope, 2)));
     // the level of the side the time is on; between the two sides, the one further from the line
     let (left, right) = (flat(before), flat(after));
     let between = time > before[before.len() - 1].0 && time < after[0].0;
@@ -335,6 +353,30 @@ fn level(points: &[&Point]) -> (f64, f64) {
         (re, im, w) = (re + weight * p.phase.cos(), im + weight * p.phase.sin(), w + weight);
     }
     (im.atan2(re), w)
+}
+
+/// Whether a drift between two bright scans also fits the weak ones between them.
+/// Test the short and long ways round. A single weak scan near one end can tell
+/// neither the sense of the drift nor even whether the change was sudden.
+fn fits_drift(points: &[&Point]) -> bool {
+    if points.len() < 3 || !points.iter().any(|p| p.sigma > XY_SURE) {
+        return false;
+    }
+    let (a, b) = (points[0], points[points.len() - 1]);
+    if a.sigma > XY_SURE || b.sigma > XY_SURE || b.time <= a.time {
+        return false;
+    }
+    let short = wrap(b.phase - a.phase);
+    [short, short - short.signum() * TAU].iter().any(|angle| {
+        let chi2 = points[1..points.len() - 1]
+            .iter()
+            .map(|p| {
+                let f = (p.time - a.time) / (b.time - a.time);
+                (wrap(p.phase - a.phase - f * angle) / p.sigma).powi(2)
+            })
+            .sum::<f64>();
+        chi2 < (points.len() - 2) as f64 + SIDE
+    })
 }
 
 /// What the measurements `before` and `after` a time (nearest first) say of a step between
@@ -641,6 +683,7 @@ impl Track {
                         && change.abs() > XY_STEP
                         && sigmas > needed
                         && best.as_ref().is_none_or(|b| sigmas > b.0.sigmas)
+                        && !fits_drift(&series[i + 1 - before.len()..i + 1 + after.len()])
                     {
                         // a measurement next to the step whose error is twice that of the others
                         // of its side has the step in its own data: the step is then between
@@ -1194,5 +1237,21 @@ mod tests {
         let scans = Track::new(1, 1, vec![], vec![vec![point(110.0, 0.0, 0.02), point(130.0, 1.5, 0.02)]]);
         assert!(alone.beside(&scans, 0, 0, (109.0, 111.0), 40.0));
         assert!(!alone.beside(&scans, 0, 0, (129.0, 131.0), 40.0));
+    }
+
+    #[test]
+    fn the_scans_between_decide_which_way_round_a_drift_went() {
+        for degrees in [190.0_f64, 220.0, -220.0] {
+            let truth = |t: f64| 2.0 + degrees.to_radians() * t / 14.0;
+            let rows: Vec<_> = (0..=14)
+                .rev()
+                .map(|i| {
+                    let t = f64::from(i);
+                    (t, wrap(truth(t)), if i == 0 || i == 14 { 0.01 } else { 0.3 })
+                })
+                .collect();
+            let (phase, sigma) = estimate(&rows, 7.0, true);
+            assert!(wrap(phase - truth(7.0)).abs() < 5.0 * sigma && sigma < 0.05, "{degrees} {phase} {sigma}");
+        }
     }
 }
