@@ -1573,8 +1573,9 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   search is complete or says that it is not. The stiffness is not known, so it is not assumed:
   a grid of both figures (rate wander of 0.5 to 128 deg of phase per cycle, scatter of 0 to
   128 deg) is tried, and those within a likelihood ratio of e^3 of the best are allowed
-  (e^4.5 in a run of 16 scans or fewer, narrowing to e^3 at 24: a short run is fitted too
-  well by a stiff phase with wrong turns). A gap
+  (e^4.5 in a run of 16 scans or fewer, narrowing to e^3 at 24). Short runs can use
+  the ordinary e^3 range when at least eight scans are spaced within 1% of the median
+  cycle, every turn is fitted and the rate errors need no inflation. A gap
   is bridged when every allowed stiffness gives it the same turns and the next best turns are
   worse by a chi-square of `4 x --connect-sigma^2` (36: the two differ by 6 sigma) under each
   of them. Otherwise it stays open, and the output says the least that could close it: a turn
@@ -1583,7 +1584,17 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   it the run bridges none or next to none, and with it not all (a phase that misses what is
   predicted, a short run and the looser phases that the run allows ask for more). Or it says
   that none of the three does, or that the errors are not what leaves the gap open (a run too
-  short, stiffnesses that disagree, a possible jump). A bridged gap whose
+  short, stiffnesses that disagree, a possible jump).
+
+  For planning, use the separate **80% pair target** (`to_bridge_the_rest.pair_target`
+  in the whole-run JSON). It estimates a cycle, scan length or bandwidth multiplier
+  for typical pairs, changing one setting at a time. The model reserves 1.282 extra
+  standard deviations for the central 80% of Gaussian prediction residuals and also
+  respects `--max-jump`. It includes the fitted rate errors, phase scatter and wander
+  where measured. A scan's rate error scales with its duration to the power −1.5,
+  its phase error with the inverse square root. Both scale with the inverse square
+  root of bandwidth. Allow time for slews and target scans. Jumps, changing weather
+  and unequal sensitivities can lower the observed fraction. A bridged gap whose
   phase misses by more than `--max-jump`, seen from the side of the run that predicts it
   better, is a jump, and one that misses by `--connect-sigma` of the errors of that prediction
   stays open.
@@ -1595,15 +1606,26 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   the stated errors and would not have with those is opened and decided by the run. Tested
   where the rates say least (errors of 140 deg over the cycle as stated, 12 and 24 scans):
   with true errors of 2 and 2.5 times the stated, no wrong turn in 12 000 runs each, where
-  there were 176 and 891 (12 scans) and 46 (24 scans, twice). The price is paid where the
-  errors are right and the run is short: of 100 gaps that were bridged, 65, 87 and all 100
-  are with 8, 12 and 24 such scans.
+  there were 176 and 891 (12 scans) and 46 (24 scans, twice). In a separate eight-scan
+  test with the stated errors the regular-grid rule connects 5033 of 8400 gaps, up from
+  3661, with the same 36 chi-square margin.
+  Before fitting any turns, a run of at least five scans checks successive rate differences
+  against their errors in quadrature. At 1.5 times those errors rms or more, pairs that
+  would fail at the larger errors go to the run, even if every pair passed originally.
+  Real rate drift can also cause this, so the run still fits its own error factor.
   When half of the stations and bands or more find 1.5 times or more, the run warns and prints
-  `THE RATES MISS BY ... TIMES THEIR ERRORS`.
+  `THE RATES MISS BY ... TIMES THEIR ERRORS`. When either the scatter or the fitted factor
+  reaches 3 in even one station and band, a separate warning identifies the worst case.
+  Check the transfer on an independent source before using the position.
   The model is a rate that wanders, a scatter and rate errors of one size;
   [what it does not hold](VERIFICATION.md#connection-over-the-whole-run) is listed. Inside a
-  gap that the run bridged, the error of the phase given to the target grows with the gap by
-  what the run found the phase to do between scans. Phases
+  gap that the run bridged, the phase uncertainty includes what the run found the phase
+  to do between scans. Excess rate variance can signal a phase random walk during the
+  scan and sets a floor on that uncertainty. The fitted position counts the excursion
+  once per station, fit group and gap, shared by every affected visibility. With fewer
+  than eight scans and evidence for wander or scatter, the estimate also covers the
+  average interpolation variance over the stiffnesses allowed by the data. Very short
+  runs can still underestimate the error. Phases
   with no relation from scan to scan are found as a scatter of 64 deg or more: nothing is
   bridged, and the misses stay `WHAT RANDOM PHASES GIVE`. The `connection` line counts what
   the run bridged apart from what two scans did; `"connection"."whole_run"` in `--json` and

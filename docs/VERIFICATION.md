@@ -817,6 +817,44 @@ series of the tests: 24 scans of 60 s every 270 s at 8.4 GHz, phases to 4 deg, r
   not used: a dispersive delay moves against the phase, and a delay good to a quarter turn
   forced wrong turns in an independent review.
 
+**Independent phase-connection follow-up.** The preceding counts describe the initial
+implementation. The following checks use the review simulators in
+`12-24-review-tools`, comparing complete decisions against the injected turns.
+
+- In `rv73_mc under 480`, 38,400 runs had 414 wrong turns among the 125,998 gaps that
+  two scans alone connected. Of those 414, the original run still accepted 79 wrongly.
+  Checking successive rates before fixing turns corrected 190 and declined the other 224.
+  This replay scores those 414 pairs specifically. It does not rule out a common rate bias
+  that shifts all turns together. At three times the stated scatter, inspect the warning
+  even when the median across stations looks good.
+- In `rv73_fix` at eight regular scans with 9 deg phase errors, the ordinary likelihood
+  range for runs with nominal rate errors recovered 5033 of 8400 gaps, up from 3661.
+  At 1.5, 2, 2.5 and 3 times the stated rate errors it recovered 1526, 308, 126 and 42.
+  Zero wrong turns in these five batches of 1200 runs. The wider range still applies to
+  irregular runs and to fewer than eight scans.
+- The 80% planning estimate is separate from the floor. With `rv73_need`'s model, 24 scans
+  and a 600 s cycle, phase error 15 deg at 60 s and rate wander 40 deg, 18 of 21 trials
+  suggested longer scans. At their median of 332.91 s, independent seeds 900–1099 connected
+  4486 of 4600 gaps (97.5%). With a 300 s cycle, phase error 6 deg, wander 90 deg and
+  scatter 10 deg, only the shorter cycle was offered. At the median 126.16 s it connected
+  4537 of 4600 (98.6%). Zero wrong turns in both replays. Changes in the atmosphere and
+  sparse measurements can invalidate predictions for a particular run.
+- For the synthetic five-station visibility experiment (`rv73_e2e`, 2400 s on target,
+  noise 0.5, six cycles), measure every bridged 2500 s gap including runs with too few
+  visibilities to fit a position. At zenith-delay wander of 10 ps per square-root hour,
+  only six of 1920 gaps in 40 runs connected, all in one realization. Their midpoint
+  error was 18.3 deg rms, 3.70 times the original uncertainty and 0.72 times the revised
+  one. The excess rate variance is also interpreted as a possible random walk of phase.
+  At 3 ps, 959 of 1152 connected across 24 runs and the rms was 0.97 times the estimate.
+  **Three cycles are less reliable.** At 3 ps only 132 of 576 connected, with a 7.2 deg
+  rms miss. Including the spread of plausible stiffnesses reduced the rms standardized
+  error from 2.50 to 1.47. On held-out seeds starting at 2000, 180 further runs at 3 ps
+  gave 829 of 4320 connected, 0.88 times the stated error. Forty runs with clocks alone
+  gave 960 of 960 at 0.74, and 90 runs at 5 ps gave 48 of 2160 at 1.43. None of the
+  connected gaps had a wrong turn. Report these as conditional checks. A handful of
+  surviving gaps cannot establish coverage. Check a second source before relying on
+  these uncertainties.
+
 **EG069F**, whose calibrator needs none of this, as a test that joining changes nothing it
 should not. Aligned on NRAO512 (chosen by the run: one scan of 4 minutes, median error
 0.24 deg), reference JB:

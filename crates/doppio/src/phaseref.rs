@@ -51,7 +51,7 @@ use doppio_core::{Epoch, Error, Result, Utc};
 use doppio_fringe::antenna::{self, Outcome, SolveOptions, Why};
 use doppio_fringe::fit::DETECTION_LIMIT;
 use doppio_fringe::transfer::{Link, Point, Refused, Series};
-use doppio_fringe::whole::{FEWEST, Whole};
+use doppio_fringe::whole::{FEWEST, PairTarget, Whole};
 use doppio_image::synth::{Array, Nodded, Nodding, Pointing, StationErrors};
 use doppio_image::{Complex, VisSet};
 use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
@@ -659,7 +659,8 @@ pub struct Calibrated {
     /// What the noise of the calibration does to a position fitted to `vis`: the covariance
     /// `[east east, east north, north north]` [rad^2] of the offset of a point source, from the
     /// covariances of the calibrator's fits (the stations of a fit share the noise of the
-    /// reference station), the errors of the alignment, and how every visibility takes them:
+    /// reference station), the errors of the alignment, and phase excursions in gaps bridged by
+    /// the run. Excursions are treated as coherent within a station, fit group and gap:
     /// linear in the phase errors, which holds while they are small. It adds to the errors of a
     /// fit to `vis`, which hold the noise of `vis` alone. `None` for the calibrator, whose
     /// position is its phase center by construction, and without visibilities.
@@ -736,8 +737,8 @@ pub struct WholeRun {
     /// the stations and bands of the factor that each run makes most likely, 1 where they are as
     /// the fits state.
     pub rates: [f64; 3],
-    /// Of `tried`: gaps that two scans decided with the errors of the rates as stated, and
-    /// would not with what the run finds them to be.
+    /// Of `tried`: pairs reconsidered after checking the scatter of the rates or fitting their
+    /// errors to the run.
     pub reopened: usize,
     /// The chi-square by which the next best turns have to be worse.
     pub margin: f64,
@@ -773,7 +774,7 @@ impl WholeRun {
         };
         let reopened = match self.reopened {
             0 => String::new(),
-            n => format!(" ({n} of them bridged by two scans with the errors of the rates as the fits state them)"),
+            n => format!(" (including {n} reopened after checking the rate errors)"),
         };
         format!(
             "the whole run bridges {} of the {} gaps that two scans leave open{reopened}{jumps}: {}",
@@ -819,9 +820,31 @@ impl WholeRun {
         )
     }
 
-    /// The least that could bridge the gaps that stay open, in a sentence; `None` where none are.
+    /// The floor for deciding a gap and a planning estimate for a typical pair.
     pub fn rest(&self) -> Option<String> {
         let needed = self.needed.filter(|_| self.bridged + self.jumps < self.tried)?;
+        // Round towards a more conservative setting so a rerun at the printed number
+        // meets the criterion too.
+        let target = needed.pair_target;
+        let estimates: Vec<String> = [
+            target.cycle.map(|c| format!("a cycle of at most {:.0} s", c.floor())),
+            target.scan.map(|s| format!("scans of at least {:.0} s", s.ceil())),
+            target.bandwidth.map(|b| format!("at least {:.1} times the bandwidth", (b * 10.0).ceil() / 10.0)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let plan = if target.bandwidth == Some(1.0) {
+            "Typical pairs already meet the 80% target under the Gaussian model. Inspect the individual gaps"
+                .to_string()
+        } else if estimates.is_empty() {
+            "No single change within a cycle or up to 64 times the bandwidth reaches the 80% pair target".to_string()
+        } else {
+            format!(
+                "For 80% of typical pairs under the Gaussian model, try {}. Allow time for the target and slews",
+                estimates.join(", or ")
+            )
+        };
         let ways: Vec<String> = [
             needed.cycle.map(|c| format!("a cycle of {c:.0} s or less (now {:.0} s)", needed.cycle_now)),
             needed.scan.map(|s| format!("scans of {s:.0} s or more (now {:.0} s)", needed.scan_now)),
@@ -848,18 +871,16 @@ impl WholeRun {
                 needed.sigma_now.to_degrees()
             )
         };
-        if !needed.two_scans && needed.sigma_now <= needed.sigma {
-            return Some(format!(
+        let floor = if !needed.two_scans && needed.sigma_now <= needed.sigma {
+            format!(
                 "the rest is not open for the errors of the scans alone: a long run of such scans tells a turn \
                  across a gap to {:.0} deg with the stiffest phase that this run allows, and {:.0} deg can decide \
                  one. What leaves a gap open then is a run too short to fix the rate, looser phases that the run \
-                 allows as well, or a phase that may have jumped: more scans tell, and so does a shorter cycle, by \
-                 how much the run cannot say",
+                 allows as well, or a phase that may have jumped",
                 needed.sigma_now.to_degrees(),
                 needed.sigma.to_degrees()
-            ));
-        }
-        Some(if ways.is_empty() {
+            )
+        } else if ways.is_empty() {
             format!(
                 "to bridge the rest: {decides}; neither a shorter cycle, nor longer scans, nor up to 64 times the \
                  bandwidth brings that with phases that scatter by {:.0} deg from scan to scan whatever the rates \
@@ -869,7 +890,8 @@ impl WholeRun {
         } else {
             let any = if needed.two_scans { "any one of" } else { "at least one of" };
             format!("to bridge the rest, {any}: {}; {decides}", ways.join(", or "))
-        })
+        };
+        Some(format!("{floor}. {plan}"))
     }
 
     /// For the report.
@@ -886,6 +908,14 @@ impl WholeRun {
                 "prediction_sigma_deg": n.sigma.to_degrees(),
                 "prediction_sigma_now_deg": n.sigma_now.to_degrees(),
                 "of": if n.two_scans { "two scans by themselves" } else { "a long run of such scans" },
+                "pair_target": {
+                    "is": "one change at a time for typical pairs under Gaussian noise, with the fitted rate errors, \
+                           phase scatter and wander where measured. Allow time for the target and slews",
+                    "fraction": 0.8,
+                    "cycle_s": n.pair_target.cycle,
+                    "scan_s": n.pair_target.scan,
+                    "bandwidth_factor": n.pair_target.bandwidth,
+                },
             })
         });
         json!({
@@ -2022,6 +2052,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         // of every measurement of the alignment
         let mut normal = [0.0; 3];
         let mut response = vec![[0.0; 2]; jobs.len() * ns * KINDS];
+        let mut gap_response = vec![[0.0; 2]; jobs.len() * ns];
         let measured: Vec<usize> = alignment.as_ref().map_or_else(Vec::new, |a| {
             a.offsets.iter().scan(0, |total, o| Some(std::mem::replace(total, *total + o.len()))).collect()
         });
@@ -2083,7 +2114,17 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     normal = [normal[0] + wu * uvw[0], normal[1] + wu * uvw[1], normal[2] + wv * uvw[1]];
                     for (station, sign) in [(pair.0, -1.0), (pair.1, 1.0)] {
                         let q = station * n_group + group;
-                        for (k, share, along) in series[q].shares(data.time[row]).into_iter().flatten() {
+                        let Ok(shares) = series[q].shares(data.time[row]) else { continue };
+                        // The same station error is in every baseline and channel that uses
+                        // this gap. Sum their signed responses before forming the variance.
+                        let [(first, _, _), (second, x, _)] = shares;
+                        if first != second {
+                            let at = origin[q][first] * ns + station;
+                            let excursion = sign * series[q].between(first, x);
+                            gap_response[at][0] += excursion * wu;
+                            gap_response[at][1] += excursion * wv;
+                        }
+                        for (k, share, along) in shares {
                             let at = (origin[q][k] * ns + station) * KINDS;
                             let takes = [share, -share * away, -TAU * freq * along];
                             for (kind, c) in takes.into_iter().enumerate() {
@@ -2192,6 +2233,10 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     noise[2] += a[1] * b[1] * covariance;
                 };
                 let side = ns * KINDS;
+                for g in gap_response.into_iter().filter(|g| *g != [0.0; 2]) {
+                    let offset = moved(g);
+                    add(offset, offset, 1.0);
+                }
                 for (job, covariance) in covariances.iter().enumerate().filter(|(_, c)| !c.is_empty()) {
                     let takes: Vec<(usize, [f64; 2])> = (0..side)
                         .filter(|p| response[job * side + p] != [0.0; 2])
@@ -2289,6 +2334,28 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
              (an atmosphere that moves the phase within a scan does that, or fits surer than they should be). Two \
              scans by themselves take the errors as stated{opened}",
             run.rates[1]
+        ));
+    }
+    // One noisy station can lose a whole turn per cycle while the median still looks good.
+    // Give the worst case even with pair-only connection or when all pairs passed.
+    let worst = result
+        .series
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| k / n_group != reference)
+        .map(|(k, s)| {
+            let fitted = s.whole.as_ref().map_or(1.0, |w| w.rates);
+            let scatter = s.rate_scatter().unwrap_or(0.0);
+            (k, fitted.max(scatter), fitted > scatter)
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((k, factor, fitted)) = worst.filter(|(_, factor, _)| *factor >= 3.0) {
+        let measure = if fitted { "the fitted rate errors are" } else { "successive rates differ by" };
+        result.warnings.push(format!(
+            "at {} in bands {:?}, {measure} {factor:.1} times the stated errors rms. Rapid drift or underestimated \
+             noise can make even a connected run wrong by a turn per cycle. Check the phases on an independent source",
+            result.stations[k / n_group],
+            result.groups[k % n_group]
         ));
     }
     Ok(result)
@@ -2418,6 +2485,11 @@ impl PhaseRef {
             sigma: first.sigma,
             sigma_now: needs.iter().map(|n| n.sigma_now).fold(0.0, f64::max),
             two_scans: needs.iter().all(|n| n.two_scans),
+            pair_target: PairTarget {
+                cycle: most(|n| n.pair_target.cycle, true).filter(|c| needs.iter().all(|n| c.floor() > n.scan_now)),
+                scan: most(|n| n.pair_target.scan, false).filter(|s| needs.iter().all(|n| s.ceil() < n.cycle_now)),
+                bandwidth: most(|n| n.pair_target.bandwidth, false),
+            },
         });
         let most_rates = fitted.iter().map(|w| w.rates).fold(1.0, f64::max);
         Some(WholeRun {

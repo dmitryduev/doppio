@@ -15,8 +15,8 @@
 //! A gap that two scans leave open is then put to the whole run ([`crate::whole`]): all the scans
 //! of the station together know its rate far better than two, and the turns of all open gaps are
 //! decided together where they are unique. What two scans decided stays as it is, unless the run
-//! finds the errors of the rates larger than the fits state: a gap that two scans would not have
-//! bridged with those is put to the run as well.
+//! sees rates scatter more than the fits predict. A gap that two scans would not have bridged
+//! with those errors is put to the run as well, even if the pairs left no gaps open.
 //!
 //! Transfer. Inside a connected gap the phase at the reference frequency and the delay go linearly
 //! from one solution to the next (in a gap that the whole run bridged the error of that phase
@@ -170,6 +170,22 @@ impl Series {
         series
     }
 
+    /// RMS change of rate between scans in units of the error of that change. This can be
+    /// real variation as well as noise. It can flag a dubious pair before any turns are fixed.
+    /// Require at least as many independent scans as a whole-run fit.
+    pub fn rate_scatter(&self) -> Option<f64> {
+        let (mut sum, mut n) = (0.0, 0);
+        for pair in self.points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let sigma = a.sigma_rate.hypot(b.sigma_rate);
+            if sigma.is_finite() && sigma > 0.0 && a.rate.is_finite() && b.rate.is_finite() {
+                sum += ((b.rate - a.rate) / sigma).powi(2);
+                n += 1;
+            }
+        }
+        (n >= whole::FEWEST - 1).then(|| (sum / n as f64).sqrt())
+    }
+
     /// Put the gaps that two scans left open to the whole run, and take what it decides.
     fn decide(&mut self, measured: &[Point], opt: &ConnectOptions) {
         let given = |gap: &Gap| match gap.link {
@@ -178,26 +194,33 @@ impl Series {
             Link::NotUnique => Given::Open,
         };
         let mut given: Vec<Given> = self.gaps.iter().map(given).collect();
-        let mut whole = whole::decide(self.freq, measured, &given, opt);
-        if whole.rates > 1.0 {
-            // The run finds the errors of the rates larger than the fits state. What two scans
-            // decided with the errors as stated, and would not with those, is open again: a gap
-            // that two scans got wrong would hold the run to a whole turn per cycle off.
-            let mut reopened = 0;
+        // A wrong turn fixed by a pair can make the run fit a rough phase and quite ordinary
+        // rate errors. Screen those pairs *before* fixing the turns, even if every pair passed.
+        // Real drift also separates rates, so this only hands the gap to the run. Its fit of
+        // drift and measurement noise still determines the rate errors used in the search.
+        let reopen = |given: &mut [Given], factor: f64| {
+            let mut count = 0;
             for (k, gap) in self.gaps.iter().enumerate() {
                 let (a, b) = (&measured[k], &measured[k + 1]);
                 let rates = PI * self.freq * (b.time - a.time) * a.sigma_rate.hypot(b.sigma_rate);
-                let sigma = a.sigma_phase.hypot(b.sigma_phase).hypot(whole.rates * rates);
+                let sigma = a.sigma_phase.hypot(b.sigma_phase).hypot(factor * rates);
                 if given[k] != Given::Open && not_within_half_a_turn(gap.remainder.abs() + opt.sigmas * sigma) {
                     given[k] = Given::Open;
-                    reopened += 1;
+                    count += 1;
                 }
             }
-            if reopened > 0 {
+            count
+        };
+        let mut reopened = self.rate_scatter().filter(|x| *x >= whole::RATES[1]).map_or(0, |x| reopen(&mut given, x));
+        let mut whole = whole::decide(self.freq, measured, &given, opt);
+        if whole.rates > 1.0 {
+            let further = reopen(&mut given, whole.rates);
+            if further > 0 {
                 whole = whole::decide(self.freq, measured, &given, opt);
-                whole.reopened = reopened;
+                reopened += further;
             }
         }
+        whole.reopened = reopened;
         if whole.bridged + whole.jumps + whole.reopened > 0 {
             let mut carried = 0.0;
             for (k, gap) in self.gaps.iter_mut().enumerate() {
@@ -220,15 +243,32 @@ impl Series {
     /// and the phase wanders between them as it does over a cycle, by the power 1.5 of the length
     /// of the gap; it is taken to be off the line by as much as a phase that walks would be
     /// (`sqrt(x (1 - x))` of that), which is twice what a rate that walks leaves in the middle.
-    /// Zero in a gap that two scans bridged: their errors were small enough for a straight line.
+    /// Excess rate noise in the fitted model may also be a phase random walk during a scan.
+    /// A line fitted over T seconds then has slope variance 6 D / (5 T) at phase diffusion D.
+    /// Use that interpretation as a floor for the excursion, without adding the same process
+    /// twice. An explicit stiffness opts out of that estimate. Zero for a pair-only gap.
     pub fn between(&self, gap: usize, x: f64) -> f64 {
         let Some(whole) = self.whole.as_ref().filter(|w| w.gaps.get(gap).is_some_and(Option::is_some)) else {
             return 0.0;
         };
         let length = self.points[gap + 1].time - self.points[gap].time;
-        let walk = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
-        let scatter = whole.stiffness.scatter;
-        (walk * walk * x * (1.0 - x) + scatter * scatter * ((1.0 - x).powi(2) + x * x)).max(0.0).sqrt()
+        let mut walk = whole.interpolation.walk * (length / whole.cycle).powf(1.5);
+        if whole.rates > 1.0 && !whole.stated {
+            let diffusion = |p: &Point| {
+                (5.0 / 6.0)
+                    * (p.stop - p.start)
+                    * (TAU * self.freq * p.sigma_rate).powi(2)
+                    * (whole.rates.powi(2) - 1.0)
+            };
+            let mean = (diffusion(&self.points[gap]) + diffusion(&self.points[gap + 1])) / 2.0;
+            if mean.is_finite() {
+                walk = walk.max((length * mean).sqrt());
+            }
+        }
+        let variance =
+            |walk: f64, scatter: f64| walk * walk * x * (1.0 - x) + scatter * scatter * ((1.0 - x).powi(2) + x * x);
+        let fitted = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
+        variance(walk, whole.interpolation.scatter).max(variance(fitted, whole.stiffness.scatter)).max(0.0).sqrt()
     }
 
     /// How many gaps the whole run bridged, and how many it found to be jumps.
