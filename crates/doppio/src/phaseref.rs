@@ -2894,6 +2894,37 @@ impl PhaseRef {
                 "sigmas": m.sigmas,
             })
         };
+        let measurements: Vec<Value> = f
+            .raw
+            .iter()
+            .map(|m| {
+                let p = m.point;
+                let measured = p.sigma_delay.is_finite();
+                let center = if p.offset == 0.0 {
+                    Some(p.phase)
+                } else {
+                    measured.then_some(p.phase + std::f64::consts::TAU * p.delay * p.offset)
+                };
+                json!({
+                    "station": self.stations[m.station],
+                    "band": self.band_numbers[m.band],
+                    "source": f.track.sources[p.source],
+                    "method": m.method,
+                    "time": self.stamp(p.time),
+                    "seconds": p.time,
+                    "span_seconds": [p.span.0, p.span.1],
+                    "frequency_hz": m.center_hz + p.offset,
+                    "band_center_hz": m.center_hz,
+                    "phase_deg": p.phase.to_degrees(),
+                    "center_phase_deg": center.map(f64::to_degrees),
+                    "phase_sigma_deg": p.sigma.to_degrees(),
+                    "delay_ns": measured.then_some(p.delay * 1e9),
+                    "delay_sigma_ns": measured.then_some(p.sigma_delay * 1e9),
+                    "feed_angle_deg": m.angle.to_degrees(),
+                    "elevation_deg": m.elevation.to_degrees(),
+                })
+            })
+            .collect();
         let mut track = Vec::new();
         for station in f.linear() {
             for band in 0..f.track.bands {
@@ -2978,6 +3009,7 @@ impl PhaseRef {
                    calibrator with all products and bands of a baseline searched together, and on a target that \
                    is a circularly polarized tone. At a time it is the mean of the measurements around it (their \
                    line where they show a slope), within the steps that were found; what has no phase is left out",
+            "measurements": measurements,
             "track": track,
             "steps": steps,
             "carried": f.track.carried.iter().map(|c| json!({
