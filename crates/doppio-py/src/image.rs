@@ -1,5 +1,5 @@
 //! `doppio.image` and `doppio.position`: calibrated visibilities (a UVFITS or FITS-IDI file, or
-//! arrays) to a dirty image and to the position of a compact source, as `doppio image` and
+//! arrays) to an image and to the position of a compact source, as `doppio image` and
 //! `doppio position` do it.
 
 use std::path::PathBuf;
@@ -20,7 +20,7 @@ pub(crate) fn dict<'py>(py: Python<'py>, report: &serde_json::Value) -> PyResult
     py.import("json")?.call_method1("loads", (report.to_string(),))
 }
 
-/// A dirty image with its beam (`image()`).
+/// A dirty or restored image with its beam (`image()`).
 #[pyclass(frozen, module = "doppio")]
 pub struct Image {
     pub(crate) dirty: DirtyImage,
@@ -36,6 +36,24 @@ impl Image {
     #[getter]
     fn image<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
         PyArray1::from_slice(py, &self.dirty.image).reshape([self.dirty.n, self.dirty.n])
+    }
+    /// Unconvolved model [Jy/pixel], or None for a dirty image.
+    #[getter]
+    fn model<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray2<f64>>>> {
+        self.dirty
+            .reconstruction
+            .as_ref()
+            .map(|s| PyArray1::from_slice(py, &s.model).reshape([self.dirty.n, self.dirty.n]))
+            .transpose()
+    }
+    /// Residual [Jy/dirty beam], or None for a dirty image.
+    #[getter]
+    fn residual<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray2<f64>>>> {
+        self.dirty
+            .reconstruction
+            .as_ref()
+            .map(|s| PyArray1::from_slice(py, &s.residual).reshape([self.dirty.n, self.dirty.n]))
+            .transpose()
     }
     /// The dirty beam, 1 at its center.
     #[getter]
@@ -61,7 +79,7 @@ impl Image {
     fn peak_offset_mas(&self) -> (f64, f64) {
         (self.dirty.peak.l / MAS, self.dirty.peak.m / MAS)
     }
-    /// Robust rms of the whole dirty image [Jy/beam], sidelobes included.
+    /// Robust rms of the whole image [Jy/beam], sources included.
     #[getter]
     fn rms(&self) -> f64 {
         self.dirty.rms
@@ -82,24 +100,26 @@ impl Image {
     fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         dict(py, &self.report)
     }
-    /// Write the image (`plane="image"`) or the beam (`"beam"`) as a FITS file with a tangent-plane
+    /// Write the image, beam, model or residual as a FITS file with a tangent-plane
     /// WCS about the phase center. Needs the phase center: an image made from a file.
     #[pyo3(signature = (path, plane="image"))]
     fn write_fits(&self, py: Python, path: PathBuf, plane: &str) -> PyResult<()> {
-        let plane = match plane {
-            "image" => Plane::Image,
-            "beam" => Plane::Beam,
-            other => return Err(PyValueError::new_err(format!("plane {other:?}: \"image\" or \"beam\""))),
-        };
         let info = self.info.as_ref().ok_or_else(|| {
             PyValueError::new_err(
                 "an image made from arrays has no phase center to write: use .image with your own WCS",
             )
         })?;
         py.detach(|| {
-            let bytes = pipeline::fits(&self.dirty, info, plane, &self.provenance)
-                .write(&format!("doppio {}", env!("CARGO_PKG_VERSION")));
-            std::fs::write(&path, bytes)
+            let fits = match plane {
+                "image" => pipeline::fits(&self.dirty, info, Plane::Image, &self.provenance),
+                "beam" => pipeline::fits(&self.dirty, info, Plane::Beam, &self.provenance),
+                "model" | "residual" => {
+                    pipeline::component_fits(&self.dirty, info, plane, &self.provenance).map_err(err)?
+                }
+                _ => return Err(PyValueError::new_err("plane must be image, beam, model or residual")),
+            };
+            let bytes = fits.write(&format!("doppio {}", env!("CARGO_PKG_VERSION")));
+            std::fs::write(&path, bytes).map_err(PyErr::from)
         })?;
         Ok(())
     }
@@ -316,7 +336,7 @@ impl Common<'_> {
     }
 }
 
-/// The dirty image and beam of calibrated visibilities: `file` (UVFITS of one source, or
+/// An image and beam of calibrated visibilities from `file` (UVFITS of one source, or
 /// FITS-IDI), or arrays `u`, `v` [wavelengths], `vis` [Jy, complex] with optional `weight` and
 /// `time` [s]. With arrays a source `(l, m)` east and north of the phase center has the phase
 /// `-2 pi (u l + v m)`.
@@ -324,7 +344,7 @@ impl Common<'_> {
 #[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, scan=None,
     antenna1=None, antenna2=None, source=None, polarization="I", bands=None, scan_gap=None, npix=512,
     cell_mas=None, weighting="natural", robust=0.0, method="auto", precision="f64", output=None,
-    beam_output=None))]
+    beam_output=None, deconvolve=None, iterations=None, threshold=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn image<'py>(
     py: Python<'py>,
@@ -349,13 +369,17 @@ pub fn image<'py>(
     precision: &str,
     output: Option<PathBuf>,
     beam_output: Option<PathBuf>,
+    deconvolve: Option<&str>,
+    iterations: Option<usize>,
+    threshold: Option<f64>,
 ) -> PyResult<Image> {
     let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
     let opt = common.options()?;
     // (an image does not depend on what a scan is)
     let (set, info, _) = common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
-    let dirty = py.detach(|| pipeline::dirty_image(&set, &opt)).map_err(err)?;
-    let provenance = ImageProvenance::new(info.as_ref(), format!("{opt:?}"));
+    let (dirty, provenance) = py
+        .detach(|| pipeline::make_image(&set, info.as_ref(), &opt, deconvolve, iterations, threshold))
+        .map_err(err)?;
     let report = pipeline::image_report(info.as_ref(), &set, &dirty, &provenance);
     let made = Image { dirty, info, provenance, report };
     for (path, plane) in [(output, "image"), (beam_output, "beam")] {

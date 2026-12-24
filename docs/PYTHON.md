@@ -608,6 +608,9 @@ pyarrow.table(t).select(["scan", "delay", "phase_connected", "snr"])
 
 `doppio.image(...)` and `doppio.position(...)` do what [`doppio image`](CLI.md#image) and
 [`doppio position`](CLI.md#position) do, on a calibrated UVFITS or FITS-IDI file or on arrays.
+For a [restored image](DECONVOLUTION.md), use `deconvolve="clean"` with optional
+`threshold` in Jy/beam and an `iterations` cap. This populates `im.model` and `im.residual`,
+both of which are `None` for a dirty image.
 
 ```python
 im = doppio.image("2200+420.u.2019_06_13.uvf", npix=1024, cell_mas=0.1)

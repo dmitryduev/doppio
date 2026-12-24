@@ -116,7 +116,7 @@ pub struct Peak {
     pub iy: usize,
 }
 
-/// A dirty image with its beam.
+/// An image with its dirty beam. With [`crate::reconstruct`], `image` holds the restored map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DirtyImage {
     pub n: usize,
@@ -137,6 +137,8 @@ pub struct DirtyImage {
     pub noise: f64,
     /// The elliptical Gaussian fitted to the main lobe of the beam; `None` if it has none to fit.
     pub restoring: Option<Beam>,
+    /// Model and residual for a restored image.
+    pub reconstruction: Option<crate::Reconstruction>,
 }
 
 impl DirtyImage {
@@ -291,6 +293,7 @@ pub fn dirty_image(vis: &VisSet, opt: &ImageOptions) -> Result<DirtyImage> {
         peak: peak(&image, n, cell),
         rms: robust_rms(&image),
         noise,
+        reconstruction: None,
         restoring: fit_beam(&beam, n, cell).ok(),
         image,
         beam,

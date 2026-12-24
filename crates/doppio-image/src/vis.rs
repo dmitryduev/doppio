@@ -9,8 +9,7 @@ use crate::Complex;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct VisSet {
     /// Baseline projection [wavelengths], counted so that a source `(l, m)` from the phase center
-    /// has the phase `-2 pi (u l + v m)`: the negative of the `UU`, `VV`, `WW` of a UVFITS or
-    /// FITS-IDI file.
+    /// has the phase `-2 pi (u l + v m)`. The projected baseline is station 1 minus station 2.
     pub u: Vec<f64>,
     pub v: Vec<f64>,
     pub w: Vec<f64>,

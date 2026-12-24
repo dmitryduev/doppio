@@ -45,8 +45,8 @@ use crate::idi::input_file;
 
 pub use doppio_image::fit::{AMBIGUOUS_RATIO, AMBIGUOUS_SHARE, FEW_SCANS, MAX_DROPPED};
 pub use doppio_image::{
-    Beam, DirtyImage, Errors, FitOptions, ImageOptions, Lobe, LobeSearch, Method, Model, Peak, PositionFit, Precision,
-    VisSet, Weighting, dirty_image, fit_position, fit_source, locate,
+    Algorithm, Beam, DirtyImage, Errors, FitOptions, ImageOptions, Lobe, LobeSearch, Method, Model, Peak, PositionFit,
+    Precision, ReconstructionOptions, VisSet, Weighting, dirty_image, fit_position, fit_source, locate, reconstruct,
 };
 
 /// A visibility `[re, im, weight]` between the phase convention of FITS-IDI, which
@@ -492,6 +492,37 @@ impl ImageProvenance {
     }
 }
 
+/// Shared image command and Python binding, including the settings written into FITS history.
+pub fn make_image(
+    vis: &VisSet,
+    info: Option<&VisInfo>,
+    opt: &ImageOptions,
+    deconvolve: Option<&str>,
+    iterations: Option<usize>,
+    threshold: Option<f64>,
+) -> Result<(DirtyImage, ImageProvenance)> {
+    let mut options = format!("{opt:?}");
+    let image = if let Some(name) = deconvolve {
+        let algorithm = match name {
+            "clean" => Algorithm::Clean,
+            _ => return Err(Error::out_of_range("deconvolve", "expected clean")),
+        };
+        let cfg = ReconstructionOptions {
+            algorithm,
+            threshold,
+            iterations: iterations.unwrap_or(ReconstructionOptions::default().iterations),
+        };
+        options.push_str(&format!(" {cfg:?}"));
+        reconstruct(vis, opt, &cfg)?
+    } else {
+        if iterations.is_some() || threshold.is_some() {
+            return Err(Error::out_of_range("deconvolution", "iterations and threshold require deconvolve"));
+        }
+        dirty_image(vis, opt)?
+    };
+    Ok((image, ImageProvenance::new(info, options)))
+}
+
 /// Which plane of a [`DirtyImage`] to write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plane {
@@ -499,25 +530,43 @@ pub enum Plane {
     Beam,
 }
 
-/// The dirty image or its beam as a FITS image about the phase center.
+/// The image or its dirty beam as a FITS image about the phase center.
 pub fn fits(image: &DirtyImage, info: &VisInfo, plane: Plane, provenance: &ImageProvenance) -> FitsImage {
-    let n = image.n;
-    let data = match plane {
-        Plane::Image => &image.image,
-        Plane::Beam => &image.beam,
+    let (data, name) = match plane {
+        Plane::Image => (&image.image, if image.reconstruction.is_some() { "restored image" } else { "dirty image" }),
+        Plane::Beam => (&image.beam, "dirty beam"),
     };
+    write_plane(image, info, provenance, data, name)
+}
+
+/// The unconvolved model [Jy/pixel] or residual [Jy/beam].
+pub fn component_fits(
+    image: &DirtyImage,
+    info: &VisInfo,
+    plane: &str,
+    provenance: &ImageProvenance,
+) -> Result<FitsImage> {
+    let sky =
+        image.reconstruction.as_ref().ok_or_else(|| Error::Missing("model and residual need deconvolution".into()))?;
+    let data = match plane {
+        "model" => &sky.model,
+        "residual" => &sky.residual,
+        _ => return Err(Error::out_of_range("plane", "expected model or residual")),
+    };
+    Ok(write_plane(image, info, provenance, data, plane))
+}
+
+fn write_plane(
+    image: &DirtyImage,
+    info: &VisInfo,
+    provenance: &ImageProvenance,
+    data: &[f64],
+    name: &str,
+) -> FitsImage {
+    let n = image.n;
     let input = &info.input;
     let mut history = vec![
-        format!(
-            "doppio {}: dirty {} ({} weighting, {})",
-            provenance.doppio_version,
-            match plane {
-                Plane::Image => "image",
-                Plane::Beam => "beam",
-            },
-            image.weighting,
-            image.method
-        ),
+        format!("doppio {}: {name} ({} weighting, {})", provenance.doppio_version, image.weighting, image.method),
         format!(
             "input {}",
             Path::new(&input.path).file_name().map_or(input.path.clone(), |n| n.to_string_lossy().into_owned())
@@ -540,9 +589,9 @@ pub fn fits(image: &DirtyImage, info: &VisInfo, plane: Plane, provenance: &Image
         crpix: [(n / 2 + 1) as f64; 2],
         equinox: info.equinox,
         cdelt: [-image.cell, image.cell],
-        unit: "JY/BEAM".into(),
+        unit: if name == "model" { "JY/PIXEL" } else { "JY/BEAM" }.into(),
         object: info.source.clone(),
-        beam: image.restoring.map(|b| (b.major, b.minor, b.pa)),
+        beam: image.restoring.filter(|_| name != "model").map(|b| (b.major, b.minor, b.pa)),
         history,
     }
 }
@@ -586,7 +635,7 @@ fn beam_json(beam: Option<Beam>) -> Value {
 /// The report of `doppio image`: one JSON object, angles in mas and degrees as their keys say.
 /// `info`: the file the visibilities came from, `None` for arrays.
 pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, provenance: &ImageProvenance) -> Value {
-    json!({
+    let mut report = json!({
         "input": input_json(info, vis),
         "image": {
             "pixels": image.n,
@@ -604,7 +653,17 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
         "noise_jy_per_beam": image.noise,
         "warnings": info.map_or(Vec::new(), |info| info.warnings.clone()),
         "provenance": provenance,
-    })
+    });
+    if let Some(sky) = &image.reconstruction {
+        report["reconstruction"] = json!({
+            "algorithm":sky.algorithm.name(),
+            "iterations":sky.iterations,
+            "threshold_jy_per_beam":sky.threshold,
+            "model_flux_jy":sky.model.iter().sum::<f64>(),
+            "residual_rms_jy_per_beam":sky.residual_rms,
+        });
+    }
+    report
 }
 
 fn errors_json(e: &Errors) -> Value {
