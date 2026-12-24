@@ -683,11 +683,16 @@ the file, the products of linear stations are made into circular hands first. `r
 which stations (`feeds={"AA": "linear"}` names them; else the file, else the cross hands), on
 which source the phase between X and Y was measured and what it is per station, band and scan
 (`xy`); it is `None` for circular feeds. `ValueError` where it cannot be done: no cross products,
-a phase that nothing determines, a bright source polarized by more than 0.25.
+a phase that nothing determines, a bright source polarized by more than 0.25. The phase is
+followed in time (`run.feeds["track"]`, `["steps"]`, `["left_out"]`): on the bright scans, on
+the calibrator's scans (`xy_calibrator=False` leaves them out) and on a target that is a
+circularly polarized tone, `target_circular="R"` or `"L"`, with `tone_file=` where the tone is
+in another file of the run. The wrong hand raises where the bright scans can tell.
 
 `combine="bands"`, `"hands"` or `"all"`, `align="3C84"`, `feed_rotation=False` (or `True` for one
 hand), `mounts={"YS": "nasmyth-right"}` and `feeds={"AA": "linear"}` are `--combine`, `--align`,
-`--no-feed-rotation` / `--feed-rotation`, `--mount` and `--feeds`.
+`--no-feed-rotation` / `--feed-rotation`, `--mount` and `--feeds`; `target_circular`, `tone_file`
+and `xy_calibrator=False` are `--target-circular`, `--tone-file` and `--no-xy-calibrator`.
 
 `reference`, `solint`, `polarization`, `bands`, `scan_gap`, `target_channels=(first, end)`,
 `detection`, `connect_sigma` and `max_jump_deg` are the options of the command; without

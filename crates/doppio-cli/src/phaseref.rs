@@ -11,7 +11,7 @@ use doppio::align::COHERENCE_LIMIT;
 use doppio::doppio_image::{ImageOptions, MAS};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::doppio_io::uvfits;
-use doppio::feed::{Kind, Mount};
+use doppio::feed::{Hand, Kind, Mount};
 use doppio::image::{self, FitOptions, ImageProvenance, Polarization, PositionFit};
 use doppio::phaseref::{self, Calibrated, Combine, ConnectOptions, Options, PhaseRef, Role};
 use serde_json::{Value, json};
@@ -27,6 +27,11 @@ fn channels(text: &str) -> Result<(usize, usize), String> {
         Some((a, b)) if a < b => Ok((a, b)),
         _ => Err("FIRST:END expected, channels counted from 0 and END not included, as in 12:14".to_string()),
     }
+}
+
+/// The hand of a circularly polarized tone.
+fn hand(text: &str) -> Result<Hand, String> {
+    Hand::parse(text).ok_or_else(|| "R or L expected".to_string())
 }
 
 /// What `--combine` fits together.
@@ -94,12 +99,17 @@ linear feeds holds a source by the cosine of the angle between the feeds of its 
 and the rest is in the cross products. Where the hands are fitted together and the file has all
 four products, those of every baseline of a linear station are made into circular hands first,
 R = (X + i exp(-i d) Y) / sqrt 2 and L = (X - i exp(-i d) Y) / sqrt 2, d the phase by which the Y
-feed of the station is ahead of its X feed: a phase and a delay per band, measured in every scan
-of the bright source and reported like the alignment. Which stations are linear: as --feeds says,
+feed of the station is ahead of its X feed: a phase and a delay per band. That phase drifts and
+steps, and it is followed in time on the scans of the bright source, on the calibrator's own scans
+(all its products searched together; --no-xy-calibrator leaves that out) and on a target that is
+a circularly polarized tone (--target-circular R or L: a spacecraft carrier, in the file or in
+--tone-file, a zoom band of the same run). A step is found and not smoothed over; what has no
+phase is left out and counted. Which stations are linear: as --feeds says,
 as the file says (products XX to YX, or X and Y in its antenna table), else the stations whose
 cross hands are above 0.25 of the parallel hands, whatever the labels. Refused: linear feeds
 without cross products; a phase between X and Y that nothing determines (it takes a baseline with
-feeds 14.5 to 75.5 deg apart, or one to a circular station, in a scan of the bright source); and
+feeds 14.5 to 75.5 deg apart, or one to a circular station, in a scan of the bright source); a
+tone taken for the wrong hand; phases that step with nothing between to say what they are; and
 cross hands still above 0.25 after that, as a source polarized by that much leaves them (below
 that its polarization does not move the phase between X and Y: docs/CLI.md says why).
 
@@ -160,6 +170,18 @@ pub struct Phaseref {
     /// or linear where the cross hands show it]
     #[arg(long, value_name = "STATION=KIND", value_parser = feeds)]
     feeds: Vec<(String, Kind)>,
+    /// The target is a circularly polarized tone of this hand, R or L (a spacecraft carrier):
+    /// the phase between X and Y of linear feeds is followed on it [default without a value: R]
+    #[arg(long, value_name = "HAND", value_parser = hand, num_args = 0..=1, default_missing_value = "R")]
+    target_circular: Option<Hand>,
+    /// Another file of the run that has the tone of the target (a zoom band), read for the
+    /// phase between X and Y alone; with --target-circular
+    #[arg(long, value_name = "FILE", requires = "target_circular")]
+    tone_file: Option<PathBuf>,
+    /// Do not search the calibrator's scans, all products together, for the phase between X and
+    /// Y of linear feeds (scans that are detected product by product are used all the same)
+    #[arg(long)]
+    no_xy_calibrator: bool,
     /// Seconds without data that end a scan [default: three integrations, 5 s or more]
     #[arg(long, value_name = "S", value_parser = crate::products::positive)]
     scan_gap: Option<f64>,
@@ -271,20 +293,34 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         let linear: Vec<&str> = f.linear().into_iter().map(|s| result.stations[s].as_str()).collect();
         let lacking = match f.undetermined.len() {
             0 => String::new(),
-            n => format!("; {n} bands of a station without one, left out"),
+            n => format!("; {n} bands of a station without one"),
+        };
+        let on: Vec<String> = f.measurements().iter().map(|(name, n)| format!("{name} {n}")).collect();
+        let steps = match f.track.steps.len() {
+            0 => String::new(),
+            1 => "; 1 step".to_string(),
+            n => format!("; {n} steps"),
+        };
+        let left = match f.left_out_part() {
+            part if part > 0.0 => format!("; {:.1} % of their visibilities left out", 100.0 * part),
+            _ => String::new(),
+        };
+        let cross = match f.cross_of {
+            0 => "cross hands not measured (no scan with two products detected)".to_string(),
+            n => format!(
+                "cross hands {:.2} of the parallel hands as labeled, {:.2} after (in {n} fringes with two products \
+                 or more detected)",
+                f.cross_as_labeled, f.cross_converted
+            ),
         };
         writeln!(
             out,
-            "feeds         linear at {}: X-Y phase on {}{}, {} scan{}, median error {:.2} deg{lacking}; cross hands \
-             {:.2} of the parallel hands before, {:.2} after",
+            "feeds         linear at {}: X-Y phase followed on {} (measurements){steps}{lacking}{left}; delay first from \
+             {}{}; {cross}",
             linear.join(", "),
+            on.join(", "),
             f.source,
             if f.chosen { " (chosen)" } else { "" },
-            f.xy.scans.len(),
-            if f.xy.scans.len() == 1 { "" } else { "s" },
-            f.xy.typical_sigma().to_degrees(),
-            f.cross_as_labeled,
-            f.cross_converted
         )?;
     }
     if let Some(a) = &result.alignment {
@@ -547,11 +583,20 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         },
         mounts: args.mount.clone(),
         feeds: args.feeds.clone(),
+        target_circular: args.target_circular,
+        tone_file: args.tone_file.clone(),
+        xy_calibrator: !args.no_xy_calibrator,
     };
     if args.feeds.iter().any(|f| f.1 == Kind::Linear) && !args.combine.hands() {
         return Err(usage(
             "--feeds: the products of linear feeds are put together where the hands are fitted together; give \
              --combine hands or --combine all",
+        ));
+    }
+    if args.target_circular.is_some() && !args.combine.hands() {
+        return Err(usage(
+            "--target-circular: a tone of the target shows the phase between X and Y of linear feeds where their \
+             products are put together; give --combine hands or --combine all",
         ));
     }
     if args.align.is_some() && args.combine == Combine::None {

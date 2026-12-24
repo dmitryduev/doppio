@@ -703,12 +703,13 @@ class PhaseRef:
     @property
     def feeds(self) -> dict[str, Any] | None:
         """What was made of linear feeds: ``stations`` (``feeds``, ``known_from``: named, file,
-        cross hands or labels; ``quarter_turn``), the ``source`` the phase between X and Y was
-        measured on and its ``scans``, ``xy`` (``phase_deg``, ``delay_ns`` and their errors per
-        station, band and scan: how far the Y feed is ahead of the X feed), what ``moved`` between
-        two scans, the bands left ``undetermined``, and ``cross_hands_as_labeled`` and
-        ``cross_hands_converted``, the cross hands over the parallel hands before and after.
-        ``None`` where no station has linear feeds."""
+        cross hands or labels; ``quarter_turn``), the ``track`` of the phase between X and Y
+        (``source``, ``phase_deg`` and its error per station, band and measurement: how far the Y
+        feed is ahead of the X feed), its ``steps``, the ``tone`` it was followed on, what was
+        ``left_out`` for want of a phase, the ``source`` of the delays with its ``scans`` and
+        ``xy``, what ``moved`` between two of them, the bands left ``undetermined``, and
+        ``cross_hands_as_labeled`` and ``cross_hands_converted``, the cross hands over the
+        parallel hands before and after. ``None`` where no station has linear feeds."""
     def calibration_error(self, source: str = "target") -> tuple[float, float] | None:
         """What the noise of the calibrator's solutions and of the alignment adds to the errors of
         a position of ``source``: (east, north) [mas], to add in quadrature to those of
@@ -761,6 +762,9 @@ def phaseref(
     feed_rotation: bool | None = None,
     mounts: Mapping[str, str] | None = None,
     feeds: Mapping[str, Literal["linear", "circular"]] | None = None,
+    target_circular: Literal["R", "L"] | None = None,
+    tone_file: str | os.PathLike[str] | None = None,
+    xy_calibrator: bool = True,
 ) -> PhaseRef:
     """Phase-reference a target to its calibrator, from a FITS-IDI file with channels or a
     multi-source UVFITS file: station phases, delays and rates are fitted on each scan of
@@ -790,4 +794,10 @@ def phaseref(
     stations are linear: ``feeds={"AA": "linear", "BB": "circular"}``, else as the file says,
     else those whose cross hands show it, whatever the labels. What cannot be done raises: no
     cross products, a phase between X and Y that nothing determines, a bright source polarized
-    by more than 0.25."""
+    by more than 0.25. The phase between X and Y is followed in time: on the bright scans, on
+    the calibrator's own scans, and with ``target_circular="R"`` (or ``"L"``) on a target that
+    is a circularly polarized tone, a spacecraft carrier, in its channels of the file or of
+    ``tone_file`` (another file of the run that has it: a zoom band). Steps are found and not
+    smoothed over; what has no phase is left out and counted (`PhaseRef.feeds`).
+    ``xy_calibrator=False`` leaves out the search of the calibrator's scans with all products
+    together (scans that are detected product by product are used all the same)."""

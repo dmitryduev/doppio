@@ -137,6 +137,18 @@
   scans bridge are unchanged; `--no-connect-run` (`connect_run=False`) is the test of two
   scans alone. `"connection"."whole_run"` in the report, `whole_run` per gap in
   `solutions.json`; crate module `doppio_fringe::whole`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/73)
+- `doppio phaseref` follows the phase between X and Y of linear feeds in time (`doppio::xy`):
+  on the bright scans, on the calibrator's own scans (all products and bands of a baseline
+  searched together; `--no-xy-calibrator`), and on a target that is a circularly polarized
+  tone, a spacecraft carrier (`--target-circular [R|L]`, `--tone-file FILE` for a zoom band in
+  another file of the run; Python `target_circular`, `tone_file`, `xy_calibrator`). Steps are
+  found and not smoothed over (a change that may be a step as well as a drift is given the
+  error of not knowing which), a band follows the drift that the band of the tone shows, and
+  visibilities without a phase are left out and counted (`feeds` in `--json`: `track`, `steps`,
+  `tone`, `left_out`). The wrong hand of the tone is refused where the bright scans show it. A
+  refusal of the labeled hands says why they were not taken for linear feeds, cross hands that
+  are not detected are reported as such, and the `feeds` line says what its figures are from.
+  (@dmitryduev in https://github.com/dmitryduev/doppio/pull/74)
 
 ## Fixed
 

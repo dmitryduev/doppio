@@ -832,10 +832,12 @@ fn phaseref_fits_bands_and_hands_together() {
     std::fs::write(&file, idi::write_products(&tables, &four)).unwrap();
     let file = path(&file);
     let made = expect(0, &cat(&[&["phaseref", file, "--combine", "all", "--no-position"], &sources]));
+    let line = made.out.lines().find(|l| l.starts_with("feeds ")).unwrap_or_default();
+    assert!(line.contains("linear at AA, BB, CC: X-Y phase followed on CAL "), "{}", made.out);
+    assert!(line.contains("BRIGHT 24 (measurements); delay first from BRIGHT (chosen); cross hands "), "{}", made.out);
     assert!(
-        made.out.contains("feeds         linear at AA, BB, CC: X-Y phase on BRIGHT (chosen), 2 scans"),
-        "{}",
-        made.out
+        line.contains(" of the parallel hands as labeled, ") && line.contains("fringes with two products"),
+        "{line}"
     );
     assert!(made.err.contains("note: linear feeds at AA, BB, CC (by their cross hands"), "{}", made.err);
     let named = [&["phaseref", file, "--combine", "all", "--no-position", "--json", "-q"][..], &sources];
@@ -844,6 +846,38 @@ fn phaseref_fits_bands_and_hands_together() {
     let stations = report["feeds"]["stations"].as_array().unwrap();
     assert!(stations.iter().all(|s| s["feeds"] == "linear" && s["known_from"] == "named"), "{report}");
     assert!(report["feeds"]["xy"].as_array().unwrap().len() >= 12 && report["feeds"]["source"] == "BRIGHT");
+    let track = report["feeds"]["track"].as_array().unwrap();
+    assert!(track.len() >= 24 && track.iter().all(|p| p["phase_sigma_deg"].as_f64().unwrap() <= 40.2), "{report}");
+    assert!(track.iter().any(|p| p["source"] == "CAL") && track.iter().any(|p| p["source"] == "BRIGHT"));
+    assert!(report["feeds"]["steps"].as_array().unwrap().is_empty() && report["feeds"]["tone"].is_null());
+    assert!(report["feeds"]["left_out"].as_array().unwrap().iter().all(|w| w["in_a_step"] == 0));
+    // a target that is said to be a tone and has no line: said, and nothing is followed on it
+    let tone = [&["phaseref", file, "--combine", "all", "--no-position", "--target-circular"][..], &sources];
+    let tone = expect(0, &cat(&[tone[0], tone[1]]));
+    assert!(
+        tone.err.contains("is said to be a circularly polarized tone, and no band of it has a line"),
+        "{}",
+        tone.err
+    );
+    expect(2, &cat(&[&["phaseref", file, "--combine", "all", "--target-circular", "Q"], &sources]));
+    expect(2, &cat(&[&["phaseref", file, "--combine", "all", "--tone-file", file], &sources]));
+    // the calibrator's scans left out of it
+    let bright = cat(&[
+        &["phaseref", file, "--combine", "all", "--no-position", "--no-xy-calibrator", "--align", "BRIGHT"],
+        &sources,
+    ]);
+    let bright = expect(0, &bright).out;
+    assert!(bright.contains("X-Y phase followed on BRIGHT 24 (measurements); delay first from BRIGHT;"), "{bright}");
+    // a tone is for hands that are put together, and its file has to be there
+    let alone = expect(2, &cat(&[&["phaseref", file, "--combine", "bands", "--target-circular"], &sources]));
+    assert!(alone.err.contains("--target-circular: a tone of the target"), "{}", alone.err);
+    let absent =
+        [&["phaseref", file, "--combine", "all", "--target-circular", "--tone-file", "none.fits"][..], &sources];
+    assert!(expect(2, &cat(&absent)).err.contains("is no file"));
+    // channels of the target that are not there are a mistake, not a crash
+    let beyond =
+        [&["phaseref", file, "--combine", "all", "--target-circular", "--target-channels", "0:64"][..], &sources];
+    assert!(expect(2, &cat(&beyond)).err.contains("channels 0 to 64 of the target"));
     expect(0, &cat(&[&["phaseref", file, "--combine", "bands", "--no-position"], &sources]));
     // mistakes: a kind that is none, a station that is not there, hands that are not fitted together
     expect(2, &cat(&[&["phaseref", file, "--combine", "all", "--feeds", "AA=elliptical"], &sources]));
@@ -855,6 +889,9 @@ fn phaseref_fits_bands_and_hands_together() {
     let circular = ["--feeds", "AA=circular", "--feeds", "BB=circular", "--feeds", "CC=circular"];
     let refused = expect(2, &cat(&[&["phaseref", file, "--combine", "all"], &sources, &circular]));
     assert!(refused.err.contains("the feeds do not look circular: on BRIGHT"), "{}", refused.err);
+    // (and a refusal says why the products were not taken for linear feeds)
+    let why = "They were not taken for linear feeds: every station is named as one with circular feeds";
+    assert!(refused.err.contains(why), "{}", refused.err);
 }
 
 #[test]

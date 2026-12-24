@@ -7,11 +7,11 @@ use doppio::doppio_image::ImageOptions;
 use doppio::doppio_image::synth::{Array, Nodding, Pointing};
 use doppio::doppio_image::{Complex, MAS};
 use doppio::doppio_io::idi::{self, Idi, Visibilities};
-use doppio::feed::{Feed, Kind, Mount, Sky};
+use doppio::feed::{Feed, Hand, Kind, Mount, Sky};
 use doppio::fringe::InputFile;
 use doppio::image::{self, FitOptions, Polarization};
 use doppio::linear::Known;
-use doppio::phaseref::{self, Combine, Data, Options, PhaseRef, Role, WeakRun, synthetic_products, weak_run};
+use doppio::phaseref::{self, Combine, Data, Options, PhaseRef, Reset, Role, WeakRun, synthetic_products, weak_run};
 use rayon::prelude::*;
 
 const BANDS: [usize; 4] = [0, 1, 2, 3];
@@ -531,4 +531,338 @@ fn the_fixture_of_the_python_tests() {
     assert_eq!(read.outcomes(), [22, 0, 0, 0]);
     let (low, high) = kept(&read);
     assert!(low > 0.9 && high < 1.1, "{low} {high}");
+}
+
+/// Where the tone of the target is in the stepping run: the band and the channel.
+const TONE: (usize, usize) = (1, 5);
+
+/// A run with linear feeds whose phases between X and Y step and drift, a target that is a tone
+/// in the hand R, and the same target in a zoom band of another correlation.
+struct Stepping {
+    weak: WeakRun,
+    /// The zoom band about the tone: 8 channels of 31.25 kHz, the tone in the fourth.
+    zoom: WeakRun,
+    /// The stations whose Y feed is set anew, and when [s of the run].
+    steps: [(usize, f64); 2],
+}
+
+/// A scan of BRIGHT, ten cycles of CAL, TARGET, CAL, CHECK and BRIGHT once more, with the weak
+/// calibrator of [`long_run`] (`snr` times as strong) and the three mounts. TARGET is a tone of
+/// 6 Jy in one channel of the second band, all of it in the hand R. The electronics of the Y
+/// feed of AA are set anew in the fourth scan of CHECK (another phase in every band, and 1.5 ns)
+/// and those of BB in the eighth scan of TARGET (another phase in every band); the Y feed of AA
+/// drifts by -0.3 rad an hour and that of CC by 0.4.
+fn stepping_run(seed: u64, snr: f64) -> Stepping {
+    let template = weak_run(seed, 8, 20.0);
+    let array = Array::at(&[(36.0, -106.0), (31.0, -104.0), (40.0, -90.0)]);
+    let mut sources = vec![
+        Pointing::new("CAL", 150.0, 62.0, 1.0, 60.0),
+        Pointing::new("TARGET", 150.0, 63.5, 6.0, 210.0),
+        Pointing::new("CHECK", 152.0, 61.0, 1.0, 210.0),
+        Pointing::new("BRIGHT", 120.0, 70.0, 7.4, 180.0),
+    ];
+    sources[1].offset = [0.8 * MAS, -0.5 * MAS];
+    let schedule = [vec![3], [0, 1, 0, 2].repeat(10), vec![3]].concat();
+    let observe = |freq: Vec<f64>, channel_width: f64, tone: usize| {
+        let plan = Nodding {
+            sources: sources.clone(),
+            schedule: schedule.clone(),
+            slew: 15.0,
+            integration: 20.0,
+            channels: 8,
+            sidereal_time: (150.0f64 + 106.0 - 60.0).to_radians(),
+            freq,
+            channel_width,
+            ..Default::default()
+        };
+        let mut run = array.nod(&plan);
+        run.corrupt(&template.clocks);
+        // the target is a tone: nothing of it outside one channel
+        let per_row = run.freq.len() * run.channels;
+        for row in (0..run.rows()).filter(|r| run.source[*r] == 1) {
+            let cells = run.vis[row * per_row..(row + 1) * per_row].iter_mut().enumerate();
+            cells.filter(|(k, _)| *k != tone).for_each(|(_, v)| *v = Complex::new(0.0, 0.0));
+        }
+        run
+    };
+    let width = template.run.channel_width;
+    let run = observe(template.run.freq.clone(), width, TONE.0 * 8 + TONE.1);
+    // the middle of the n-th scan of a source [s of the run]
+    let middle_of = |source: usize, nth: usize| -> f64 {
+        let mut scans: Vec<u32> = (0..run.rows()).filter(|r| run.source[*r] == source).map(|r| run.scan[r]).collect();
+        scans.dedup();
+        let times: Vec<f64> = (0..run.rows()).filter(|r| run.scan[*r] == scans[nth]).map(|r| run.time[r]).collect();
+        (times[0] + times[times.len() - 1]) / 2.0
+    };
+    let steps = [(0, middle_of(2, 3)), (1, middle_of(1, 7))];
+    let mut hands = template.hands.clone();
+    hands.sigma /= snr;
+    hands.mounts = vec![Mount::XyEast, Mount::Equatorial, Mount::AltAz];
+    hands.feeds = vec![Kind::Linear; 3];
+    hands.circular = vec![0.0, 1.0];
+    hands.steps = vec![
+        Reset { station: 0, hand: 1, time: steps[0].1, change: [2.0, -1.4, 2.6, 1.2].map(|x| [x, 1.5e-9]).to_vec() },
+        Reset { station: 1, hand: 1, time: steps[1].1, change: [-1.7, 2.3, 1.3, -2.4].map(|x| [x, 0.0]).to_vec() },
+    ];
+    hands.drift = (0..24)
+        .map(|k| match k / 4 {
+            1 => [-0.3 / 3600.0, 0.0],
+            5 => [0.4 / 3600.0, 0.0],
+            _ => [0.0, 0.0],
+        })
+        .collect();
+    // the zoom band: the electronics of the band the tone is in, where the tone is
+    let narrow = 31.25e3;
+    let tone = run.frequency(TONE.0, TONE.1);
+    let zoom = observe(vec![tone - 3.0 * narrow], narrow, 3);
+    let away = TAU * (tone + 0.5 * narrow - (run.frequency(TONE.0, 0) + 3.5 * width));
+    let there = |x: [f64; 2]| [x[0] - away * x[1], x[1]];
+    let of_band = |all: &[[f64; 2]]| -> Vec<[f64; 2]> { (0..6).map(|k| there(all[k * 4 + TONE.0])).collect() };
+    let mut narrowed = hands.clone();
+    narrowed.electronics = of_band(&hands.electronics);
+    narrowed.drift = of_band(&hands.drift);
+    narrowed.steps.iter_mut().for_each(|r| r.change = vec![there(r.change[TONE.0])]);
+    // (a tone is as strong in a narrow channel as in a wide one, and the noise is less)
+    narrowed.sigma = hands.sigma * (narrow / width).sqrt();
+    Stepping {
+        weak: WeakRun { run, hands, ..template.clone() },
+        zoom: WeakRun { run: zoom, hands: narrowed, ..template },
+        steps,
+    }
+}
+
+/// The phase [rad] by which the Y feed of a station is ahead of its X feed in a band at a time
+/// [s of the run], with the steps and the drifts of the run.
+fn between_at(weak: &WeakRun, station: usize, band: usize, time: f64) -> f64 {
+    let h = &weak.hands;
+    let drift = |hand: usize| h.drift.get((station * 2 + hand) * 4 + band).map_or(0.0, |d| d[0]);
+    let set_anew: f64 = h
+        .steps
+        .iter()
+        .filter(|r| r.station == station && time >= r.time)
+        .map(|r| if r.hand == 1 { r.change[band][0] } else { -r.change[band][0] })
+        .sum();
+    between(weak, station, band)[0] + (drift(1) - drift(0)) * time + set_anew
+}
+
+/// The seconds of the day at which the run starts: the times of the data count from there.
+fn start_of(weak: &WeakRun) -> f64 {
+    (weak.start.mjd() - f64::from(weak.start.day())) * 86400.0
+}
+
+/// What the phases between X and Y that were followed keep of the calibrator: the least, over
+/// its scans, baselines and bands, of the cosine of half the sum of the errors of the two
+/// stations (a hand made with a phase that is off by `e` is `cos(e / 2)` of itself and the rest
+/// of the other hand, and the two stations add up at worst); how many scans, stations and
+/// bands there are, how many of them have no phase, and the largest error [rad].
+fn kept_on_calibrator(result: &PhaseRef, weak: &WeakRun) -> (f64, usize, usize, f64) {
+    let feeds = result.feeds.as_ref().unwrap();
+    let run = &weak.run;
+    let mut scans: Vec<u32> = (0..run.rows()).filter(|r| run.source[*r] == 0).map(|r| run.scan[r]).collect();
+    scans.dedup();
+    let (mut least, mut of, mut without, mut far) = (1.0f64, 0, 0, 0.0f64);
+    for scan in scans {
+        let times: Vec<f64> = (0..run.rows()).filter(|r| run.scan[*r] == scan).map(|r| run.time[r]).collect();
+        let time = (times[0] + times[times.len() - 1]) / 2.0;
+        for band in 0..4 {
+            let off: Vec<Option<f64>> = (0..3)
+                .map(|s| {
+                    let at = feeds.track.at(s, band, start_of(weak) + time).ok().filter(|at| at.sigma <= 0.35)?;
+                    Some(wrap(at.phase - between_at(weak, s, band, time)).abs())
+                })
+                .collect();
+            of += 3;
+            without += off.iter().filter(|x| x.is_none()).count();
+            for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+                if let (Some(a), Some(b)) = (off[a], off[b]) {
+                    least = least.min(((a + b) / 2.0).cos());
+                    far = far.max(a).max(b);
+                }
+            }
+        }
+    }
+    (least, of, without, far)
+}
+
+fn tone_options() -> Options {
+    Options { target_circular: Some(Hand::Right), ..options(Combine::All) }
+}
+
+/// Linear feeds whose phases between X and Y step by more than a radian and drift, a weak
+/// calibrator, and a target that is a circularly polarized tone: the feeds are told by their
+/// cross hands without being named, the two steps are found at their stations and times and
+/// not smoothed over, the bands without the tone follow the drift it shows, the phases that
+/// were followed keep 0.95 or more of the calibrator in every scan, baseline and band, and over
+/// 100 realizations of the noise the station solutions are off the truth by their errors, with
+/// no bias.
+#[test]
+fn a_tone_follows_phases_between_x_and_y_that_step_and_drift() {
+    let trials = 100;
+    let clean = stepping_run(0, 1.0).weak;
+    let expected: Vec<(f64, f64)> = (0..3).map(|s| common(&clean, s)).collect();
+    let nu = (clean.run.frequency(0, 0) + clean.run.frequency(3, clean.run.channels - 1)) / 2.0;
+    type Out = (f64, usize, usize, f64, Vec<[f64; 4]>, [usize; 4]);
+    let out: Vec<Out> = (1..=trials)
+        .into_par_iter()
+        .map(|seed| {
+            let stepping = stepping_run(seed, 1.0);
+            let weak = &stepping.weak;
+            let result = phaseref::calibrate(&data(weak, false), &tone_options()).unwrap();
+            assert_eq!(kinds(&result), vec![(Kind::Linear, Known::CrossHands, false); 3], "{seed}");
+            let feeds = result.feeds.as_ref().unwrap();
+            let tone = feeds.tone.as_ref().unwrap();
+            assert_eq!((tone.hand, tone.confirmed, tone.bands.len()), (Hand::Right, Some(true), 1), "{seed}");
+            assert_eq!((tone.bands[0].0, tone.bands[0].1), (TONE.0, (TONE.1, TONE.1 + 1)), "{seed}");
+            // the steps: one at each of the two stations, between the two times it is said to
+            // be between, which are a measurement of the tone or two apart, or a scan
+            let steps = &feeds.track.steps;
+            assert_eq!(steps.iter().map(|s| s.station).collect::<Vec<_>>(), vec![0, 1], "{seed}: {steps:?}");
+            for (step, (_, time)) in steps.iter().zip(stepping.steps) {
+                let at = start_of(weak) + time;
+                assert!(step.from <= at && at <= step.to && step.to - step.from < 400.0, "{seed}: {step:?} {at}");
+            }
+            // and no integration of any source has a phase of the wrong side of a step (they
+            // are 1.2 rad and more): at every time of the data a phase that is given is right
+            let mut times = weak.run.time.clone();
+            times.dedup();
+            for time in times {
+                for (station, band) in (0..3).flat_map(|s| (0..4).map(move |b| (s, b))) {
+                    let Ok(at) = feeds.track.at(station, band, start_of(weak) + time) else { continue };
+                    let off = wrap(at.phase - between_at(weak, station, band, time)).abs();
+                    assert!(at.sigma > 0.35 || off < 0.5, "{seed}: {station} {band} at {time}: {off} {at:?}");
+                }
+            }
+            // the bands the tone is not in follow its drift, each at its own level
+            let carried = &feeds.track.carried;
+            assert!(carried.len() >= 9 && carried.iter().all(|c| c.from == TONE.0), "{seed}: {carried:?}");
+            assert!(result.notes.iter().any(|n| n.contains("The size of a step is never taken from another band")));
+            // what is said of the cross hands is what was measured: a cross hand that is not
+            // detected is under a limit, not 0.00
+            let said: Vec<&String> = result.notes.iter().filter(|n| n.contains("cross hands (RL, LR)")).collect();
+            assert!(said.len() == 1 && !said[0].contains(" 0.00"), "{seed}: {said:?}");
+            assert!(feeds.cross_of >= 12 && feeds.cross_as_labeled > 0.5 && feeds.cross_converted < 0.1, "{seed}");
+            let (least, of, without, far) = kept_on_calibrator(&result, weak);
+            let mut normalized = Vec::new();
+            for s in result.solutions.iter().filter(|s| s.station != result.reference) {
+                let Outcome::Solved(x) = s.outcome else { continue };
+                let clock = weak.clocks.clock[s.station] + weak.clocks.clock_rate[s.station] * (s.time - 3600.0);
+                let (phase, delay) = expected[s.station];
+                // what the phase between X and Y that was used is off by, over the bands
+                let off = |station: usize| -> f64 {
+                    let of = |band: usize| {
+                        let at = feeds.track.at(station, band, s.time).unwrap();
+                        wrap(at.phase - between_at(weak, station, band, s.time - start_of(weak)))
+                    };
+                    (0..4).map(of).sum::<f64>() / 4.0
+                };
+                let half = (off(s.station) - off(result.reference)) / 2.0;
+                let raw = wrap(x.phase - phase + TAU * nu * clock);
+                normalized.push([
+                    raw / x.sigma_phase,
+                    (x.delay - clock - delay) / x.sigma_delay,
+                    (x.rate - weak.clocks.clock_rate[s.station]) / x.sigma_rate,
+                    (raw + half) / x.sigma_phase,
+                ]);
+            }
+            assert_eq!(result.reference, 0);
+            (least, of, without, far, normalized, result.outcomes())
+        })
+        .collect();
+    let least = out.iter().map(|o| o.0).fold(f64::INFINITY, f64::min);
+    let (of, without): (usize, usize) = out.iter().fold((0, 0), |(a, b), o| (a + o.1, b + o.2));
+    let far = out.iter().map(|o| o.3).fold(0.0, f64::max);
+    let solved: usize = out.iter().map(|o| o.5[0]).sum();
+    let scans: usize = out.iter().map(|o| o.5.iter().sum::<usize>()).sum();
+    println!(
+        "stepping X-Y phases, {trials} runs: the calibrator keeps {least:.3} or more; {without} of {of} scans, \
+         stations and bands without a phase; the phase furthest off by {:.1} deg; {solved} of {scans} station \
+         solutions",
+        far.to_degrees()
+    );
+    assert!(least >= 0.95 && 50 * without <= of, "{least} {without} {of}");
+    assert!(solved * 20 >= scans * 19, "{solved} {scans}");
+    for (k, name) in ["phase", "delay", "rate"].into_iter().enumerate() {
+        let values: Vec<f64> = out.iter().flat_map(|o| o.4.iter().map(move |z| z[k])).collect();
+        let (mean, rms) = moments(&values);
+        println!("  {name}: {} solutions off by {mean:+.3} of their errors in the mean, {rms:.3} rms", values.len());
+        // (the phase and the delay of a station hold half of what the phase and the delay
+        // between its X and Y are off by, a few degrees here, beside their own noise: the
+        // target is made with the same and loses it again)
+        assert!(mean.abs() < 0.15 && (0.85..1.35).contains(&rms), "{name}: mean {mean:.3}, rms {rms:.3}");
+    }
+    // and that is all the phases have beyond their errors: with half of what the phases between
+    // X and Y of the station and of the reference are off by taken out, they are their errors
+    let values: Vec<f64> = out.iter().flat_map(|o| o.4.iter().map(|z| z[3])).collect();
+    let (mean, rms) = moments(&values);
+    println!(
+        "  phase without half of what the phases between X and Y are off by: {mean:+.3} in the mean, {rms:.3} rms"
+    );
+    assert!(mean.abs() < 0.1 && (0.92..1.1).contains(&rms), "mean {mean:.3}, rms {rms:.3}");
+}
+
+/// The same run with nothing but its two scans of the bright source to say what the phases
+/// between X and Y are: they differ across the run, that is taken for the step it is, and
+/// nothing between the two scans is calibrated with a phase that nothing measures. The run
+/// fails, and says why.
+#[test]
+fn two_bright_scans_do_not_carry_a_phase_that_steps() {
+    let stepping = stepping_run(1, 1.0);
+    let alone = Options { xy_calibrator: false, ..options(Combine::All) };
+    let why = phaseref::calibrate(&data(&stepping.weak, false), &alone).unwrap_err().to_string();
+    println!("{why}");
+    for said in ["no visibility of CAL has a phase between X and Y", "the phases step, AA by", "BB by", "CC by"] {
+        assert!(why.contains(said), "{said}: {why}");
+    }
+    // one labeled product of the same data, band by band together, is the way that is left
+    let bands = Options { polarization: Some(Polarization::Product(-1)), ..options(Combine::Bands) };
+    let (tables, products) = four(&stepping.weak, false);
+    let one = Data::from_idi(&tables, &products[..1], Polarization::Product(-1), &BANDS, input()).unwrap();
+    let result = phaseref::calibrate(&one, &bands).unwrap();
+    println!("one labeled product, bands together: {:?} station solutions", result.outcomes());
+    assert!(result.feeds.is_none() && result.outcomes()[0] >= 20);
+}
+
+/// The tone taken for the other hand: every phase between X and Y is half a turn off, which
+/// the scans of the bright source show, and the run is refused with the hand to give.
+#[test]
+fn the_wrong_hand_of_the_tone_is_refused() {
+    let stepping = stepping_run(1, 1.0);
+    let wrong = Options { target_circular: Some(Hand::Left), ..options(Combine::All) };
+    let why = phaseref::calibrate(&data(&stepping.weak, false), &wrong).unwrap_err().to_string();
+    println!("{why}");
+    assert!(why.contains("--target-circular R is the other hand") && why.contains("half a turn"), "{why}");
+}
+
+/// The tone in another file of the run, a zoom band about it, and none of it in the bands that
+/// are calibrated: the phases are followed on that file, at the frequency of the tone in the
+/// band it falls in, as well as on the tone in the data.
+#[test]
+fn the_tone_is_read_from_a_zoom_band_of_another_file() {
+    let mut stepping = stepping_run(2, 1.0);
+    // (nothing of the target in the data)
+    let per_row = 4 * 8;
+    for row in (0..stepping.weak.run.rows()).filter(|r| stepping.weak.run.source[*r] == 1) {
+        stepping.weak.run.vis[row * per_row + TONE.0 * 8 + TONE.1] = Complex::new(0.0, 0.0);
+    }
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("linear-zoom.fits");
+    let (tables, products) = four(&stepping.zoom, false);
+    std::fs::write(&path, idi::write_products(&tables, &products)).unwrap();
+    let with = Options { tone_file: Some(path.clone()), ..tone_options() };
+    let result = phaseref::calibrate(&data(&stepping.weak, false), &with).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let feeds = result.feeds.as_ref().unwrap();
+    let tone = feeds.tone.as_ref().unwrap();
+    assert_eq!((tone.confirmed, tone.bands.len(), tone.bands[0].0, tone.bands[0].1), (Some(true), 1, TONE.0, (3, 4)));
+    assert!(tone.file.as_ref().is_some_and(|f| f.ends_with("linear-zoom.fits")));
+    assert_eq!(feeds.track.steps.iter().map(|s| s.station).collect::<Vec<_>>(), vec![0, 1]);
+    let (least, of, without, far) = kept_on_calibrator(&result, &stepping.weak);
+    println!(
+        "tone in a zoom band: the calibrator keeps {least:.3} or more, {without} of {of} without a phase, the phase \
+         furthest off by {:.1} deg",
+        far.to_degrees()
+    );
+    assert!(least >= 0.95 && without == 0, "{least} {without}");
+    // without the hand of the tone the file is not asked, and the data have no tone
+    let without = phaseref::calibrate(&data(&stepping.weak, false), &options(Combine::All)).unwrap();
+    assert!(without.feeds.as_ref().unwrap().tone.is_none());
 }

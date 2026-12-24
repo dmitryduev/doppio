@@ -209,6 +209,53 @@ pub fn products(first: &Jones, between: &Jones, second: &Jones) -> Jones {
 pub const UNPOLARIZED: Jones =
     [[Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)], [Complex::new(0.0, 0.0), Complex::new(1.0, 0.0)]];
 
+/// A source of unit flux with the linear polarization `q` and `u` (north-south against
+/// east-west, and the diagonals) and the circular polarization `v` as fractions of its flux, for
+/// [`products`]: `[k][l]` the conjugate of the field toward north (0) or east (1) times the
+/// other. `v` is counted positive for the hand R of [`response`]: with `v = 1` everything is in
+/// RR and nothing in LL (`E_east = -i E_north`), and a linear feed has its Y a quarter turn
+/// behind its X at every feed angle.
+pub fn polarized(q: f64, u: f64, v: f64) -> Jones {
+    [[Complex::new(1.0 + q, 0.0), Complex::new(u, -v)], [Complex::new(u, v), Complex::new(1.0 - q, 0.0)]]
+}
+
+/// The hand of a circularly polarized signal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    Right,
+    Left,
+}
+
+impl Hand {
+    pub fn name(self) -> &'static str {
+        match self {
+            Hand::Right => "R",
+            Hand::Left => "L",
+        }
+    }
+
+    /// `R` or `L`, `right` or `left`, `rcp` or `lcp`, whatever the case.
+    pub fn parse(text: &str) -> Option<Hand> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "r" | "right" | "rcp" => Some(Hand::Right),
+            "l" | "left" | "lcp" => Some(Hand::Left),
+            _ => None,
+        }
+    }
+
+    pub fn other(self) -> Hand {
+        match self {
+            Hand::Right => Hand::Left,
+            Hand::Left => Hand::Right,
+        }
+    }
+
+    /// A source that is all in this hand, for [`products`].
+    pub fn sky(self) -> Jones {
+        polarized(0.0, 0.0, if self == Hand::Right { 1.0 } else { -1.0 })
+    }
+}
+
 /// Where the sky is over the Earth during a run: the celestial-to-terrestrial rotation (IAU
 /// 2006/2000A; UT1 taken as UTC and no polar motion, 0.004 deg at most) at one epoch, and the
 /// rotation of the Earth from there.

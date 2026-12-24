@@ -253,6 +253,18 @@ def test_linear_feeds():
     named = doppio.phaseref(LINEAR, **names, combine="all", feeds={"aa": "linear", "BB": "linear", "CC": "linear"})
     assert {s["known_from"] for s in named.feeds["stations"]} == {"named"}
     assert named.summary["solutions"] == run.summary["solutions"]
+    # the phase is followed in time, on the calibrator's scans too; nothing steps here
+    assert {p["source"] for p in feeds["track"]} == {"BRIGHT", "CAL"} and feeds["steps"] == []
+    assert feeds["tone"] is None and all(w["in_a_step"] == 0 for w in feeds["left_out"])
+    bright = doppio.phaseref(LINEAR, **names, combine="all", xy_calibrator=False, align="BRIGHT")
+    assert {p["source"] for p in bright.feeds["track"]} == {"BRIGHT"}
+    # a target said to be a tone that has no line: followed on nothing of it, and said
+    tone = doppio.phaseref(LINEAR, **names, combine="all", target_circular="R")
+    assert tone.feeds["tone"] is None and any("no band of it has a line" in w for w in tone.summary["warnings"])
+    with pytest.raises(ValueError):
+        doppio.phaseref(LINEAR, **names, combine="all", target_circular="Q")
+    with pytest.raises(ValueError):
+        doppio.phaseref(LINEAR, **names, combine="all", tone_file=LINEAR)
     # circular feeds: nothing of the kind
     assert doppio.phaseref(WEAK, **names, combine="all").feeds is None
     with pytest.raises(ValueError, match="linear"):

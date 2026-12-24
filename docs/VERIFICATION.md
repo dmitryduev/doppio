@@ -661,7 +661,7 @@ of its own, and clocks tens of ns off.
   with linear feeds on an X-Y, an equatorial and an alt-azimuth mount for 7 hours, all four
   products under circular labels, each feed leaking a tenth into the other, the bright source
   polarized by 4 %. One labeled hand holds 0.001 to 1.000 of the check source, the cosine of
-  the angle between the feeds to 1e-4. The four products together hold 0.967 to 1.014 on every
+  the angle between the feeds to 1e-4. The four products together hold 0.989 to 1.014 on every
   baseline in every scan (117), with the stations found linear from the cross hands (1.39 of
   the parallel hands as labeled, 0.14 after) and all 158 gaps bridged. The phase between X and
   Y comes back as simulated: 108 measurements, the furthest 17 deg off (the leakage; without
@@ -679,6 +679,38 @@ of its own, and clocks tens of ns off.
   the delay between X and Y of the one bright scan is the same for a whole run and in no
   error bar; about the mean of their run they have 0.96 (0.95 expected), and it is the same
   on the target, where it cancels.
+- **Phases between X and Y that step and drift** (`tests/linear.rs`, `doppio::xy`). Linear
+  feeds under circular labels, two bright scans 100 minutes apart, the weak calibrator every
+  300 s, and a target that is a tone of 6 Jy in one channel, all in the hand R. The Y feed of
+  one station is set anew in a scan of the check source (another phase in every band, 1.2 to
+  2.6 rad, and 1.5 ns), that of a second in the middle of a target scan (1.3 to 2.4 rad), and
+  two feeds drift by 0.3 and 0.4 rad an hour. With `--target-circular R` and no station
+  named, 100 realizations: the feeds are found linear and the two steps at their stations in
+  all 100, each between the two times it is said to be between, with no other step; at no
+  time of the data is a phase given from the wrong side of a step; no scan of the calibrator
+  is without a phase; the phase furthest off the truth is 8.1 deg, which keeps 0.995 of the
+  calibrator or more on every baseline, band and scan (0.95 asked); all 4000 station
+  solutions are there, off the truth by +0.10 of their errors in the mean in phase, -0.00 in
+  delay, -0.04 in rate. Their rms is 1.21, 1.22 and 1.00: a station's phase and delay hold
+  half of what its phase and delay between X and Y are off by, which no error bar has, and
+  which the target, made with the same, loses again (with that half taken out the phases have
+  -0.01 and 1.01). With the tone in a zoom band of another file and none in the data: 0.997,
+  4.6 deg. The same run from its two bright scans alone is refused (the phases step at all
+  three stations, by 119, -135 and 39 deg, and nothing of the calibrator is left between
+  them), and one labeled product with `--combine bands` solves 38 of 40. The tone taken for
+  L is refused: 179 deg from the bright scans, "the other hand is R".
+- **The parts of that.** Weak scans whose products are found together where one alone is
+  found in 5 of 300, with phases that are 1.03 of their errors (`doppio_fringe::antenna`).
+  The pairs of products return `d` on an unpolarized source and on a tone of either hand,
+  half a turn off for the wrong hand, with an error that is the scatter (0.93 to 1.07 over
+  2000). A drift of 2 rad an hour among scans of 0.3 rad is never cut in 200 runs (in 2 the
+  scans do not tell it from a step, and the middle is then not known); a step of 2 rad among
+  them is found in 189. A step of 1 rad among six scans of 0.15 rad is too small to be found
+  in 411 of 500 runs, and is not followed as a drift: of the 2810 phases then given to 0.35
+  rad, 6 are off by more than 3 of their errors. Two good measurements with a step between
+  them are not joined by a line; a measurement of a tone with the step in its own data is
+  taken out; after a step of 7 ns with no bright scan, the delay comes back from the tone 8
+  MHz off the middle against four scans at the middle, within its error.
 - **What cannot be done with linear feeds is refused.** No cross products; three equatorial
   mounts named linear (feeds always parallel: nothing says how far Y is ahead of X); a bright
   source polarized by 35 % (0.35 in the cross hands after the conversion, limit 0.25); a

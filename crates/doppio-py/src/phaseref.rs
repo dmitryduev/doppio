@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use doppio::doppio_image::MAS;
 use doppio::doppio_io::uvfits;
-use doppio::feed::{Kind, Mount};
+use doppio::feed::{Hand, Kind, Mount};
 use doppio::image::{self as pipeline, FitOptions, ImageOptions, ImageProvenance, Model, Polarization};
 use doppio::phaseref::{self as calibration, Calibrated, Combine, ConnectOptions, Options};
 use numpy::{Complex64, PyArray1};
@@ -87,11 +87,13 @@ impl PhaseRef {
         dict(py, &self.result.solutions_json()["alignment"])
     }
     /// What was made of linear feeds (`doppio phaseref --json`, `feeds`): `stations` (`feeds`,
-    /// `known_from`: named, file, cross hands or labels; `quarter_turn`), the `source` the phase
-    /// between X and Y was measured on and its `scans`, `xy` (one dict per station, band and scan
-    /// with `phase_deg`, `delay_ns` and their errors: how far the Y feed is ahead of the X
-    /// feed), what `moved` between two scans, the bands left `undetermined`, and the cross hands
-    /// over the parallel hands before and after. `None` where no station has linear feeds.
+    /// `known_from`: named, file, cross hands or labels; `quarter_turn`), the `track` of the
+    /// phase between X and Y (one dict per station, band and measurement with `source`,
+    /// `phase_deg` and its error: how far the Y feed is ahead of the X feed), its `steps`, the
+    /// `tone` it was followed on, what was `left_out` for want of a phase, the `source` of the
+    /// delays and its `scans` with `xy`, what `moved` between two of them, the bands left
+    /// `undetermined`, and the cross hands over the parallel hands before and after. `None`
+    /// where no station has linear feeds.
     #[getter]
     fn feeds<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         dict(py, &self.result.report()["feeds"])
@@ -249,11 +251,18 @@ impl PhaseRef {
 /// stations are linear: `feeds={"AA": "linear", "BB": "circular"}`, else as the file says, else
 /// those whose cross hands show it, whatever the labels. What cannot be done is an error: no
 /// cross products, a phase between X and Y that nothing determines, a bright source polarized by
-/// more than 0.25.
+/// more than 0.25. The phase between X and Y is followed in time: on the bright scans, on the
+/// calibrator's own scans, and with `target_circular="R"` (or `"L"`) on a target that is a
+/// circularly polarized tone, a spacecraft carrier, in its channels of the file or of
+/// `tone_file` (another file of the run that has it: a zoom band). Steps are found and not
+/// smoothed over; what has no phase is left out and counted (`PhaseRef.feeds`).
+/// `xy_calibrator=False` leaves out the search of the calibrator's scans with all products
+/// together (scans that are detected product by product are used all the same).
 #[pyfunction]
 #[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization=None,
     bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0,
-    connect_run=true, combine=None, align=None, feed_rotation=None, mounts=None, feeds=None))]
+    connect_run=true, combine=None, align=None, feed_rotation=None, mounts=None, feeds=None,
+    target_circular=None, tone_file=None, xy_calibrator=true))]
 #[allow(clippy::too_many_arguments)]
 pub fn phaseref(
     py: Python,
@@ -276,7 +285,20 @@ pub fn phaseref(
     feed_rotation: Option<bool>,
     mounts: Option<std::collections::BTreeMap<String, String>>,
     feeds: Option<std::collections::BTreeMap<String, String>>,
+    target_circular: Option<&str>,
+    tone_file: Option<PathBuf>,
+    xy_calibrator: bool,
 ) -> PyResult<PhaseRef> {
+    let target_circular = target_circular
+        .map(|text| {
+            Hand::parse(text).ok_or_else(|| PyValueError::new_err(format!("target_circular {text:?}: \"R\" or \"L\"")))
+        })
+        .transpose()?;
+    if tone_file.is_some() && target_circular.is_none() {
+        return Err(PyValueError::new_err(
+            "tone_file: the tone of the target is read where its hand is said (target_circular=)",
+        ));
+    }
     let combine = match combine {
         None => Combine::None,
         Some(text) => Combine::parse(text)
@@ -306,6 +328,12 @@ pub fn phaseref(
             None => Err(PyValueError::new_err(format!("feeds {kind:?} of {station}: \"linear\" or \"circular\""))),
         })
         .collect::<PyResult<Vec<_>>>()?;
+    if target_circular.is_some() && !combine.hands() {
+        return Err(PyValueError::new_err(
+            "target_circular: a tone of the target shows the phase between X and Y of linear feeds where their \
+             products are put together (combine=\"hands\" or \"all\")",
+        ));
+    }
     if feeds.iter().any(|f| f.1 == Kind::Linear) && !combine.hands() {
         return Err(PyValueError::new_err(
             "feeds: the products of linear feeds are put together where the hands are fitted together \
@@ -347,6 +375,9 @@ pub fn phaseref(
         feed_rotation,
         mounts,
         feeds,
+        target_circular,
+        tone_file,
+        xy_calibrator,
         ..defaults
     };
     let result = py.detach(|| calibration::phaseref(&file, &options)).map_err(err)?;
