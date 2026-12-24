@@ -105,11 +105,19 @@ transforms use a gridded NUFFT unless you request `--method direct`.
 
 * Raise `--regularization` for fewer faint components, at the cost of reducing
   the recovered flux. The default is 1% of the absolute dirty peak in Jy.
-* Raise `--smoothness` to prefer smoother models of extended emission. The
-  default is 0.001. Try zero for a point source.
-* The cap is 200 iterations by default. The stopping test compares the norm
-  of the projected gradient to 1e-7 times the model norm. The JSON field
-  `reconstruction.converged` distinguishes this from hitting the cap.
+* Keep `--smoothness` at its default of zero for compact sources. Increase
+  it to prefer smoother extended emission. On an array without short baselines
+  a smooth halo can carry substantial flux while leaving a small residual.
+  Check how the model changes with both penalties. The smoothness penalty
+  at an isolated interior point of flux S is `2 × smoothness × S²`. When this
+  rivals the sparsity cost `regularization × S`, broadening a point can
+  decrease the objective even on noiseless data.
+* The cap is 200 iterations by default, including up to eight single-pixel
+  updates to initialize the model. The final unit-step projected gradient
+  is reported as `reconstruction.rml.projected_gradient`, relative to the
+  model norm for a nonzero model. The convergence tolerance is 1e-7 for a
+  double-precision transform and 1e-5 for a single-precision grid. Check
+  `reconstruction.converged` before trusting the result.
   Inspect the objective, model flux and residual and try increasing the cap
   to see whether the result is stable. CLEAN's `--threshold` applies only
   to CLEAN.
@@ -130,18 +138,34 @@ the Pearson correlation of the two flattened arrays.
 | Dirty | 1.46484 | — | 0.53766 |
 | CLEAN | 1.45178 | 1.91416 | 0.99924 |
 | CLEAN with phase self-calibration | 1.45268 | 1.91025 | 0.99924 |
-| RML | 1.44823 | 1.93865 | 0.99932 |
+| RML | 1.44792 | 1.94430 | 0.99930 |
 
 ```sh
 file=2200+420.u.2019_06_13.uvf
 doppio image "$file" --npix 256 --cell 0.1 -o dirty.fits
 doppio image "$file" --npix 256 --cell 0.1 --deconvolve clean --iterations 1000 --threshold 0.003 -o clean.fits
 doppio image "$file" --npix 256 --cell 0.1 --deconvolve clean --iterations 1000 --threshold 0.003 --self-cal -o self.fits
-doppio image "$file" --npix 256 --cell 0.1 --deconvolve rml --iterations 400 --regularization 0.002 --smoothness 0.001 -o rml.fits
+doppio image "$file" --npix 256 --cell 0.1 --deconvolve rml --iterations 1600 --regularization 0.002 --smoothness 0.001 -o rml.fits
 ```
 
-CLEAN reached the 3 mJy/beam cutoff in 295 iterations. RML reached its cap
-of 400, reducing the objective from 1.10515 to 0.00512. The fitted restoring
+CLEAN reached the 3 mJy/beam cutoff in 295 iterations. RML converged in
+1,217 updates, reducing the objective from 1.10515 to 0.00512. The fitted restoring
 beams differ slightly from the survey beam. The bright core dominates the
 correlation, so this comparison cannot establish the fidelity of faint jet
 structure. Check the residuals before interpreting that emission.
+
+
+### Check on an injected sky
+
+Replacing the same UVFITS parallel hands with three point sources of 1.4,
+0.45 and 0.12 Jy isolates the effects of the reconstruction. The sources
+are at east and north offsets (9, −6), (−14, 13) and (−3, −18) in pixels
+of 0.2 mas on a 128 × 128 grid. With 0.0001 Jy sparsity and the default
+zero smoothness, RML converged to 1.96967 Jy in 16 updates. At 0.002 Jy
+sparsity and zero smoothness, it converged to 1.96333 Jy in 12 updates.
+
+For the latter case adding 0.001 smoothness raised the inferred flux to
+2.56147 Jy even though the projected gradient dropped below 1e-7. A smooth
+model spread emission over many pixels. On these baselines that model
+has a smaller penalized objective than the injected sky. Convergence alone
+cannot distinguish a physical extended component from this effect.

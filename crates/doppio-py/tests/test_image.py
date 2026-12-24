@@ -214,3 +214,12 @@ def test_image_backend():
     explicit = doppio.image(SYNTH, npix=32, backend="cpu")
     assert np.array_equal(implicit.image, explicit.image)
     assert implicit.summary == explicit.summary
+
+
+def test_rml_reports_iteration_cap_and_smoothing_bias():
+    image = doppio.image(SYNTH, npix=32, deconvolve="rml", iterations=1, regularization=0.01, smoothness=0.1)
+    report = image.summary["reconstruction"]
+    assert not report["converged"]
+    assert report["rml"]["projected_gradient"] > report["rml"]["tolerance"]
+    assert any("did not converge" in s for s in image.summary["warnings"])
+    assert any("halo" in s for s in image.summary["warnings"])

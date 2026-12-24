@@ -34,7 +34,7 @@ variation it gives a simple differentiable term, at the cost of smoothing
 sharp edges. Positivity excludes signed polarization images.
 
 `lambda` is in Jy and shrinks the recovered flux. `gamma` is dimensionless.
-Start at 1% of the dirty peak magnitude and 0.001, respectively. These are
+Start at 1% of the dirty peak magnitude and zero, respectively. These are
 starting values. Tune on held-out visibilities and inspect residuals. The
 weights, pixel scale, source morphology and SNR affect the choice. There is
 no claim of super-resolution or calibrated pixel errors.
@@ -44,7 +44,14 @@ no claim of super-resolution or calibrated pixel errors.
 Use accelerated proximal gradient with backtracking
 ([Beck & Teboulle, 2009](https://doi.org/10.1137/080716542)). The gradient
 is a weighted adjoint of the visibility residual plus a graph Laplacian.
-The proximal step subtracts `step × lambda` and clips to zero. No dense
+Use up to eight greedy single-pixel updates before extrapolating. With
+the chosen normalization, a pixel with `d` neighbors has diagonal
+curvature `1 + d gamma`, so its constrained line minimum is available
+in closed form. Choose the move with the greatest decrease and charge
+these steps to the iteration cap. This avoids activating thousands of
+positive sidelobes on the first dense step. During subsequent iterations
+use [gradient restart](https://arxiv.org/abs/1204.3982) when the
+extrapolation points uphill. The proximal step subtracts `step × lambda` and clips to zero. No dense
 Fourier or normal matrix is needed. Reuse the forward/adjoint plan on CPU
 and CUDA. Report both objective values, penalties and iteration count.
 Keep the model, the actual residual image and the same restoration convention

@@ -605,9 +605,7 @@ fn write_plane(
         ),
     ];
     history.extend(provenance.options.as_bytes().chunks(72).map(|c| String::from_utf8_lossy(c).into_owned()));
-    if image.reconstruction.as_ref().is_some_and(|s| !s.phases.is_empty()) {
-        history.push(SELF_CAL_WARNING.to_string());
-    }
+    history.extend(reconstruction_warnings(image).into_iter().map(str::to_owned));
     fits_image::FitsImage {
         nx: n,
         ny: n,
@@ -663,6 +661,26 @@ fn beam_json(beam: Option<Beam>) -> Value {
 pub const SELF_CAL_WARNING: &str =
     "phase self-calibration can shift the image origin. Use the original phase-referenced visibilities for astrometry.";
 
+/// Distinguish an unfinished fit from a strong prior. The smoothness cost
+/// of one isolated interior pixel with flux S is 2 gamma S².
+pub fn reconstruction_warnings(image: &DirtyImage) -> Vec<&'static str> {
+    let mut warnings = Vec::new();
+    if let Some(sky) = &image.reconstruction {
+        if !sky.phases.is_empty() {
+            warnings.push(SELF_CAL_WARNING);
+        }
+        if let Some(r) = sky.rml {
+            if !sky.converged {
+                warnings.push("RML did not converge. Check the projected gradient and increase the iteration cap.");
+            }
+            if 2. * r.smoothness * image.peak.value.abs() > r.regularization {
+                warnings.push("RML smoothness can spread compact flux into a halo on sparse baselines. Compare with smoothness zero.");
+            }
+        }
+    }
+    warnings
+}
+
 /// The report of `doppio image`: one JSON object, angles in mas and degrees as their keys say.
 /// `info`: the file the visibilities came from, `None` for arrays.
 pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, provenance: &ImageProvenance) -> Value {
@@ -700,11 +718,12 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
         if let Some(r) = sky.rml {
             report["reconstruction"]["rml"] = json!({
                 "regularization_jy":r.regularization, "smoothness":r.smoothness,
-                "initial_objective":r.initial_objective, "objective":r.objective
+                "initial_objective":r.initial_objective, "objective":r.objective,
+                "coordinate_steps":r.coordinate_steps, "projected_gradient":r.projected_gradient, "tolerance":r.tolerance
             });
         }
-        if !sky.phases.is_empty() {
-            report["warnings"].as_array_mut().unwrap().push(json!(SELF_CAL_WARNING));
+        if let Some(warnings) = report["warnings"].as_array_mut() {
+            warnings.extend(reconstruction_warnings(image).into_iter().map(|message| json!(message)));
         }
     }
     report

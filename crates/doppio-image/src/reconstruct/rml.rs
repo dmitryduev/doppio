@@ -15,6 +15,11 @@ pub struct RmlDiagnostics {
     /// Starting and final objectives [Jy²], including both priors.
     pub initial_objective: f64,
     pub objective: f64,
+    /// Number of initial coordinate updates, included in the iteration count.
+    pub coordinate_steps: usize,
+    /// Unit-step projected gradient at the returned sky, relative to its norm.
+    pub projected_gradient: f64,
+    pub tolerance: f64,
 }
 
 /// Each edge of the non-periodic pixel lattice occurs exactly once.
@@ -66,6 +71,34 @@ impl Problem<'_> {
         Ok(g)
     }
 
+    /// The data curvature along one pixel is exactly one because each Fourier
+    /// coefficient has unit modulus and the imaging weights sum to one.
+    /// Pick the feasible coordinate move with the largest objective decrease.
+    fn coordinate(&self, sky: &[f64], gradient: &[f64], lambda: f64) -> (usize, f64) {
+        let mut best = 0.;
+        let mut update = (0, 0.);
+        for (i, (&x, &g)) in sky.iter().zip(gradient).enumerate() {
+            let (u, v) = (i % self.n, i / self.n);
+            let degree = 4 - (u == 0 || u + 1 == self.n) as usize - (v == 0 || v + 1 == self.n) as usize;
+            let diagonal = 1. + self.gamma * degree as f64;
+            let step = (-(g + lambda) / diagonal).max(-x);
+            let reduction = -step * (g + lambda + 0.5 * diagonal * step);
+            if reduction > best {
+                best = reduction;
+                update = (i, step);
+            }
+        }
+        update
+    }
+
+    fn relative_gradient(&self, model: &[f64], predicted: &[Complex<f64>], lambda: f64) -> Result<f64> {
+        let gradient = self.gradient(model, predicted)?;
+        let norm = model.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let projected =
+            model.iter().zip(gradient).map(|(&x, g)| (x - (x - g - lambda).max(0.)).powi(2)).sum::<f64>().sqrt();
+        Ok(if norm > 0. { projected / norm } else { projected })
+    }
+
     fn loss(&self, model: &[f64], predicted: &[Complex<f64>]) -> f64 {
         let delta: Vec<_> = predicted.iter().zip(self.data).map(|(p, v)| p - v).collect();
         0.5 * (self.norm(&delta) + self.gamma * variation(self.n, model))
@@ -81,20 +114,35 @@ pub(super) fn estimate(
 ) -> Result<Reconstruction> {
     let n = dirty.n;
     let lambda = cfg.regularization.unwrap_or(0.01 * dirty.peak.value.abs());
-    let gamma = cfg.smoothness.unwrap_or(0.001);
+    let gamma = cfg.smoothness.unwrap_or(0.);
     let problem = Problem { plan: Transform::new(samples, n, opt)?, n, data: &vis.vis, weight: &samples.weight, gamma };
     let initial_objective = 0.5 * problem.norm(&vis.vis);
     let mut model = vec![0.; n * n];
     let mut predicted = vec![Complex::default(); vis.len()];
+    // A dense first step puts positive sidelobes across the field. Without
+    // short spacings this spurious flux can take thousands of iterations to
+    // remove. Resolve bright compact components first, within the same cap.
+    let mut coordinate_steps = 0;
+    for _ in 0..8.min(cfg.iterations - 1) {
+        let gradient = problem.gradient(&model, &predicted)?;
+        let (i, step) = problem.coordinate(&model, &gradient, lambda);
+        if step.abs() <= 1e-12 * dirty.peak.value.abs() {
+            break;
+        }
+        model[i] += step;
+        predicted = problem.plan.forward(&model)?;
+        coordinate_steps += 1;
+    }
     // Extrapolate in both domains. Linearity saves a transform per iteration.
     let mut y = model.clone();
     let mut ay = predicted.clone();
     let mut momentum: f64 = 1.;
     let mut curvature: f64 = 1.;
-    let mut iterations = 0;
-    let mut converged = false;
+    let mut iterations = coordinate_steps;
+    let tolerance =
+        if opt.method != crate::Method::Direct && opt.precision == crate::Precision::F32 { 1e-5 } else { 1e-7 };
 
-    for iteration in 1..=cfg.iterations {
+    for iteration in coordinate_steps + 1..=cfg.iterations {
         let gradient = problem.gradient(&y, &ay)?;
         if gradient.iter().any(|g| !g.is_finite()) {
             return Err(Error::Convergence("nonfinite RML gradient".into()));
@@ -121,6 +169,12 @@ pub(super) fn estimate(
             }
             curvature *= 2.;
         };
+        // O'Donoghue and Candès gradient restart. Discard momentum when
+        // the update points back up the objective.
+        let restart = next.iter().zip(&model).zip(&y).map(|((&x, &old), &y)| (x - old) * (y - x)).sum::<f64>() > 0.;
+        if restart {
+            momentum = 1.;
+        }
         let t = 0.5 * (1. + (1. + 4. * momentum.powi(2)).sqrt());
         let fraction = (momentum - 1.) / t;
         momentum = t;
@@ -134,8 +188,9 @@ pub(super) fn estimate(
             *old = new;
         }
         iterations = iteration;
-        if delta_norm * curvature * curvature <= 1e-14 * model.iter().map(|x| x * x).sum::<f64>() {
-            converged = true;
+        if delta_norm * curvature * curvature <= tolerance * tolerance * model.iter().map(|x| x * x).sum::<f64>()
+            && problem.relative_gradient(&model, &predicted, lambda)? <= tolerance
+        {
             break;
         }
     }
@@ -147,7 +202,17 @@ pub(super) fn estimate(
     }
     let residual = problem.residual(&predicted)?;
     let residual_rms = robust_rms(&residual);
-    let diagnostics = RmlDiagnostics { regularization: lambda, smoothness: gamma, initial_objective, objective };
+    let projected_gradient = problem.relative_gradient(&model, &predicted, lambda)?;
+    let converged = projected_gradient <= tolerance;
+    let diagnostics = RmlDiagnostics {
+        regularization: lambda,
+        smoothness: gamma,
+        initial_objective,
+        objective,
+        coordinate_steps,
+        projected_gradient,
+        tolerance,
+    };
     Ok(Reconstruction {
         algorithm: Algorithm::Rml,
         model,
