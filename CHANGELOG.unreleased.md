@@ -2,24 +2,21 @@
 
 ## Added
 
-- Export the same maps to a read-only MCP App or an offline HTML viewer. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/97)
-
-- Inspect maps, PSFs, cuts and fitted positions in the terminal with `crema --image FILE`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/96)
-
-- Optionally grid visibilities and reconstruct images on NVIDIA GPUs with `--backend cuda`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/88)
-
-- Reconstruct nonnegative skies with a regularized visibility likelihood using `--deconvolve rml`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/86)
-
-- Solve antenna phases per scan against the reconstructed image with `--self-cal`. This loses absolute astrometry. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/84)
-
-- Restore signed CLEAN components and export the model and residual with `doppio image --deconvolve clean` or Python. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/83)
-
 - `doppio image FILE` and `doppio position FILE` (Python: `doppio.image`, `doppio.position`):
   calibrated visibilities (UVFITS of one source, or FITS-IDI) to a dirty image, its beam and the
   position of a compact source. The position is a point source or circular Gaussian fitted to the
   visibilities in double precision, with Fisher errors (weights scaled to a reduced chi^2 of 1)
   and a scan-wise bootstrap; systematics of phase referencing are named and not included. No
   deconvolution is applied by default.
+- Restore signed CLEAN components and export the model and residual with `doppio image --deconvolve clean` or Python.
+  (@dmitryduev in https://github.com/dmitryduev/doppio/pull/83)
+- Solve antenna phases per scan against the reconstructed image with `--self-cal`. This loses absolute astrometry. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/84)
+- Reconstruct nonnegative skies with a regularized visibility likelihood using `--deconvolve rml`.
+  Check the convergence flag and the effect of smoothing on flux. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/86)
+- Optionally grid visibilities and reconstruct images on NVIDIA GPUs with `--backend cuda`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/88)
+- Inspect maps, PSFs, cuts and fitted positions in the terminal with `crema --image FILE`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/96)
+- Export image snapshots to a read-only MCP App or an offline HTML viewer.
+  Snapshots and offline HTML use new files with owner-only access on Unix. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/97)
 - Crate `doppio-image`: visibility sets, natural/uniform/robust weighting, direct transform and a
   non-uniform FFT (grid, degrid, FFT behind a backend trait; CPU, `f32` and `f64`), beam fit,
   visibility-domain fit.

@@ -24,6 +24,13 @@ The intensity profile follows the selected row. Zoom around a pixel with
 symmetric about zero. Blue is negative and gold is positive. Asinh scaling
 makes faint emission visible. Read quantitative results from the numbers.
 
+### Before sharing a snapshot
+
+Check the source name, fitted position and image values. Anyone with the file can
+read them. Use a fresh file name for each export. The snapshot and the HTML page
+are self-contained, and their contents can be sensitive even without the original
+visibility file. On Unix the exporter creates each file with owner-only permissions.
+
 ## Connect an assistant
 
 Configure a local stdio server in [Claude Code](https://code.claude.com/docs/en/mcp)
