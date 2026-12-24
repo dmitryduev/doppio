@@ -625,6 +625,7 @@ def image(
     self_cal: bool = False,
     regularization: float | None = None,
     smoothness: float | None = None,
+    backend: Literal["cpu", "cuda"] = "cpu",
 ) -> Image:
     """An image and beam of calibrated visibilities from ``file`` (UVFITS of one source, or
     FITS-IDI), or arrays ``u``, ``v`` [wavelengths], ``vis`` [Jy, complex] with optional ``weight``
@@ -656,6 +657,7 @@ def position(
     bootstrap: int = 200,
     seed: int = 1,
     lobes: int = 5,
+    backend: Literal["cpu", "cuda"] = "cpu",
 ) -> Position:
     """The position of a compact source from its visibilities: a point source or a circular
     Gaussian fitted from the peak of the dirty image, with Fisher errors and, over ``bootstrap``

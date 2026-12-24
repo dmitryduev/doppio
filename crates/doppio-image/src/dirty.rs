@@ -92,6 +92,22 @@ pub struct ImageOptions {
     pub tolerance: Option<f64>,
 }
 
+impl ImageOptions {
+    /// Select a processor for an image request from either user interface.
+    pub fn with_backend(mut self, name: &str) -> Result<Self> {
+        match (name, self.method) {
+            ("cpu", Method::Cuda) => return Err(Error::out_of_range("backend", "CUDA method requires a CUDA backend")),
+            ("cpu", _) => {}
+            ("cuda", Method::Direct) => {
+                return Err(Error::out_of_range("backend", "direct transform requires the CPU backend"));
+            }
+            ("cuda", _) => self.method = Method::Cuda,
+            _ => return Err(Error::out_of_range("backend", "expected cpu or cuda")),
+        }
+        Ok(self)
+    }
+}
+
 impl Default for ImageOptions {
     fn default() -> ImageOptions {
         ImageOptions {

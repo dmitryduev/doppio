@@ -3,7 +3,7 @@
 The optional `cuda` feature runs the FFT, station phase correction and baseline
 accumulation on an NVIDIA GPU. The CPU still reads and aligns samples, applies
 the Hann window, evaluates the delay model, selects spectral bins and normalizes
-visibilities. The existing `gpu` feature for dirty images remains independent.
+visibilities. The same build also supports [imaging](#imaging-and-positions).
 
 ## Build and select a device
 
@@ -148,3 +148,35 @@ In a separate session on one RTX PRO 6000 Blackwell Server Edition (driver 615.7
 | LL outer | 1.021 s | 1.144 s | 1.75× | 45.96 | +1 |
 
 Run the [same command](#reproduce-the-measurement) without `-q` and add `--live --events NEW_FILE.jsonl` for the second executable. The 11.8–12.1% wall time increase covers the change of executable and both options together. The timer starts after terminal setup and stops on process exit including JSON output. The terminal shows progress up to the last integration. Every pair produced byte-identical FX reports. Each event stream ended with the same complete baseline as the report.
+
+## Imaging and positions
+
+The same CLI build also accepts `--backend cuda` for `image` and `position`.
+It uses the first visible device, selected with `CUDA_VISIBLE_DEVICES`.
+Omit `--backend` for the CPU reference. A GPU requires compute capability
+6.0 or newer, plus the driver and toolkit libraries above. There is no silent
+fallback. For Python build the extension with `--features cuda` and pass
+`backend="cuda"` to `doppio.image` or `doppio.position`.
+
+```sh
+doppio image cal.uvf --backend cuda --precision f64 --deconvolve rml -o sky.fits
+doppio position cal.uvf --backend cuda --json
+cargo test --release --locked -p doppio-image --features cuda --test cuda \
+  -- --ignored --nocapture --test-threads=1
+```
+
+The [NUFFT](../crates/doppio-image/src/nufft.rs) uses the same oversampling,
+kernel, centering and correction factors on both processors. CUDA spreads
+points onto the fine grid with atomic additions, performs a 2-D cuFFT and
+extracts the corrected image. RML and phase self-calibration use the
+corresponding forward transform to predict visibilities. The plan, gridding
+coordinates and fine grids are reused during the RML iterations. Imaging
+weights, optimizer updates, CLEAN subtraction, restoration and the
+double-precision astrometric fit run on the CPU. The direct transform
+requires CPU. Summation order on a GPU can vary, particularly in single
+precision.
+
+The two optional hardware tests compare CPU and GPU dirty beams, images,
+CLEAN and RML reconstructions at both precisions, then time a 380,000-sample
+RML reconstruction end to end. The benchmark includes plan construction
+and transfers. It makes no throughput assumption.

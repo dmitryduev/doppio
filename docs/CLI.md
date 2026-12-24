@@ -1179,6 +1179,7 @@ wrote bllac.fits
   (32-bit, `RA---SIN`/`DEC--SIN` about the phase center, `BMAJ`/`BMIN`/`BPA`, the input's SHA-256
   in `HISTORY`). `RADESYS` and `EQUINOX` are those the data state (`FK5` 2000, `FK4` 1950) and
   are left out when the file states none; coordinates are never converted.
+* The [optional CUDA build](CUDA.md#imaging-and-positions) adds `--backend cuda` for gridding and transforms.
 * Use [`--deconvolve clean`](DECONVOLUTION.md) for a restored map. Control the stopping level
   in Jy/beam with `--threshold` and the update cap with `--iterations`. Save the unconvolved
   model and the remaining signal with `--model-output` and `--residual-output`.
