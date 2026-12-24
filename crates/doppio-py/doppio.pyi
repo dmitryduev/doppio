@@ -755,6 +755,7 @@ def phaseref(
     detection: float | None = None,
     connect_sigma: float = 3.0,
     max_jump_deg: float = 90.0,
+    connect_run: bool = True,
     combine: Literal["bands", "hands", "all"] | None = None,
     align: str | None = None,
     feed_rotation: bool | None = None,
@@ -765,8 +766,12 @@ def phaseref(
     multi-source UVFITS file: station phases, delays and rates are fitted on each scan of
     ``calibrator`` (or every ``solint`` seconds), joined in time with the help of the rates, and
     applied to ``target`` and ``check`` at the time of each visibility and the frequency of each
-    channel. A gap where the number of turns is not certain is not bridged: what is in it is left
-    out and counted. The target is never calibrated on itself. ``target_channels=(first, end)``
+    channel. A gap that its two scans leave open is put to the whole run (``connect_run``): all
+    scans of a station are fitted with a phase that changes smoothly, and the turns are taken
+    where they are unique by a chi-square of ``4 connect_sigma**2`` for every stiffness the run
+    allows (``summary["connection"]["whole_run"]``). A gap where the number of turns is not
+    certain is not bridged: what is in it is left out and counted. The target is never
+    calibrated on itself. ``target_channels=(first, end)``
     keeps those channels of the target: a spacecraft carrier. ``polarization``: one product, or
     ``"I"`` for the mean of the two hands before the fit (right for hands that are aligned);
     ``None`` is Stokes I where the file has it, else its first parallel hand.

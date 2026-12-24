@@ -33,7 +33,10 @@ def test_calibration(run):
     # the phases miss their predictions across the gaps by what the errors of the fits say
     assert connection.pop("miss_rms_deg") < 5 and 0.7 < connection.pop("miss_over_sigma_rms") < 1.4
     assert (connection.pop("miss_gaps"), connection.pop("miss_is_random")) == (72, False)
+    assert connection.pop("miss_is_beyond_the_errors") is False
     assert connection.pop("miss_rms_of_random_phases_deg") == pytest.approx(103.92, abs=0.01)
+    # (two scans bridge every gap: the whole run is not asked about any)
+    assert connection.pop("whole_run") is None
     solutions = summary["solutions"]
     assert (solutions["weak"], solutions["unsure"], solutions["baselines_left_out"]) == (0, 0, 0)
     assert set(solutions["unsure_why"]) == {"ambiguous", "contradicted", "unsettled", "undetermined", "reference_ambiguous", "untied", "delay_ambiguous"}
@@ -150,11 +153,23 @@ def test_bands_and_hands_together():
     """A calibrator too weak for one band in one hand (crates/doppio/tests/combine.rs wrote the file:
     three stations, 4 bands of 32 MHz at 8.4 GHz, RR and LL, a bright source at both ends)."""
     names = dict(calibrator="CAL", target="TARGET", check="CHECK")
-    apart = doppio.phaseref(WEAK, **names)
+    apart = doppio.phaseref(WEAK, **names, connect_run=False)
     solved = [s for s in apart.solutions["solutions"] if s["status"] == "solved"]
     assert {s["station"] for s in solved} == {"BB"} and apart.summary["connection"]["connected"] == 0
     assert len(apart.visibilities()["vis"]) == 0 and apart.coherence == [] and apart.alignment is None
-    assert apart.calibration_error() is None
+    assert apart.calibration_error() is None and apart.summary["connection"]["whole_run"] is None
+    # the gaps that two scans leave open, decided from the whole run (the default)
+    whole = doppio.phaseref(WEAK, **names)
+    connection = whole.summary["connection"]
+    # (one band has 8 scans whose rates happen to miss by more than their errors: the run takes
+    # the errors 1.5 times larger there, and its 7 gaps stay open)
+    assert (connection["connected"], connection["not_unique"]) == (28, 7)
+    by_run = connection["whole_run"]
+    assert (by_run["tried"], by_run["bridged"], by_run["jumps"], by_run["min_chi2"]) == (35, 28, 0, 36.0)
+    assert (by_run["rate_error_factor"]["median"], by_run["rate_error_factor"]["most"]) == (1.0, 1.5)
+    assert by_run["to_bridge_the_rest"] is not None and by_run["scatter_deg"] <= 8
+    assert len(whole.visibilities()["vis"]) > 0 and whole.solutions["solutions"] == apart.solutions["solutions"]
+    assert any(note.startswith("the whole run bridges 28 of the 35 gaps") for note in whole.summary["notes"])
 
     run = doppio.phaseref(WEAK, **names, combine="all")
     summary = run.summary

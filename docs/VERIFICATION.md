@@ -432,9 +432,11 @@ of 16 MHz in 1 MHz channels, 0.5 Jy of noise per channel and 10 s.
   0.2 mas north of its coordinates moves the target by (-0.3014, -0.2017) mas and the check
   source by (-0.3016, -0.1973) mas.
 - **Phase connection.** With the target observed for 40 minutes between calibrator scans, the
-  prediction across the gap is good to 1.7 rad and all 24 such gaps are refused: the 14 400
-  visibilities of the target are left out and counted, none is wrapped by guess, and the check
-  source, still in gaps of 220 s (0.15 rad), is calibrated. A phase slip of 0.4 turns between two
+  prediction of two scans across the gap is good to 1.7 rad and all 24 such gaps are refused by
+  them: the 14 400 visibilities of the target are left out and counted, none is wrapped by
+  guess, and the check source, still in gaps of 220 s (0.15 rad), is calibrated. The whole run
+  ([below](#connection-over-the-whole-run)) bridges the 24, the short gaps having fixed the
+  rates, and the target is 1.4 and 0.1 of its errors from where it was put. A phase slip of 0.4 turns between two
   calibrator scans is flagged as a jump, and a station that records noise has no solutions.
 - **Frequency.** A line 5.5 MHz from the middle of its band, under clocks of tens of ns, is
   calibrated to 5e-8 of its amplitude; applied at the middle of the band the solution would be up
@@ -587,9 +589,11 @@ of its own, and clocks tens of ns off.
 ![Simulated run on a weak calibrator: detection of the weak station, phase errors against the number of bands and hands in one fit, gaps bridged](verification/combine.png)
 
 - **It solves where per band does not.** Per band in RR: BB in 44 of 44 fits (6.0 deg), CC in 0
-  of 44, 0 of 40 gaps bridged, nothing of the target calibrated. All together: 22 of 22
-  station solutions, BB's 10 gaps bridged and 4 of CC's 10, coherence 1.00 and 1.01. The other
-  six gaps of CC are refused, not guessed: its rate error over 300 s is a fifth of a turn.
+  of 44, and two scans bridge 0 of BB's 40 gaps. All together: 22 of 22 station solutions,
+  coherence 1.00 and 1.01, and two scans bridge BB's 10 gaps and 4 of CC's 10; its rate error
+  over 300 s is a fifth of a turn. What two scans leave open the whole run decides
+  ([below](#connection-over-the-whole-run); the pale bars): BB's 40 per band, which gives the
+  target one baseline, and CC's other six, which gives it all three.
 - **The gain is the square root of what is joined.** Median phase error of BB per band and
   hand over that of the joint fit, mean of 6 runs: RR and LL 1.42 (1.41), 4 bands 2.04 (2.00),
   all eight 2.88 (2.83).
@@ -600,18 +604,19 @@ of its own, and clocks tens of ns off.
   | station phase (2640 solutions) | -0.03 | 0.99 | |
   | station delay | -0.02 | 1.10 | |
   | station rate | +0.02 | 1.01 | |
-  | target, east | -0.02 | 0.94 | 1.18 |
-  | target, north | -0.06 | 0.95 | 1.04 |
-  | check source, east | +0.02 | 1.09 | 2.95 |
-  | check source, north | -0.22 | 1.01 | 1.78 |
+  | target, east | -0.09 | 0.95 | 1.16 |
+  | target, north | +0.01 | 0.91 | 1.01 |
+  | check source, east | +0.08 | 1.00 | 2.53 |
+  | check source, north | -0.27 | 1.02 | 1.90 |
 
   The truth of a solution is the clock plus what the electronics of the station have in common
   over its bands and hands. The errors of the positions are the Fisher errors with the
   calibration's part in quadrature; the Fisher errors alone are up to three times too small
   for the 1 Jy check source. Positions are fitted in the lobe of the phase center: an hour of
   three stations leaves the neighboring lobes of the 0.3 Jy target nearly as good, and the fit
-  marks it `AMBIGUOUS`. Without noise both positions come back to 1e-5 mas. (The mean of -0.22
-  is 2.4 of its own error of 0.09; nothing was found behind it.)
+  marks it `AMBIGUOUS`. Without noise both positions come back to 1e-5 mas. (The mean of -0.27
+  is 2.9 of its own error of 0.09; with the gaps that two scans bridge alone it was -0.22, and
+  nothing was found behind it.)
 - **A band that is off shows by the predicted amount.** One band of one hand of BB turned on
   the calibrator after a correct alignment, coherence measured (predicted `|7 + exp(i e)| / 8`):
   60 deg 0.949 (0.944), 100 deg 0.866 (0.862), 180 deg 0.743 (0.750); the warning below 0.90
@@ -700,6 +705,100 @@ of its own, and clocks tens of ns off.
   design case has 76 deg per band and 46 deg together, at 1.0 of the errors, and is not called
   random. A target of zero flux fits to 0.9 of its error: `NOT DETECTED`, no position; the
   check source of the same run, 104 of its errors, has one.
+
+### Connection over the whole run
+
+Where two scans leave a gap open, all scans of a station decide it together
+(`doppio_fringe::whole`, tests there, in `tests/combine.rs` and in `tests/phaseref.rs`). The
+series of the tests: 24 scans of 60 s every 270 s at 8.4 GHz, phases to 4 deg, rates to
+0.1 ps/s (82 deg over a cycle), delays to 0.3 ns, a clock with a rate and a drift.
+
+- **It bridges what two scans cannot, and nothing wrongly.** 300 realizations, 6900 gaps: two
+  scans bridge 627 (9 %), the whole run 6899, none with a wrong number of turns. A gap that
+  two scans bridged is opened again only where the run finds the errors of the rates larger
+  than stated (39 of the 627 here, by chance), and is bridged with the same turns.
+- **Phases without relation are not bridged.** Every scan at a phase of its own, 200 runs,
+  4468 open gaps: 0 bridged, 0 called jumps, a scatter of 64 deg found, and what is needed is
+  said (no cycle, scan or bandwidth closes them).
+- **A jump is found, not smoothed over.** One step of 140 deg in the middle of a run, 200 runs:
+  found as a jump in 199, left open in 1, never bridged; the 4400 other gaps all bridged, none
+  wrong. A step of 100 deg before the second scan, where nothing is behind it to predict
+  from, is seen from the scans after it: bridged in 6 of 200 runs (in those it is within 3
+  errors of that prediction, and no wrong turn: the first phase is off by what a poor scan
+  is), where it was 52 before the rule that a phase 3 errors from the better prediction
+  stays open.
+- **A phase that wanders is bridged less, never wrongly.** Random steps per cycle on top of
+  the clock, 40 runs each: the run bridges 91 %, 91 %, 84 % and 31 % of the gaps at 5, 10, 20
+  and 30 deg rms, and none from 45 deg on; 0 wrong at every level. (Two scans bridge 4 to 9 %
+  by themselves at every level, by chance where the steps are large: 3 of their 50 at 120 deg
+  are wrong. That is the test of two scans as it was, and the run leaves it as it is.)
+- **What the target gains.** The simulated run of this page with a calibrator weak enough
+  that two scans rarely decide (rates predict the phase 220 s on to 50 deg), 40 realizations,
+  14 598 gaps: two scans bridge 5634 and the run 14 587, each with the turns of the clocks
+  it was made with. The target keeps 229 368 visibilities for 57 060, its position errors
+  fall by 1.94 (east) and 2.09 (north), and it is 0.95 of them rms from where it was put. In
+  the weak-calibrator run per band, the target goes from nothing to its baseline with BB.
+- **A prediction that is loose by turns.** Rates to 0.3 ps/s and a first gap of three cycles:
+  every number of turns the prediction allows is followed (up to 64 each way; beyond, nothing
+  is bridged). 300 runs: 4756 of 6900 gaps bridged, none wrong. With the nearest few alone a
+  run could settle a whole turn per cycle off in every gap, which an independent review of
+  this change found.
+- **Too few scans.** Four scans are not fitted: nothing is bridged, and the cycle, scan
+  length and bandwidth that would let two scans decide are given.
+- **Rate errors larger than the fits state are found.** Where the rates say least (errors of
+  140 deg over the cycle as stated, phases to 9 deg; two scans decide nothing), a series that
+  is one turn per cycle off fits the phases as well as the right one, and rates with twice
+  their errors made it the better one by more than the margin. The run now finds the factor
+  (1 to 7) with the stiffness. Wrong of bridged, 12 000 runs each, before and now:
+
+  | true rate errors | 12 scans, before | now | 24 scans, before | now |
+  |---|---|---|---|---|
+  | 2 times the stated | 176 of 97 566 | 0 of 3232 | 46 of 270 969 | 0 of 94 423 |
+  | 2.5 times | 891 of 63 062 | 0 of 429 | 183 of 22 821 (1200 runs) | 0 of 27 785 |
+
+  The price where the errors are right (1200 runs each): 8, 12 and 24 scans bridged 5642,
+  12 991 and 27 581 gaps, and bridge 3661, 11 341 and 27 535. At the 82 deg over a cycle of
+  the other tests, 1.5, 2 and 3 times the stated errors cost no wrong turn with 6 scans (of
+  964, 505 and 110 bridged) or with 24 (of 920, 920 and 667), where 3 times had 5 of 446 with
+  6 scans. (A gap that two scans bridged on the stated errors is opened again for this: one
+  such gap that is wrong holds the run to it, 110 of 733 wrong at 3 times with 24 scans
+  otherwise.) With phases
+  of every station that jitter by 32 deg from one integration to the next in the
+  weak-calibrator run, the run finds 1.5 to 2 times in half of the bands or more, warns, and
+  bridges none of 87 gaps (all 40 without the jitter).
+- **What is named for the open gaps is a floor.** 60 runs of 24 scans whose rate walks 90 deg
+  over a cycle of 300 s, with a scatter of 10 deg: the run bridges nothing; 20 of them name a
+  cycle, a scan length or a bandwidth. Observed again a little short of what each names (a
+  cycle 15 % longer, scans 15 % shorter, 30 % less bandwidth), the run bridges 0, 0 and 6 of
+  460 gaps; with what is named, 0, 3 and 3. It is the least that could bridge a gap, and the
+  output says so.
+- **Inside a gap that the run bridged**, the phase in the middle is off the straight line
+  between the two scans by 1.2, 2.5 and 4.5 times the error of the line, for rates that walk
+  10, 25 and 40 deg over the cycle (916, 522 and 113 gaps); the error given to the target has
+  what the run found added, and the phase is 0.6 to 0.8 of it off.
+- **What the model does not hold**, counted (wrong of bridged; 300 runs of 6 scans, 40 of 24):
+
+  | | 6 scans | 24 scans |
+  |---|---|---|
+  | every rate off by 0.2 turns a cycle | 0 of 672 | 0 of 908 |
+  | by 0.4 turns a cycle | 0 of 34 | 0 of 115 |
+  | a phase that swings by 0.35 turns every 3 or 4 cycles | 0 of 0 | 0 of 0 |
+
+  (The same runs had 5 of 355 wrong at 0.4 turns with 6 scans, and 7 of 18 and 32 of 89 with
+  the swing every 3 cycles, before the errors of the rates were found: rates that do not fit
+  are now taken for less.) Two cases are left. Rates with twice their
+  stated errors that happen to lie no further apart than the stated ones allow say nothing of
+  it: one such run of 12 scans in 3000 is a turn per cycle off in all 11 gaps. And short runs
+  with long gaps under a rough atmosphere: gaps of 220 s alternating with 3, 6 or 11 times
+  that, 6 to 12 scans, a phase that wanders by 30 to 80 deg rms in 270 s. One turn too many
+  can make such a phase look straight, and a stiff phase is then the most likely. Of 96 such
+  cases of 2000 runs each, ten had wrong turns: 12 of the 167 gaps that the run bridged in
+  them (of 48 644 in all 96). With more allowed in runs under 24 scans it is 1 of 19 in those
+  ten: little is bridged in such a run, and that little is not to be trusted. (Two scans by
+  themselves, in the same ten: 159 of 73 673 wrong.) The price: three calm cases of the same
+  kind (15 deg rms) bridge 9287 gaps for 13 073. The delays are
+  not used: a dispersive delay moves against the phase, and a delay good to a quarter turn
+  forced wrong turns in an independent review.
 
 **EG069F**, whose calibrator needs none of this, as a test that joining changes nothing it
 should not. Aligned on NRAO512 (chosen by the run: one scan of 4 minutes, median error

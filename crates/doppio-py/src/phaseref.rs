@@ -225,8 +225,11 @@ impl PhaseRef {
 /// with the help of the rates, and applied to `target` and `check` at the time of each visibility
 /// and the frequency of each channel. A gap where the number of turns is not certain (within
 /// `connect_sigma`) or the phase misses its prediction by more than `max_jump_deg` is not
-/// bridged: the visibilities in it are left out and counted. The target is never calibrated on
-/// itself. `target_channels=(first, end)` keeps those channels of the target: a spacecraft
+/// bridged by its two scans. Such gaps are then put to the whole run (`connect_run`, on by
+/// default): the turns of all of them are decided together from all the scans of the station,
+/// and taken where they are unique by a chi-square of `4 connect_sigma^2` against the next
+/// best for every stiffness of the phase that the run allows. The visibilities in a gap that
+/// stays open are left out and counted. The target is never calibrated on itself. `target_channels=(first, end)` keeps those channels of the target: a spacecraft
 /// carrier. `polarization`: one product, or `"I"` for the mean of the two hands before the fit
 /// (right for hands that are aligned); `None` is Stokes I where the file has it, else its first
 /// parallel hand.
@@ -250,7 +253,7 @@ impl PhaseRef {
 #[pyfunction]
 #[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization=None,
     bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0,
-    combine=None, align=None, feed_rotation=None, mounts=None, feeds=None))]
+    connect_run=true, combine=None, align=None, feed_rotation=None, mounts=None, feeds=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn phaseref(
     py: Python,
@@ -267,6 +270,7 @@ pub fn phaseref(
     detection: Option<f64>,
     connect_sigma: f64,
     max_jump_deg: f64,
+    connect_run: bool,
     combine: Option<&str>,
     align: Option<String>,
     feed_rotation: Option<bool>,
@@ -335,6 +339,8 @@ pub fn phaseref(
         connect: ConnectOptions {
             sigmas: positive("connect_sigma", connect_sigma)?,
             max_jump: positive("max_jump_deg", max_jump_deg)?.to_radians(),
+            whole: connect_run,
+            ..Default::default()
         },
         combine,
         align,

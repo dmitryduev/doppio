@@ -85,24 +85,30 @@ middle.minorticks_off()
 middle.margins(x=0.12, y=0.15)
 middle.set_title("errors fall as 1 / sqrt(bands x hands): the lines", loc="left")
 
-# what of the target is calibrated
+# what of the target is calibrated: the gaps that two scans bridge by themselves (a gap that they
+# leave open has a "whole_run" entry), and those that the whole run decides
 width = 0.36
 for k, (color, station) in enumerate(zip(SERIES, STATIONS)):
-    share = []
+    two, whole = [], []
     for _, n in MODES:
         gaps = [g for run in runs[n] for g in run.solutions["gaps"] if g["station"] == station]
         total = 10 * sum(len(run.solutions["bands"]) for run in runs[n])
-        share.append(100 * sum(g["link"] == "connected" for g in gaps) / total)
+        bridged = [g for g in gaps if g["link"] == "connected"]
+        two.append(100 * sum("whole_run" not in g for g in bridged) / total)
+        whole.append(100 * len(bridged) / total)
     at = np.arange(len(MODES)) + (k - 0.5) * (width + 0.03)
-    right.bar(at, share, width, color=color)
-    for x, value in zip(at, share):
-        right.annotate(f"{value:.0f}", (x, value), xytext=(0, 2), textcoords="offset points", ha="center", fontsize=8)
-    right.annotate(station, (at[-1], share[-1]), xytext=(0, 13), textcoords="offset points", ha="center")
-    print(station, "gaps bridged [%]", [round(s) for s in share])
+    right.bar(at, whole, width, color=color, alpha=0.35)
+    right.bar(at, two, width, color=color)
+    for x, low, high in zip(at, two, whole):
+        right.annotate(f"{high:.0f}", (x, high), xytext=(0, 2), textcoords="offset points", ha="center", fontsize=8)
+        if 8 < low < high - 8:
+            right.annotate(f"{low:.0f}", (x, low), xytext=(0, -10), textcoords="offset points", ha="center", fontsize=8, color="white")
+    right.annotate(station, (at[-1], whole[-1]), xytext=(0, 13), textcoords="offset points", ha="center")
+    print(station, "gaps bridged [%]: by two scans", [round(s) for s in two], "with the whole run", [round(s) for s in whole])
 right.set_xticks(range(len(MODES)), [m[0] for m in MODES], fontsize=8)
 right.set(ylabel="gaps between calibrator scans bridged [%]", ylim=(0, 118))
 right.set_yticks([0, 25, 50, 75, 100])
-right.set_title("and the gaps connect", loc="left")
+right.set_title("bridged by two scans (solid), the run (pale)", loc="left")
 
 for axis in (left, middle, right):
     axis.grid(color=GRID, lw=0.6, axis="y")
