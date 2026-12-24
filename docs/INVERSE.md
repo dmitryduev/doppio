@@ -79,7 +79,9 @@ centers with different model errors.
   line phase noise shared across visits. Differential wet delay, electron
   content, structure, orbit and catalog errors are **additional**.
   `check_mas` is the independently fitted check offset minus the fitted
-  calibrator offset. Examine it at a comparable separation. A single check
+  calibrator offset. Use a distinct check direction at a
+  comparable separation. In Python, supply `carrier_direction` to check
+  for reuse of the carrier as well as the calibrator. A single check
   cannot determine every systematic. Use `track.transfer(fields["CAL"])`
   to inspect or model the calibrated visibilities.
 

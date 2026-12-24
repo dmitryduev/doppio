@@ -62,8 +62,23 @@ def test_weak_calibrator_recovers_the_carrier_position():
 def test_unconnected_rows_are_flagged_and_check_is_independent():
     track, cal = run(22)
     assert np.allclose(track.rate.mean(axis=0), [0., .003, -.002], atol=1.e-4)
-    result = inverse(track, cal, delay_sigma_ns=2., check=cal)
-    assert np.allclose(result.check_mas, 0)
+    with pytest.raises(ValueError, match="distinct"):
+        inverse(track, cal, delay_sigma_ns=2., check=cal)
+    with pytest.raises(ValueError, match="distinct"):
+        inverse(track, cal, delay_sigma_ns=2., check=replace(cal, vis=cal.vis.copy()))
+    wrapped = (cal.direction[0] + 2 * np.pi, cal.direction[1])
+    with pytest.raises(ValueError, match="distinct"):
+        inverse(track, cal, delay_sigma_ns=2., check=replace(cal, direction=wrapped))
+    with pytest.raises(ValueError, match="distinct"):
+        inverse(track, cal, delay_sigma_ns=2., check=replace(cal, direction=(1., np.pi / 2)),
+                carrier_direction=(0., np.pi / 2))
+    other = replace(run(23)[1], direction=(1.01, .5))
+    with pytest.raises(ValueError, match="distinct"):
+        inverse(track, cal, delay_sigma_ns=2., check=other, carrier_direction=other.direction)
+    result = inverse(track, cal, delay_sigma_ns=2., check=other)
+    check = inverse(track, other, delay_sigma_ns=2.)
+    assert np.allclose(result.check_mas, result.offset_mas - check.offset_mas)
+    assert np.linalg.norm(result.check_mas) > 0
     assert np.all(track.elevations(cal) == 1)
     assert not track.transfer(replace(cal, time=cal.time - 100.)).weight[0].any()
     with pytest.raises(ValueError, match="bracket"):
@@ -145,11 +160,15 @@ def test_same_idi_weak_calibrator_in_both_directions(tmp_path):
     import json
     import subprocess
     import sys
-    cli = subprocess.check_output([
+    command = [
         sys.executable, "-m", "doppio.astrometry", str(path), "--carrier", "TARGET",
         "--calibrator", "CAL", "--channels", str(line), "--reference", "AA", "--hand", "R",
         "--max-gap-s", "75", "--max-rate-hz", ".002", "--delay-sigma-ns", "1", "--model-applied",
-    ])
+    ]
+    cli = subprocess.check_output(command)
+    for invalid in ("CAL", "TARGET"):
+        duplicate = subprocess.run([*command, "--check", invalid], text=True, capture_output=True)
+        assert duplicate.returncode == 2 and "distinct" in duplicate.stderr and not duplicate.stdout
     assert np.allclose(json.loads(cli)["offset_mas"], result.offset_mas)
     assert result.rows == 360 and result.snr > 15
     assert np.all(abs(result.offset_mas - [.34, -.26]) < np.sqrt(result.covariance_mas2.diagonal()))
