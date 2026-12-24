@@ -14,12 +14,19 @@
 //! hand that is where the other is flagged. Baseline projections are taken from the file, times
 //! the frequency; nothing is computed from a station catalog.
 //!
-//! Sign. Both formats follow AIPS: with the `(u, v)` of the file, a source `(l, m)` east and north
-//! of the phase center has the phase `+2 pi (u l + v m)`. [`doppio_image`] and
-//! `doppio_fringe::solve` count the baseline the other way round (`-2 pi (u l + v m)`), so the
-//! projections are negated on reading. Checked on a public survey file: its visibilities fit the
-//! survey's own CLEAN model with a reduced chi^2 of 1.25 this way and of 27 the other way
-//! (`docs/USE-CASES.md`).
+//! Sign. [`doppio_image`] has `(u, v)` of station 1 minus station 2 and a source `(l, m)` east and
+//! north of the phase center at the phase `-2 pi (u l + v m)`. A FITS-IDI file is that as it is
+//! written: its projections are station 1 minus station 2 and its phases those of the correlator.
+//! A UVFITS file as AIPS writes it has the same baseline and the opposite phase (AIPS Memo 114,
+//! section 2.1): its visibilities are conjugated on reading, and on writing ([`conjugate`]). What
+//! real files showed: a public survey UVFITS file fits the survey's own CLEAN model with a
+//! reduced chi^2 of 1.25 this way and of 27 the other way, and a public EVN FITS-IDI file has
+//! `WW` equal to the delay of station 1 minus station 2 from its station coordinates and gives
+//! two sources at their published offsets (`docs/VERIFICATION.md`). An image cannot tell a
+//! conjugate from a baseline counted the other way; the station delays of `doppio phaseref` can,
+//! and their sign from a UVFITS file rests on the memo: no UVFITS file with known station delays
+//! was at hand. The direction of the projections of a FITS-IDI file is checked against its
+//! station coordinates on reading ([`projections`]).
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -41,6 +48,69 @@ pub use doppio_image::{
     Beam, DirtyImage, Errors, FitOptions, ImageOptions, Lobe, LobeSearch, Method, Model, Peak, PositionFit, Precision,
     VisSet, Weighting, dirty_image, fit_position, fit_source, locate,
 };
+
+/// A visibility `[re, im, weight]` between the phase convention of FITS-IDI, which
+/// [`doppio_image`] has, and that of a UVFITS file: the conjugate, both ways.
+pub fn conjugate(cell: [f64; 3]) -> [f64; 3] {
+    [cell[0], -cell[1], cell[2]]
+}
+
+/// Greenwich sidereal time [rad] at an MJD (UTC), to a degree: enough for the sign of a projection.
+pub fn sidereal_time(mjd: f64) -> f64 {
+    (280.460_618_37 + 360.985_647_366_29 * (mjd - 51544.5)).to_radians()
+}
+
+/// Do the baseline projections of a FITS-IDI file run as the format has them, station 1 minus
+/// station 2? Told from `WW` against the delay that the station coordinates of the file and the
+/// rotation of the Earth give, over up to 500 rows. `None` where the file has no station
+/// coordinates or the two do not agree in either direction.
+pub fn projections(idi: &Idi, vis: &doppio_io::idi::Visibilities) -> Option<bool> {
+    let place =
+        |no: i32| idi.antennas.iter().find(|a| a.no == no).map(|a| a.xyz).filter(|x| x.iter().any(|c| *c != 0.0));
+    let step = (vis.rows() / 500).max(1);
+    let (mut same, mut both) = (0.0, 0.0);
+    for row in (0..vis.rows().min(vis.uvw.len())).step_by(step) {
+        let (Some(a), Some(b)) = (place(vis.baseline[row].0), place(vis.baseline[row].1)) else { continue };
+        let Some(source) = idi.sources.iter().find(|s| s.id == vis.source[row]) else { continue };
+        // the direction of the source as the Earth sees it
+        let hour_angle = sidereal_time(vis.time[row].mjd()) - source.ra;
+        let toward = [source.dec.cos() * hour_angle.cos(), -source.dec.cos() * hour_angle.sin(), source.dec.sin()];
+        let w: f64 = (0..3).map(|k| (a[k] - b[k]) * toward[k]).sum::<f64>() / 299_792_458.0;
+        same += w * vis.uvw[row][2];
+        both += (w * vis.uvw[row][2]).abs();
+    }
+    (both > 0.0 && same.abs() > 0.9 * both).then_some(same > 0.0)
+}
+
+/// What brings the projections of a FITS-IDI file to station 1 minus station 2: the factor to
+/// take them with, and a warning where it is not 1 or could not be found ([`projections`]). A
+/// file with the baselines counted the other way gives every source mirrored through its phase
+/// center, at full strength: nothing else shows it.
+pub fn direction(idi: &Idi, vis: &doppio_io::idi::Visibilities) -> (f64, Option<String>) {
+    match projections(idi, vis) {
+        Some(true) => (1.0, None),
+        Some(false) => (
+            -1.0,
+            Some(
+                "the baseline projections (UU, VV, WW) of this file run from station 1 to station 2 by its own \
+                 station coordinates, the opposite of FITS-IDI: they are turned around; taken as written they \
+                 would mirror every source through its phase center"
+                    .into(),
+            ),
+        ),
+        None if vis.rows() == 0 => (1.0, None),
+        None => (
+            1.0,
+            Some(
+                "the direction of the baseline projections (UU, VV, WW) could not be checked: the file has no \
+                 station coordinates that agree with them; they are taken as FITS-IDI has them, station 1 minus \
+                 station 2, and a file that counts the other way gives every source mirrored through its phase \
+                 center"
+                    .into(),
+            ),
+        ),
+    }
+}
 
 /// Which polarization is imaged.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -283,13 +353,10 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
             let time = uv.time[row].since(Epoch::new(day0, 0.0));
             for &band in &bands {
                 for chan in 0..uv.n_chan {
-                    let cell = |p: &usize| uv.cell(row, band, chan, *p).map(f64::from);
+                    // the conjugate of what a FITS-IDI file has on the same baseline (see the top)
+                    let cell = |p: &usize| conjugate(uv.cell(row, band, chan, *p).map(f64::from));
                     match combine(picked.iter().map(cell)) {
-                        // a UVFITS file has station 2 minus station 1 (found on real data)
-                        Some(vis) => {
-                            let uvw = uv.uvw[row].map(|x| -x);
-                            note(&mut set, uvw, uv.bands[band].channel(chan), vis, time, (a, b), band)
-                        }
+                        Some(vis) => note(&mut set, uv.uvw[row], uv.bands[band].channel(chan), vis, time, (a, b), band),
                         None => flagged += 1,
                     }
                 }
@@ -331,8 +398,11 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
             )));
         }
         day0 = first.time.first().map_or(0, |t| t.day());
+        let (sign, turned) = direction(&idi, first);
+        warnings.extend(turned);
         for row in 0..first.rows() {
             let time = first.time[row].since(Epoch::new(day0, 0.0));
+            let uvw = first.uvw[row].map(|x| x * sign);
             for &band in &bands {
                 // the mean of the channels that hold data, at the center of the band
                 let center = idi.bands[band].freq
@@ -347,8 +417,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                     if n > 0.0 { [sum.re / n, sum.im / n, weight] } else { [0.0; 3] }
                 };
                 match combine(hands.iter().map(part)) {
-                    // a FITS-IDI file has station 1 minus station 2 (verified on a file of the EVN)
-                    Some(vis) => note(&mut set, first.uvw[row], center, vis, time, first.baseline[row], band),
+                    Some(vis) => note(&mut set, uvw, center, vis, time, first.baseline[row], band),
                     None => flagged += 1,
                 }
             }

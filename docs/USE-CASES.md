@@ -392,7 +392,7 @@ is what a check source is for, and estimating such errors is the next stage. The
 relative to the calibrator's assumed coordinates, which every output names.
 
 On a real observation, the EVN's public EG069F at 5 GHz, the same command puts the 0.3 mJy
-star AM Her 45.94 mas west and 28.37 mas north of where the file was correlated, 0.1 and 0.4 mas
+star AM Her 45.93 mas west and 28.38 mas north of where the file was correlated, 0.1 and 0.4 mas
 from the published position, within its error of 0.3 to 0.5 mas; the check source at 1.5 deg
 is 0.3 and 0.5 mas off, several of its errors, which is what a check source is there to show
 ([the numbers](VERIFICATION.md#a-public-observation-eg069f)). More:

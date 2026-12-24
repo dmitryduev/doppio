@@ -442,10 +442,48 @@ of 16 MHz in 1 MHz channels, 0.5 Jy of noise per channel and 10 s.
 - **Signs.** The simulator's baselines are the negative of `doppio_model::uvw` (station 2 minus
   station 1) to a micrometer; a station 20 ns late has the phase slope `-2 pi 20 ns` over the
   band on its baseline to the reference and a delay of +20 ns in the solutions, where
-  `doppio fringe` reports -20 ns for the same spectra (`doppio_fringe::antenna`).
+  `doppio fringe` reports -20 ns for the same spectra (`doppio_fringe::antenna`). A UVFITS file
+  is the conjugate of that with the same baseline (AIPS Memo 114, section 2.1): the run above,
+  written as AIPS writes it, gives the station that is 31 ns late +31 ns again
+  (`files_in_and_out`). That rests on the memo: no file written by AIPS with known station
+  delays was read.
 - **Station solutions on their own** (`doppio_fringe::antenna`): over 200 realizations the
   errors of phase, delay and rate are their scatter (0.9 to 1.1); a station without fringes is
-  flagged, not guessed.
+  flagged, not guessed. Near the detection limit the errors are a few percent too small. The
+  rms of (fitted - true) / sigma over 3000 realizations, 45 integrations of 2 s in 32 channels,
+  every baseline at the signal to noise given:
+
+  | stations | signal to noise of a baseline in the scan | phase | delay | rate |
+  |---|---|---|---|---|
+  | 8 | 6 (below the detection limit of 7 on 9 % of the stations) | 1.06 | 1.03 | 1.05 |
+  | 8 | 7 | 1.04 | 1.01 | 1.03 |
+  | 8 | 10 | 1.03 | 1.00 | 1.01 |
+  | 8 | 20 | 1.02 | 0.99 | 1.00 |
+  | 4 | 10 | 1.02 | 1.01 | 1.01 |
+
+  (150 realizations, as in a first look at this, give 1.13 at 8 stations: the errors of the
+  seven stations share the reference station and do not average like 1050 independent ones.)
+- **A detection is not yet a solution.** A strong station that is on source for 2 of the 45
+  integrations of a scan is detected on all its baselines and determines no rate. Started along
+  the strongest detections, the fit put two healthy stations more than 6 sigma off in 115 and
+  118 of 300 realizations and called them solved. Started along the baselines that determine
+  the most, and with every station tried at every other rate afterwards, it has none off by
+  5 sigma in 600, and the errors of those stations are their scatter (0.9 to 1.1;
+  `a_station_late_on_source_does_not_mislead_the_others`); in 40 such cases of 300 realizations
+  each (the station early or late, 2 to 6 integrations, three signal levels) no solution is off
+  by 6 sigma and no scan is lost. Through the pipeline, with that station at 4 times the gain
+  in the last 6 s of every calibrator scan: 0 of 900 solutions of the other stations off by
+  6 sigma, no gap of theirs refused (`a_station_late_on_the_calibrator_spoils_no_other`). A
+  station with fringes in two bursts has a second rate that fits 96 % as well, and no solution
+  at any signal to noise (`a_rate_that_is_not_unique_is_not_a_solution`); a baseline 150 ns off
+  the others is left out and the stations are solved
+  (`a_baseline_that_does_not_close_is_left_out`).
+- **Sources at the same time, files of the other direction.** A target observed together with
+  its calibrator has scans of its own (13 fits, none failed; cut by the change of source, every
+  integration was a scan and every fit failed: `sources_observed_at_once_keep_their_scans`). A
+  FITS-IDI file with projections of station 2 minus station 1 gives the same positions and a
+  warning, in `image`, `position` and `phaseref`; one without station coordinates says that it
+  could not be checked (`projections_that_run_the_other_way_are_turned`).
 
 ### A public observation: EG069F
 
@@ -459,46 +497,73 @@ the coordinates the file was correlated at.
 
 ```
 $ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007
-solutions     reference EF; 30 intervals (one per scan) x 8 bands: 1558 station solutions, 114 not detected, 8 without data
-connection    1502 of 1504 gaps between solutions bridged with the rates; NOT BRIDGED: 0 where the number of turns is not certain, 2 phase jumps
-              the phases miss the predictions by 21.2 deg rms, 2.7 times the errors of the fits
+solutions     reference JB; 30 intervals (one per scan) x 8 bands: 1604 station solutions, 68 not detected, 8 without data
+connection    1550 of 1550 gaps between solutions bridged with the rates
+              the phases miss the predictions by 22.9 deg rms, 1.8 times the errors of the fits
+note: reference station JB: EF has the most visibilities of the calibrator and no solution to hang the others on in 8 of 240 fits
+$ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 --polarization LL
+solutions     reference JB; 30 intervals (one per scan) x 8 bands: 1664 station solutions, 0 not detected, 8 without data
+              8 detected and NOT SOLVED: 8 with another rate that fits as well
+connection    1608 of 1608 gaps between solutions bridged with the rates
+              the phases miss the predictions by 24.5 deg rms, 1.9 times the errors of the fits
 ```
 
 | | offset east [mas] | offset north [mas] | minus published, east | north |
 |---|---:|---:|---:|---:|
 | AM Her, published (formal errors) | -45.97 +- 0.24 | +28.66 +- 0.20 | | |
-| AM Her, RR (the default) | -45.94 +- 0.50 | +28.37 +- 0.31 | -0.10 | -0.43 |
-| AM Her, `--polarization LL` | -45.49 +- 0.51 | +28.62 +- 0.45 | +0.36 | -0.18 |
+| AM Her, RR (the default) | -45.93 +- 0.50 | +28.38 +- 0.31 | -0.09 | -0.42 |
+| AM Her, `--polarization LL` | -45.47 +- 0.49 | +28.56 +- 0.45 | +0.37 | -0.24 |
 | J1809+5007, published (formal errors) | -12.80 +- 0.02 | +14.41 +- 0.02 | | |
-| J1809+5007, RR | -12.41 +- 0.07 | +13.96 +- 0.08 | +0.26 | -0.59 |
-| J1809+5007, LL | -12.40 +- 0.06 | +14.08 +- 0.09 | +0.27 | -0.47 |
+| J1809+5007, RR | -12.40 +- 0.07 | +13.97 +- 0.08 | +0.27 | -0.58 |
+| J1809+5007, LL | -12.38 +- 0.06 | +14.07 +- 0.08 | +0.29 | -0.48 |
 
 Offsets are from the phase centers of the file; ours with the bootstrap error. The paper moved
 its positions by -0.13 and -0.14 mas for a newer position of the calibrator than the one the
-file was correlated with; the differences in the last two columns have that taken out. The run
-takes 5 s.
+file was correlated with; the differences in the last two columns have that taken out. A run
+takes 5 to 6 s. In LL every visibility of the target and of the check source is calibrated (6
+of 6 check scans); in RR Torun is not detected in 60 of its 240 fits and its visibilities
+there are left out (33 280 of 529 984 of the target).
 
 - **The target is recovered within its error**: 46 mas and 29 mas to 0.1 to 0.4 mas, in both
   hands, against errors of 0.3 to 0.5 mas (ours) and 0.2 mas (published). The star is 0.3 mJy
   and nothing was known of where it is.
-- **The check source is not**: 0.3 mas east and 0.5 mas north of the published position in both
-  hands, 4 to 7 of its own errors, at 1.5 deg from the calibrator and 5 GHz. That is the size
-  of what phase referencing leaves in (the ionosphere and troposphere between the two
-  directions; the calibrator's structure, which the paper modeled and this takes for a point;
-  the paper's own systematic errors, which its formal errors leave out), and the two hands
-  agree on it to 0.1 mas: it is not noise. The misses of the connection (2.7 times the errors
-  of the fits) say the same of the atmosphere between scans.
+- **The check source is not, and why is not known**: 0.3 mas east and 0.5 mas north of the
+  published position in both hands, 4 to 7 of its own errors, at 1.5 deg from the calibrator
+  and 5 GHz; the two hands agree on it to 0.1 mas, so it is not noise. What is left is tied to
+  stations and steady in time: at the published position the phase on Effelsberg-Onsala is -22
+  to -45 deg in each of the six scans and both hands, on Effelsberg-Jodrell Bank -5 to -15
+  deg, and leaving out Noto alone moves the source by +0.6 mas (RR) and +0.5 mas (LL) east.
+  That suits an error of station coordinates or the structure of the calibrator (which the
+  paper modeled and this takes for a point) at least as well as the atmosphere: 40 deg at
+  5 GHz are 22 ps, and between directions 1.5 deg apart the mapping function differs by about
+  5 % at an elevation of 40 deg, so a zenith delay would have to be off by 0.4 ns (13 cm) at
+  one station, steadily for 2.5 hours. The paper's own systematic errors, which its formal
+  errors leave out, are a fourth candidate. None of them is separated here.
+- **A scan the fit refuses.** In the calibrator scan at 17:34:40 UT Effelsberg, the most
+  sensitive station, has fringes in two bursts of about 12 s, 30 s apart, with weaker ones of the opposite sign
+  between them, as from a dish moving across the source. Rates 33 mHz to either side fit LL as
+  well as the right one (the second maximum is at 0.93 to 1.09 of the first in the 8 bands; in
+  every other scan of the file it is below 0.28). The fit used to take one of them, call it
+  solved with an error of 1.6 deg, and the connection then refused the gaps on both sides: 99
+  of 1616 gaps in LL. Now Effelsberg has no solution in that scan (in RR it is not detected
+  there), and because it would take the others with it as the reference, the run hangs them on
+  Jodrell Bank and says so: every gap is bridged in both hands. With `--reference EF` the scan
+  is lost for all stations (56 `where the reference has another rate` in LL, 54 `on baselines
+  that do not lead to the reference` in RR), and the positions move by 0.02 mas at most.
 - **What the file taught the reader**, all fixed and tested: its primary header is that of
   random groups without groups (it was taken for UVFITS); the weights are the third component of
-  the data, not a `WEIGHT` column; the reference date stands with the array table; and its
-  baseline projections are station 1 minus station 2, the opposite of UVFITS files and of what
-  was assumed for FITS-IDI until now, so that both sources first came out mirrored through
-  their phase centers. `doppio phaseref` now checks the direction of the projections of every
-  FITS-IDI file against its station coordinates and warns when it is the other one.
+  the data, not a `WEIGHT` column; the reference date stands with the array table; and with
+  its baselines as station 1 minus station 2 its phases are the conjugate of what an AIPS
+  UVFITS file has (AIPS Memo 114), where one reading was assumed for both, so that both sources
+  first came out mirrored through their phase centers. `image`, `position` and `phaseref` now
+  check the direction of the projections of every FITS-IDI file against its station coordinates
+  (this file passes), turn them around when it is the other one, and say so.
 
 Not verified: a DiFX file (the same checks apply to it, and a check source with a catalog
-position shows a mirrored sky at once); amplitude calibration, flag tables, sources with
-structure, near-field targets; a second public data set.
+position shows a mirrored sky at once); a UVFITS file written by AIPS with known station delays
+(the sign of delays from UVFITS rests on the memo; positions from a UVFITS file are verified on
+MOJAVE's); amplitude calibration, flag tables, sources with structure, near-field targets; a
+second public data set.
 
 ## JUICE, August 2024
 

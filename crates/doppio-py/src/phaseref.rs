@@ -42,7 +42,9 @@ impl PhaseRef {
     fn stations(&self) -> Vec<String> {
         self.result.stations.clone()
     }
-    /// The reference station: its phase, delay and rate are zero.
+    /// The reference station: its phase, delay and rate are zero. Where none was asked for, the
+    /// station in most visibilities of the calibrator, or another that has solutions in more of
+    /// its scans (`summary["notes"]` then says so).
     #[getter]
     fn reference(&self) -> String {
         self.result.stations[self.result.reference].clone()
@@ -59,8 +61,9 @@ impl PhaseRef {
         self.result.sources.iter().map(|s| (s.info.source.clone(), s.role.name())).collect()
     }
     /// The report of `doppio phaseref --json`, without the positions: `solutions` (how many
-    /// stations were solved, not detected, without data), `connection` (gaps bridged, not unique,
-    /// jumps) and per source what was calibrated and what was `left_out`, by reason.
+    /// stations were solved, not detected (`weak`), detected and not to be trusted (`unsure`, by
+    /// reason in `unsure_why`), without data), `connection` (gaps bridged, not unique, jumps)
+    /// and per source what was calibrated and what was `left_out`, by reason.
     #[getter]
     fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         dict(py, &self.result.report())
@@ -159,14 +162,14 @@ impl PhaseRef {
         Ok(())
     }
     fn __repr__(&self) -> String {
-        let (connection, [solved, weak, absent]) = (self.result.connection(), self.result.outcomes());
+        let (connection, [solved, weak, unsure, absent]) = (self.result.connection(), self.result.outcomes());
         let sources: Vec<String> =
             self.result.sources.iter().skip(1).map(|s| format!("{} ({})", s.info.source, s.vis.len())).collect();
         format!(
             "PhaseRef(calibrator {}, reference {}, {solved} solutions ({} not found), {} of {} gaps bridged, {})",
             self.result.calibrator.name,
             self.result.stations[self.result.reference],
-            weak + absent,
+            weak + unsure + absent,
             connection.connected,
             connection.gaps,
             sources.join(", ")

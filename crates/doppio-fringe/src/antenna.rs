@@ -15,16 +15,29 @@
 //!
 //! The fit. 1. Every baseline is searched over delay and rate ([`crate::fit::search_delay_rate`],
 //! the search of `doppio fringe`). 2. The baselines whose peak is a detection are the edges of a
-//! tree grown from the reference station, the strongest first: it gives every station it reaches a
-//! start. 3. Those are refined by least squares on the visibilities of all baselines between the
+//! tree from the reference station that gives every station it reaches a start. A detection is
+//! not worth its height there: a strong station with a few integrations at one end of the scan is
+//! detected on every baseline and determines no rate. An edge counts by the variance of the phase
+//! it predicts over the scan, and the tree takes every station by the way with the least.
+//! 3. The starts are refined by least squares on the visibilities of all baselines between the
 //! stations reached, weak ones included: each baseline has an amplitude of its own (the source is
 //! not assumed to be a point of known flux, only to have no phase), and the station parameters
-//! minimize `sum w |V - A exp(i (Phi_2 - Phi_1))|^2` by Gauss-Newton steps.
+//! minimize `sum w |V - A exp(i (Phi_2 - Phi_1))|^2` by Gauss-Newton steps. 4. Those steps end on
+//! the maximum next to the start. Every station, alone and with the stations behind it in the
+//! tree, and all of them against the reference, is tried at every other rate against the rest
+//! (the sum over its baselines at the amplitudes of the fit, as a function of rate): a higher
+//! maximum is taken and refined, and a station with a second maximum that the data do not put
+//! clearly below the first has no solution ([`Why::Ambiguous`], [`Why::Reference`]). 5. The fit
+//! is held against the peak of every detected baseline: a station that most of its detections
+//! contradict has no solution ([`Why::Contradicted`]), a single baseline that does is left out
+//! ([`Solution::dropped`]). A station that fails takes no other with it: the rest are fitted
+//! again without it.
 //!
 //! Errors are those of that least squares, with the variance of a visibility of unit weight taken
 //! from the residuals: the weights need to be right relative to each other only. A station that no
-//! detected baseline ties to the reference has no solution ([`Outcome::Weak`]); nothing is guessed
-//! for it.
+//! detected baseline ties to the reference has no solution ([`Outcome::Weak`], or [`Why::Untied`]
+//! where it is detected with stations that have none); nothing is guessed for it. Over many noise realizations the errors are the scatter to 3 % for detections of 10
+//! standard deviations and more, and 3 to 6 % too small at 6 (`docs/VERIFICATION.md`).
 
 use std::f64::consts::TAU;
 
@@ -64,11 +77,19 @@ pub struct SolveOptions {
     /// above the background of one lag spectrum (the search raises it for its number of cells).
     pub limit: f64,
     pub max_iterations: usize,
+    /// A station has no solution when another rate fits its baselines with a chi-square within
+    /// this of the best: at 25 the other rate is 270,000 times less likely, and not excluded.
+    pub ambiguity: f64,
+    /// Nor has it one when another rate rises over the median of all rates by this share of what
+    /// the best rises, whatever the noise: a likelihood holds for the model, and data that put
+    /// two rates so close are not a steady source with one rate (fringes in two bursts, a dish
+    /// that sweeps across the source and takes it in its sidelobes with the opposite sign).
+    pub share: f64,
 }
 
 impl Default for SolveOptions {
     fn default() -> SolveOptions {
-        SolveOptions { reference: 0, limit: DETECTION_LIMIT, max_iterations: 50 }
+        SolveOptions { reference: 0, limit: DETECTION_LIMIT, max_iterations: 50, ambiguity: 25.0, share: 0.8 }
     }
 }
 
@@ -98,11 +119,52 @@ pub struct Station {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Outcome {
     Solved(Station),
-    /// The station has data, and no detected baseline ties it to the reference: the highest
-    /// detection among its baselines.
+    /// The station has data and is detected on no baseline: the highest detection among its
+    /// baselines.
     Weak(f64),
+    /// The station is detected, and its fit is not to be trusted.
+    Unsure(Why),
     /// No data of the station in the scan.
     Absent,
+}
+
+/// Why a detected station has no solution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// Another rate fits its baselines nearly as well ([`SolveOptions::ambiguity`],
+    /// [`SolveOptions::share`]): data in bursts, or too few of them, leave turns of phase between
+    /// the integrations uncounted.
+    Ambiguous,
+    /// The fit of all baselines leaves less than half of their own peak to most of its detected
+    /// baselines.
+    Contradicted,
+    /// Its parameters did not come to rest in [`SolveOptions::max_iterations`] steps.
+    Unsettled,
+    /// Its baselines do not determine its parameters.
+    Undetermined,
+    /// The reference station itself has another rate that fits nearly as well against all the
+    /// others: in this scan nothing is solved against it.
+    Reference,
+    /// It is detected, on baselines that do not lead to the reference station: to stations that
+    /// have no solution themselves, or among stations of which none is detected with the
+    /// reference.
+    Untied,
+}
+
+impl Why {
+    pub const ALL: [Why; 6] =
+        [Why::Ambiguous, Why::Contradicted, Why::Unsettled, Why::Undetermined, Why::Reference, Why::Untied];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Why::Ambiguous => "ambiguous",
+            Why::Contradicted => "contradicted",
+            Why::Unsettled => "unsettled",
+            Why::Undetermined => "undetermined",
+            Why::Reference => "reference_ambiguous",
+            Why::Untied => "untied",
+        }
+    }
 }
 
 impl Outcome {
@@ -126,6 +188,9 @@ pub struct Solution {
     /// Whether a delay was fitted (see [`MIN_CHANNELS`]).
     pub delay_fitted: bool,
     pub iterations: usize,
+    /// Detected baselines that were left out of the fit: each loses more than half of its own
+    /// peak in the fit of the others, and its stations have more detections for them than against.
+    pub dropped: Vec<(usize, usize)>,
 }
 
 /// Parameters of a station: phase, delay, rate.
@@ -136,6 +201,8 @@ struct Moments {
     /// `sum w`, `sum w |V|^2`.
     weight: f64,
     power: f64,
+    /// How many visibilities have weight.
+    samples: usize,
     /// `sum w g g^T`, with `g = d phase / d (phase, delay, rate)`.
     gg: [[f64; P]; P],
 }
@@ -192,27 +259,27 @@ fn search(b: &Baseline, freq: &[f64], limit: f64) -> Result<Option<RateFound>> {
     search_delay_rate(&spectra, &opt, 2)
 }
 
-/// The inverse of a symmetric positive definite matrix (row-major `n x n`); `None` if it is not.
-/// The matrix is brought to a unit diagonal first: whether it can be inverted does not depend
-/// on the units of the visibilities or of their weights.
-fn invert(mut a: Vec<f64>, n: usize) -> Option<Vec<f64>> {
+/// The inverse of a symmetric positive definite matrix (row-major `n x n`); if it is not one, the
+/// row that shows it. The matrix is brought to a unit diagonal first: whether it can be inverted
+/// does not depend on the units of the visibilities or of their weights.
+fn invert(mut a: Vec<f64>, n: usize) -> std::result::Result<Vec<f64>, usize> {
     let diagonal: Vec<f64> = (0..n).map(|i| a[i * n + i].sqrt()).collect();
-    if diagonal.iter().any(|d| !(d.is_finite() && *d > 0.0)) {
-        return None;
+    if let Some(i) = diagonal.iter().position(|d| !(d.is_finite() && *d > 0.0)) {
+        return Err(i);
     }
     (0..n).for_each(|i| (0..n).for_each(|j| a[i * n + j] /= diagonal[i] * diagonal[j]));
     let mut inv = invert_scaled(a, n)?;
     (0..n).for_each(|i| (0..n).for_each(|j| inv[i * n + j] /= diagonal[i] * diagonal[j]));
-    Some(inv)
+    Ok(inv)
 }
 
-fn invert_scaled(mut a: Vec<f64>, n: usize) -> Option<Vec<f64>> {
+fn invert_scaled(mut a: Vec<f64>, n: usize) -> std::result::Result<Vec<f64>, usize> {
     let mut inv = vec![0.0; n * n];
     (0..n).for_each(|i| inv[i * n + i] = 1.0);
     for col in 0..n {
-        let pivot = (col..n).max_by(|i, j| a[i * n + col].abs().total_cmp(&a[j * n + col].abs()))?;
-        if a[pivot * n + col].abs() < 1e-12 {
-            return None;
+        let pivot = (col..n).max_by(|i, j| a[i * n + col].abs().total_cmp(&a[j * n + col].abs())).ok_or(col)?;
+        if a[pivot * n + col].abs() < 1e-12 || a[pivot * n + col].is_nan() {
+            return Err(col);
         }
         for k in 0..n {
             a.swap(col * n + k, pivot * n + k);
@@ -233,7 +300,310 @@ fn invert_scaled(mut a: Vec<f64>, n: usize) -> Option<Vec<f64>> {
             }
         }
     }
-    Some(inv)
+    Ok(inv)
+}
+
+/// A baseline with data: the sums its weights decide, and the peak of its own search.
+struct Edge<'a> {
+    b: &'a Baseline,
+    m: Moments,
+    peak: Option<Found>,
+}
+
+/// The peak of the search of one baseline.
+#[derive(Clone, Copy)]
+struct Found {
+    /// Whether it is a detection ([`SolveOptions::limit`]).
+    detected: bool,
+    detection: f64,
+    /// The peak as the difference of its stations' parameters, second minus first.
+    d: [f64; P],
+    /// `|sum w V exp(-i phase)|` there.
+    sum: f64,
+    /// What it is worth as a start: the variance [rad^2] of the phase it predicts at the corners
+    /// of the scan in time and frequency.
+    cost: f64,
+}
+
+/// Where the fit of a station starts.
+#[derive(Clone, Copy)]
+struct Start {
+    /// The weakest detection on the way from the reference.
+    weakest: f64,
+    p: [f64; P],
+    /// The station it was reached from.
+    parent: usize,
+    cost: f64,
+}
+
+/// The tree of starts: every station by the way from the reference whose detections leave the
+/// least variance in the phase predicted over the scan (the variances of the links add). A
+/// baseline with a few integrations at one end of the scan is a detection that determines no
+/// rate: its cost keeps it out of the way to stations that have better.
+fn tree(
+    edges: &[Edge],
+    unsure: &[Option<Why>],
+    dropped: &[(usize, usize)],
+    reference: usize,
+    ns: usize,
+) -> Vec<Option<Start>> {
+    let mut start: Vec<Option<Start>> = vec![None; ns];
+    start[reference] = Some(Start { weakest: f64::INFINITY, p: [0.0; P], parent: reference, cost: 0.0 });
+    loop {
+        let mut next: Option<(usize, Start)> = None;
+        for e in edges {
+            let (i, j) = e.b.stations;
+            let Some(f) = e.peak.filter(|f| f.detected && !dropped.contains(&e.b.stations)) else { continue };
+            let (from, to, sign) = match (start[i], start[j]) {
+                (Some(_), None) => (i, j, 1.0),
+                (None, Some(_)) => (j, i, -1.0),
+                _ => continue,
+            };
+            if unsure[to].is_some() {
+                continue;
+            }
+            let at = start[from].unwrap();
+            let cost = at.cost + f.cost;
+            if next.is_none_or(|(_, n)| cost < n.cost) {
+                let p = std::array::from_fn(|k| at.p[k] + sign * f.d[k]);
+                next = Some((to, Start { weakest: at.weakest.min(f.detection), p, parent: from, cost }));
+            }
+        }
+        match next {
+            Some((to, s)) => start[to] = Some(s),
+            None => return start,
+        }
+    }
+}
+
+/// Why the least squares gave nothing: the station at fault.
+enum Fail {
+    Singular(usize),
+    Unsettled(usize),
+}
+
+/// What the least squares ends with.
+struct Refined {
+    merit: f64,
+    /// The inverse of the normal matrix, in the units of the fit.
+    inverse: Vec<f64>,
+    /// The variance of one part of a visibility of unit weight: what the fit leaves.
+    variance: f64,
+}
+
+/// Another rate of a set of stations against the rest.
+#[derive(Clone, Copy)]
+struct Other {
+    /// The change of rate [s/s] and of phase [rad] that leads there.
+    rate: f64,
+    phase: f64,
+    /// `|sum A sum w V exp(-i phase)|` there, over the baselines between the set and the rest.
+    height: f64,
+    /// The height at a rate that is nothing special: the median over all rates.
+    floor: f64,
+}
+
+/// What stays the same in every fit of a scan.
+struct Problem<'a> {
+    freq: &'a [f64],
+    at: (f64, f64),
+    unit: [f64; P],
+    /// The parameters fitted, of phase, delay and rate.
+    active: Vec<usize>,
+    max_iterations: usize,
+}
+
+impl Problem<'_> {
+    /// The merit, and the normal equations of a step.
+    fn state(&self, tied: &[usize], used: &[&Edge], p: &[[f64; P]]) -> (f64, Vec<f64>, Vec<f64>) {
+        let active = &self.active;
+        let n = tied.len() * active.len();
+        let slot = |s: usize| tied.iter().position(|t| *t == s);
+        let (mut merit, mut normal, mut rhs) = (0.0, vec![0.0; n * n], vec![0.0; n]);
+        for e in used {
+            let (i, j) = e.b.stations;
+            let d: [f64; P] = std::array::from_fn(|k| p[j][k] - p[i][k]);
+            let (sum, y) = coherent(e.b, self.freq, self.at, &d);
+            let amplitude = sum.re.max(0.0) / e.m.weight;
+            merit += amplitude * sum.re.max(0.0);
+            for (a, &pa) in active.iter().enumerate() {
+                for (station, sign) in [(j, 1.0), (i, -1.0)] {
+                    let Some(row) = slot(station).map(|s| s * active.len() + a) else { continue };
+                    rhs[row] += sign * amplitude * y[pa] * self.unit[pa];
+                    for (c, &pc) in active.iter().enumerate() {
+                        for (other, other_sign) in [(j, 1.0), (i, -1.0)] {
+                            if let Some(col) = slot(other).map(|s| s * active.len() + c) {
+                                normal[row * n + col] += sign
+                                    * other_sign
+                                    * amplitude
+                                    * amplitude
+                                    * e.m.gg[pa][pc]
+                                    * self.unit[pa]
+                                    * self.unit[pc];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        (merit, normal, rhs)
+    }
+
+    /// Gauss-Newton steps from `p` to the maximum of the merit next to it.
+    fn refine(
+        &self,
+        tied: &[usize],
+        used: &[&Edge],
+        p: &mut Vec<[f64; P]>,
+        iterations: &mut usize,
+    ) -> std::result::Result<Refined, Fail> {
+        let active = &self.active;
+        let n = tied.len() * active.len();
+        let (mut merit, mut normal, mut rhs) = self.state(tied, used, p);
+        // the variance of a visibility of unit weight is what the fit leaves
+        let samples: usize = used.iter().map(|e| e.m.samples).sum();
+        let power: f64 = used.iter().map(|e| e.m.power).sum();
+        let freedom = (2 * samples).saturating_sub(n + used.len()).max(1) as f64;
+        let mut steps = 0;
+        let inverse = loop {
+            let inverse = if n == 0 {
+                Vec::new()
+            } else {
+                invert(normal.clone(), n).map_err(|k| Fail::Singular(tied[k / active.len()]))?
+            };
+            let step: Vec<f64> = (0..n).map(|r| (0..n).map(|c| inverse[r * n + c] * rhs[c]).sum()).collect();
+            // a step of a thousandth of the errors, or of nothing, ends the fit: noisy data do not
+            // come to rest more finely than that
+            let variance = ((power - merit) / freedom).max(0.0);
+            let small = |(k, s): (usize, &f64)| s.abs() < 1e-10 || s * s < 1e-6 * variance * inverse[k * (n + 1)];
+            if step.iter().enumerate().all(small) {
+                break inverse;
+            }
+            if steps == self.max_iterations {
+                // the station that is the furthest from rest, in its errors
+                let size = |k: usize| step[k] * step[k] / inverse[k * (n + 1)].max(f64::MIN_POSITIVE);
+                let worst = (0..n).max_by(|a, b| size(*a).total_cmp(&size(*b))).unwrap_or(0);
+                return Err(Fail::Unsettled(tied[worst / active.len()]));
+            }
+            (steps, *iterations) = (steps + 1, *iterations + 1);
+            // a step that lowers the merit is halved until it does not
+            let mut scale = 1.0;
+            let raised = loop {
+                let mut q = p.clone();
+                for (s, station) in tied.iter().enumerate() {
+                    for (a, &pa) in active.iter().enumerate() {
+                        q[*station][pa] += scale * step[s * active.len() + a] * self.unit[pa];
+                    }
+                }
+                let next = self.state(tied, used, &q);
+                if next.0 >= merit {
+                    (*p, merit, normal, rhs) = (q, next.0, next.1, next.2);
+                    break true;
+                }
+                if scale < 1e-3 {
+                    break false;
+                }
+                scale /= 2.0;
+            };
+            // no step toward the maximum raises the merit: it is reached, to rounding
+            if !raised {
+                break inverse;
+            }
+        };
+        Ok(Refined { merit, inverse, variance: ((power - merit) / freedom).max(0.0) })
+    }
+
+    /// Every baseline with the fit taken out and the channels summed: its amplitude, and
+    /// `sum w V exp(-i phase)` of each row.
+    fn series(&self, used: &[&Edge], p: &[[f64; P]]) -> Vec<(f64, Vec<Complex64>)> {
+        let nf = self.freq.len();
+        let one = |e: &&Edge| {
+            let (i, j) = e.b.stations;
+            let d: [f64; P] = std::array::from_fn(|k| p[j][k] - p[i][k]);
+            let rows = e.b.time.iter().enumerate().map(|(row, time)| {
+                let mut sum = Complex64::new(0.0, 0.0);
+                for (chan, nu) in self.freq.iter().enumerate() {
+                    let w = e.b.weight[row * nf + chan];
+                    if w > 0.0 {
+                        let g = partials(*nu, *time, self.at);
+                        let phase = d[0] * g[0] + d[1] * g[1] + d[2] * g[2];
+                        sum += e.b.vis[row * nf + chan] * Complex64::from_polar(w, -phase);
+                    }
+                }
+                sum
+            });
+            let rows: Vec<Complex64> = rows.collect();
+            (rows.iter().sum::<Complex64>().re.max(0.0) / e.m.weight, rows)
+        };
+        used.iter().map(one).collect()
+    }
+
+    /// The stations `inside` moved together to every other rate against the rest, at the
+    /// amplitudes of the fit: the height where they are, and the highest other maximum. The
+    /// chi-square that the other maximum loses is `2 (here - there) / variance`. `None` where
+    /// there is no other rate to tell: fewer than three epochs, or no baseline to the rest.
+    fn other_rate(&self, inside: &[bool], used: &[&Edge], series: &[(f64, Vec<Complex64>)]) -> Option<(f64, Other)> {
+        // one series for the set: a station of the set as the second of every baseline
+        let mut rows: Vec<(f64, Complex64)> = Vec::new();
+        for (e, (amplitude, sums)) in used.iter().zip(series) {
+            let (i, j) = e.b.stations;
+            if inside[i] != inside[j] {
+                let turned = |z: &Complex64| if inside[j] { *z } else { z.conj() };
+                rows.extend(e.b.time.iter().zip(sums).map(|(t, z)| (t - self.at.0, turned(z) * amplitude)));
+            }
+        }
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        rows.dedup_by(|next, kept| {
+            let same = next.0 == kept.0;
+            if same {
+                kept.1 += next.1;
+            }
+            same
+        });
+        if rows.len() < 3 {
+            return None;
+        }
+        let extent = rows[rows.len() - 1].0 - rows[0].0;
+        let mut steps: Vec<f64> = rows.windows(2).map(|w| w[1].0 - w[0].0).collect();
+        steps.sort_by(f64::total_cmp);
+        // fringe rates up to half a turn per integration, four cells to a turn over the scan
+        let (reach, cell) = (0.5 / steps[steps.len() / 2], 0.25 / extent);
+        let half = ((reach / cell).ceil() as usize).min(4096);
+        let at =
+            |rate: f64| rows.iter().map(|(t, z)| z * Complex64::from_polar(1.0, TAU * rate * t)).sum::<Complex64>();
+        let turn: Vec<Complex64> = rows.iter().map(|(t, _)| Complex64::from_polar(1.0, TAU * cell * t)).collect();
+        let mut height = vec![0.0; 2 * half + 1];
+        let mut up: Vec<Complex64> = rows.iter().map(|r| r.1).collect();
+        let mut down = up.clone();
+        height[half] = up.iter().sum::<Complex64>().norm();
+        for k in 1..=half {
+            for ((u, d), w) in up.iter_mut().zip(&mut down).zip(&turn) {
+                (*u, *d) = (*u * w, *d * w.conj());
+            }
+            height[half + k] = up.iter().sum::<Complex64>().norm();
+            height[half - k] = down.iter().sum::<Complex64>().norm();
+        }
+        // where the fit is: the maximum that zero is on
+        let mut main = half;
+        while main + 1 < height.len() && height[main + 1] > height[main] {
+            main += 1;
+        }
+        while main > 0 && height[main - 1] > height[main] {
+            main -= 1;
+        }
+        let other = (1..2 * half)
+            .filter(|k| *k != main && height[*k] > height[k - 1] && height[*k] >= height[k + 1])
+            .max_by(|a, b| height[*a].total_cmp(&height[*b]))?;
+        // the top of that maximum, between the cells
+        let curve = height[other - 1] + height[other + 1] - 2.0 * height[other];
+        let shift = if curve < 0.0 { (height[other - 1] - height[other + 1]) / (2.0 * curve) } else { 0.0 };
+        let rate = (other as f64 - half as f64 + shift) * cell;
+        let top = at(rate);
+        let here = height[main];
+        height.sort_by(f64::total_cmp);
+        let floor = height[height.len() / 2];
+        Some((here, Other { rate: rate / self.at.1, phase: top.arg(), height: top.norm(), floor }))
+    }
 }
 
 /// Fit the stations of a scan. An error where the scan cannot be fitted at all: no data, or
@@ -277,155 +647,194 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
     let delay_fitted = nf >= MIN_CHANNELS;
 
     // 1. the search of every baseline, as the difference of its stations (second minus first)
-    let mut found: Vec<Option<(f64, [f64; P])>> = Vec::with_capacity(scan.baselines.len());
-    let mut best = vec![0.0f64; ns];
-    // a baseline whose data are all flagged is no baseline
     let live = |b: &Baseline| b.weight.iter().any(|w| *w > 0.0);
-    for b in &scan.baselines {
-        let peak = if live(b) { search(b, &scan.freq, opt.limit)? } else { None };
-        if let Some(peak) = &peak {
-            best[b.stations.0] = best[b.stations.0].max(peak.detection);
-            best[b.stations.1] = best[b.stations.1].max(peak.detection);
-        }
-        found.push(peak.filter(|p| p.detection >= p.limit).map(|p| {
-            let mut d = [0.0, if delay_fitted { -p.delay } else { 0.0 }, -p.rate / at.1];
-            d[0] = coherent(b, &scan.freq, at, &d).0.arg();
-            (p.detection, d)
-        }));
-    }
-    // 2. a tree from the reference along the strongest detections
-    let mut start: Vec<Option<(f64, [f64; P])>> = vec![None; ns];
-    start[opt.reference] = Some((f64::INFINITY, [0.0; P]));
-    loop {
-        let reach = |k: usize| {
-            let (i, j) = scan.baselines[k].stations;
-            found[k].filter(|_| start[i].is_some() != start[j].is_some())
-        };
-        let Some(k) = (0..found.len()).filter(|k| reach(*k).is_some()).max_by(|a, b| {
-            let detection = |k: &usize| found[*k].map_or(0.0, |f| f.0);
-            detection(a).total_cmp(&detection(b))
-        }) else {
-            break;
-        };
-        let ((i, j), (detection, d)) = (scan.baselines[k].stations, found[k].unwrap());
-        let (from, to, sign) = if start[i].is_some() { (i, j, 1.0) } else { (j, i, -1.0) };
-        let (weakest, p) = start[from].unwrap();
-        start[to] = Some((weakest.min(detection), std::array::from_fn(|n| p[n] + sign * d[n])));
-    }
-
-    // 3. least squares on the visibilities of all baselines between the stations reached
-    let tied: Vec<usize> = (0..ns).filter(|s| *s != opt.reference && start[*s].is_some()).collect();
-    let slot = |s: usize| tied.iter().position(|t| *t == s);
-    let active: Vec<usize> = if delay_fitted { vec![0, 1, 2] } else { vec![0, 2] };
-    let used: Vec<&Baseline> = scan
-        .baselines
-        .iter()
-        .filter(|b| live(b) && start[b.stations.0].is_some() && start[b.stations.1].is_some())
-        .collect();
-    let moments: Vec<Moments> = used
-        .iter()
-        .map(|b| {
-            let mut m = Moments { weight: 0.0, power: 0.0, gg: [[0.0; P]; P] };
-            for (row, time) in b.time.iter().enumerate() {
-                for (chan, nu) in scan.freq.iter().enumerate() {
-                    let w = b.weight[row * nf + chan];
-                    if w > 0.0 {
-                        let g = partials(*nu, *time, at);
-                        m.weight += w;
-                        m.power += w * b.vis[row * nf + chan].norm_sqr();
-                        (0..P).for_each(|a| (0..P).for_each(|c| m.gg[a][c] += w * g[a] * g[c]));
-                    }
+    let mut edges: Vec<Edge> = Vec::new();
+    let mut best = vec![0.0f64; ns];
+    let mut detected = vec![false; ns];
+    for b in scan.baselines.iter().filter(|b| live(b)) {
+        let mut m = Moments { weight: 0.0, power: 0.0, samples: 0, gg: [[0.0; P]; P] };
+        for (row, time) in b.time.iter().enumerate() {
+            for (chan, nu) in scan.freq.iter().enumerate() {
+                let w = b.weight[row * nf + chan];
+                if w > 0.0 {
+                    let g = partials(*nu, *time, at);
+                    m.weight += w;
+                    m.power += w * b.vis[row * nf + chan].norm_sqr();
+                    m.samples += 1;
+                    (0..P).for_each(|a| (0..P).for_each(|c| m.gg[a][c] += w * g[a] * g[c]));
                 }
             }
-            m
-        })
-        .collect();
+        }
+        let peak = search(b, &scan.freq, opt.limit)?.map(|peak| {
+            best[b.stations.0] = best[b.stations.0].max(peak.detection);
+            best[b.stations.1] = best[b.stations.1].max(peak.detection);
+            if peak.detection >= peak.limit {
+                detected[b.stations.0] = true;
+                detected[b.stations.1] = true;
+            }
+            let mut d = [0.0, if delay_fitted { -peak.delay } else { 0.0 }, -peak.rate / at.1];
+            let sum = coherent(b, &scan.freq, at, &d).0;
+            d[0] = sum.arg();
+            Found { detected: peak.detection >= peak.limit, detection: peak.detection, d, sum: sum.norm(), cost: 0.0 }
+        });
+        edges.push(Edge { b, m, peak });
+    }
     // parameters are solved in units that make the partials of order one
     let span =
         |values: &mut dyn Iterator<Item = f64>| values.fold(0.0f64, |m, x| m.max(x.abs())).max(f64::MIN_POSITIVE);
-    let times = used.iter().flat_map(|b| b.time.iter().map(|t| t - at.0));
+    let times = edges.iter().flat_map(|e| e.b.time.iter().map(|t| t - at.0));
     let unit =
         [1.0, 1.0 / (TAU * span(&mut scan.freq.iter().map(|nu| nu - at.1))), 1.0 / (TAU * at.1 * span(&mut { times }))];
-    let mut p: Vec<[f64; P]> = start.iter().map(|s| s.map_or([0.0; P], |s| s.1)).collect();
-    let n = tied.len() * active.len();
-    // the merit, and the normal equations of a step
-    let state = |p: &[[f64; P]]| {
-        let (mut merit, mut normal, mut rhs) = (0.0, vec![0.0; n * n], vec![0.0; n]);
-        for (b, m) in used.iter().zip(&moments) {
-            let (i, j) = b.stations;
-            let d: [f64; P] = std::array::from_fn(|k| p[j][k] - p[i][k]);
-            let (sum, y) = coherent(b, &scan.freq, at, &d);
-            let amplitude = sum.re.max(0.0) / m.weight;
-            merit += amplitude * sum.re.max(0.0);
-            for (a, &pa) in active.iter().enumerate() {
-                for (station, sign) in [(j, 1.0), (i, -1.0)] {
-                    let Some(row) = slot(station).map(|s| s * active.len() + a) else { continue };
-                    rhs[row] += sign * amplitude * y[pa] * unit[pa];
-                    for (c, &pc) in active.iter().enumerate() {
-                        for (other, other_sign) in [(j, 1.0), (i, -1.0)] {
-                            if let Some(col) = slot(other).map(|s| s * active.len() + c) {
-                                normal[row * n + col] +=
-                                    sign * other_sign * amplitude * amplitude * m.gg[pa][pc] * unit[pa] * unit[pc];
-                            }
-                        }
-                    }
-                }
+    let active: Vec<usize> = if delay_fitted { vec![0, 1, 2] } else { vec![0, 2] };
+    // what a detection is worth as a start: the variance of the phase it predicts at the corners
+    // of the scan. The noise is that of the scan: what the peaks of all baselines leave
+    let (left, freedom) = edges.iter().fold((0.0, 0usize), |(left, freedom), e| match &e.peak {
+        Some(f) => (left + e.m.power - f.sum * f.sum / e.m.weight, freedom + (2 * e.m.samples).saturating_sub(4)),
+        None => (left + e.m.power, freedom + 2 * e.m.samples),
+    });
+    let noise = if freedom > 0 { (left / freedom as f64).max(0.0) } else { 0.0 };
+    for e in &mut edges {
+        let Some(f) = &mut e.peak else { continue };
+        let n = active.len();
+        let amplitude = f.sum / e.m.weight;
+        let fisher =
+            (0..n * n).map(|k| e.m.gg[active[k / n]][active[k % n]] * unit[active[k / n]] * unit[active[k % n]]);
+        f.cost = match invert(fisher.collect(), n) {
+            Ok(inverse) if amplitude > 0.0 => {
+                let corner = |signs: usize| {
+                    let g = |a: usize| if a > 0 && signs >> (a - 1) & 1 == 1 { -1.0 } else { 1.0 };
+                    (0..n * n).map(|k| g(k / n) * inverse[k] * g(k % n)).sum::<f64>()
+                };
+                noise / (amplitude * amplitude) * (0..1usize << (n - 1)).map(corner).fold(0.0, f64::max)
             }
-        }
-        (merit, normal, rhs)
-    };
-    let (mut merit, mut normal, mut rhs) = state(&p);
-    let mut iterations = 0;
-    let singular = || Error::Convergence("fringe fit: the baselines of the scan do not determine its stations".into());
-    // the variance of a visibility of unit weight is what the fit leaves
-    let samples: usize = used.iter().map(|b| b.weight.iter().filter(|w| **w > 0.0).count()).sum();
-    let power: f64 = moments.iter().map(|m| m.power).sum();
-    let freedom = (2 * samples).saturating_sub(n + used.len()).max(1) as f64;
-    let covariance = loop {
-        let inverse = if n == 0 { Vec::new() } else { invert(normal.clone(), n).ok_or_else(singular)? };
-        let step: Vec<f64> = (0..n).map(|r| (0..n).map(|c| inverse[r * n + c] * rhs[c]).sum()).collect();
-        // a step of a thousandth of the errors, or of nothing, ends the fit: noisy data do not
-        // come to rest more finely than that
-        let variance = ((power - merit) / freedom).max(0.0);
-        let small = |(k, s): (usize, &f64)| s.abs() < 1e-10 || s * s < 1e-6 * variance * inverse[k * (n + 1)];
-        if step.iter().enumerate().all(small) {
-            break inverse;
-        }
-        if iterations == opt.max_iterations {
-            return Err(Error::Convergence(format!("fringe fit: no minimum in {iterations} iterations")));
-        }
-        iterations += 1;
-        // a step that lowers the merit is halved until it does not
-        let mut scale = 1.0;
-        let raised = loop {
-            let mut q = p.clone();
-            for (s, station) in tied.iter().enumerate() {
-                for (a, &pa) in active.iter().enumerate() {
-                    q[*station][pa] += scale * step[s * active.len() + a] * unit[pa];
-                }
-            }
-            let next = state(&q);
-            if next.0 >= merit {
-                (p, merit, normal, rhs) = (q, next.0, next.1, next.2);
-                break true;
-            }
-            if scale < 1e-3 {
-                break false;
-            }
-            scale /= 2.0;
+            _ => f64::INFINITY,
         };
-        // no step toward the maximum raises the merit: it is reached, to rounding
-        if !raised {
-            break inverse;
+    }
+    let problem = Problem { freq: &scan.freq, at, unit, active, max_iterations: opt.max_iterations };
+
+    // A station that has detections and cannot be trusted is taken out, and the rest are fitted
+    // again without it: every round takes one out or ends.
+    let mut unsure: Vec<Option<Why>> = vec![None; ns];
+    let mut dropped: Vec<(usize, usize)> = Vec::new();
+    let mut iterations = 0;
+    let (start, tied, p, fit) = loop {
+        // 2. a tree from the reference, along the detections that determine the most
+        let start = tree(&edges, &unsure, &dropped, opt.reference, ns);
+        let tied: Vec<usize> = (0..ns).filter(|s| *s != opt.reference && start[*s].is_some()).collect();
+        let between = |e: &&Edge| start[e.b.stations.0].is_some() && start[e.b.stations.1].is_some();
+        let used: Vec<&Edge> = edges.iter().filter(between).filter(|e| !dropped.contains(&e.b.stations)).collect();
+        let mut p: Vec<[f64; P]> = start.iter().map(|s| s.map_or([0.0; P], |s| s.p)).collect();
+        // 3. least squares on the visibilities of all baselines between the stations reached
+        let mut fit = match problem.refine(&tied, &used, &mut p, &mut iterations) {
+            Ok(fit) => fit,
+            Err(Fail::Singular(s)) => {
+                unsure[s] = Some(Why::Undetermined);
+                continue;
+            }
+            Err(Fail::Unsettled(s)) => {
+                unsure[s] = Some(Why::Unsettled);
+                continue;
+            }
+        };
+        // 4. the least squares ends on the maximum next to its start, and a start is wrong
+        // together for all stations behind one link of the tree: every station, alone and with
+        // those behind it, is tried at every other rate against the rest of the array
+        let mut sets: Vec<(usize, Vec<bool>)> = Vec::new();
+        for &s in &tied {
+            let alone: Vec<bool> = (0..ns).map(|k| k == s).collect();
+            let behind: Vec<bool> = (0..ns)
+                .map(|mut k| {
+                    while k != s && k != opt.reference && start[k].is_some() {
+                        k = start[k].unwrap().parent;
+                    }
+                    k == s
+                })
+                .collect();
+            if behind != alone {
+                sets.push((s, behind));
+            }
+            sets.push((s, alone));
+        }
+        // and all of them against the reference: the reference alone, seen from the others
+        if tied.len() > 1 {
+            sets.push((opt.reference, (0..ns).map(|k| tied.contains(&k)).collect()));
+        }
+        let mut held = vec![false; sets.len()];
+        let mut rounds = 0;
+        let ambiguous = loop {
+            let series = problem.series(&used, &p);
+            let (mut ambiguous, mut jump) = (Vec::new(), None::<(usize, Other, f64)>);
+            for (k, (s, inside)) in sets.iter().enumerate() {
+                let Some((main, other)) = problem.other_rate(inside, &used, &series) else { continue };
+                let close = 2.0 * (main - other.height) <= opt.ambiguity * fit.variance;
+                let level = (other.height - other.floor) >= opt.share * (main - other.floor);
+                if (close || level) && !ambiguous.contains(s) {
+                    ambiguous.push(*s);
+                }
+                let gain = other.height / main;
+                if gain > 1.0 && !held[k] && jump.is_none_or(|(_, _, best)| gain > best) {
+                    jump = Some((k, other, gain));
+                }
+            }
+            rounds += 1;
+            let Some((k, other, _)) = jump.filter(|_| rounds <= 4 * sets.len()) else { break ambiguous };
+            let mut q = p.clone();
+            for station in (0..ns).filter(|station| sets[k].1[*station]) {
+                (q[station][0], q[station][2]) = (q[station][0] + other.phase, q[station][2] + other.rate);
+            }
+            match problem.refine(&tied, &used, &mut q, &mut iterations) {
+                Ok(next) if next.merit > fit.merit => (p, fit) = (q, next),
+                _ => held[k] = true,
+            }
+        };
+        if ambiguous.contains(&opt.reference) {
+            tied.iter().for_each(|s| unsure[*s] = Some(Why::Reference));
+            continue;
+        }
+        if !ambiguous.is_empty() {
+            ambiguous.into_iter().for_each(|s| unsure[s] = Some(Why::Ambiguous));
+            continue;
+        }
+        // 5. the fit against every detection: a baseline that loses half of its own peak in the
+        // fit of all contradicts it
+        let detected = |e: &&&Edge| e.peak.is_some_and(|f| f.detected);
+        let against: Vec<(usize, usize)> = used
+            .iter()
+            .filter(detected)
+            .filter(|e| {
+                let (i, j) = e.b.stations;
+                let d: [f64; P] = std::array::from_fn(|k| p[j][k] - p[i][k]);
+                e.peak.is_some_and(|f| coherent(e.b, &scan.freq, at, &d).0.re < 0.5 * f.sum)
+            })
+            .map(|e| e.b.stations)
+            .collect();
+        if against.is_empty() {
+            break (start, tied, p, fit);
+        }
+        // A station that more than half of its detections are against has no solution. Where
+        // none is, the baselines are at fault (interference, two stations that hear each other):
+        // they are left out.
+        let of =
+            |s: usize, pairs: &mut dyn Iterator<Item = (usize, usize)>| pairs.filter(|b| b.0 == s || b.1 == s).count();
+        let all = || used.iter().filter(detected).map(|e| e.b.stations);
+        let out: Vec<usize> = (0..ns)
+            .filter(|s| *s != opt.reference && 2 * of(*s, &mut against.iter().copied()) > of(*s, &mut all()))
+            .collect();
+        if out.is_empty() {
+            dropped.extend(against);
+        } else {
+            out.iter().for_each(|s| unsure[*s] = Some(Why::Contradicted));
         }
     };
-    let variance = ((power - merit) / freedom).max(0.0);
 
-    let stations = (0..ns).map(|s| match (start[s], slot(s)) {
-        (Some((detection, _)), None) => Outcome::Solved(Station { detection, ..Default::default() }),
-        (Some((detection, _)), Some(k)) => {
-            let sigma = |pa: usize| match active.iter().position(|a| *a == pa) {
-                Some(a) => (variance * covariance[(k * active.len() + a) * (n + 1)]).sqrt() * unit[pa],
+    let slot = |s: usize| tied.iter().position(|t| *t == s);
+    let n = tied.len() * problem.active.len();
+    let stations = (0..ns).map(|s| match (start[s], slot(s), unsure[s]) {
+        (_, _, Some(why)) => Outcome::Unsure(why),
+        (Some(from), None, _) => Outcome::Solved(Station { detection: from.weakest, ..Default::default() }),
+        (Some(from), Some(k), _) => {
+            let sigma = |pa: usize| match problem.active.iter().position(|a| *a == pa) {
+                Some(a) => (fit.variance * fit.inverse[(k * problem.active.len() + a) * (n + 1)]).sqrt() * unit[pa],
                 None => 0.0,
             };
             Outcome::Solved(Station {
@@ -435,13 +844,15 @@ pub fn solve(scan: &Scan, opt: &SolveOptions) -> Result<Solution> {
                 sigma_phase: sigma(0),
                 sigma_delay: sigma(1),
                 sigma_rate: sigma(2),
-                detection,
+                detection: from.weakest,
             })
         }
-        (None, _) if seen[s] => Outcome::Weak(best[s]),
-        (None, _) => Outcome::Absent,
+        (None, _, _) if seen[s] && detected[s] => Outcome::Unsure(Why::Untied),
+        (None, _, _) if seen[s] => Outcome::Weak(best[s]),
+        (None, _, _) => Outcome::Absent,
     });
-    Ok(Solution { time: at.0, freq: at.1, stations: stations.collect(), delay_fitted, iterations })
+    let stations = stations.collect();
+    Ok(Solution { time: at.0, freq: at.1, stations, delay_fitted, iterations, dropped })
 }
 
 #[cfg(test)]
@@ -545,7 +956,9 @@ pub(crate) mod tests {
     }
 
     /// A station without fringes has no solution, and neither has one without data; the others
-    /// are solved as before. A scan without the reference station is an error.
+    /// are solved as before. With the station without fringes as the reference the others are
+    /// detected and have no solution either, which is said, not passed off as no detection. A
+    /// scan without the reference station is an error.
     #[test]
     fn a_station_without_fringes_is_flagged_not_guessed() {
         let truth = four();
@@ -557,6 +970,8 @@ pub(crate) mod tests {
             let s = solution.stations[k].solved().unwrap();
             assert!((s.delay - truth[1]).abs() < 4.0 * s.sigma_delay && s.detection > 20.0, "{s:?}");
         }
+        let against = solve(&dead, &SolveOptions { reference: 3, ..Default::default() }).unwrap();
+        assert!(against.stations[..3].iter().all(|o| *o == Outcome::Unsure(Why::Untied)), "{:?}", against.stations);
         // station 2 has no data; station 1 is the reference
         let mut absent = scan(&truth, 30, &|_, _| 1.0, 1.0, 6);
         absent.baselines.retain(|b| b.stations.0 != 2 && b.stations.1 != 2);
@@ -654,5 +1069,165 @@ pub(crate) mod tests {
         };
         let fringe = fit_scan(&spectra, &opt).unwrap();
         assert!((fringe.delay[0] + tau).abs() < 1e-10, "doppio fringe: {:e} s", fringe.delay[0]);
+    }
+    /// Keep the rows `keep` of the baselines of `station`.
+    fn rows_of(scan: &mut Scan, station: usize, keep: &dyn Fn(usize) -> bool) {
+        for b in scan.baselines.iter_mut().filter(|b| b.stations.0 == station || b.stations.1 == station) {
+            let rows: Vec<usize> = (0..b.time.len()).filter(|r| keep(*r)).collect();
+            b.time = rows.iter().map(|r| b.time[*r]).collect();
+            b.vis = rows.iter().flat_map(|r| b.vis[r * 32..(r + 1) * 32].to_vec()).collect();
+            b.weight = rows.iter().flat_map(|r| b.weight[r * 32..(r + 1) * 32].to_vec()).collect();
+        }
+    }
+
+    /// A strong station that comes on source for the last integrations of a scan is a detection
+    /// on every baseline of its and determines no rate: the others must not be started through
+    /// it. Four stations, 45 integrations, the baselines among three at a signal to noise of 10
+    /// over the scan, the fourth in two integrations at 15: over 300 realizations every station
+    /// is solved, none of the three is off by 6 of its errors (115 and 118 were with a start
+    /// along the strongest detections), and the errors are the scatter.
+    #[test]
+    fn a_station_late_on_source_does_not_mislead_the_others() {
+        let truth = four();
+        let (rows, trials) = (45, 300);
+        // noise per part that makes a baseline of unit flux 10 over 45 x 32 visibilities, and the
+        // flux that makes one 15 over 2 x 32
+        let sigma = ((rows * 32) as f64).sqrt() / 10.0;
+        let strong = 15.0 * sigma / 8.0;
+        let mean = 100.0 + (rows - 1) as f64;
+        for late in [true, false] {
+            let (mut squares, mut worst) = ([[0.0; 3]; 4], 0.0f64);
+            for seed in 0..trials {
+                let mut scan = scan(&truth, rows, &|_, j| if j == 3 { strong } else { 1.0 }, sigma, seed + 500);
+                rows_of(&mut scan, 3, &|r| if late { r >= rows - 2 } else { r < 2 });
+                let solution = solve(&scan, &SolveOptions::default()).unwrap();
+                for (k, given) in truth.iter().enumerate().skip(1) {
+                    let s = solution.stations[k].solved().unwrap_or_else(|| panic!("seed {seed}: {solution:?}"));
+                    // the truth is given at the middle of the scan, the solution at its own epoch
+                    let phase = given[0] - TAU * NU * (solution.time - mean) * given[2];
+                    let z = [
+                        ((s.phase - phase + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0) / s.sigma_phase,
+                        (s.delay - given[1]) / s.sigma_delay,
+                        (s.rate - given[2]) / s.sigma_rate,
+                    ];
+                    (0..3).for_each(|n| squares[k][n] += z[n] * z[n]);
+                    if k < 3 {
+                        worst = z.iter().fold(worst, |w, z| w.max(z.abs()));
+                    }
+                }
+            }
+            let scatter = squares.map(|s| s.map(|x: f64| (x / trials as f64).sqrt()));
+            assert!(worst < 5.0, "late {late}: off by {worst:.1} sigma");
+            // the two full stations together, as the test above takes its three
+            let both: [f64; 3] =
+                std::array::from_fn(|n| ((squares[1][n] + squares[2][n]) / (2 * trials) as f64).sqrt());
+            assert!(both.iter().all(|s| (0.9..1.1).contains(s)), "late {late}: {both:?} of {scatter:?}");
+            // the late station: its delay and its rate (its phase at the epoch of the scan, 44 s
+            // from its data, has an error of a radian and more, and no normal scatter)
+            assert!(scatter[3][1..].iter().all(|s| (0.9..1.1).contains(s)), "late {late}: {scatter:?}");
+        }
+    }
+
+    /// Data in two bursts leave the turns between them uncounted: a rate that differs by a turn
+    /// from burst to burst fits nearly as well. A station like that has no solution where the
+    /// noise cannot tell the rates apart, and the right one where it can; it does not take the
+    /// others with it, and where it is the reference nothing is solved against it.
+    #[test]
+    fn a_rate_that_is_not_unique_is_not_a_solution() {
+        let truth = four();
+        let bursts = |r: usize| !(4..26).contains(&r);
+        let mut hubs = 0;
+        let unsure = |solution: &Solution, k: usize| match solution.stations[k] {
+            Outcome::Unsure(why) => Some(why),
+            _ => None,
+        };
+        let within = |solution: &Solution, k: usize, limit: f64| {
+            let (s, mean) = (solution.stations[k].solved().unwrap(), 129.0);
+            let phase = truth[k][0] - TAU * NU * (solution.time - mean) * truth[k][2];
+            let turned = (s.phase - phase + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0;
+            let z = [
+                turned / s.sigma_phase,
+                (s.delay - truth[k][1]) / s.sigma_delay,
+                (s.rate - truth[k][2]) / s.sigma_rate,
+            ];
+            assert!(z.iter().all(|z| z.abs() < limit), "station {k}: {z:?} {s:?}");
+        };
+        // bursts of 8 s, 52 s apart: the next rate is 19 mHz away and fits 96 % as well. At a signal
+        // to noise of 8.4 on each of its baselines the chi-square between the two rates is 17
+        let (mut ambiguous, mut solved, mut weak) = (0, 0, 0);
+        for seed in 0..40 {
+            let mut faint = scan(&truth, 30, &|_, _| 1.0, 1.9, seed + 1);
+            rows_of(&mut faint, 3, &bursts);
+            let solution = solve(&faint, &SolveOptions::default()).unwrap();
+            match solution.stations[3] {
+                Outcome::Unsure(Why::Ambiguous) => ambiguous += 1,
+                Outcome::Weak(_) => weak += 1,
+                Outcome::Solved(_) => {
+                    solved += 1;
+                    within(&solution, 3, 5.0)
+                }
+                other => panic!("seed {seed}: {other:?}"),
+            }
+            (1..3).for_each(|k| within(&solution, k, 5.0));
+
+            // ten times the signal: the noise would tell the rates apart if the model were all
+            // there is; a second rate at 96 % is no solution at any noise
+            let mut clear = scan(&truth, 30, &|_, _| 1.0, 0.19, seed + 1);
+            rows_of(&mut clear, 3, &bursts);
+            let solution = solve(&clear, &SolveOptions::default()).unwrap();
+            assert_eq!(unsure(&solution, 3), Some(Why::Ambiguous), "seed {seed}: {solution:?}");
+            (1..3).for_each(|k| within(&solution, k, 5.0));
+
+            // the middle third missing: the next rate is at 64 %, and the station is solved
+            let mut gap = scan(&truth, 30, &|_, _| 1.0, 1.9, seed + 1);
+            rows_of(&mut gap, 3, &|r| !(10..20).contains(&r));
+            let solution = solve(&gap, &SolveOptions::default()).unwrap();
+            (1..4).for_each(|k| within(&solution, k, 5.0));
+
+            // the station in bursts as the reference: nothing against it, and with another
+            // reference it alone is left out
+            let mut hub = scan(&truth, 30, &|_, _| 1.0, 1.9, seed + 1);
+            rows_of(&mut hub, 0, &bursts);
+            let solution = solve(&hub, &SolveOptions::default()).unwrap();
+            if (1..4).any(|k| unsure(&solution, k) == Some(Why::Reference)) {
+                assert!((1..4).all(|k| unsure(&solution, k) == Some(Why::Reference)), "seed {seed}: {solution:?}");
+                let other = solve(&hub, &SolveOptions { reference: 1, ..Default::default() }).unwrap();
+                assert_eq!(unsure(&other, 0), Some(Why::Ambiguous), "seed {seed}: {other:?}");
+                assert!(other.stations[2].solved().is_some() && other.stations[3].solved().is_some());
+                hubs += 1;
+            }
+        }
+        assert!(ambiguous >= 35 && hubs >= 35, "{ambiguous} ambiguous, {solved} solved, {weak} weak; {hubs} hubs");
+    }
+
+    /// A baseline whose phases do not close with the others (interference, an error of the
+    /// baseline and of no station) is a detection that the fit of all cannot keep: it is left
+    /// out, and its stations are solved from the baselines that agree.
+    #[test]
+    fn a_baseline_that_does_not_close_is_left_out() {
+        let truth = four();
+        let mut odd = scan(&truth, 30, &|_, _| 1.0, 1.0, 11);
+        let at = odd.baselines.iter().position(|b| b.stations == (1, 2)).unwrap();
+        // 150 ns more on the baseline of stations 1 and 2 alone: 2.4 turns over the band
+        let freq = odd.freq.clone();
+        for (k, v) in odd.baselines[at].vis.iter_mut().enumerate() {
+            *v *= Complex64::from_polar(1.0, -TAU * (freq[k % 32] - NU) * 150e-9);
+        }
+        let solution = solve(&odd, &SolveOptions::default()).unwrap();
+        assert_eq!(solution.dropped, [(1, 2)]);
+        for (k, given) in truth.iter().enumerate().skip(1) {
+            let s = solution.stations[k].solved().unwrap();
+            assert!((s.delay - given[1]).abs() < 4.0 * s.sigma_delay && s.sigma_delay < 1e-9, "{k}: {s:?}");
+        }
+        // a station that all of its baselines are against is the one at fault
+        let mut off = scan(&truth, 30, &|_, _| 1.0, 1.0, 11);
+        for b in off.baselines.iter_mut().filter(|b| b.stations.1 == 3 && b.stations.0 != 0) {
+            for (k, v) in b.vis.iter_mut().enumerate() {
+                *v *= Complex64::from_polar(1.0, -TAU * (freq[k % 32] - NU) * 150e-9);
+            }
+        }
+        let solution = solve(&off, &SolveOptions::default()).unwrap();
+        assert_eq!(solution.stations[3], Outcome::Unsure(Why::Contradicted), "{solution:?}");
+        assert!(solution.dropped.is_empty() && solution.stations[1].solved().is_some());
     }
 }

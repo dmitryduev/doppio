@@ -665,7 +665,9 @@ class PhaseRef:
     def stations(self) -> list[str]: ...
     @property
     def reference(self) -> str:
-        """The reference station: its phase, delay and rate are zero."""
+        """The reference station: its phase, delay and rate are zero. Where none was asked for, the
+        station in most visibilities of the calibrator, or another that has solutions in more of
+        its scans (``summary["notes"]`` then says so)."""
     @property
     def calibrator(self) -> dict[str, Any]:
         """The calibrator as it was assumed: ``name``, ``ra_deg``, ``dec_deg``, ``frame``.
@@ -675,8 +677,10 @@ class PhaseRef:
         """(name, role) of the calibrated sources, the calibrator first."""
     @property
     def summary(self) -> dict[str, Any]:
-        """The report of ``doppio phaseref --json`` without the positions: ``solutions``,
-        ``connection`` and, per source, what was calibrated and what was ``left_out``."""
+        """The report of ``doppio phaseref --json`` without the positions: ``solutions`` (stations
+        ``solved``, ``weak``: not detected, ``unsure``: detected and not to be trusted, by reason in
+        ``unsure_why``, ``absent``), ``connection`` and, per source, what was calibrated and what
+        was ``left_out``."""
     @property
     def solutions(self) -> dict[str, Any]:
         """The table of station solutions (``solutions``: ``status``, ``phase_deg``, ``delay_ns``,

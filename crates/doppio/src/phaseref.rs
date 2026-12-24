@@ -32,7 +32,7 @@ use std::fs::File;
 use std::path::Path;
 
 use doppio_core::{Epoch, Error, Result, Utc};
-use doppio_fringe::antenna::{self, Outcome, SolveOptions};
+use doppio_fringe::antenna::{self, Outcome, SolveOptions, Why};
 use doppio_fringe::fit::DETECTION_LIMIT;
 use doppio_fringe::transfer::{Link, Point, Refused, Series};
 use doppio_image::synth::Nodded;
@@ -44,7 +44,10 @@ use serde_json::{Value, json};
 
 use crate::fringe::InputFile;
 use crate::idi::input_file;
-use crate::image::{NO_FRAME, Polarization, VisInfo, bands_of, calibrator_json, combine, median_positive, products};
+use crate::image::{
+    NO_FRAME, Polarization, VisInfo, bands_of, calibrator_json, combine, conjugate, direction, median_positive,
+    products, sidereal_time,
+};
 
 pub use doppio_fringe::transfer::ConnectOptions;
 
@@ -140,29 +143,6 @@ fn find<'a>(sources: &'a [Source], name: &str, format: &str, path: &Path) -> Res
     Ok(found)
 }
 
-/// Do the baseline projections of a FITS-IDI file run as in the files this was verified on,
-/// station 1 minus station 2? Told from the station coordinates of the file and the rotation of
-/// the Earth (to a degree, which is enough for a sign): `None` where the file has no coordinates
-/// or the answer is not clear.
-fn projections_as_verified(idi: &Idi, vis: &Visibilities) -> Option<bool> {
-    let place =
-        |no: i32| idi.antennas.iter().find(|a| a.no == no).map(|a| a.xyz).filter(|x| x.iter().any(|c| *c != 0.0));
-    let step = (vis.rows() / 500).max(1);
-    let (mut same, mut both) = (0.0, 0.0);
-    for row in (0..vis.rows().min(vis.uvw.len())).step_by(step) {
-        let (Some(a), Some(b)) = (place(vis.baseline[row].0), place(vis.baseline[row].1)) else { continue };
-        let Some(source) = idi.sources.iter().find(|s| s.id == vis.source[row]) else { continue };
-        // Greenwich sidereal time, and the direction of the source as the Earth sees it
-        let days = vis.time[row].mjd() - 51544.5;
-        let hour_angle = (280.460_618_37 + 360.985_647_366_29 * days).to_radians() - source.ra;
-        let toward = [source.dec.cos() * hour_angle.cos(), -source.dec.cos() * hour_angle.sin(), source.dec.sin()];
-        let w: f64 = (0..3).map(|k| (a[k] - b[k]) * toward[k]).sum::<f64>() / 299_792_458.0;
-        same += w * vis.uvw[row][2];
-        both += (w * vis.uvw[row][2]).abs();
-    }
-    (both > 0.0 && same.abs() > 0.9 * both).then_some(same > 0.0)
-}
-
 /// The polarization to read of a file with the Stokes codes `stokes`, with a note and a warning
 /// where they are due. Nothing asked for: Stokes I where the file has it, else its first
 /// parallel hand alone. The two hands of a correlator's file differ in phase and delay at every
@@ -244,11 +224,14 @@ impl Data {
                 data.time.push(uv.time[row].since(Epoch::new(data.day0, 0.0)));
                 data.baseline.push(uv.baseline[row]);
                 data.source.push(uv.source[row]);
-                data.uvw.push(uv.uvw[row].map(|x| -x));
+                data.uvw.push(uv.uvw[row]);
                 data.inttim.push(uv.inttim[row]);
                 for &band in &numbers {
                     for chan in 0..uv.n_chan {
-                        data.push(combine(picked.iter().map(|p| uv.cell(row, band, chan, *p).map(f64::from))));
+                        // the conjugate of what a FITS-IDI file has (`doppio::image`): a late
+                        // station then has a positive delay from either
+                        let cell = |p: &usize| conjugate(uv.cell(row, band, chan, *p).map(f64::from));
+                        data.push(combine(picked.iter().map(cell)));
                     }
                 }
             }
@@ -318,14 +301,8 @@ impl Data {
         let mut data = Data::empty("FITS-IDI", input, polarization, idi.n_chan);
         data.antennas = idi.antennas.iter().map(|a| (a.no, a.name.clone())).collect();
         data.sources = idi.sources.clone();
-        if projections_as_verified(idi, first) == Some(false) {
-            data.warnings.push(
-                "the baseline projections (UU, VV, WW) of this file run from station 1 to station 2, the opposite \
-                 of the FITS-IDI files this was verified on: they are taken as they are, and the sign of every \
-                 offset is not verified for such a file"
-                    .into(),
-            );
-        }
+        let (sign, warning) = direction(idi, first);
+        data.warnings.extend(warning);
         data.bands = bands.iter().map(|b| idi.bands[*b]).collect();
         data.band_numbers = bands.to_vec();
         data.day0 = first.time.first().map_or(0, |t| t.day());
@@ -333,7 +310,7 @@ impl Data {
             data.time.push(first.time[row].since(Epoch::new(data.day0, 0.0)));
             data.baseline.push(first.baseline[row]);
             data.source.push(first.source[row]);
-            data.uvw.push(first.uvw[row]);
+            data.uvw.push(first.uvw[row].map(|x| x * sign));
             data.inttim.push(first.inttim[row]);
             for &band in bands {
                 for chan in 0..idi.n_chan {
@@ -355,20 +332,28 @@ impl Data {
         self.time.len()
     }
 
-    /// The scan of every row, in time order: a new one starts where the source changes or the
-    /// data stop for more than `gap` seconds (`None`: three integrations, 5 s or more).
+    /// The scan of every row: the rows of one source without a break of more than `gap` seconds
+    /// (`None`: three integrations, 5 s or more), numbered in the order they start. Each source is
+    /// cut on its own: two that are observed at once, in one beam or by two parts of the array,
+    /// have scans that overlap, and a visit to another source is a break in the data of this one.
     pub fn scans(&self, gap: Option<f64>) -> Vec<u32> {
         let mut order: Vec<usize> = (0..self.rows()).collect();
         order.sort_by(|a, b| self.time[*a].total_cmp(&self.time[*b]));
         let gap = gap.unwrap_or_else(|| (3.0 * self.integration()).max(5.0));
         let mut scan = vec![0u32; self.rows()];
-        let (mut number, mut last) = (0u32, None::<usize>);
+        // the last time and the scan of each source
+        let mut open: BTreeMap<i32, (f64, u32)> = BTreeMap::new();
+        let mut number = 0u32;
         for i in order {
-            if last.is_some_and(|l| self.source[l] != self.source[i] || self.time[i] - self.time[l] > gap) {
-                number += 1;
-            }
-            scan[i] = number;
-            last = Some(i);
+            let current = match open.get(&self.source[i]) {
+                Some((last, current)) if self.time[i] - last <= gap => *current,
+                _ => {
+                    number += 1;
+                    number - 1
+                }
+            };
+            open.insert(self.source[i], (self.time[i], current));
+            scan[i] = current;
         }
         scan
     }
@@ -504,6 +489,9 @@ pub struct PhaseRef {
     pub intervals: Vec<Interval>,
     pub solutions: Vec<StationSolution>,
     pub failed: Vec<Failed>,
+    /// Detected baselines that the fits left out, over all intervals and bands: they did not
+    /// close with the others ([`antenna::Solution::dropped`]).
+    pub dropped: usize,
     /// The connected solutions of every station in every band: `series[station * bands + band]`.
     pub series: Vec<Series>,
     /// The calibrated sources: the calibrator itself, the target, the check source.
@@ -565,18 +553,17 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
             path.display()
         )));
     }
-    let reference = match &opt.reference {
+    let mut count = vec![0usize; stations.len()];
+    for &row in &cal_rows {
+        count[station(data.baseline[row].0)] += 1;
+        count[station(data.baseline[row].1)] += 1;
+    }
+    let most = |of: &dyn Fn(usize) -> usize| (0..stations.len()).max_by_key(|s| (of(*s), std::cmp::Reverse(*s)));
+    let mut reference = match &opt.reference {
         Some(wanted) => stations.iter().position(|s| s.eq_ignore_ascii_case(wanted)).ok_or_else(|| {
             Error::Missing(format!("reference station {wanted}: {} has {}", path.display(), stations.join(", ")))
         })?,
-        None => {
-            let mut count = vec![0usize; stations.len()];
-            for &row in &cal_rows {
-                count[station(data.baseline[row].0)] += 1;
-                count[station(data.baseline[row].1)] += 1;
-            }
-            (0..stations.len()).max_by_key(|s| (count[*s], std::cmp::Reverse(*s))).unwrap_or(0)
-        }
+        None => most(&|s| count[s]).unwrap_or(0),
     };
 
     // the calibrator's scans, cut into solution intervals
@@ -606,39 +593,84 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
 
     // 1. the fringe fit of every interval in every band
     let jobs: Vec<(usize, usize)> = (0..intervals.len()).flat_map(|i| (0..n_band).map(move |b| (i, b))).collect();
-    let solve_options = SolveOptions { reference, limit: opt.limit, ..Default::default() };
-    let fitted: Vec<Result<antenna::Solution>> = jobs
-        .par_iter()
-        .map(|&(interval, band)| {
-            let channels = ascending(&data.bands[band], n_chan);
-            let mut baselines: BTreeMap<(usize, usize), antenna::Baseline> = BTreeMap::new();
-            for &row in &rows_of[interval] {
-                let pair = (station(data.baseline[row].0), station(data.baseline[row].1));
-                let b =
-                    baselines.entry(pair).or_insert_with(|| antenna::Baseline { stations: pair, ..Default::default() });
-                b.time.push(data.time[row]);
-                for (chan, _) in &channels {
-                    let at = row * per_row + band * n_chan + chan;
-                    b.vis.push(Complex::new(f64::from(data.vis[at].re), f64::from(data.vis[at].im)));
-                    b.weight.push(f64::from(data.weight[at]));
+    let fit_against = |reference: usize| -> Vec<Result<antenna::Solution>> {
+        let solve_options = SolveOptions { reference, limit: opt.limit, ..Default::default() };
+        jobs.par_iter()
+            .map(|&(interval, band)| {
+                let channels = ascending(&data.bands[band], n_chan);
+                let mut baselines: BTreeMap<(usize, usize), antenna::Baseline> = BTreeMap::new();
+                for &row in &rows_of[interval] {
+                    let pair = (station(data.baseline[row].0), station(data.baseline[row].1));
+                    let b = baselines
+                        .entry(pair)
+                        .or_insert_with(|| antenna::Baseline { stations: pair, ..Default::default() });
+                    b.time.push(data.time[row]);
+                    for (chan, _) in &channels {
+                        let at = row * per_row + band * n_chan + chan;
+                        b.vis.push(Complex::new(f64::from(data.vis[at].re), f64::from(data.vis[at].im)));
+                        b.weight.push(f64::from(data.weight[at]));
+                    }
                 }
+                let scan = antenna::Scan {
+                    stations: stations.len(),
+                    freq: channels.iter().map(|c| c.1).collect(),
+                    baselines: baselines.into_values().collect(),
+                };
+                if scan.baselines.iter().all(|b| b.time.len() < 2) {
+                    return Err(Error::Missing("two integrations on a baseline: no rate to fit".into()));
+                }
+                antenna::solve(&scan, &solve_options)
+            })
+            .collect()
+    };
+    let solved_in = |fits: &[Result<antenna::Solution>]| {
+        let solved = |s: &antenna::Solution| s.stations.iter().filter(|o| o.solved().is_some()).count() - 1;
+        fits.iter().flatten().map(solved).sum::<usize>()
+    };
+    let mut fitted = fit_against(reference);
+    let mut notes = data.notes.clone();
+    if opt.reference.is_none() {
+        // The station with the most visibilities is not the one to hang the others on if it is
+        // the one that fails: a station is at fault in a fit where it has no solution, the
+        // reference where its own rate is not unique, where it is not there, or where stations
+        // are detected and none of them with it. The station with the fewest takes over if the
+        // others then have more solutions.
+        let mut faults = vec![0usize; stations.len()];
+        let lost = |solution: &antenna::Solution| {
+            let alone = solution.stations.iter().filter(|o| o.solved().is_some()).count() <= 1;
+            solution.stations.contains(&Outcome::Unsure(Why::Reference))
+                || (alone && solution.stations.contains(&Outcome::Unsure(Why::Untied)))
+        };
+        for fit in &fitted {
+            match fit {
+                Ok(solution) if !lost(solution) => {
+                    let unsolved = |s: &usize| *s != reference && solution.stations[*s].solved().is_none();
+                    (0..stations.len()).filter(unsolved).for_each(|s| faults[s] += 1);
+                }
+                _ => faults[reference] += 1,
             }
-            let scan = antenna::Scan {
-                stations: stations.len(),
-                freq: channels.iter().map(|c| c.1).collect(),
-                baselines: baselines.into_values().collect(),
-            };
-            if scan.baselines.iter().all(|b| b.time.len() < 2) {
-                return Err(Error::Missing("two integrations on a baseline: no rate to fit".into()));
+        }
+        let better = (0..stations.len()).min_by_key(|s| (faults[*s], std::cmp::Reverse(count[*s]), *s)).unwrap_or(0);
+        if faults[better] < faults[reference] {
+            let again = fit_against(better);
+            if solved_in(&again) > solved_in(&fitted) {
+                notes.push(format!(
+                    "reference station {}: {} has the most visibilities of the calibrator and no solution to hang \
+                     the others on in {} of {} fits",
+                    stations[better],
+                    stations[reference],
+                    faults[reference],
+                    jobs.len()
+                ));
+                (reference, fitted) = (better, again);
             }
-            antenna::solve(&scan, &solve_options)
-        })
-        .collect();
+        }
+    }
 
     // 2. the solutions of each station in each band, connected
     let reference_frequency: Vec<f64> =
         data.bands.iter().map(|b| (b.channel(0) + b.channel(n_chan.saturating_sub(1))) / 2.0).collect();
-    let (mut solutions, mut failed) = (Vec::new(), Vec::new());
+    let (mut solutions, mut failed, mut dropped) = (Vec::new(), Vec::new(), 0);
     let mut points: Vec<Vec<Point>> = vec![Vec::new(); stations.len() * n_band];
     let spans: Vec<Interval> = rows_of
         .iter()
@@ -652,6 +684,7 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         match fit {
             Err(e) => failed.push(Failed { interval, band, reason: e.to_string() }),
             Ok(solution) => {
+                dropped += solution.dropped.len();
                 for (station, outcome) in solution.stations.iter().enumerate() {
                     solutions.push(StationSolution { interval, band, station, time: solution.time, outcome: *outcome });
                     if let Outcome::Solved(s) = outcome {
@@ -815,9 +848,10 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
         intervals: spans,
         solutions,
         failed,
+        dropped,
         series,
         sources,
-        notes: data.notes.clone(),
+        notes,
         warnings: data.warnings.clone(),
     };
     if let Some((rms, ratio)) = result.misses()
@@ -877,13 +911,14 @@ impl Calibrated {
                 let freq = self.bands[usize::from(vis.band[i])].freq;
                 uv.time.push(day.shift(vis.time[i]));
                 uv.baseline.push((i32::from(vis.baseline[i].0), i32::from(vis.baseline[i].1)));
-                uv.uvw.push([vis.u[i], vis.v[i], vis.w[i]].map(|x| -x / freq));
+                uv.uvw.push([vis.u[i], vis.v[i], vis.w[i]].map(|x| x / freq));
                 uv.inttim.push(self.integration as f32);
                 uv.source.push(0);
                 uv.data.extend(std::iter::repeat_n([0.0f32; 3], n_band));
             }
             let at = uv.data.len() - n_band + usize::from(vis.band[i]);
-            uv.data[at] = [vis.vis[i].re as f32, vis.vis[i].im as f32, vis.weight[i] as f32];
+            // a UVFITS file has the conjugate (`doppio::image`)
+            uv.data[at] = [vis.vis[i].re as f32, -vis.vis[i].im as f32, vis.weight[i] as f32];
         }
         uv
     }
@@ -926,15 +961,28 @@ impl PhaseRef {
         (n > 0.0).then(|| ((miss / n).sqrt(), (scaled / n).sqrt()))
     }
 
-    /// Station solutions (the reference station apart) that are solved, weak and absent.
-    pub fn outcomes(&self) -> [usize; 3] {
-        let mut count = [0; 3];
+    /// Station solutions (the reference station apart) that are solved, weak (not detected),
+    /// unsure (detected, and the fit is not to be trusted) and absent.
+    pub fn outcomes(&self) -> [usize; 4] {
+        let mut count = [0; 4];
         for s in self.solutions.iter().filter(|s| s.station != self.reference) {
             count[match s.outcome {
                 Outcome::Solved(_) => 0,
                 Outcome::Weak(_) => 1,
-                Outcome::Absent => 2,
+                Outcome::Unsure(_) => 2,
+                Outcome::Absent => 3,
             }] += 1;
+        }
+        count
+    }
+
+    /// The unsure solutions by why, in the order of [`Why::ALL`].
+    pub fn unsure(&self) -> [usize; 6] {
+        let mut count = [0; 6];
+        for s in self.solutions.iter().filter(|s| s.station != self.reference) {
+            if let Outcome::Unsure(why) = s.outcome {
+                count[Why::ALL.iter().position(|w| *w == why).unwrap_or(0)] += 1;
+            }
         }
         count
     }
@@ -970,6 +1018,7 @@ impl PhaseRef {
                     Outcome::Solved(_) if s.station == self.reference => "reference",
                     Outcome::Solved(_) => "solved",
                     Outcome::Weak(_) => "weak",
+                    Outcome::Unsure(why) => why.name(),
                     Outcome::Absent => "absent",
                 },
             });
@@ -984,7 +1033,7 @@ impl PhaseRef {
                     row["detection"] = json!(x.detection);
                 }
                 Outcome::Weak(detection) => row["detection"] = json!(detection),
-                Outcome::Absent => {}
+                Outcome::Unsure(_) | Outcome::Absent => {}
             }
             row
         };
@@ -1033,7 +1082,8 @@ impl PhaseRef {
     /// What was done, in numbers: the report of `doppio phaseref --json` without the positions.
     pub fn report(&self) -> Value {
         let connection = self.connection();
-        let [solved, weak, absent] = self.outcomes();
+        let [solved, weak, unsure, absent] = self.outcomes();
+        let why = self.unsure();
         let [phase, delay, rate] = self.typical_errors();
         let source = |s: &Calibrated| {
             json!({
@@ -1068,8 +1118,11 @@ impl PhaseRef {
                 "solution_interval_s": self.options.solint,
                 "solved": solved,
                 "weak": weak,
+                "unsure": unsure,
+                "unsure_why": Why::ALL.iter().zip(why).map(|(w, n)| (w.name().to_string(), json!(n))).collect::<serde_json::Map<String, Value>>(),
                 "absent": absent,
                 "failed_fits": self.failed.len(),
+                "baselines_left_out": self.dropped,
                 "detection_limit": self.options.limit,
                 "median_phase_sigma_deg": phase.to_degrees(),
                 "median_delay_sigma_ns": delay * 1e9,
@@ -1111,11 +1164,15 @@ pub fn synthetic_idi(run: &Nodded, stations: &[&str], start: Epoch<Utc>) -> (Idi
         .iter()
         .map(|freq| Band { freq: *freq, ch_width: width, bandwidth: width * run.channels as f64, sideband: 1 })
         .collect();
+    // the Earth of the run is turned to where the date has it: what the file states then agrees
+    // with its projections, as in a correlator's file
+    let (sin, cos) = (run.sidereal_time - sidereal_time(start.mjd())).sin_cos();
+    let turned = |p: [f64; 3]| [p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos, p[2]];
     idi.antennas = (0..run.stations)
         .map(|k| Antenna {
             no: k as i32 + 1,
             name: stations.get(k).map_or_else(|| format!("S{:02}", k + 1), |s| s.to_string()),
-            xyz: [0.0; 3],
+            xyz: run.positions.get(k).copied().map_or([0.0; 3], turned),
             velocity: [0.0; 3],
             mount: 0,
             axis_offset: 0.0,
@@ -1139,7 +1196,7 @@ pub fn synthetic_idi(run: &Nodded, stations: &[&str], start: Epoch<Utc>) -> (Idi
         baseline: run.baseline.iter().map(|b| (i32::from(b.0), i32::from(b.1))).collect(),
         source: run.source.iter().map(|s| *s as i32 + 1).collect(),
         inttim: vec![run.integration as f32; run.rows()],
-        // the file counts station 2 minus station 1
+        // station 1 minus station 2, as the file counts
         uvw: run.uvw.clone(),
         weight: vec![weight; run.rows() * n_band],
         data: run.vis.iter().map(|v| [v.re as f32, v.im as f32]).collect(),

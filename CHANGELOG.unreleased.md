@@ -42,6 +42,16 @@
   errors that differ between calibrator and target are not estimated yet. Verified on simulated
   runs and on the public EVN observation EG069F (AM Her within 0.4 mas of its published
   position). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
+- A detected station is not yet a solved one in `doppio phaseref`. The fit starts each station
+  along the baselines that determine the most over the scan (a dish on source for the last
+  seconds of a scan is detected on every baseline and determines no rate), tries every station
+  at every other rate against the rest, and holds the result against each detected baseline. A
+  station whose rate is not unique (fringes in two bursts, a dish sweeping across the source)
+  or that its own baselines contradict has no solution and takes no other with it
+  (`detected and NOT SOLVED`, with the reason; `unsure` and `unsure_why` in `--json`); a single
+  baseline that does not close is left out and counted. Without `--reference` the reference is
+  the station in most visibilities of the calibrator unless more solutions come out against
+  another, and a note says so. Sources observed at the same time have scans of their own. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - `doppio_fringe::antenna` (station phase, delay and rate of a scan from all baselines) and
   `doppio_fringe::transfer` (their connection and interpolation); `doppio_image::synth` simulates
   nodding runs (`Nodding`, `Nodded`) with clock offsets and rates, zenith delays through a
@@ -68,10 +78,15 @@
   the data without a `WEIGHT` column, the reference date with the array table, a primary header
   with `GROUPS = T` and no axes (it was taken for UVFITS). `doppio fringe`, `image`, `position`
   and `phaseref` all read through this. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
-- The baseline projections of a FITS-IDI file are station 1 minus station 2, the opposite of a
-  UVFITS file: `doppio image` and `doppio position` (not released yet) took them with the UVFITS
-  sign, which mirrors the sky of a FITS-IDI file through its phase center.
-  Found and verified on the public EVN observation EG069F against published positions. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
+- A FITS-IDI file has the phase convention opposite to a UVFITS file as AIPS writes it, with
+  the same baseline (AIPS Memo 114): `doppio image` and `doppio position` (not released yet)
+  read both alike, which mirrors the sky of a FITS-IDI file through its phase center. Found and
+  verified on the public EVN observation EG069F against published positions. A UVFITS file is
+  now conjugated on reading and on writing and its projections are kept, so station delays
+  from one have the sign they have from FITS-IDI. `image`, `position` and `phaseref` check the
+  projections of a FITS-IDI file against its own station coordinates: a file that counts its
+  baselines the other way is turned around with a warning, and a file without coordinates is
+  read as the format has it with a warning that it could not be checked. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - The position fit ends where a step no longer changes any parameter: on data almost without
   noise (single precision apart) it ran out of iterations and reported no minimum. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - A configuration that sets `[stations] catalog` beside a legacy id that sets it too is refused with a message that names the key as the file wrote it, not always `catalogue`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/69)

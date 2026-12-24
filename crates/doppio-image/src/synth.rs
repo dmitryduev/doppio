@@ -418,6 +418,10 @@ pub struct Nodded {
     pub channels: usize,
     pub integration: f64,
     pub stations: usize,
+    /// Where the stations are on the Earth [m], and the sidereal time at longitude 0 at the start
+    /// of the run [rad]: what a file of the run states its geometry with.
+    pub positions: Vec<[f64; 3]>,
+    pub sidereal_time: f64,
     /// Middle of the integration [s] from the start of the run.
     pub time: Vec<f64>,
     /// Stations of the row, counted from 1.
@@ -448,6 +452,8 @@ impl Array {
             channels: n.channels,
             integration: n.integration,
             stations: self.stations.len(),
+            positions: self.stations.clone(),
+            sidereal_time: n.sidereal_time,
             time: Vec::new(),
             baseline: Vec::new(),
             source: Vec::new(),

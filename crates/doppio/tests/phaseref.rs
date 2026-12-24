@@ -6,7 +6,7 @@ use std::f64::consts::{PI, TAU};
 use std::path::{Path, PathBuf};
 
 use doppio::doppio_core::{Epoch, Utc, Vec3};
-use doppio::doppio_fringe::antenna::Outcome;
+use doppio::doppio_fringe::antenna::{Outcome, Why};
 use doppio::doppio_image::synth::{Array, Nodded, Nodding, SIDEREAL_RATE, StationErrors, Walk, troposphere_mapping};
 use doppio::doppio_image::{Complex, ImageOptions, MAS};
 use doppio::doppio_io::idi;
@@ -116,7 +116,7 @@ fn common_errors_are_removed_and_the_errors_are_the_scatter() {
         (result.stations.iter().map(String::as_str).collect::<Vec<_>>(), result.reference),
         (STATIONS.to_vec(), 0)
     );
-    assert_eq!((result.intervals.len(), result.failed.len(), result.outcomes()), (49, 0, [49 * 2 * 4, 0, 0]));
+    assert_eq!((result.intervals.len(), result.failed.len(), result.outcomes()), (49, 0, [49 * 2 * 4, 0, 0, 0]));
     let connection = result.connection();
     assert_eq!((connection.gaps, connection.connected), (48 * 2 * 4, 48 * 2 * 4));
     // the solutions are the clocks against that of the reference station: a late clock is a
@@ -483,7 +483,7 @@ fn slips_and_dead_stations_are_flagged() {
     }
     run.add_noise(0.5, 11);
     let result = phaseref::calibrate(&data(&run), &options()).unwrap();
-    assert_eq!(result.outcomes(), [49 * 2 * 3, 49 * 2, 0]);
+    assert_eq!(result.outcomes(), [49 * 2 * 3, 49 * 2, 0, 0]);
     let connection = result.connection();
     assert_eq!((connection.jumps, connection.not_unique, connection.connected), (2, 0, 48 * 2 * 3 - 2));
     let jump =
@@ -566,6 +566,243 @@ fn hands_that_are_not_aligned_are_not_averaged() {
     assert!(fluxes[2].0 < 0.15, "{fluxes:?}");
 }
 
+/// The weights of the calibrator rows of `station` (from 0) for which `flag` says so, set to
+/// zero: `flag` takes the scan and the index of the integration in it.
+fn flag_calibrator(vis: &mut idi::Visibilities, run: &Nodded, station: usize, flag: &dyn Fn(u32, usize) -> bool) {
+    let mut first: std::collections::BTreeMap<u32, f64> = std::collections::BTreeMap::new();
+    for row in 0..run.rows() {
+        let t = first.entry(run.scan[row]).or_insert(run.time[row]);
+        *t = t.min(run.time[row]);
+    }
+    for row in (0..run.rows()).filter(|r| run.source[*r] == 0) {
+        let on = usize::from(run.baseline[row].0) == station + 1 || usize::from(run.baseline[row].1) == station + 1;
+        let index = ((run.time[row] - first[&run.scan[row]]) / run.integration).round() as usize;
+        if on && flag(run.scan[row], index) {
+            vis.weight[row * vis.n_band..(row + 1) * vis.n_band].fill(0.0);
+        }
+    }
+}
+
+/// A big dish that comes on source for the last 6 s of every 60 s on the calibrator: a detection
+/// on all of its baselines that determines no rate. The solutions of the other stations are what
+/// they are without it (620 of 5871 were off by 6 sigma when the fit started along the strongest
+/// detections), no fit fails, and the dish itself, whose rate over 6 s does not count the turns
+/// to the next scan, is left out of the target instead of being guessed.
+#[test]
+fn a_station_late_on_the_calibrator_spoils_no_other() {
+    let nodding = Nodding { cycles: 12, integration: 2.0, ..plan() };
+    let mut clean = array().nod(&nodding);
+    let errors = clocks();
+    clean.corrupt(&errors);
+    // Brewster with 4 times the gain
+    let per = clean.freq.len() * clean.channels;
+    for row in (0..clean.rows()).filter(|r| clean.baseline[*r].0 == 4 || clean.baseline[*r].1 == 4) {
+        clean.vis[row * per..(row + 1) * per].iter_mut().for_each(|v| *v *= 4.0);
+    }
+    let (mut wrong, mut solved, mut refused, mut gaps) = (0, 0, 0, 0);
+    for seed in 0..6 {
+        let mut run = clean.clone();
+        // a calibrator of 2 Jy at a signal to noise of 20 on a baseline in a scan and a band
+        run.add_noise(2.0 * (30.0f64 * 16.0).sqrt() / 20.0, seed + 1);
+        let (tables, mut vis) = phaseref::synthetic_idi(&run, &STATIONS, start());
+        flag_calibrator(&mut vis, &run, 3, &|_, index| index < 27);
+        let input = InputFile { path: "synthetic".into(), sha256: String::new() };
+        let data = Data::from_idi(&tables, &[vis], Polarization::Product(-1), &[0, 1], input).unwrap();
+        let result = phaseref::calibrate(&data, &Options { reference: Some("MK".into()), ..options() }).unwrap();
+        assert!(result.failed.is_empty(), "{:?}", result.failed);
+        for s in result.solutions.iter().filter(|s| s.station != 0 && s.station != 3) {
+            let x = s.outcome.solved().unwrap_or_else(|| panic!("{s:?}"));
+            solved += 1;
+            if ((x.rate - errors.clock_rate[s.station]) / x.sigma_rate).abs() > 6.0 {
+                wrong += 1;
+            }
+        }
+        for (k, series) in result.series.iter().enumerate().filter(|(k, _)| k / 2 != 0 && k / 2 != 3) {
+            gaps += series.gaps.len();
+            refused +=
+                series.gaps.iter().filter(|g| g.link != doppio::doppio_fringe::transfer::Link::Connected).count();
+            assert!(k / 2 < 5);
+        }
+    }
+    println!("{solved} solutions of the three full stations, {wrong} off by 6 sigma; {refused} of {gaps} gaps refused");
+    assert_eq!((solved, wrong), (6 * 25 * 2 * 3, 0));
+    assert!(refused * 50 <= gaps, "{refused} of {gaps}");
+}
+
+/// The station with the most visibilities is not the reference where it is the one that fails.
+/// Mauna Kea sweeps across the calibrator in every third scan (fringes in two bursts, which no
+/// rate fits alone): asked for as the reference it takes every station with it in those scans;
+/// left to choose, the run hangs the others on a station that is solid, says so, and loses
+/// Mauna Kea alone.
+#[test]
+fn the_reference_is_a_station_that_is_solid() {
+    let mut run = array().nod(&Nodding { cycles: 12, integration: 2.0, ..plan() });
+    run.corrupt(&clocks());
+    run.add_noise(1.0, 3);
+    let (tables, mut vis) = phaseref::synthetic_idi(&run, &STATIONS, start());
+    flag_calibrator(&mut vis, &run, 0, &|scan, index| scan.is_multiple_of(6) && (4..26).contains(&index));
+    let input = || InputFile { path: "synthetic".into(), sha256: String::new() };
+    let swept = Data::from_idi(&tables, &[vis], Polarization::Product(-1), &[0, 1], input()).unwrap();
+    let forced = phaseref::calibrate(&swept, &Options { reference: Some("MK".into()), ..options() }).unwrap();
+    let chosen = phaseref::calibrate(&swept, &options()).unwrap();
+    println!(
+        "MK: {:?} {:?}; chosen {}: {:?} {:?}",
+        forced.outcomes(),
+        forced.unsure(),
+        chosen.stations[chosen.reference],
+        chosen.outcomes(),
+        chosen.unsure()
+    );
+    // 9 of the 25 calibrator scans are swept: with Mauna Kea as the reference nothing is solved in them
+    let reference = Why::ALL.iter().position(|w| *w == Why::Reference).unwrap();
+    assert_eq!(forced.unsure()[reference], 9 * 2 * 4);
+    assert_eq!((forced.outcomes()[0], forced.reference), ((25 - 9) * 2 * 4, 0));
+    assert_ne!(chosen.reference, 0);
+    assert_eq!((chosen.outcomes()[0], chosen.unsure()[0]), (25 * 2 * 4 - 9 * 2, 9 * 2));
+    assert!(chosen.notes.iter().any(|n| n.contains("reference station") && n.contains("MK")), "{:?}", chosen.notes);
+    assert!(forced.notes.is_empty());
+    // and the target is where it is
+    let truth = plan().sources[1].offset;
+    let found = fit(&chosen, Role::Target, 0);
+    let off =
+        [(found.offset[0] - truth[0]) / found.fisher.sigma[0], (found.offset[1] - truth[1]) / found.fisher.sigma[1]];
+    assert!(off.iter().all(|z| z.abs() < 4.0), "{off:?}");
+
+    // Mauna Kea off the source in those scans (noise on its baselines, the others as before):
+    // against it the others are detected and have no solution, which the report says in those
+    // words; left to choose, the run takes a station that has them
+    let mut off_source = array().nod(&Nodding { cycles: 12, integration: 2.0, ..plan() });
+    off_source.corrupt(&clocks());
+    let per = off_source.freq.len() * off_source.channels;
+    for row in (0..off_source.rows()).filter(|r| off_source.source[*r] == 0 && off_source.scan[*r].is_multiple_of(6)) {
+        if off_source.baseline[row].0 == 1 || off_source.baseline[row].1 == 1 {
+            off_source.vis[row * per..(row + 1) * per].fill(Complex::new(0.0, 0.0));
+        }
+    }
+    off_source.add_noise(1.0, 3);
+    let forced =
+        phaseref::calibrate(&data(&off_source), &Options { reference: Some("MK".into()), ..options() }).unwrap();
+    let chosen = phaseref::calibrate(&data(&off_source), &options()).unwrap();
+    let untied = Why::ALL.iter().position(|w| *w == Why::Untied).unwrap();
+    println!(
+        "off source, MK: {:?} {:?}; chosen: {:?} {:?}",
+        forced.outcomes(),
+        forced.unsure(),
+        chosen.outcomes(),
+        chosen.unsure()
+    );
+    assert_eq!((forced.outcomes()[0], forced.unsure()[untied]), ((25 - 9) * 2 * 4, 9 * 2 * 4));
+    assert_ne!(chosen.reference, 0);
+    assert_eq!(chosen.outcomes(), [25 * 2 * 4 - 9 * 2, 9 * 2, 0, 0]);
+}
+
+/// Two sources observed at once (a target in the beam of its calibrator, or two parts of the
+/// array) have scans that overlap: each source is cut into scans on its own. Cut by the change
+/// of source, every integration was a scan, every fit failed for want of a second integration,
+/// and the bootstrap of a position drew from integrations.
+#[test]
+fn sources_observed_at_once_keep_their_scans() {
+    let mut run = array().nod(&Nodding { cycles: 6, ..plan() });
+    run.corrupt(&clocks());
+    run.add_noise(0.5, 2);
+    let (tables, vis) = phaseref::synthetic_idi(&run, &STATIONS, start());
+    // every calibrator row again as a row of the target at the same time
+    let mut both = vis.clone();
+    let per = vis.n_band * vis.n_chan;
+    for row in (0..vis.rows()).filter(|r| vis.source[*r] == 1) {
+        both.time.push(vis.time[row]);
+        both.baseline.push(vis.baseline[row]);
+        both.source.push(2);
+        both.inttim.push(vis.inttim[row]);
+        both.uvw.push(vis.uvw[row]);
+        both.weight.extend_from_slice(&vis.weight[row * vis.n_band..(row + 1) * vis.n_band]);
+        both.data.extend_from_slice(&vis.data[row * per..(row + 1) * per]);
+    }
+    let input = InputFile { path: "synthetic".into(), sha256: String::new() };
+    let data = Data::from_idi(&tables, &[both], Polarization::Product(-1), &[0, 1], input).unwrap();
+    let scan = data.scans(None);
+    let scans_of = |id: i32| {
+        let mut of: Vec<u32> = (0..data.rows()).filter(|r| data.source[*r] == id).map(|r| scan[r]).collect();
+        of.sort_unstable();
+        of.dedup();
+        of
+    };
+    // 13 calibrator scans and 6 of the check source, as without the copy. The target is now on
+    // from a calibrator scan through its own to the next calibrator scan (the slews are shorter
+    // than the gap that ends a scan), and off while the array is on the check source: 7 scans
+    assert_eq!((scans_of(1).len(), scans_of(2).len(), scans_of(3).len()), (13, 7, 6));
+    assert!(scans_of(1).iter().all(|s| !scans_of(2).contains(s)));
+    let result = phaseref::calibrate(&data, &Options::new("CAL", "TARGET")).unwrap();
+    assert_eq!((result.intervals.len(), result.failed.len()), (13, 0));
+    assert_eq!(result.outcomes(), [13 * 2 * 4, 0, 0, 0]);
+    assert_eq!(result.source(Role::Target).unwrap().info.scans, 7);
+}
+
+/// The direction of the baseline projections is checked against the station coordinates of the
+/// file, in `doppio phaseref` and in `doppio image` and `doppio position`: a file that counts
+/// its baselines the other way round is turned and gives the same positions, with a warning;
+/// one without coordinates is taken as FITS-IDI has it, and the warning says that it could not
+/// be checked.
+#[test]
+fn projections_that_run_the_other_way_are_turned() {
+    let scratch = Scratch::new("direction");
+    let mut run = array().nod(&Nodding { cycles: 6, ..plan() });
+    run.corrupt(&clocks());
+    run.add_noise(0.5, 4);
+    let (tables, vis) = phaseref::synthetic_idi(&run, &STATIONS, start());
+    assert_eq!(image::projections(&tables, &vis), Some(true));
+    let mut mirrored = vis.clone();
+    mirrored.uvw.iter_mut().for_each(|u| *u = u.map(|x| -x));
+    assert_eq!(image::projections(&tables, &mirrored), Some(false));
+    let mut bare = tables.clone();
+    bare.antennas.iter_mut().for_each(|a| a.xyz = [0.0; 3]);
+    assert_eq!(image::projections(&bare, &vis), None);
+    // stations somewhere else on the Earth agree with nothing
+    let mut moved = tables.clone();
+    moved.antennas.iter_mut().for_each(|a| a.xyz = [a.xyz[2], a.xyz[0], a.xyz[1]]);
+    assert_eq!(image::projections(&moved, &vis), None);
+
+    let input = || InputFile { path: "synthetic".into(), sha256: String::new() };
+    let read = |tables: &idi::Idi, vis: &idi::Visibilities| {
+        Data::from_idi(tables, std::slice::from_ref(vis), Polarization::Product(-1), &[0, 1], input()).unwrap()
+    };
+    let (straight, turned, unchecked) = (read(&tables, &vis), read(&tables, &mirrored), read(&bare, &vis));
+    assert!(straight.warnings.is_empty(), "{:?}", straight.warnings);
+    assert!(turned.warnings.len() == 1 && turned.warnings[0].contains("turned around"), "{:?}", turned.warnings);
+    assert!(unchecked.warnings.len() == 1 && unchecked.warnings[0].contains("could not be checked"));
+    assert_eq!((&turned.uvw, &unchecked.uvw), (&straight.uvw, &straight.uvw));
+    let result = phaseref::calibrate(&turned, &options()).unwrap();
+    assert!(result.warnings.iter().any(|w| w.contains("turned around")));
+    let truth = plan().sources[1].offset;
+    let found = fit(&result, Role::Target, 0);
+    assert!((found.offset[0] - truth[0]).hypot(found.offset[1] - truth[1]) < 0.05 * MAS, "{:?}", found.offset);
+
+    // `doppio image` and `doppio position` on the files: the calibrator with a clean clock is a
+    // source at its phase center whichever way; the check is in what they say
+    for (name, tables, vis, said) in [
+        ("straight", &tables, &vis, None),
+        ("mirrored", &tables, &mirrored, Some("turned around")),
+        ("bare", &bare, &vis, Some("could not be checked")),
+    ] {
+        let path = scratch.0.join(format!("{name}.fits"));
+        std::fs::write(&path, idi::write(tables, vis)).unwrap();
+        let select = image::Selection {
+            source: Some("TARGET".into()),
+            polarization: Polarization::Product(-1),
+            bands: vec![],
+            scan_gap: None,
+        };
+        let (set, info) = image::read_visibilities(&path, &select).unwrap();
+        match said {
+            Some(said) => assert!(info.warnings.iter().any(|w| w.contains(said)), "{name}: {:?}", info.warnings),
+            None => assert!(info.warnings.iter().all(|w| !w.contains("projections")), "{:?}", info.warnings),
+        }
+        // the projections that reach the image are the same in all three
+        let (first, _) = image::read_visibilities(scratch.0.join("straight.fits"), &select).unwrap();
+        assert_eq!((set.u.len(), set.u[0], set.v[7]), (first.u.len(), first.u[0], first.v[7]), "{name}");
+    }
+}
+
 /// From a file and to files: a FITS-IDI file and a multi-source UVFITS file of the same run give
 /// the same calibration, and the target comes back from its UVFITS file with its calibrator.
 #[test]
@@ -628,15 +865,19 @@ fn files_in_and_out() {
     multi.sources = tables.sources.clone();
     multi.calibrator = None;
     (multi.time, multi.baseline, multi.uvw, multi.inttim) =
-        (vis.time.clone(), vis.baseline.clone(), vis.uvw.iter().map(|u| u.map(|x| -x)).collect(), vis.inttim.clone());
+        (vis.time.clone(), vis.baseline.clone(), vis.uvw.clone(), vis.inttim.clone());
     multi.source = vis.source.clone();
-    multi.data = vis.data.iter().map(|c| [c[0], c[1], 4.0]).collect();
+    // as AIPS writes it: the same baselines, the conjugate visibilities
+    multi.data = vis.data.iter().map(|c| [c[0], -c[1], 4.0]).collect();
     let uv_path = scratch.0.join("run.uvf");
     std::fs::write(&uv_path, doppio::doppio_io::uvfits::write(&multi)).unwrap();
     let from_uvfits =
         phaseref::phaseref(&uv_path, &Options { polarization: Some(Polarization::Product(-1)), ..options() }).unwrap();
     assert_eq!((from_uvfits.format, from_uvfits.outcomes()), ("UVFITS", result.outcomes()));
     assert!(same(&from_uvfits, &result, 0.01));
+    // and with their sign: the station 31 ns late is 31 ns late from the UVFITS file too
+    let late = from_uvfits.solutions.iter().find(|s| s.station == 1).and_then(|s| s.outcome.solved()).unwrap();
+    assert!((late.delay - 31e-9).abs() < 5.0 * late.sigma_delay && late.sigma_delay < 1e-9, "{late:?}");
     let uv_fit = fit(&from_uvfits, Role::Target, 0);
     // times of day are single precision in UVFITS: the solutions are interpolated to slightly other times
     assert!((uv_fit.offset[0] - from_file.offset[0]).hypot(uv_fit.offset[1] - from_file.offset[1]) < 2e-3 * MAS);
@@ -730,7 +971,9 @@ fn the_fixture_of_the_python_tests() {
         std::fs::write(&path, idi::write(&tables, &vis)).unwrap();
     }
     let result = phaseref::phaseref(&path, &options()).unwrap();
-    assert_eq!((result.stations.len(), result.intervals.len(), result.outcomes()), (4, 13, [13 * 2 * 3, 0, 0]));
+    assert_eq!((result.stations.len(), result.intervals.len(), result.outcomes()), (4, 13, [13 * 2 * 3, 0, 0, 0]));
+    // the file states where its stations are, and its projections agree with that
+    assert!(result.warnings.is_empty() && result.notes.is_empty(), "{:?} {:?}", result.warnings, result.notes);
     assert_eq!(result.connection().connected, 12 * 2 * 3);
     let target = result.source(Role::Target).unwrap();
     assert_eq!((target.vis.len(), target.info.scans, target.left_out.uncalibrated()), (6 * 6 * 6 * 2, 6, 0));

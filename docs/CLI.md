@@ -1205,9 +1205,13 @@ wrote bllac.fits
   and frame are those of that source in `AIPS SU`, not of the header; a header that reads RA 0,
   Dec 0 with no table to go by gives a warning (`warnings` in `--json`).
 * **Signs.** A source `(l, m)` east and north of the phase center has the visibility phase
-  `-2 pi (u l + v m)`, as in `doppio_fringe::solve`. AIPS-style files store `(u, v)` with the
-  other sign, so the reader negates them; with the wrong sign the jet of this source would point
-  north.
+  `-2 pi (u l + v m)` with `(u, v)` of station 1 minus station 2, as in `doppio_fringe::solve`.
+  A FITS-IDI file is that as written. A UVFITS file as AIPS writes it has the same baseline and
+  the opposite phase (AIPS Memo 114, section 2.1), and is conjugated on reading; with the wrong
+  sign the jet of this source would point north. The projections of a FITS-IDI file are checked
+  against its own station coordinates: a file that counts its baselines the other way is turned
+  around, with a warning, and one without coordinates is taken as the format has it, with a
+  warning that it could not be checked.
 * `--json`: one document with `input`, `image`, `beam`, `peak`, `rms_jy_per_beam`,
   `noise_jy_per_beam` (thermal), `provenance`.
 
@@ -1368,6 +1372,22 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `--detection` (7) has no solution in that interval, not a guessed one (`not detected`); so has
   one without data. An interval without the reference station fails as a whole. The calibrator is
   taken for a point at its phase center.
+* **What is not a solution.** A detection is not yet one. The fit starts each station along
+  the baselines that determine the most over the scan, not the strongest: a big dish that is on
+  source for the last seconds of a scan is detected on every baseline and determines no rate.
+  Then every station is tried at every other rate against the rest of the array. One that has a
+  second rate nearly as good as its best has no solution (`detected and NOT SOLVED`): the second
+  is within a chi-square of 25 of the best, or rises 80 % as far over the typical rate, whatever
+  the noise. Fringes in two bursts do that, and so does a dish that sweeps across the source. So
+  has a station that most of its own detected baselines contradict; a single baseline that does
+  not close with the others (interference) is left out and counted. A station that fails takes
+  no other with it, except those that are detected with it alone (`on baselines that do not
+  lead to the reference`).
+* **Reference station.** Without `--reference`: the station in most visibilities of the
+  calibrator, unless it is the one that fails (not there, not detected while the others are, or
+  with a rate of its own that is not unique, each of which leaves nothing solved against it in
+  that scan) and the others have more solutions against a station that is solid; a note then
+  names both.
 * **Signs.** A station whose signal is late has a positive delay, and the phase of the baseline
   from station 1 to station 2 is that of station 2 minus that of station 1: a delay `tau` at
   station 2 turns the visibility by `-2 pi nu tau`. ([`fringe`](#fringe) reports the slope of the
@@ -1420,9 +1440,12 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
 * **Output.** `-o DIR` writes one UVFITS file per source (`NAME.uvf`: the calibrator, the target,
   the check source) for `image`, `position` and other packages, and `solutions.json`;
   `--solutions FILE` writes the table alone: per interval, band and station `status` (`solved`,
-  `weak`, `absent`, `reference`), `phase_deg`, `delay_ns`, `rate_ps_per_s` with their errors and
-  `detection`, and per gap `link`, `turns`, `remainder_deg`, `prediction_sigma_deg`. `--json`
-  prints the report: `calibrator`, `reference_station`, `solutions`, `connection` (with
+  `weak`, `absent`, `reference`, or why a detected station is not solved: `ambiguous`,
+  `contradicted`, `unsettled`, `undetermined`, `reference_ambiguous`, `untied`), `phase_deg`, `delay_ns`,
+  `rate_ps_per_s` with their errors and `detection`, and per gap `link`, `turns`,
+  `remainder_deg`, `prediction_sigma_deg`. `--json` prints the report: `calibrator`,
+  `reference_station`, `solutions` (`solved`, `weak`, `unsure` with `unsure_why`, `absent`,
+  `failed_fits`, `baselines_left_out`), `connection` (with
   `miss_rms_deg` and `miss_over_sigma_rms`), `notes`, `warnings`, and per source `visibilities`,
   `left_out` (by reason) and `position` (the report of `position --json`, for the check source
   with `offset_in_sigma`). `--no-position` calibrates only. A file that is not calibrated in
@@ -1761,18 +1784,24 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   late; azimuth slews take the shorter way around (no cable wrap); the calibrator is one for the
   whole window.
 * `image` and `position`: the image is not deconvolved; one source and one pointing per run; no
-  w-term, no primary beam. The baseline projections of a UVFITS file are taken as station 2
-  minus station 1 and those of a FITS-IDI file as station 1 minus station 2: each found on a
-  real file (MOJAVE; the EVN's EG069F).
+  w-term, no primary beam. Signs were found on real files: a UVFITS file of MOJAVE fits its
+  survey's model one way and not the other, and a FITS-IDI file of the EVN (EG069F) has its
+  projections as station 1 minus station 2 by its station coordinates and gives two sources at
+  their published offsets. An image cannot tell a conjugated visibility from a baseline counted
+  the other way; that a UVFITS file has the first is from AIPS Memo 114.
 * `phaseref`: phases only (no amplitude or bandpass calibration, no flag table); one calibrator,
   taken for a point; each band solved on its own (no delay across bands); phase and delay between
   two solutions on a straight line; station errors that differ between the calibrator and the
   target (troposphere, ionosphere) are neither fitted nor in the errors; no near-field handling
   of a spacecraft beyond what the correlator did; a calibrator and a target observed at the same
-  time (in one beam) are not told apart from a change of source every integration; the errors of
-  a phase between scans leave out its covariance with the rate, and one variance per scan
-  stands for all baselines. Checked on simulated files and on one public EVN observation
-  ([EG069F](VERIFICATION.md#a-public-observation-eg069f)); delays of a UVFITS file have the sign
-  of its phases, which is not verified against a correlator's.
+  time have scans of their own, and are otherwise handled as if they were observed in turn (the
+  solutions are interpolated in time, not taken at the same instant); a visit to another source
+  shorter than the gap that ends a scan is not seen as one; the errors of a phase between scans
+  leave out its covariance with the rate, and one variance per scan stands for all baselines;
+  the errors of a station at the detection limit are 3 to 6 % too small. Checked on simulated
+  files and on one public EVN observation
+  ([EG069F](VERIFICATION.md#a-public-observation-eg069f)), a FITS-IDI file of the JIVE
+  correlator; no DiFX file and no UVFITS file written by AIPS was run through it: the sign of
+  station delays from a UVFITS file rests on AIPS Memo 114, not on a file with known delays.
 * Timings are from the dev profile on one laptop; no `--release` build was measured, except for
   `image` and `position`.

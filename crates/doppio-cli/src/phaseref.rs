@@ -67,7 +67,8 @@ pub struct Phaseref {
     /// A second calibrator treated as a target: its offset shows what the errors are worth
     #[arg(long, value_name = "NAME")]
     check: Option<String>,
-    /// Reference station [default: the one in most visibilities of the calibrator]
+    /// Reference station [default: the one in most visibilities of the calibrator, or another
+    /// that has solutions in more of its scans]
     #[arg(long, value_name = "STATION")]
     reference: Option<String>,
     /// Seconds of calibrator per solution [default: a scan]
@@ -169,7 +170,7 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         format_dec_vex(calibrator.dec, 6),
         calibrator.equinox.trim()
     )?;
-    let [solved, weak, absent] = result.outcomes();
+    let [solved, weak, unsure, absent] = result.outcomes();
     let [phase, delay, rate] = result.typical_errors();
     let per = match result.options.solint {
         Some(s) => format!("{s} s"),
@@ -183,6 +184,26 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         result.intervals.len(),
         result.bands.len()
     )?;
+    if unsure > 0 {
+        const WHY: [&str; 6] = [
+            "with another rate that fits as well",
+            "against baselines of their own",
+            "not settled",
+            "not determined",
+            "where the reference has another rate",
+            "on baselines that do not lead to the reference",
+        ];
+        let why: Vec<String> =
+            result.unsure().iter().zip(WHY).filter(|(n, _)| **n > 0).map(|(n, text)| format!("{n} {text}")).collect();
+        writeln!(out, "              {unsure} detected and NOT SOLVED: {}", why.join(", "))?;
+    }
+    if result.dropped > 0 {
+        writeln!(
+            out,
+            "              {} detected baselines left out of their fits: they do not close with the others",
+            result.dropped
+        )?;
+    }
     if !result.failed.is_empty() {
         writeln!(out, "              {} fits failed, the first: {}", result.failed.len(), result.failed[0].reason)?;
     }

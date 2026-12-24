@@ -67,10 +67,11 @@ fn as_uvfits(vis: &VisSet) -> Uvfits {
     for i in 0..vis.len() {
         uv.time.push(day.shift(vis.time[i]));
         uv.baseline.push((i32::from(vis.baseline[i].0), i32::from(vis.baseline[i].1)));
-        uv.uvw.push([-vis.u[i] / FREQ, -vis.v[i] / FREQ, -vis.w[i] / FREQ]);
+        // as AIPS writes it: the baseline as it is, the visibility conjugated
+        uv.uvw.push([vis.u[i] / FREQ, vis.v[i] / FREQ, vis.w[i] / FREQ]);
         uv.inttim.push(30.0);
         uv.source.push(0);
-        let cell = [vis.vis[i].re as f32, vis.vis[i].im as f32, (vis.weight[i] / 2.0) as f32];
+        let cell = [vis.vis[i].re as f32, -vis.vis[i].im as f32, (vis.weight[i] / 2.0) as f32];
         uv.data.extend([cell, cell]);
     }
     uv

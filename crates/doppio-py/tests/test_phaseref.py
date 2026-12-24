@@ -29,6 +29,9 @@ def test_calibration(run):
     connection = summary["connection"]
     # the phases miss their predictions across the gaps by what the errors of the fits say
     assert connection.pop("miss_rms_deg") < 5 and 0.7 < connection.pop("miss_over_sigma_rms") < 1.4
+    solutions = summary["solutions"]
+    assert (solutions["weak"], solutions["unsure"], solutions["baselines_left_out"]) == (0, 0, 0)
+    assert set(solutions["unsure_why"]) == {"ambiguous", "contradicted", "unsettled", "undetermined", "reference_ambiguous", "untied"}
     assert summary["solutions"]["solved"] == 78 and connection == {
         "gaps": 72, "connected": 72, "not_unique": 0, "jumps": 0, "sigmas": 3.0, "max_jump_deg": 90.0,
     }  # fmt: skip
