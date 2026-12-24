@@ -111,7 +111,7 @@ Examples:
   doppio image cal.uvf --weighting robust --robust 0 --json
   doppio image exp.FITS --source J2202+4216 --polarization RR --band 0,1
 
-By default the image is the dirty one: the Fourier transform of the weighted visibilities, with the
+The default dirty image is the Fourier transform of the weighted visibilities, with the
 sidelobes of the array in it. Its peak is in Jy per beam; the beam is the elliptical Gaussian
 fitted to the main lobe of the dirty beam (FWHM, position angle from north through east). The
 rms is a robust one over the whole image, sidelobes included; the thermal noise is what the
