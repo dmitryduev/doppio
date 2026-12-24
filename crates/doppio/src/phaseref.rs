@@ -802,6 +802,16 @@ impl WholeRun {
             needed.sigma.to_degrees(),
             needed.sigma_now.to_degrees()
         );
+        if !needed.two_scans && needed.sigma_now <= needed.sigma {
+            return Some(format!(
+                "the rest is not open for the errors of the scans: a long run of such scans predicts a phase to \
+                 {:.0} deg, and {:.0} deg decides a gap. What leaves a gap open then is a run too short to fix the \
+                 rate, stiffnesses that the run allows and that do not agree on it, or a phase that may have \
+                 jumped; more scans tell, and no other cycle, scan length or bandwidth is asked for",
+                needed.sigma_now.to_degrees(),
+                needed.sigma.to_degrees()
+            ));
+        }
         Some(if ways.is_empty() {
             format!(
                 "to bridge the rest: {decides}; neither a shorter cycle, nor longer scans, nor up to 64 times the \

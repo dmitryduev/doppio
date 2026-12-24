@@ -8,15 +8,18 @@
 //!
 //! The model. The phase of a station at the reference frequency is `psi(t)`, with the rate
 //! `omega = d psi / dt` wandering as a random walk: `d omega / dt` is white noise of density `q`.
-//! Each scan measures `omega` (its delay rate), `psi` to a whole number of turns (its phase, with
-//! its error and a scatter `s` from scan to scan that no error knows of), and against the scan
-//! before the change of `psi` by the change of its delay (taken to be the same for all
-//! frequencies between two scans). `q` and `s` are the stiffness of the model. With the turns of
+//! Each scan measures `omega` (its delay rate) and `psi` to a whole number of turns (its phase,
+//! with its error and a scatter `s` from scan to scan that no error knows of). The change of
+//! its delay is not used: what is dispersive moves delay and phase in opposite directions, and
+//! a delay that is good to a fraction of a turn would force turns that the phase does not have.
+//! `q` and `s` are the stiffness of the model. With the turns of
 //! every scan given, everything is linear and Gaussian, and a filter along the run gives the
 //! chi-square of that assignment of turns: the sum of the squares of what each measurement
 //! misses its prediction by, over the variances of the predictions.
 //!
-//! The turns. Every gap that two scans leave open can have any number of turns, or a jump: the
+//! The turns. Every gap that two scans leave open can have any number of turns that is not
+//! behind the nearest by more than what is dropped (where the prediction is looser than
+//! [`WIDEST`] turns the search is not complete, and nothing is bridged), or a jump: the
 //! phase after it has nothing to do with the phase before. A jump fits any phase, so it costs a
 //! fixed chi-square ([`JUMP_COST`]: jumps are rare) in place of what the phase misses by. The
 //! assignments are followed along the run together: those whose state is the same from some
@@ -26,7 +29,15 @@
 //! has a jump there, with none): their difference is the margin of the gap. A jump is tried
 //! where a phase misses its prediction by 2 of its errors or more. A bridged phase that
 //! is more than [`ConnectOptions::max_jump`] from where the run puts it, read from the side that
-//! predicts it better (the first gaps of a run are predicted from little), is a jump as well.
+//! predicts it better (the first gaps of a run are predicted from little), is a jump as well,
+//! and one that is [`ConnectOptions::sigmas`] of the errors of that prediction from it stays
+//! open: it may be a jump, which at the start of a run nothing else would show.
+//!
+//! What it does not see. The model is a rate that wanders and a scatter. A phase that swings
+//! with a period of exactly three cycles by a third of a turn, a rate that every scan has wrong
+//! by the same 0.4 turns a cycle, or rate errors that are three times what the fits say, fit a
+//! wrong number of turns better than the right one in some runs, the last two in short runs
+//! only (`docs/VERIFICATION.md` has the counts).
 //!
 //! What is accepted. The stiffness is not known: `q` and `s` run over a grid, and every pair
 //! within a log-likelihood of [`ALLOWED`] of the most likely one is a stiffness the data allow.
@@ -58,6 +69,9 @@ pub const FEWEST: usize = 5;
 
 /// The most assignments followed at one time; with more, nothing is decided with that stiffness,
 /// and this many of the best go on for what the best one costs.
+/// The turns that are followed to either side of the nearest at a gap, at most: where the
+/// prediction is looser than that the search is not complete, and nothing is bridged.
+const WIDEST: f64 = 64.0;
 const MOST: usize = 300;
 const FEW: usize = 8;
 
@@ -337,23 +351,17 @@ impl Run<'_> {
         let mut complete = true;
         for k in 1..self.points.len() {
             let (a, b) = (&self.points[k - 1], &self.points[k]);
-            let turn = TAU * self.freq;
             let (omega, omega_variance) = self.rate(k);
-            // the change of the phase that the change of the delay says
-            let by_delay = -turn * (b.delay - a.delay);
-            let delay_variance = turn * turn * (a.sigma_delay.powi(2) + b.sigma_delay.powi(2));
             let phase_variance = self.phase_variance(k);
             let mut next: Vec<Path> = Vec::with_capacity(paths.len() * 3);
             for mut path in paths {
                 predict(&mut path, b.time - a.time, self.q);
-                for (h, z, r) in
-                    [([0.0, 1.0, 0.0], omega, omega_variance), ([1.0, 0.0, -1.0], by_delay, delay_variance)]
-                {
-                    if r.is_finite() && r > 0.0 {
-                        let (miss, s) = update(&mut path, &h, z, r);
-                        path.chi2 += miss * miss / s;
-                        path.logdet += s.ln();
-                    }
+                // (the change of the delay is not held against the phase: what is dispersive moves
+                // the two in opposite directions, and two scans do not use it either)
+                if omega_variance.is_finite() && omega_variance > 0.0 {
+                    let (miss, s) = update(&mut path, &[0.0, 1.0, 0.0], omega, omega_variance);
+                    path.chi2 += miss * miss / s;
+                    path.logdet += s.ln();
                 }
                 match self.given[k - 1] {
                     Given::Turns(turns) => next.push(self.with_turns(&path, k, path.turns + turns)),
@@ -362,11 +370,21 @@ impl Run<'_> {
                         let s = variance(&path.p, &[1.0, 0.0, 0.0], phase_variance);
                         let nearest = ((path.x[0] - b.phase) / TAU).round();
                         let cost = |turns: f64| (b.phase + TAU * turns - path.x[0]).powi(2) / s;
-                        for step in -2..=2 {
-                            let turns = nearest + f64::from(step);
+                        // every number of turns that is not behind the nearest by more than
+                        // what is dropped below: a prediction that is loose by turns has that
+                        // many to follow, and where they are more than WIDEST each way the
+                        // search is not complete
+                        let mut reach = ((self.prune * s).sqrt() / TAU).floor() + 1.0;
+                        if reach.is_nan() || reach > WIDEST {
+                            (reach, complete) = (WIDEST, false);
+                        }
+                        let mut step = -reach;
+                        while step <= reach {
+                            let turns = nearest + step;
                             if cost(turns) - cost(nearest) <= self.prune {
                                 next.push(self.with_turns(&path, k, turns));
                             }
+                            step += 1.0;
                         }
                         // (a phase that is where it was expected has not jumped)
                         if cost(nearest) >= JUMP_FROM * JUMP_FROM {
@@ -409,6 +427,19 @@ impl Run<'_> {
                 complete = false;
                 kept.truncate(FEW);
             }
+            if kept.is_empty() {
+                // (numbers that are not numbers: nothing is decided)
+                let gaps = self.points.len() - 1;
+                return Found {
+                    choice: vec![JUMP; gaps],
+                    miss: vec![0.0; gaps],
+                    sigma: vec![f64::INFINITY; gaps],
+                    absolute: vec![0.0; gaps],
+                    cost: f64::INFINITY,
+                    margin: vec![0.0; gaps],
+                    complete: false,
+                };
+            }
             paths = kept;
         }
         let best = &paths[0];
@@ -444,7 +475,8 @@ pub fn deciding_sigma(margin: f64) -> f64 {
 }
 
 /// The error of the phase predicted for the next scan in a long run of equal scans [rad]: every
-/// `cycle` seconds a phase, a rate and a delay with these errors [rad, rad/s, rad].
+/// `cycle` seconds a phase and a rate with these errors [rad, rad/s] (the third, of the delay,
+/// is not used).
 fn steady(cycle: f64, errors: [f64; 3], q: f64, scatter: f64) -> f64 {
     let phase_variance = errors[0] * errors[0] + scatter * scatter;
     let mut path = Path {
@@ -463,9 +495,6 @@ fn steady(cycle: f64, errors: [f64; 3], q: f64, scatter: f64) -> f64 {
     for _ in 0..400 {
         predict(&mut path, cycle, q);
         update(&mut path, &[0.0, 1.0, 0.0], 0.0, errors[1] * errors[1]);
-        if errors[2].is_finite() && errors[2] > 0.0 {
-            update(&mut path, &[1.0, 0.0, -1.0], 0.0, 2.0 * errors[2] * errors[2]);
-        }
         let now = variance(&path.p, &[1.0, 0.0, 0.0], phase_variance);
         update(&mut path, &[1.0, 0.0, 0.0], 0.0, phase_variance);
         if (now - s).abs() <= 1e-9 * now {
@@ -535,7 +564,24 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
             true => (2.0 * errors[0].powi(2) + (cycle * errors[1]).powi(2) / 2.0).sqrt(),
             false => steady(cycle, errors, q, s),
         };
-        let sigma = deciding_sigma(margin);
+        // two scans decide where the miss and `sigmas` of the error stay within half a turn: a
+        // miss of one error, then; the run where the next best turns are behind by the margin
+        let sigma = if two_scans { PI / (opt.sigmas + 1.0) } else { deciding_sigma(margin) };
+        let sigma_now = of(cycle, errors);
+        if !two_scans && sigma_now <= sigma {
+            // a long run of such scans would decide: what leaves these gaps open is not the
+            // error of the prediction, and no cycle, scan or bandwidth is the answer
+            return Needed {
+                cycle: None,
+                cycle_now: cycle,
+                scan: None,
+                scan_now: scan,
+                bandwidth: None,
+                sigma,
+                sigma_now,
+                two_scans,
+            };
+        }
         // a scan `x` times as long: the phase and the delay by its root, the rate by its power
         // 1.5; a band `x` times as wide: the phase and the rate by its root, the delay by 1.5
         let longer = |x: f64| [errors[0] / x.sqrt(), errors[1] / x.powf(1.5), errors[2] / x.sqrt()];
@@ -549,7 +595,7 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
             scan_now: scan,
             bandwidth: least(1.0, 64.0, &|x| of(cycle, wider(x)) <= sigma),
             sigma,
-            sigma_now: of(cycle, errors),
+            sigma_now,
             two_scans,
         }
     };
@@ -596,10 +642,14 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     let as_found: Vec<Given> =
         (0..n - 1).rev().map(|g| if best.choice[g] == JUMP { Given::Jump } else { Given::Turns(0.0) }).collect();
     let from_end = Run { points: &back, given: &as_found, ..run(likely) }.search();
-    // by the side that predicts it better
+    // by the side that predicts it better: the miss, and the error of the prediction
     let miss = |g: usize| {
         let r = n - 2 - g;
-        if from_end.sigma[r] < best.sigma[g] { from_end.miss[r] } else { best.miss[g] }
+        if from_end.sigma[r] < best.sigma[g] {
+            (from_end.miss[r], from_end.sigma[r])
+        } else {
+            (best.miss[g], best.sigma[g])
+        }
     };
     // every stiffness the data allow
     let allowed: Vec<&Found> = found.iter().map(|(_, f)| f).filter(|f| f.cost <= best.cost + 2.0 * ALLOWED).collect();
@@ -614,7 +664,10 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
             (false, _) => Link::NotUnique,
             (true, JUMP) => Link::Jump,
             // a phase that is this far from where the run puts it is a jump, whatever its turns
-            (true, _) if miss(g).abs() > opt.max_jump => Link::Jump,
+            (true, _) if miss(g).0.abs() > opt.max_jump => Link::Jump,
+            // and one that is that many of its errors from it is not bridged: the first gap of a
+            // run is predicted from little when it is reached, and a jump there shows only so
+            (true, _) if miss(g).0.abs() >= opt.sigmas * miss(g).1 => Link::NotUnique,
             (true, _) => Link::Connected,
         };
         let turns = if link == Link::Connected { f64::from(best.choice[g]) } else { 0.0 };
@@ -813,6 +866,113 @@ mod tests {
         assert!(found >= 160 && wrong == 0 && others * 100 >= 200 * 22 * 97, "{found} {others} {wrong}");
     }
 
+    /// Rates three times worse (0.3 ps/s: 0.7 turns over a cycle) and a first gap of three
+    /// cycles: the prediction across it is loose by turns, and every number of turns that it
+    /// allows is followed, not the nearest few (which let a run settle a whole turn per cycle
+    /// off, in every gap). Nothing is wrong; and where a long run of such scans would decide,
+    /// no cycle or bandwidth is named as what the open gaps need.
+    #[test]
+    fn a_prediction_that_is_loose_by_turns_is_followed_through_all_of_them() {
+        let clock = Clock { rate: 2.1e-12, amplitude: 0.0, period: 1.0 };
+        let (mut bridged, mut wrong, mut gaps, mut none_named) = (0, 0, 0, 0);
+        for seed in 0..300 {
+            let (mut points, mut turns) =
+                measured(26, CYCLE, clock, [WEAK[0], WEAK[1], 0.3e-12], &mut Rng(9000 + seed));
+            points.drain(1..3);
+            turns.drain(1..3);
+            let series = Series::connect(NU, points, &ConnectOptions::default());
+            let (b, w) = score_of_the_run(&series, &turns);
+            (bridged, wrong, gaps) = (bridged + b, wrong + w, gaps + series.gaps.len());
+            if let Some(needed) = series.whole.as_ref().and_then(|w| w.needed).filter(|n| n.sigma_now <= n.sigma) {
+                assert!(needed.cycle.is_none() && needed.scan.is_none() && needed.bandwidth.is_none());
+                none_named += 1;
+            }
+        }
+        println!(
+            "a first gap of three cycles, rates to 0.3 ps/s: {bridged} of {gaps} gaps bridged, {wrong} wrong; {none_named} runs with open gaps that no cycle would close"
+        );
+        assert!(wrong == 0 && bridged * 2 > gaps, "{bridged} {wrong}");
+    }
+
+    /// A jump of 100 deg before the second scan, where the run has nothing behind it to predict
+    /// from: seen from the scans after it, and rarely bridged (it is 3 errors of that prediction
+    /// or more in all but a few runs). And numbers that are not numbers decide nothing.
+    #[test]
+    fn a_jump_at_the_start_is_not_bridged() {
+        let clock = Clock { rate: 2.1e-12, amplitude: 40e-12, period: 5400.0 };
+        let (mut bridged, mut jumps) = (0, 0);
+        for seed in 0..200 {
+            let (mut points, _) = measured(24, CYCLE, clock, WEAK, &mut Rng(11000 + seed));
+            points[1..].iter_mut().for_each(|p| p.phase = wrap(p.phase + 100f64.to_radians()));
+            let series = Series::connect(NU, points, &ConnectOptions::default());
+            let by_the_run = series.whole.as_ref().is_some_and(|w| w.gaps[0].is_some());
+            bridged += usize::from(series.gaps[0].link == Link::Connected && by_the_run);
+            jumps += usize::from(series.gaps[0].link == Link::Jump);
+        }
+        println!("a jump of 100 deg in the first gap: bridged by the run in {bridged} of 200 runs, a jump in {jumps}");
+        assert!(bridged <= 12, "{bridged}");
+        let (mut points, _) = measured(8, CYCLE, clock, WEAK, &mut Rng(1));
+        points[0].sigma_rate = f64::INFINITY;
+        points[3].sigma_phase = f64::NAN;
+        let series = Series::connect(NU, points, &ConnectOptions::default());
+        assert_eq!(series.whole.as_ref().map(|w| w.bridged), Some(0));
+    }
+
+    /// What the model does not hold, counted so that it can be said: rates whose errors are
+    /// larger than the fits state, a rate that every scan has wrong by the same amount, and a
+    /// phase that swings with a period of exactly three cycles. Errors half again as large as
+    /// stated are borne; the rest gives wrong turns in some runs.
+    #[test]
+    fn what_the_model_does_not_hold() {
+        let clock = Clock { rate: 2.1e-12, amplitude: 0.0, period: 1.0 };
+        type Change<'a> = &'a dyn Fn(&mut [Point], &mut [f64], &mut Rng);
+        let count = |n: usize, runs: u64, change: Change| {
+            let (mut bridged, mut wrong) = (0, 0);
+            for seed in 0..runs {
+                let mut rng = Rng(20000 + seed);
+                let (mut points, mut turns) = measured(n, CYCLE, clock, WEAK, &mut rng);
+                change(&mut points, &mut turns, &mut rng);
+                let (b, w) = score_of_the_run(&Series::connect(NU, points, &ConnectOptions::default()), &turns);
+                (bridged, wrong) = (bridged + b, wrong + w);
+            }
+            (bridged, wrong)
+        };
+        for n in [6usize, 24] {
+            let runs = if n == 6 { 300 } else { 40 };
+            for factor in [1.5f64, 2.0, 3.0] {
+                let worse = |points: &mut [Point], _: &mut [f64], rng: &mut Rng| {
+                    let more = (factor * factor - 1.0).sqrt() * WEAK[2];
+                    points.iter_mut().for_each(|p| p.rate += more * rng.normal());
+                };
+                let (bridged, wrong) = count(n, runs, &worse);
+                println!("{n} scans, rate errors {factor} times what is stated: {wrong} wrong of {bridged} bridged");
+                assert!(factor > 1.5 || wrong == 0);
+            }
+            for bias in [0.2, 0.4] {
+                let biased = |points: &mut [Point], _: &mut [f64], _: &mut Rng| {
+                    points.iter_mut().for_each(|p| p.rate += bias / (NU * CYCLE));
+                };
+                let (bridged, wrong) = count(n, runs, &biased);
+                println!("{n} scans, every rate off by {bias} turns a cycle: {wrong} wrong of {bridged} bridged");
+            }
+            for period in [3.0, 4.0] {
+                // a swing of the phase by 0.35 turns, with the rate that goes with it
+                let swing = |points: &mut [Point], turns: &mut [f64], _: &mut Rng| {
+                    let t0 = points[0].time;
+                    for (p, turn) in points.iter_mut().zip(turns.iter_mut()) {
+                        let pace = TAU / (period * CYCLE);
+                        let (sin, cos) = (pace * (p.time - t0)).sin_cos();
+                        let phase = p.phase + TAU * *turn + 0.35 * TAU * sin;
+                        (p.phase, *turn) = (wrap(phase), ((phase + PI) / TAU).floor());
+                        p.rate -= 0.35 * pace * cos / NU;
+                    }
+                };
+                let (bridged, wrong) = count(n, runs, &swing);
+                println!("{n} scans, a swing of 0.35 turns every {period} cycles: {wrong} wrong of {bridged} bridged");
+            }
+        }
+    }
+
     /// Between a stiff phase and an unrelated one: a phase that wanders from scan to scan by a
     /// random step (an atmosphere on a cycle too long for it), which is not what the model takes
     /// it for. The more it wanders the fewer gaps the run bridges, and none wrongly at any size.
@@ -869,7 +1029,10 @@ mod tests {
         assert_eq!((whole.why, whole.bridged), (Some(Why::TooFew), 0));
         let needed = whole.needed.unwrap();
         println!("{needed:?}");
-        assert!((needed.sigma - deciding_sigma(36.0)).abs() < 1e-12 && (needed.sigma.to_degrees() - 50.8).abs() < 0.1);
+        // two scans decide where a miss of one error and three more stay within half a turn; the
+        // run where the next best turns are behind by a chi-square of 36
+        assert!((needed.sigma.to_degrees() - 45.0).abs() < 1e-9 && needed.two_scans);
+        assert!((deciding_sigma(36.0).to_degrees() - 50.8).abs() < 0.1);
         assert_eq!((needed.cycle_now, needed.scan_now), (CYCLE, 60.0));
         assert!(needed.cycle.is_some_and(|c| (60.0..CYCLE).contains(&c)), "{:?}", needed.cycle);
         assert!(needed.scan.is_some_and(|s| (60.0..CYCLE).contains(&s)), "{:?}", needed.scan);

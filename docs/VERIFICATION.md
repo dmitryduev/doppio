@@ -698,14 +698,18 @@ series of the tests: 24 scans of 60 s every 270 s at 8.4 GHz, phases to 4 deg, r
 0.1 ps/s (82 deg over a cycle), delays to 0.3 ns, a clock with a rate and a drift.
 
 - **It bridges what two scans cannot, and nothing wrongly.** 300 realizations, 6900 gaps: two
-  scans bridge 627 (9 %), the whole run 6900, none with a wrong number of turns. A gap that
+  scans bridge 627 (9 %), the whole run 6899, none with a wrong number of turns. A gap that
   two scans bridged is never changed by the run.
 - **Phases without relation are not bridged.** Every scan at a phase of its own, 200 runs,
   4468 open gaps: 0 bridged, 0 called jumps, a scatter of 64 deg found, and what is needed is
   said (no cycle, scan or bandwidth closes them).
 - **A jump is found, not smoothed over.** One step of 140 deg in the middle of a run, 200 runs:
   found as a jump in 199, left open in 1, never bridged; the 4400 other gaps all bridged, none
-  wrong.
+  wrong. A step of 100 deg before the second scan, where nothing is behind it to predict
+  from, is seen from the scans after it: bridged in 6 of 200 runs (in those it is within 3
+  errors of that prediction, and no wrong turn: the first phase is off by what a poor scan
+  is), where it was 52 before the rule that a phase 3 errors from the better prediction
+  stays open.
 - **A phase that wanders is bridged less, never wrongly.** Random steps per cycle on top of
   the clock, 40 runs each: the run bridges 91 %, 91 %, 84 % and 28 % of the gaps at 5, 10, 20
   and 30 deg rms, and none from 45 deg on; 0 wrong at every level. (Two scans bridge 4 to 9 %
@@ -713,12 +717,33 @@ series of the tests: 24 scans of 60 s every 270 s at 8.4 GHz, phases to 4 deg, r
   are wrong. That is the test of two scans as it was, and the run leaves it as it is.)
 - **What the target gains.** The simulated run of this page with a calibrator weak enough
   that two scans rarely decide (rates predict the phase 220 s on to 50 deg), 40 realizations,
-  14 598 gaps: two scans bridge 5634 and the run all but 6, each with the turns of the clocks
-  it was made with. The target keeps 229 560 visibilities for 57 060, its position errors
+  14 598 gaps: two scans bridge 5634 and the run 14 587, each with the turns of the clocks
+  it was made with. The target keeps 229 368 visibilities for 57 060, its position errors
   fall by 1.94 (east) and 2.09 (north), and it is 0.95 of them rms from where it was put. In
   the weak-calibrator run per band, the target goes from nothing to its baseline with BB.
+- **A prediction that is loose by turns.** Rates to 0.3 ps/s and a first gap of three cycles:
+  every number of turns the prediction allows is followed (up to 64 each way; beyond, nothing
+  is bridged). 300 runs: 5032 of 6900 gaps bridged, none wrong. With the nearest few alone a
+  run could settle a whole turn per cycle off in every gap, which an independent review of
+  this change found.
 - **Too few scans.** Four scans are not fitted: nothing is bridged, and the cycle, scan
   length and bandwidth that would let two scans decide are given.
+- **What the model does not hold**, counted (wrong of bridged by the run; 300 runs of 6 scans,
+  40 of 24):
+
+  | | 6 scans | 24 scans |
+  |---|---|---|
+  | rate errors 1.5 and 2 times what the fits state | 0 of 1357, 0 of 1108 | 0 of 873, 0 of 875 |
+  | 3 times | 5 of 446 | 0 of 515 |
+  | every rate off by 0.2 turns a cycle | 0 of 1377 | 0 of 884 |
+  | by 0.4 turns a cycle | 5 of 355 | 0 of 869 |
+  | a phase that swings by 0.35 turns every 3 cycles | 7 of 18 | 32 of 89 |
+  | every 4 cycles | 0 of 0 | 0 of 0 |
+
+  A swing in step with the scans is a rate that is one third of a turn per cycle off, and it
+  fits; little of such a run is bridged, and that little is not to be trusted. The delays are
+  not used: a dispersive delay moves against the phase, and a delay good to a quarter turn
+  forced wrong turns in the same review.
 
 **EG069F**, whose calibrator needs none of this, as a test that joining changes nothing it
 should not. Aligned on NRAO512 (chosen by the run: one scan of 4 minutes, median error

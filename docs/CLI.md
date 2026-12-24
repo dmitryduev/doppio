@@ -1526,10 +1526,11 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
 * **Connection over the whole run.** A rate error that is half a turn over the cycle leaves two
   scans undecided, and ten such scans still say how the phase ran. Where gaps are left open,
   the scans of a station and band (five or more) are fitted together: the phase follows a rate
-  that wanders as a random walk, plus a scatter per scan beyond its error; the phases, the
-  rates and the changes of delay of all scans are the data, and the gaps that two scans
-  bridged, and the jumps they found, stay as they are. Every number of turns per open gap
-  (and a jump, where the phase misses by 2 sigma or more) is followed through the run; the
+  that wanders as a random walk, plus a scatter per scan beyond its error; the phases and the
+  rates of all scans are the data (not the delays, which the ionosphere moves the other way),
+  and the gaps that two scans bridged, and the jumps they found, stay as they are. Every
+  number of turns per open gap that the prediction allows (and a jump, where the phase misses
+  by 2 sigma or more) is followed through the run; the
   search is complete or says that it is not. The stiffness is not known, so it is not assumed:
   a grid of both figures (rate wander of 0.5 to 128 deg of phase per cycle, scatter of 0 to
   128 deg) is tried, and those within a likelihood ratio of e^3 of the best are allowed. A gap
@@ -1537,8 +1538,14 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   worse by a chi-square of `4 x --connect-sigma^2` (36: the two differ by 6 sigma) under each
   of them. Otherwise it stays open, and the output says what would close it: a prediction to
   51 deg decides a gap at that level, and the cycle, the scan length or the bandwidth that
-  brings it are given, or that none of them does. A bridged gap whose phase misses by more
-  than `--max-jump`, seen from the side of the run that predicts it better, is a jump. Phases
+  brings it are given, or that none of them does, or that the errors are not what leaves it
+  open (a run too short, stiffnesses that disagree, a possible jump). A bridged gap whose
+  phase misses by more than `--max-jump`, seen from the side of the run that predicts it
+  better, is a jump, and one that misses by `--connect-sigma` of the errors of that prediction
+  stays open.
+  The model is a rate that wanders and a scatter: rate errors up to twice what the fits state
+  cost no wrong turn in the tests, and [what does](VERIFICATION.md#connection-over-the-whole-run)
+  is listed. Phases
   with no relation from scan to scan are found as a scatter of 64 deg or more: nothing is
   bridged, and the misses stay `WHAT RANDOM PHASES GIVE`. The `connection` line counts what
   the run bridged apart from what two scans did; `"connection"."whole_run"` in `--json` and
