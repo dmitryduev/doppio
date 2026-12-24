@@ -1484,12 +1484,22 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
       the frequency of the tone. The tone is looked for in the target's channels
       (`--target-channels`, else the channel with the most power and its neighbors, where it
       stands 4 times above the band), or in another file of the run that has it, a zoom band
-      (`--tone-file`: its four products of the target, nothing else), and belongs to the band
-      that holds its frequency. The hand is an input. Taken for the other one, every `d` is
-      half a turn off and R and L of every linear station change places: where a scan of a
-      source that is not polarized measures `d` in the band of the tone, that shows and the
-      run is refused with the other hand named; where none does, a warning says the hand is
-      not checked.
+      (`--tone-file`), and belongs to the band that holds its frequency. Every other source
+      with a line there (10 times above its band, within two channels) is the same tone: a
+      correlator has a spacecraft under one name per pointing. A source whose power is in a
+      line is never measured as one that is not polarized, tone or not (a note names them).
+
+      The tone says how `d` changes in time, and the scans of sources that are not polarized
+      say what it is. What the tone gives beyond those scans, over the scans next to it in
+      time, is solved per station (a mean that a few scans far from the rest do not move,
+      with a rate where the scans show one), taken out of the tone and reported
+      (`feeds.tone.levels` in `--json`); its error stays in every phase the tone gives. Zero
+      at every station is the hand as given. Half a turn at every station is the other hand:
+      a warning says so and nothing else changes. Anything else is a tone that is not all in
+      one hand (an ellipse, which changes as the feeds turn) or one that a station sees off
+      the axis of a beam whose X and Y differ there, and a warning gives it per station. A
+      station that no such scan measures next to the tone takes the tone as the hand gives
+      it, and a warning says so.
 
     What is made of the measurements:
 
@@ -1502,7 +1512,11 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
       the last measurement before it and the first after it are left out, and it is located no
       better than that (one measurement of the tone, or a scan). A measurement that has the
       step in its own data, with twice the error of its neighbors, is taken out and the step
-      lies between its neighbors.
+      lies between its neighbors. A step is reported with the sources of the scans on its
+      two sides. Between the scans of two sources it says no more than that what is measured
+      on the one is not what is measured on the other: electronics set anew between them do
+      that (a backend in another mode for the scans of a fringe finder), and so does a source
+      that shows the feeds another way than is taken. Each side is made with its own.
     - **Across bands**, the times of the steps are carried and their sizes never: a delay that
       is set anew steps every band by another amount, so after a step each band starts again
       from what is measured in that band, and a band that nothing measures before the next
@@ -1527,13 +1541,29 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
       `feeds` line and the warnings count what was left out and why.
 
     Which stations are linear: as `--feeds` says; as the file says (products XX, YY, XY, YX, or
-    X and Y in `POLTYA` of its antenna table); else, where the calibration of the products as
-    they are labeled is refused because the cross hands of a station are above 0.25 of the
-    parallel hands on the bright source, every station is tried as circular, as linear and as
-    linear with its feeds a quarter turn on (which feed is called X is the station's own
-    matter), and what leaves the least in the cross hands and fits the amplitudes is taken,
-    whatever the labels. A note says what was found and how; a warning where a quarter turn is
-    not told (feeds near 45 deg apart in every scan that counts).
+    X and Y in `POLTYA` of its antenna table); else by the four products. The products are not
+    taken as labeled where, in any scan of the bright source, the cross hands of a station are
+    above 0.25 of the parallel hands on half or more of its baselines (a baseline whose cross
+    hands are detected at 25 and whose parallel hands are not counts: crossed linear feeds are
+    that). Then every station that is not named is tried as circular, as linear and as linear
+    with its feeds a quarter turn on (which feed is called X is the station's own matter), on
+    the fringes with two products detected to 0.05 rad, and the set that leaves the least in the
+    cross hands and in the pattern of the amplitudes over the feed angles is taken, whatever the
+    labels. A note says what was found and how; a warning where a quarter turn is not told
+    (feeds near 45 deg apart in every scan that counts).
+
+    The four products do not always tell, and then **the kinds are not chosen**. On one scan a
+    linear and a circular station change places exactly; linear feeds that are parallel look
+    circular; linear feeds 45 deg apart look like one linear and one circular station. Where a
+    set of other kinds leaves within 1.5 times as much (plus 0.01 of the parallel hands), the
+    run is refused and prints the sets as `--feeds` to choose from, unless the phases between X
+    and Y stay put from scan to scan for one of them alone (taken, with a warning). Where the
+    cross hands pass for circular and a station is not named, linear feeds on the mounts of the
+    file are considered: if they would be parallel enough on the bright source to pass too, the
+    run is refused where RR and LL, read as XX and YY, would hold less than 0.97 of a source
+    anywhere in the run, and goes on with a warning where it is the same result either way.
+    `--feeds` with every station named settles all of it; so does a bright source at more feed
+    angles.
 
     **Refused**, with the reason: linear feeds in a file without cross products; a tone taken
     for the wrong hand, a tone without `--combine hands` or `all`, a tone file that is not
@@ -1542,21 +1572,39 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     line from one to the other is not a calibration); a station whose
     `d` nothing determines to 0.35 rad in any band (no baseline in a scan that gives one by
     itself: sums and differences alone leave every `d` half a turn uncertain; or baselines that
-    contradict each other, as a wrong `--feeds` or `--mount` makes them); cross hands still
-    above 0.25 of the parallel hands at a station afterwards. That is the tolerance for the
+    contradict each other, as a wrong `--feeds` or `--mount` makes them); a feed with no product
+    detected where the other feed of its station has four or more (a dead feed; the station is
+    named); cross hands still above 0.25 of the parallel hands at a linear station in any scan
+    after the conversion, with the `d` in use in that scan. That is the tolerance for the
     polarization of the bright source: a fraction `m` leaves `m` there. It does not move `d` on
     a baseline of two linear stations as long as it turns no sign, which below 0.25 it cannot.
-    Against a circular station it moves `d` by up to `2 atan m` in each of that station's
-    hands, by opposite amounts, and the two are taken as one measurement in which nothing of it
-    is left. An error `e` in `d` leaves `cos(e / 2)` of the amplitude: 1.5 % less at 0.35 rad.
+    Against a circular station it moves `d` by up to `2 atan m` in each of that station's hands,
+    by opposite amounts, and the two are taken as one measurement in which nothing of it is
+    left. An error `e` in `d` leaves `cos(e / 2)` of the amplitude: 1.5 % less at 0.35 rad. A
+    scan of the bright source that measures no `d` for a station (its feeds parallel or crossed
+    to the others, or a product missing) is a warning: the `d` of the measurements around it in
+    time is used there, and the cross hands it leaves are held to the same 0.25.
     Where the products as labeled are refused for their cross hands, the message ends with why
-    they were not taken for linear feeds (which stations were above the limit in how many
-    fringes, or what failed when they were). The cross hands are given as measured: one that
-    is not detected is `not detected (under ...)`, not zero, the bound being the highest peak
-    of its own search over the parallel hands. The two figures of the `feeds` line are over
-    the same fringes (two products or more detected, and a `d` at their time), which it counts. Leakage moves `d` by more, since what leaks has the phase of the
-    other feed: feeds that leak a tenth each move it by up to 17 deg and the amplitude by up
-    to 1.4 % in the simulated runs. `--combine bands` and `none` read one product as it is.
+    they were not taken for linear feeds. The cross hands are given as measured: one that is
+    not detected is `not detected (under ...)`, not zero, the bound being the highest peak of
+    its own search over the parallel hands. The two figures of the `feeds` line are over the
+    same fringes (two products or more detected, and a `d` at their time), which it counts.
+
+    **Not modeled:** leakage, unequal gains of X and Y, and a feed at a fixed angle in its dish
+    that is not a quarter turn. What leaks has the phase of the other feed: a leakage `D` in
+    each feed moves a product that holds the share `a` of the flux by up to about `asin(2 D /
+    a)`, and `d` with it; for a tenth that is 16 deg where the feeds are 45 deg apart and 53 deg
+    at the limit `a = 0.25`. In twelve simulated runs with a tenth per feed (`tests/linear.rs`)
+    the worst `d` is 10 deg off in the median and 17 deg at the most, and the amplitudes are
+    held to 10 %; an array with products near the limit loses more. A
+    warning names the stations left with a tenth or more of the parallel hands in the cross
+    hands after the conversion, which leakage, polarization and unequal gains all leave. A Y
+    feed with 0.8 of the gain of X costs about 10 % of the amplitude, and one with 0.5 is
+    refused by the limit above. A feed at another fixed angle adds a phase between R and L,
+    which the alignment takes out, but can turn the sign of a product and with it `d` by half a
+    turn: the coherence line then falls (`--feeds` and a mount do not describe such a feed).
+    `--combine bands` and `none` read one product as it is, and say so for a station that the
+    file or its antenna table calls linear; nothing is turned as a circular hand would be.
   * **The delay across bands** has ambiguities of one over the band spacing wherever the bands
     leave gaps. They are settled by the delay each band shows by itself: the fit is also tried
     at every other delay, and a station with a second delay within a chi-square of 25 of its

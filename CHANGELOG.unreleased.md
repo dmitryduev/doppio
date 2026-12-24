@@ -99,13 +99,16 @@
   one total-intensity visibility per baseline at the noise of all four products, on baselines
   of two linear stations and of a linear and a circular one. Which stations are linear:
   `--feeds STATION=linear|circular` (`feeds={...}`), the file (products XX to YX, or X and Y in
-  its antenna table), else the cross hands, whatever the labels; feeds a quarter turn from the
-  axis of the mount are found. Refused with the reason: no cross products, a phase between X
-  and Y that nothing determines, cross hands above 0.25 after the conversion (a bright source
-  polarized by that much). A `feeds` line and note, `feeds` in `--json`, `PhaseRef.feeds`. On
-  simulated runs with 10 % leakage and a 4 % polarized bright source the amplitude is held
-  within 3.3 % at every feed angle, where one labeled hand holds its cosine. Files of circular
-  feeds are untouched. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/72)
+  its antenna table), else the four products, whatever the labels; feeds a quarter turn from the
+  axis of the mount are found. Kinds that the products do not tell (a linear and a circular
+  station on one scan, linear feeds that are parallel or 45 deg apart) are not chosen: the run
+  is refused and prints the `--feeds` to choose from. Refused with the reason too: no cross
+  products, a phase between X and Y that nothing determines, a dead feed, cross hands above
+  0.25 in any scan after the conversion (a bright source polarized by that much, or a phase
+  that changed since it was measured). A `feeds` line and note, `feeds` in `--json`,
+  `PhaseRef.feeds`. Leakage is not taken out: a tenth per feed moves the phase between X and Y
+  by 11 deg in the median of the simulated runs and can move it by tens, and a warning names
+  the stations it shows at. Files of circular feeds are untouched. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/72)
 - `doppio_io::idi::Idi::feeds` (`POLTYA`, `POLTYB` of the `ANTENNA` table, read and written);
   `doppio_fringe::antenna::fringe` (the fringe of one baseline); `doppio::feed::Kind` and the
   response of a feed as a matrix; `doppio::phaseref::Hands` simulates linear feeds, leakage per
@@ -145,7 +148,13 @@
   found and not smoothed over (a change that may be a step as well as a drift is given the
   error of not knowing which), a band follows the drift that the band of the tone shows, and
   visibilities without a phase are left out and counted (`feeds` in `--json`: `track`, `steps`,
-  `tone`, `left_out`). The wrong hand of the tone is refused where the bright scans show it. A
+  `tone`, `left_out`). Every source with the line of the target is the tone (a spacecraft under
+  one name per pointing), and a source whose power is in a line is never measured as an
+  unpolarized one. The tone says how the phase changes and the unpolarized scans what it is:
+  what the tone has beyond them is solved per station, taken out and reported
+  (`feeds.tone.levels`), so the other hand, a tone that is not all in one hand and one seen off
+  the axis of a beam are warnings with figures and no error. A step names the sources of the
+  scans on its two sides and says no more of two sources than that they differ. A
   refusal of the labeled hands says why they were not taken for linear feeds, cross hands that
   are not detected are reported as such, and the `feeds` line says what its figures are from.
   (@dmitryduev in https://github.com/dmitryduev/doppio/pull/74)

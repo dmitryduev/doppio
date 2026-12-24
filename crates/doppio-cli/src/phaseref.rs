@@ -170,12 +170,14 @@ pub struct Phaseref {
     /// or linear where the cross hands show it]
     #[arg(long, value_name = "STATION=KIND", value_parser = feeds)]
     feeds: Vec<(String, Kind)>,
-    /// The target is a circularly polarized tone of this hand, R or L (a spacecraft carrier):
-    /// the phase between X and Y of linear feeds is followed on it [default without a value: R]
+    /// The target is a circularly polarized tone of this hand, R or L (a spacecraft carrier,
+    /// under every source name that has its line): the phase between X and Y of linear feeds is
+    /// followed on it, at the level that the scans of unpolarized sources give it [default
+    /// without a value: R]
     #[arg(long, value_name = "HAND", value_parser = hand, num_args = 0..=1, default_missing_value = "R")]
     target_circular: Option<Hand>,
     /// Another file of the run that has the tone of the target (a zoom band), read for the
-    /// phase between X and Y alone; with --target-circular
+    /// phase between X and Y alone, on every source with the tone; with --target-circular
     #[arg(long, value_name = "FILE", requires = "target_circular")]
     tone_file: Option<PathBuf>,
     /// Do not search the calibrator's scans, all products together, for the phase between X and

@@ -688,17 +688,33 @@ of its own, and clocks tens of ns off.
   named, 100 realizations: the feeds are found linear and the two steps at their stations in
   all 100, each between the two times it is said to be between, with no other step; at no
   time of the data is a phase given from the wrong side of a step; no scan of the calibrator
-  is without a phase; the phase furthest off the truth is 8.1 deg, which keeps 0.995 of the
+  is without a phase; the phase furthest off the truth is 14.8 deg, which keeps 0.989 of the
   calibrator or more on every baseline, band and scan (0.95 asked); all 4000 station
-  solutions are there, off the truth by +0.10 of their errors in the mean in phase, -0.00 in
-  delay, -0.04 in rate. Their rms is 1.21, 1.22 and 1.00: a station's phase and delay hold
+  solutions are there, off the truth by -0.08 of their errors in the mean in phase, +0.01 in
+  delay, -0.04 in rate. Their rms is 1.34, 1.23 and 1.00: a station's phase and delay hold
   half of what its phase and delay between X and Y are off by, which no error bar has, and
   which the target, made with the same, loses again (with that half taken out the phases have
-  -0.01 and 1.01). With the tone in a zoom band of another file and none in the data: 0.997,
-  4.6 deg. The same run from its two bright scans alone is refused (the phases step at all
-  three stations, by 119, -135 and 39 deg, and nothing of the calibrator is left between
-  them), and one labeled product with `--combine bands` solves 38 of 40. The tone taken for
-  L is refused: 179 deg from the bright scans, "the other hand is R".
+  -0.01 and 1.01). The level of the tone is measured on the calibrator's scans, to 2 deg,
+  and that is in every phase the tone gives. With the tone in a zoom band of another file and
+  none in the data: 0.996, 6.2 deg. The same run from its two bright scans alone is refused
+  (the phases step at all three stations, by 119, -135 and 39 deg, and nothing of the
+  calibrator is left between them), and one labeled product with `--combine bands` solves 38
+  of 40.
+- **What the tone is, from the scans** (`tests/linear.rs`). The same run with the tone taken
+  for L: it is 179, -179 and 177 deg from the calibrator's scans at the three stations, each
+  to 2 deg over 20 scans or more; a warning says it is the other hand, that is taken out, and
+  the calibrator keeps 0.997 (the run was refused before). A tone that is an ellipse of axial
+  ratio 2, taken as R: it is off by up to 38 deg, by another amount at each station, and
+  changes as the feeds turn; the level and its rate per station are taken out and the
+  calibrator keeps 0.990 in four runs, against 0.79 with the tone as the hand gives it. The
+  target under three names, one per pointing: all three are the tone, the step inside a scan
+  of the second name is found within that scan, and the calibrator keeps 0.998; without a
+  word of a tone the two other names are not measured as unpolarized sources.
+- **Bright scans in another state** (`tests/linear.rs`). Two stations whose Y feed has
+  another phase in every band (1.1 to 2.4 rad) and 8 ns more on the three scans of the bright
+  source than on the scans between them: four steps at each, all at an end of a bright scan,
+  each reported as between the scans of BRIGHT and CAL and as no more than that; the
+  calibrator keeps 0.996 with the delay of its own scans (0.5 ns off at the most, not 8).
 - **The parts of that.** Weak scans whose products are found together where one alone is
   found in 5 of 300, with phases that are 1.03 of their errors (`doppio_fringe::antenna`).
   The pairs of products return `d` on an unpolarized source and on a tone of either hand,
@@ -716,6 +732,23 @@ of its own, and clocks tens of ns off.
   source polarized by 35 % (0.35 in the cross hands after the conversion, limit 0.25); a
   circular station named linear (its baselines contradict each other). Circular feeds with
   10 % leakage: 0.09, and nothing changes.
+- **The kinds of the feeds are found or asked, not guessed** (`tests/linear.rs`, each a run
+  that was wrong or refused before). One scan of the bright source: three linear stations on
+  alt-azimuth mounts were taken as two circular and one linear (check amplitude 0.78 to 0.88),
+  now found (0.995 to 1.036); an array that was refused though naming it worked is found; two
+  X-Y mounts whose feeds stay parallel passed as circular and are refused. A linear and two
+  circular stations against the reverse, and a feed 30 deg off its mount among linear ones:
+  refused with both sets to choose from, right when named; with a second scan the first is
+  told by the phases between X and Y staying put. A dead Y feed: refused, the station named.
+  A phase between X and Y that goes a quarter turn where one of two scans measures none:
+  refused (it was 0.80 of the amplitude without a word). A bright source polarized by 20 %:
+  three linear stations are found (they passed as circular); a linear and two circular ones
+  are asked (the wrong ones were taken).
+- **What leakage costs.** Twelve runs, three linear stations on six sets of mounts, a tenth of
+  each feed in the other. Every scan is made with the phase of its own time, so phases that
+  leakage moves from scan to scan refuse no run: all twelve are made, the worst phase between
+  X and Y is 10 deg off in the median, 17 deg at the most, the amplitudes are held to 10 %
+  (0.905 at the least), and ten carry the warning for what is left in the cross hands.
 - **Misses and a target that is not there.** Each scan of the calibrator at a phase of its own:
   the misses are 105 deg rms (random: 104) and the run says that no setting bridges them; the
   design case has 76 deg per band and 46 deg together, at 1.0 of the errors, and is not called

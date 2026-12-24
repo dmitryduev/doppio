@@ -743,7 +743,7 @@ impl Track {
     pub fn sides(&self, step: &Step, clock: &dyn Fn(f64) -> String) -> String {
         let name = |k: usize| self.sources.get(k).map_or("?", String::as_str);
         if step.before == step.after {
-            format!("{} and {}, within the scans of {}", clock(step.from), clock(step.to), name(step.before))
+            format!("{} and {}, both on {}", clock(step.from), clock(step.to), name(step.before))
         } else {
             format!(
                 "the scan of {} that ends {} and that of {} that starts {}",

@@ -254,7 +254,9 @@ impl PhaseRef {
 /// more than 0.25. The phase between X and Y is followed in time: on the bright scans, on the
 /// calibrator's own scans, and with `target_circular="R"` (or `"L"`) on a target that is a
 /// circularly polarized tone, a spacecraft carrier, in its channels of the file or of
-/// `tone_file` (another file of the run that has it: a zoom band). Steps are found and not
+/// `tone_file` (another file of the run that has it: a zoom band). Every source with the line
+/// of the target is the tone, and what the tone has beyond the scans of unpolarized sources is
+/// taken out per station (`PhaseRef.feeds["tone"]["levels"]`). Steps are found and not
 /// smoothed over; what has no phase is left out and counted (`PhaseRef.feeds`).
 /// `xy_calibrator=False` leaves out the search of the calibrator's scans with all products
 /// together (scans that are detected product by product are used all the same).

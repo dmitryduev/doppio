@@ -334,7 +334,11 @@ fn a_circular_station_among_linear_ones() {
     let wrong = Options { feeds: vec![("CC".into(), Kind::Linear)], ..options(Combine::All) };
     let refused = phaseref::calibrate(&data(&weak, false), &wrong).unwrap_err().to_string();
     println!("{refused}");
-    assert!(refused.contains("the linear ones (AA, BB, CC)") && refused.contains("feeds of another kind"), "{refused}");
+    assert!(
+        refused.contains("with linear feeds at AA, BB, CC the cross hands are still above 0.25")
+            && refused.contains("feeds of another kind than was taken (--feeds)"),
+        "{refused}"
+    );
 
     // a bright source polarized by 20 % moves the phase between X and Y by up to 2 atan 0.2 = 23 deg
     // in each hand of the circular station, by opposite amounts: the two as one leave nothing of it
@@ -426,6 +430,10 @@ fn a_file_that_says_linear_is_believed() {
         if linear_labels {
             let one = one.unwrap();
             assert!(one.warnings.iter().any(|w| w.contains("linear feeds")), "{:?}", one.warnings);
+        } else if let Ok(one) = one {
+            // (under the label RR too, and nothing is turned as a circular hand would be)
+            assert!(one.warnings.iter().any(|w| w.contains("it is read as it is")), "{:?}", one.warnings);
+            assert!(!one.notes.iter().any(|n| n.contains("the rotation of the feeds is taken out")), "{:?}", one.notes);
         }
     }
 
@@ -488,8 +496,12 @@ fn what_cannot_be_done_with_linear_feeds_is_refused() {
     let why = refused(&data(&parallel, false), &all(Kind::Linear));
     println!("{why}");
     assert!(why.contains("the phase between X and Y of the linear feeds (AA, BB, CC) is not determined"), "{why}");
-    // (under circular labels such a file is a file of circular feeds for all it shows)
-    assert!(phaseref::calibrate(&data(&parallel, false), &options(Combine::All)).unwrap().feeds.is_none());
+    // (under circular labels such a file is a file of circular feeds for all it shows, and RR and
+    // LL are XX and YY of feeds that stay parallel: the same result, and it is said)
+    let as_labeled = phaseref::calibrate(&data(&parallel, false), &options(Combine::All)).unwrap();
+    assert!(as_labeled.feeds.is_none());
+    let told = "the cross hands do not tell circular feeds from linear ones";
+    assert!(as_labeled.warnings.iter().any(|w| w.contains(told)), "{:?}", as_labeled.warnings);
 
     // a bright source that is polarized by more than the limit
     let mut polarized = long_run(2, 5, 10.0);
@@ -498,8 +510,7 @@ fn what_cannot_be_done_with_linear_feeds_is_refused() {
         let why = refused(&data(&polarized, false), &opt);
         println!("{why}");
         assert!(
-            why.contains("do not look circular after the products of the linear ones (AA, BB, CC)")
-                && why.contains("above the limit of 0.25")
+            why.contains("with linear feeds at AA, BB, CC the cross hands are still above 0.25")
                 && why.contains("a source polarized by that much"),
             "{why}"
         );
@@ -514,6 +525,256 @@ fn what_cannot_be_done_with_linear_feeds_is_refused() {
         far.to_degrees()
     );
     assert!(far < 0.1 && low > 0.97 && high < 1.03, "{far} {low} {high}");
+}
+
+/// The data of a run without the rows that `gone` names (their weights are zero): by the product
+/// (0 to 3: RR, LL, RL, LR as the file labels them), the two stations, the source and the seconds
+/// since the first row.
+fn without(weak: &WeakRun, gone: impl Fn(usize, (usize, usize), i32, f64) -> bool) -> Data {
+    let (tables, mut products) = four(weak, false);
+    for (product, vis) in products.iter_mut().enumerate() {
+        let start = vis.time[0];
+        for row in 0..vis.rows() {
+            let pair = (vis.baseline[row].0 as usize - 1, vis.baseline[row].1 as usize - 1);
+            if gone(product, pair, vis.source[row], vis.time[row].since(start)) {
+                vis.weight[row * vis.n_band..(row + 1) * vis.n_band].fill(0.0);
+            }
+        }
+    }
+    Data::from_idi_apart(&tables, &products[..2], &BANDS, input()).unwrap().with_cross(&products[2..]).unwrap()
+}
+
+/// The weak run with one scan of BRIGHT, its first: the second, 55 minutes on, is taken out.
+fn one_scan(weak: &WeakRun) -> Data {
+    without(weak, |_, _, source, t| source == 4 && t > 1800.0)
+}
+
+fn with(seed: u64, mounts: [Mount; 3], feeds: [Kind; 3]) -> WeakRun {
+    let mut weak = weak_run(seed, 8, 20.0);
+    (weak.hands.mounts, weak.hands.feeds) = (mounts.to_vec(), feeds.to_vec());
+    weak
+}
+
+fn named(feeds: [Kind; 3]) -> Options {
+    let feeds = ["AA", "BB", "CC"].iter().zip(feeds).map(|(name, kind)| (name.to_string(), kind)).collect();
+    Options { feeds, ..options(Combine::All) }
+}
+
+const L: Kind = Kind::Linear;
+const C: Kind = Kind::Circular;
+
+/// Linear feeds under the labels of circular ones are not passed as circular: with one scan of
+/// the bright source they are found, or the run is refused and says why. (The gate on the cross
+/// hands let a station through whose samples were above the limit in exactly half, which three
+/// stations and one scan make the rule, and left out the baselines without parallel hands, which
+/// crossed linear feeds are.)
+#[test]
+fn linear_feeds_do_not_pass_as_circular() {
+    let refused = |data: &Data, opt: &Options| phaseref::calibrate(data, opt).unwrap_err().to_string();
+    // three alt-azimuth mounts: found, and the same as named
+    let weak = with(1, [Mount::AltAz; 3], [L; 3]);
+    let found = phaseref::calibrate(&one_scan(&weak), &options(Combine::All)).unwrap();
+    assert_eq!(kinds(&found), vec![(L, Known::CrossHands, false); 3]);
+    let (low, high) = kept(&found);
+    println!("three alt-azimuth mounts, one scan of BRIGHT: amplitude {low:.3} to {high:.3}");
+    assert!(low > 0.95 && high < 1.05, "{low} {high}");
+    assert_eq!(found.solutions, phaseref::calibrate(&one_scan(&weak), &named([L; 3])).unwrap().solutions);
+
+    // an X-Y, an equatorial and an alt-azimuth mount, in the scan in which the feeds are parallel
+    // or crossed: nothing measures a phase between X and Y, named or not, and that is said
+    let weak = linear_run(1);
+    for opt in [options(Combine::All), named([L; 3])] {
+        let why = refused(&one_scan(&weak), &opt);
+        assert!(why.contains("the phase between X and Y of the linear feeds (AA, BB, CC) is not determined"), "{why}");
+    }
+
+    // two X-Y mounts next to each other and an alt-azimuth one whose baselines do not count on
+    // this scan: the cross hands are as empty as those of circular feeds, and RR and LL would be
+    // XX and YY on the other sources. Nothing is taken from the labels
+    let weak = with(1, [Mount::XyEast, Mount::XyEast, Mount::AltAz], [L; 3]);
+    let why = refused(&one_scan(&weak), &options(Combine::All));
+    println!("{why}");
+    assert!(
+        why.contains("the cross hands do not tell circular feeds from linear ones")
+            && why.contains("--feeds AA=circular,BB=circular,CC=circular"),
+        "{why}"
+    );
+    // (said circular, it is a run of circular feeds)
+    assert!(phaseref::calibrate(&one_scan(&weak), &named([C; 3])).is_ok());
+}
+
+/// What naming the feeds makes work is found without it: the kinds are decided on the fringes
+/// that are detected, and the many scans of a weak calibrator have no vote.
+#[test]
+fn what_naming_makes_work_is_found() {
+    let weak = with(2, [Mount::XyEast, Mount::AltAz, Mount::AltAz], [L; 3]);
+    let found = phaseref::calibrate(&one_scan(&weak), &options(Combine::All)).unwrap();
+    assert_eq!(kinds(&found), vec![(L, Known::CrossHands, false); 3]);
+    assert_eq!(found.solutions, phaseref::calibrate(&one_scan(&weak), &named([L; 3])).unwrap().solutions);
+    let (low, high) = kept(&found);
+    assert!(low > 0.95 && high < 1.05, "{low} {high}");
+}
+
+/// Kinds that fit the four products alike are not chosen: the run is refused, says which sets
+/// fit and how to name them, and runs when one is named.
+#[test]
+fn kinds_that_fit_alike_are_asked_for() {
+    let refused = |data: &Data, opt: &Options| phaseref::calibrate(data, opt).unwrap_err().to_string();
+    // one scan: a linear station and two circular ones, or the other way round
+    let feeds = [L, C, C];
+    let weak = with(1, [Mount::XyEast, Mount::Equatorial, Mount::AltAz], feeds);
+    let why = refused(&one_scan(&weak), &options(Combine::All));
+    println!("{why}");
+    assert!(
+        why.contains("the four products do not tell what the feeds are")
+            && why.contains("--feeds AA=linear,BB=circular,CC=circular")
+            && why.contains("--feeds AA=circular,BB=linear,CC=linear"),
+        "{why}"
+    );
+    let told = phaseref::calibrate(&one_scan(&weak), &named(feeds)).unwrap();
+    let (low, high) = kept(&told);
+    assert!(low > 0.95 && high < 1.05, "{low} {high}");
+    // with the second scan, 55 minutes on, the phases between X and Y stay where they were for one
+    // set alone: that one is taken, and it is said
+    let both = phaseref::calibrate(&data(&weak, false), &options(Combine::All)).unwrap();
+    assert_eq!(kinds(&both).iter().map(|k| k.0).collect::<Vec<_>>(), feeds.to_vec());
+    assert!(both.warnings.iter().any(|w| w.contains("staying where they are from one scan to the next")));
+
+    // two linear stations and a circular one on alt-azimuth mounts, one scan: found
+    let feeds = [L, L, C];
+    let weak = with(1, [Mount::AltAz; 3], feeds);
+    let found = phaseref::calibrate(&one_scan(&weak), &options(Combine::All)).unwrap();
+    assert_eq!(kinds(&found).iter().map(|k| k.0).collect::<Vec<_>>(), feeds.to_vec());
+    let (low, high) = kept(&found);
+    assert!(low > 0.95 && high < 1.05, "{low} {high}");
+
+    // a station whose feeds are 30 deg from where its mount puts them looks circular among linear
+    // ones: asked, not taken
+    let mut weak = linear_run(1);
+    weak.hands.turned = vec![0.0, 30f64.to_radians(), 0.0];
+    let why = refused(&data(&weak, false), &options(Combine::All));
+    assert!(why.contains("the four products do not tell what the feeds are"), "{why}");
+    let told = phaseref::calibrate(&data(&weak, false), &named([L; 3])).unwrap();
+    let (low, high) = kept(&told);
+    assert!(low > 0.95 && high < 1.05, "{low} {high}");
+}
+
+/// A station with one feed dead has no circular hands to be made, and is not a circular station
+/// either: the run is refused and names it.
+#[test]
+fn a_dead_feed_is_named() {
+    let weak = linear_run(1);
+    // the second feed of BB: LL and LR where it is the first station, LL and RL where the second
+    let dead = |product: usize, pair: (usize, usize), _: i32, _: f64| {
+        (pair.0 == 1 && (product == 1 || product == 3)) || (pair.1 == 1 && (product == 1 || product == 2))
+    };
+    for opt in [options(Combine::All), named([L; 3])] {
+        let why = phaseref::calibrate(&without(&weak, dead), &opt).unwrap_err().to_string();
+        println!("{why}");
+        assert!(
+            why.contains("BB has no product with its second (Y, or L as the file labels it) feed detected"),
+            "{why}"
+        );
+    }
+}
+
+/// A phase between X and Y that changed where nothing measured it (a scan of the bright source
+/// that measures none, and a calibrator too weak to show it) is seen in the cross hands it
+/// leaves, scan by scan, and refused. A scan that measures none is said.
+#[test]
+fn a_phase_between_x_and_y_that_changed_is_refused() {
+    // (in the first of the two scans of BRIGHT the feeds are parallel or crossed)
+    let still = phaseref::calibrate(&data(&linear_run(1), false), &options(Combine::All)).unwrap();
+    let said = still.warnings.iter().find(|w| w.contains("is not measured in the scan on BRIGHT of")).unwrap();
+    println!("{said}");
+    assert!(said.starts_with("the phase between X and Y of AA, BB, CC is not measured"), "{said}");
+
+    // the Y feed of BB goes a quarter turn in the 55 minutes between the two scans
+    let mut weak = linear_run(1);
+    weak.hands.drift = vec![[0.0; 2]; 3 * 2 * 4];
+    weak.hands.drift[(2 + 1) * 4..(2 + 2) * 4].fill([std::f64::consts::FRAC_PI_2 / 3300.0, 0.0]);
+    for opt in [options(Combine::All), named([L; 3])] {
+        let why = phaseref::calibrate(&data(&weak, false), &opt).unwrap_err().to_string();
+        println!("{why}");
+        assert!(
+            why.contains("with linear feeds at AA, BB, CC the cross hands are still above 0.25")
+                && why.contains("BB 0.")
+                && why.contains("a phase between X and Y that changed where nothing measured it"),
+            "{why}"
+        );
+    }
+}
+
+/// A bright source polarized by 20 % does not make linear feeds circular, and does not make a
+/// choice between kinds that it cannot tell.
+#[test]
+fn a_polarized_source_does_not_choose_the_kinds() {
+    let mut weak = linear_run(1);
+    weak.hands.polarization = vec![[0.0; 2], [0.0; 2], [0.0; 2], [0.12, 0.16]];
+    let found = phaseref::calibrate(&data(&weak, false), &options(Combine::All)).unwrap();
+    assert_eq!(kinds(&found), vec![(L, Known::CrossHands, false); 3]);
+    let (low, high) = kept(&found);
+    println!("three linear stations, BRIGHT polarized by 20 %: amplitude {low:.3} to {high:.3}");
+    assert!(low > 0.95 && high < 1.05, "{low} {high}");
+    // what it leaves after the conversion is said, with what else leaves it
+    assert!(found.warnings.iter().any(|w| w.contains("A source polarized by that much")), "{:?}", found.warnings);
+
+    // a linear station and two circular ones: the other way round fits as well
+    let feeds = [L, C, C];
+    let mut weak = with(1, [Mount::XyEast, Mount::Equatorial, Mount::AltAz], feeds);
+    weak.hands.polarization = vec![[0.0; 2], [0.0; 2], [0.0; 2], [0.2, 0.0]];
+    let why = phaseref::calibrate(&data(&weak, false), &options(Combine::All)).unwrap_err().to_string();
+    assert!(why.contains("the four products do not tell what the feeds are"), "{why}");
+    let told = phaseref::calibrate(&data(&weak, false), &named(feeds)).unwrap();
+    let (low, high) = kept(&told);
+    assert!(low > 0.95 && high < 1.05, "{low} {high}");
+}
+
+/// What leakage costs: twelve runs of three linear stations on six sets of mounts whose feeds
+/// leak a tenth each, at phases of their own, with the feeds named. Leakage is not taken out.
+/// Every scan is made with the phase between X and Y of its own time, so that phases which
+/// leakage moves from one scan to the next are no reason to refuse a run: the cost is in the
+/// amplitude, a tenth at the most here, and a warning names the stations.
+#[test]
+fn what_leakage_costs() {
+    use Mount::{AltAz, Equatorial, XyEast};
+    let mounts = [
+        [XyEast, Equatorial, AltAz],
+        [AltAz, AltAz, AltAz],
+        [XyEast, AltAz, AltAz],
+        [Equatorial, AltAz, AltAz],
+        [AltAz, XyEast, Equatorial],
+        [AltAz, AltAz, Equatorial],
+    ];
+    let runs: Vec<Option<(f64, f64, bool)>> = (1..=12u64)
+        .into_par_iter()
+        .map(|seed| {
+            let mut weak = with(seed, mounts[seed as usize % mounts.len()], [L; 3]);
+            let turn = seed as f64;
+            let leak = |k: usize| {
+                let k = k as f64;
+                [Complex::from_polar(0.1, 1.0 + k + 0.7 * turn), Complex::from_polar(0.1, 1.3 * turn - 2.0 * k)]
+            };
+            weak.hands.leak = (0..3).map(leak).collect();
+            let result = phaseref::calibrate(&data(&weak, false), &named([L; 3])).ok()?;
+            let warned = result.warnings.iter().any(|w| w.contains("Feeds that leak that much"));
+            Some((xy_misses(&result, &weak).0, kept(&result).0, warned))
+        })
+        .collect();
+    let made: Vec<(f64, f64, bool)> = runs.iter().flatten().copied().collect();
+    let mut far: Vec<f64> = made.iter().map(|r| r.0.to_degrees()).collect();
+    far.sort_by(f64::total_cmp);
+    let least = made.iter().map(|r| r.1).fold(f64::INFINITY, f64::min);
+    let warned = made.iter().filter(|r| r.2).count();
+    println!(
+        "feeds that leak a tenth: {} of {} runs made, the others refused; the worst phase between X and Y of a run \
+         {:.0} deg off in the median and {:.0} deg at the most; the least amplitude {least:.3}; {warned} warned",
+        made.len(),
+        runs.len(),
+        far[far.len() / 2],
+        far[far.len() - 1]
+    );
+    assert!(made.len() >= 8 && far[far.len() - 1] < 25.0 && least > 0.88 && warned >= 6, "{made:?}");
 }
 
 /// The file the Python tests read (`crates/doppio-py/tests/fixtures/linear.fits`): the weak run
