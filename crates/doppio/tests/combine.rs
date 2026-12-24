@@ -16,7 +16,8 @@ use doppio::fringe::InputFile;
 use doppio::image::{self, FitOptions, Polarization};
 use doppio::linear::Known;
 use doppio::phaseref::{
-    self, CROSS_LIMIT, Combine, Data, Hands, Options, PhaseRef, Role, WeakRun, weak_bands, weak_calibrator, weak_run,
+    self, CROSS_LIMIT, Combine, ConnectOptions, Data, Hands, Options, PhaseRef, Role, WeakRun, weak_bands,
+    weak_calibrator, weak_run,
 };
 use rayon::prelude::*;
 
@@ -47,6 +48,11 @@ fn options(combine: Combine) -> Options {
 
 fn calibrate(weak: &WeakRun, combine: Combine) -> PhaseRef {
     phaseref::calibrate(&data(weak, combine), &options(combine)).unwrap()
+}
+
+/// Every gap decided by its two scans alone, as it was before the whole run was asked.
+fn by_two_scans(combine: Combine) -> Options {
+    Options { connect: ConnectOptions { whole: false, ..Default::default() }, ..options(combine) }
 }
 
 /// The position of a source in the lobe of its phase center: an hour of three stations leaves
@@ -118,13 +124,14 @@ impl Drop for Scratch {
     }
 }
 
-/// Each band by itself, in one hand, the weak station is not detected and no gap is bridged.
+/// Each band by itself, in one hand, the weak station is not detected and no gap is bridged by
+/// its two scans (the whole run bridges those of the strong station: the test after this one).
 /// Everything together, every station is solved in every scan, the strong station's gaps are
 /// bridged, and the errors fall by sqrt(bands x hands).
 #[test]
 fn a_calibrator_too_weak_for_a_band_is_solved_with_all_of_them() {
     let weak = weak_calibrator(1);
-    let apart = calibrate(&weak, Combine::None);
+    let apart = phaseref::calibrate(&data(&weak, Combine::None), &by_two_scans(Combine::None)).unwrap();
     // 11 scans x 4 bands, two stations against the reference AA
     assert_eq!((apart.reference, apart.intervals.len(), apart.solutions.len()), (0, 11, 11 * 4 * 3));
     let (bb, cc) = (phases(&apart, 1), phases(&apart, 2));
@@ -648,6 +655,58 @@ fn linear_feeds_under_circular_labels_are_told_by_their_cross_hands() {
     assert!(phaseref::phaseref(&path, &options(Combine::Bands)).is_ok());
 }
 
+/// The gaps that two scans leave open, decided from the whole run. Per band in one hand the rates
+/// of the strong station predict its phase 5 minutes on to 75 deg, and no gap is bridged by its
+/// two scans; all eleven scans together know the rate far better, and every gap is bridged, with
+/// the turns of the clock the run was made with. The solutions are the same either way, the
+/// misses of the predictions of two scans are reported as they were, and the target, which had no
+/// calibrated visibility, has those of the baseline to that station.
+#[test]
+fn the_whole_run_bridges_the_gaps_that_two_scans_leave_open() {
+    let weak = weak_calibrator(1);
+    let two = phaseref::calibrate(&data(&weak, Combine::None), &by_two_scans(Combine::None)).unwrap();
+    let run = calibrate(&weak, Combine::None);
+    assert_eq!(run.solutions, two.solutions);
+    assert_eq!(run.misses(), two.misses());
+    let (before, after) = (two.connection(), run.connection());
+    println!("two scans: {before:?}\nthe whole run: {after:?}");
+    assert_eq!((before.gaps, before.connected, before.not_unique, before.by_run), (40, 0, 40, 0));
+    assert_eq!((after.gaps, after.connected, after.not_unique, after.jumps, after.by_run), (40, 40, 0, 0, 40));
+    assert!(two.whole_run().is_none());
+    let whole = run.whole_run().unwrap();
+    println!("{}", whole.summary());
+    assert_eq!((whole.tried, whole.bridged, whole.series, whole.too_few), (40, 40, 4, 0));
+    assert!(
+        whole.rest().is_none() && whole.scatter.to_degrees() <= 8.0 && whole.walk.to_degrees() <= 16.0,
+        "{whole:?}"
+    );
+    assert!(run.notes.iter().any(|n| n.starts_with("the whole run bridges 40 of the 40 gaps")), "{:?}", run.notes);
+    let report = run.report();
+    assert_eq!(
+        (&report["connection"]["whole_run"]["bridged"], &report["connection"]["connected"]),
+        (&40.into(), &40.into())
+    );
+    assert!(two.report()["connection"]["whole_run"].is_null());
+    // the turns are those of the clock: 3e-13 s/s late against the reference station, nothing else
+    for band in 0..4 {
+        let series = &run.series[4 + band];
+        assert_eq!(series.gaps.len(), 10);
+        for pair in series.points.windows(2) {
+            let expected = -TAU * series.freq * 3e-13 * (pair[1].time - pair[0].time);
+            assert!((pair[1].phase - pair[0].phase - expected).abs() < 1.0, "band {band}: {pair:?}");
+        }
+    }
+    // what that is worth to the target
+    let (none, some) = (two.source(Role::Target).unwrap(), run.source(Role::Target).unwrap());
+    println!(
+        "target: {} visibilities calibrated with two scans, {} with the whole run ({} in gaps that stay open)",
+        none.vis.len(),
+        some.vis.len(),
+        some.left_out.unconnected
+    );
+    assert!(none.vis.is_empty() && some.vis.len() > 100 && some.left_out.unconnected == 0);
+}
+
 /// What the run says of the gaps between its solutions, bridged or not: how far the phases miss
 /// what the rates predict, and when that is what random phases give. Per band in one hand the
 /// calibrator of the run gives BB rates that predict the phase 5 minutes on to 75 deg: no gap is
@@ -658,7 +717,7 @@ fn linear_feeds_under_circular_labels_are_told_by_their_cross_hands() {
 #[test]
 fn the_misses_of_the_predictions_say_when_the_rates_carry_nothing() {
     let weak = weak_calibrator(1);
-    let apart = calibrate(&weak, Combine::None);
+    let apart = phaseref::calibrate(&data(&weak, Combine::None), &by_two_scans(Combine::None)).unwrap();
     let (rms, ratio, gaps) = apart.misses().unwrap();
     println!(
         "per band: {} of {gaps} gaps bridged, misses {:.0} deg rms, {ratio:.2} times the errors",
@@ -708,6 +767,11 @@ fn the_misses_of_the_predictions_say_when_the_rates_carry_nothing() {
         rms.to_degrees()
     );
     assert!(gaps >= 16 && (rms - phaseref::RANDOM_MISS).abs() < 0.35 && turned.misses_are_random(), "{rms}");
+    // the whole run was asked about the gaps that two scans left open, and bridges none of them
+    let run = turned.whole_run().unwrap();
+    println!("{}\n{:?}", run.summary(), run.rest());
+    assert!(run.tried >= 12 && run.bridged == 0 && run.jumps == 0 && turned.connection().by_run == 0, "{run:?}");
+    assert!(run.scatter.to_degrees() >= 32.0 && run.summary().contains("bridges 0 of the"), "{run:?}");
     assert!(
         turned.warnings.iter().any(|w| w.contains("phases without any relation to the predictions")),
         "{:?}",
@@ -927,8 +991,9 @@ fn the_fixture_of_the_python_tests() {
         let (tables, hands) = phaseref::weak_run(1, 8, 20.0).file();
         std::fs::write(&path, idi::write_products(&tables, &hands)).unwrap();
     }
-    let apart = phaseref::phaseref(&path, &options(Combine::None)).unwrap();
-    // the strong station in most bands and scans, the weak one in none; nothing is bridged
+    let apart = phaseref::phaseref(&path, &by_two_scans(Combine::None)).unwrap();
+    // the strong station in most bands and scans, the weak one in none; nothing is bridged by two
+    // scans
     assert!((35..=45).contains(&apart.outcomes()[0]) && apart.connection().connected == 0, "{:?}", apart.outcomes());
     let all = phaseref::phaseref(&path, &options(Combine::All)).unwrap();
     println!(
@@ -1002,4 +1067,69 @@ fn a_file_with_both_hands_in_and_out() {
         .unwrap();
     let (again, info) = image::read_visibilities(&out, &image::Selection::default()).unwrap();
     assert_eq!((again.len(), info.polarization), (result.source(Role::Target).unwrap().vis.len(), Polarization::I));
+}
+
+/// What the run says agrees with itself, and it says when the rates miss by more than their
+/// errors. The weak calibrator's phases miss what two scans predict by 76 deg rms, which is what
+/// the errors of the fits say (1.0 times them): no warning that the turns are not certain goes
+/// with a run that bridges every gap. With a phase of every station that jitters by 32 deg from
+/// one integration to the next (an atmosphere within the scans that no weight knows of), the
+/// rates of the fits are off by twice their errors: the run finds that, in half of the bands or
+/// more, takes the errors so, says it, and bridges no gap wrongly (none of 87 at all).
+#[test]
+fn rates_that_miss_by_more_than_their_errors_are_said() {
+    let about_turns = |w: &String| w.contains("miss what the rates predict");
+    let about_rates =
+        |w: &String| w.contains("the rates of the calibrator's scans miss by more than their errors allow");
+    let calm = calibrate(&weak_calibrator(1), Combine::None);
+    let (_, ratio, _) = calm.misses().unwrap();
+    let whole = calm.whole_run().unwrap();
+    println!("as it is: misses {ratio:.2} times their errors; {}", whole.rule());
+    assert_eq!((whole.tried, whole.bridged), (40, 40));
+    assert!((0.9..1.2).contains(&ratio) && !calm.misses_are_beyond_the_errors());
+    assert!(!calm.warnings.iter().any(|w| about_turns(w) || about_rates(w)), "{:?}", calm.warnings);
+    assert!(!whole.rates_are_beyond_their_errors() && whole.rates[1] == 1.0, "{:?}", whole.rates);
+
+    let (mut bridged, mut gaps) = (0, 0);
+    for seed in 1..=3 {
+        let mut weak = weak_calibrator(seed);
+        let per_row = weak.run.freq.len() * weak.run.channels;
+        for row in 0..weak.run.time.len() {
+            // a normal number of every station and integration, the same in every channel
+            let jitter = |station: u16| {
+                let unit = |k: u64| {
+                    let mut x = (1000 * u64::from(station) + (weak.run.time[row] * 8.0) as u64) * 2 + k;
+                    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+                    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+                    ((x ^ (x >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+                };
+                32f64.to_radians() * (-2.0 * (1.0 - unit(0)).ln()).sqrt() * (TAU * unit(1)).cos()
+            };
+            let (a, b) = weak.run.baseline[row];
+            let turn = Complex::from_polar(1.0, jitter(b) - jitter(a));
+            weak.run.vis[row * per_row..(row + 1) * per_row].iter_mut().for_each(|v| *v *= turn);
+        }
+        let run = calibrate(&weak, Combine::None);
+        let whole = run.whole_run().unwrap();
+        let c = run.connection();
+        println!(
+            "jitter, noise {seed}: rate errors found {:?} times the stated; {} of {} gaps bridged",
+            whole.rates, c.connected, c.gaps
+        );
+        assert!(whole.rates_are_beyond_their_errors() && whole.rates[1] >= 1.5, "{:?}", whole.rates);
+        assert_eq!(run.warnings.iter().filter(|w| about_rates(w)).count(), 1, "{:?}", run.warnings);
+        assert_eq!(run.report()["connection"]["whole_run"]["rate_error_factor"]["median"], whole.rates[1]);
+        // the turns of what is bridged are those of the clock
+        for series in &run.series[4..8] {
+            for (gap, pair) in series.gaps.iter().zip(series.points.windows(2)) {
+                gaps += 1;
+                if gap.link == doppio::doppio_fringe::transfer::Link::Connected {
+                    bridged += 1;
+                    let expected = -TAU * series.freq * 3e-13 * (pair[1].time - pair[0].time);
+                    assert!((pair[1].phase - pair[0].phase - expected).abs() < 2.5, "noise {seed}: {pair:?}");
+                }
+            }
+        }
+    }
+    println!("{bridged} of {gaps} gaps bridged with the jitter, none wrongly");
 }

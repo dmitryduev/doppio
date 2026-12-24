@@ -723,7 +723,8 @@ fn phaseref_fits_bands_and_hands_together() {
     let file = path(&file);
     let sources = ["--calibrator", "CAL", "--target", "TARGET", "--check", "CHECK"];
 
-    let apart = expect(1, &cat(&[&["phaseref", file], &sources]));
+    // (each gap by its two scans alone; the whole run is below)
+    let apart = expect(1, &cat(&[&["phaseref", file, "--no-connect-run"], &sources]));
     assert!(apart.out.contains("--combine bands, hands or all fits the bands and hands"), "{}", apart.out);
     assert!(
         apart.out.contains("connection    0 of ") && apart.err.contains("no visibility of TARGET"),
@@ -732,6 +733,29 @@ fn phaseref_fits_bands_and_hands_together() {
     );
     // how far the phases miss the predictions is said where nothing is bridged too
     assert!(apart.out.contains("the phases miss the predictions by ") && apart.out.contains("gaps, bridged or not)"));
+    assert!(!apart.out.contains("whole run"), "{}", apart.out);
+    // the whole run decides the gaps of the station that is detected, and the target has its baseline.
+    // (One band of the four has 8 scans whose rates happen to miss by more than their errors: the
+    // run takes the errors 1.5 times larger there, and its 7 gaps stay open.)
+    let whole = expect(0, &cat(&[&["phaseref", file], &sources]));
+    for line in [
+        "connection    28 of 35 gaps between solutions bridged (0 by the rates of two scans, 28 by the whole run); \
+         NOT BRIDGED: 7 where the number of turns is not certain, 0 phase jumps",
+        "the rates miss by 1 to 1.5 times their errors, which are taken that much larger)",
+        "              the rest is not open for the errors of the scans alone: ",
+        "              the whole run takes the turns that are unique by a chi-square of 36 against the next best, \
+         for every stiffness of the phase that the run allows (found: over a cycle of 300 s the rates wander by ",
+    ] {
+        assert!(whole.out.contains(line), "{line}\n{}", whole.out);
+    }
+    let report = json(&expect(0, &cat(&[&["--json", "phaseref", file, "-q"], &sources])).out);
+    let run = &report["connection"]["whole_run"];
+    assert_eq!((&run["tried"], &run["bridged"], &run["min_chi2"]), (&35.into(), &28.into(), &36.0.into()));
+    assert_eq!((&run["rate_error_factor"]["median"], &run["rate_error_factor"]["most"]), (&1.0.into(), &1.5.into()));
+    assert!(
+        !run["to_bridge_the_rest"].is_null() && report["notes"].to_string().contains("the whole run bridges 28 of")
+    );
+    assert!(!report["warnings"].to_string().contains("the rates of the calibrator's scans miss"), "{report}");
 
     let run = expect(0, &cat(&[&["phaseref", file, "--combine", "all", "--npix", "8"], &sources]));
     for line in [

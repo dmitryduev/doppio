@@ -131,6 +131,22 @@
 - doppio is written in American English: the documentation, the help, notes, tables and errors of `doppio` and `crema`. New names, with the old ones still read: `[stations] catalog` (`catalogue`), `--polarization` (`--polarisation`), `--reference geocenter` (`geocentre`), the legacy id `planet-center-barycenter` (`planet-centre-barycentre`), and in Python `doppio.GEOCENTER` and `doppio.BAND_CENTER` (`GEOCENTRE`, `BAND_CENTRE`). Machine output that changes: `in_catalog` in `doppio info --json` (was `in_catalogue`), `setup.polarization` in `doppio plan --json` and in Python's `plan()` (was `polarisation`), the text of the `doppio.product` metadata of a geocentric table, the `role` and station-coordinate texts in `doppio.provenance`, and descriptive values of the spacecraft library and the museum (`mass_kind` "fueled", "flyby"). A recorded configuration, its hash, the legacy ids and `doppio.reference = geocentre` are as before. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/67)
 - `doppio_io::idi::Visibilities` has a field `uvw` (the `UU`/`VV`/`WW` columns of `UV_DATA`, in
   seconds; empty when the file has none), and the writer emits the columns when it is filled.
+- `doppio phaseref` decides the gaps that two calibrator scans leave open from the whole run:
+  all scans of a station are fitted together with a phase whose rate wanders and whose scans
+  scatter, by amounts found from the data, and a gap is bridged only where one number of turns
+  is better than every other by a chi-square of 36 for every stiffness the run allows; a jump
+  is found and left open. The errors of the rates are not taken at their word: the run finds
+  by how much the rates miss (1 to 7 times their errors), takes the errors that much larger,
+  opens the gaps that two scans bridged on the stated ones and would not have otherwise, and
+  warns when half of the stations and bands find 1.5 times or more. Gaps that stay open come
+  with the least cycle, scan length or bandwidth that could close them (a floor: less bridges
+  next to nothing, and that much not all), and unrelated phases are still called random.
+  Inside a gap that the run bridged, the error of the phase grows with the gap. The warning
+  that turns are not certain is given when the misses are beyond the errors of the fits, not
+  when a weak calibrator misses by what its errors say. Otherwise the gaps that two scans
+  bridge are unchanged; `--no-connect-run` (`connect_run=False`) is the test of two
+  scans alone. `"connection"."whole_run"` in the report, `whole_run` per gap in
+  `solutions.json`; crate module `doppio_fringe::whole`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/73)
 
 ## Fixed
 

@@ -310,7 +310,8 @@ fn the_position_is_relative_to_the_assumed_calibrator() {
 }
 
 /// A calibrator cycle that the rates can bridge is connected; one too long for their errors is
-/// refused, and the visibilities in it are left out and counted, not wrapped.
+/// refused by its two scans, and the visibilities in it are left out and counted, not wrapped.
+/// The whole run, where it is asked, bridges it from what the other scans say of the rate.
 #[test]
 fn a_cycle_too_long_for_the_rate_error_is_refused() {
     // 40 minutes on the target between two calibrator scans; the check source keeps its 2 minutes
@@ -319,7 +320,8 @@ fn a_cycle_too_long_for_the_rate_error_is_refused() {
     let mut run = array().nod(&plan);
     run.corrupt(&clocks());
     run.add_noise(0.5, 3);
-    let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+    let two_scans = phaseref::ConnectOptions { whole: false, ..Default::default() };
+    let result = phaseref::calibrate(&data(&run), &Options { connect: two_scans, ..options() }).unwrap();
     let connection = result.connection();
     // per station and band: three gaps across the target, three across the check source
     assert_eq!((connection.gaps, connection.not_unique, connection.connected, connection.jumps), (48, 24, 24, 0));
@@ -341,16 +343,97 @@ fn a_cycle_too_long_for_the_rate_error_is_refused() {
     assert_eq!((check.vis.len(), check.left_out.uncalibrated()), (3 * 12 * 10 * 2, 0));
     // told to take one sigma for enough, more of the long gaps are bridged (right or not: the
     // three sigma are there for that)
-    let bold = Options { connect: phaseref::ConnectOptions { sigmas: 1.0, ..Default::default() }, ..options() };
+    let bold = Options { connect: phaseref::ConnectOptions { sigmas: 1.0, ..two_scans }, ..options() };
     let bridged = phaseref::calibrate(&data(&run), &bold).unwrap().connection();
     assert!(bridged.not_unique < 24 && bridged.connected > 24, "{bridged:?}");
+
+    // the whole run knows more than two scans: the three short gaps of a station give its rate at
+    // three times an hour apart, and it is the same to a few degrees over a long gap. The 19
+    // turns across each long gap are then the only ones that fit, the target is calibrated, and
+    // it is where it was put.
+    let whole = phaseref::calibrate(&data(&run), &options()).unwrap();
+    let (connection, by_run) = (whole.connection(), whole.whole_run().unwrap());
+    println!("{}", by_run.summary());
+    assert_eq!((connection.connected, connection.by_run, connection.not_unique, connection.jumps), (48, 24, 0, 0));
+    assert_eq!((by_run.tried, by_run.bridged, by_run.cycle), (24, 24, 2500.0));
+    let target = whole.source(Role::Target).unwrap();
+    assert_eq!((target.vis.len(), target.left_out.unconnected), (3 * 240 * 10 * 2, 0));
+    let fit = fit(&whole, Role::Target, 0);
+    let off = [0, 1].map(|k| (fit.offset[k] - plan.sources[1].offset[k]) / fit.fisher.sigma[k]);
+    println!("the target across gaps of 2500 s: off by {:+.1} and {:+.1} sigma", off[0], off[1]);
+    assert!(off[0].hypot(off[1]) < 3.5, "{off:?}");
+}
+
+/// A calibrator weak enough that two scans rarely decide the gap between them (its rates predict
+/// the phase 220 s on to 50 deg), over 40 realizations of the noise. Two scans bridge a third
+/// of the gaps and the target keeps a third of its visibilities; the whole run bridges all of
+/// them, every one with the turns of the clocks the run was made with. The target's position is
+/// then within its errors of where it was put, and those errors are half of what they were.
+#[test]
+fn the_whole_run_gives_the_target_its_visibilities_back() {
+    use doppio::doppio_fringe::transfer::Link;
+    use rayon::prelude::*;
+    let mut clean = array().nod(&plan());
+    clean.corrupt(&clocks());
+    let rates = clocks().clock_rate;
+    let truth = plan().sources[1].offset;
+    let two_scans = phaseref::ConnectOptions { whole: false, ..Default::default() };
+    // per realization: gaps; bridged by two scans, by the run, wrongly; visibilities and errors
+    // of the target with two scans and with the run; how far it is off, in its errors
+    let realization = |seed: u64| {
+        let mut run = clean.clone();
+        run.add_noise(3.0, seed);
+        let two = phaseref::calibrate(&data(&run), &Options { connect: two_scans, ..options() }).unwrap();
+        let whole = phaseref::calibrate(&data(&run), &options()).unwrap();
+        let n_band = whole.groups.len();
+        let mut wrong = 0;
+        for (k, series) in whole.series.iter().enumerate().filter(|(k, _)| k / n_band != whole.reference) {
+            let rate = rates[k / n_band] - rates[whole.reference];
+            for (g, pair) in
+                series.points.windows(2).enumerate().filter(|(g, _)| series.gaps[*g].link == Link::Connected)
+            {
+                let expected = -TAU * series.freq * rate * (pair[1].time - pair[0].time);
+                wrong += usize::from((pair[1].phase - pair[0].phase - expected).abs() > 1.5);
+                assert!(two.series[k].gaps[g].link != Link::Connected || two.series[k].gaps[g] == series.gaps[g]);
+            }
+        }
+        let of = |result: &PhaseRef| {
+            let fit = fit(result, Role::Target, 0);
+            let off = [0, 1].map(|k| (fit.offset[k] - truth[k]) / fit.fisher.sigma[k]);
+            (result.source(Role::Target).unwrap().vis.len(), fit.fisher.sigma, off)
+        };
+        let (c2, c) = (two.connection(), whole.connection());
+        ([c.gaps, c2.connected, c.connected, wrong], of(&two), of(&whole))
+    };
+    let runs: Vec<_> = (0..40u64).into_par_iter().map(realization).collect();
+    let total = |k: usize| runs.iter().map(|r| r.0[k]).sum::<usize>();
+    let (gaps, by_two, by_run, wrong) = (total(0), total(1), total(2), total(3));
+    let vis = |whole: bool| runs.iter().map(|r| if whole { r.2.0 } else { r.1.0 }).sum::<usize>();
+    let gain: Vec<[f64; 2]> = runs.iter().map(|r| [0, 1].map(|k| r.1.1[k] / r.2.1[k])).collect();
+    let (east, north) = (
+        moments(&gain.iter().map(|g| g[0]).collect::<Vec<_>>()).0,
+        moments(&gain.iter().map(|g| g[1]).collect::<Vec<_>>()).0,
+    );
+    let z: Vec<f64> = runs.iter().flat_map(|r| r.2.2).collect();
+    println!(
+        "{gaps} gaps: {by_two} bridged by two scans, {by_run} with the whole run, {wrong} wrong; target visibilities \
+         {} and {}; its errors fall by {east:.2} (east) and {north:.2} (north); off by {:.2} of them rms",
+        vis(false),
+        vis(true),
+        moments(&z).1
+    );
+    assert!(by_two * 2 < gaps && by_run * 100 >= gaps * 99 && wrong == 0, "{gaps} {by_two} {by_run} {wrong}");
+    assert!(vis(false) * 2 < vis(true) && east > 1.5 && north > 1.5, "{east} {north}");
+    assert!(moments(&z).1 < 1.4, "{}", moments(&z).1);
 }
 
 /// The errors of the fits hold the noise of the scans, not what the atmosphere does between them:
 /// that is in how far the phases miss their predictions across the gaps. With clocks alone the
 /// misses are what the errors say; under a troposphere that wanders they are many times that, and
 /// where they reach a third of a turn in the rule's three sigma the run says that the turns are
-/// not safe.
+/// not safe. There the whole run, asked for the gaps that two scans left open, finds the rates
+/// off by many times their errors as well, says so, and opens the gaps again that two scans
+/// bridged on the word of those errors.
 #[test]
 fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
     let mut calm = array().nod(&plan());
@@ -380,7 +463,16 @@ fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
         );
         assert!(ratio > 3.0, "{ratio}");
         assert_eq!(result.warnings.iter().any(|w| w.contains("miss what the rates predict")), warned, "{rms}");
-        assert_eq!(result.report()["warnings"].as_array().unwrap().len(), usize::from(warned));
+        let rates = "the rates of the calibrator's scans miss by more than their errors allow";
+        assert_eq!(result.warnings.iter().any(|w| w.contains(rates) && w.contains("were opened again")), warned);
+        assert_eq!(
+            result.report()["warnings"].as_array().unwrap().len(),
+            2 * usize::from(warned),
+            "{:?}",
+            result.warnings
+        );
+        let whole = result.whole_run();
+        assert_eq!(whole.is_some_and(|w| w.rates_are_beyond_their_errors() && w.reopened > 0), warned, "{whole:?}");
     }
 }
 
