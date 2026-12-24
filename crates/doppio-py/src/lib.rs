@@ -7,6 +7,7 @@
 // units are written in square brackets ([m], [s], [rad], [Hz]) as in doppio-core
 #![allow(rustdoc::broken_intra_doc_links)]
 
+mod astrometry;
 mod fringe;
 mod fx;
 mod image;
@@ -670,6 +671,7 @@ fn python_module(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(image::image, m)?)?;
     m.add_function(wrap_pyfunction!(image::position, m)?)?;
     m.add_class::<phaseref::PhaseRef>()?;
+    m.add_function(wrap_pyfunction!(astrometry::_astrometry, m)?)?;
     m.add_function(wrap_pyfunction!(phaseref::phaseref, m)?)?;
     m.add_function(wrap_pyfunction!(config, m)?)?;
     m.add_function(wrap_pyfunction!(read_uplink, m)?)?;

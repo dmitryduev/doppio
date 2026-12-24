@@ -1470,6 +1470,33 @@ fn fits_idi_rereferenced_to_doppios_model() {
     }
 
     data.rereference(&ctx, Some(&exp)).unwrap();
+    // Same orbit and source changes with the two-hand reader used for inverse referencing.
+    // Equatorial mounts isolate the model sign from the feed rotation.
+    let mut pair = idi.clone();
+    pair.stokes = vec![-1, -2];
+    for (antenna, observer) in pair.antennas.iter_mut().zip(&observers) {
+        antenna.name.clone_from(&observer.name);
+        antenna.xyz = observer.site().unwrap().station().itrs_state(t0.to_tt()).unwrap().pos.to_array();
+        antenna.mount = 1;
+    }
+    vis.uvw = vec![[0.; 3]; vis.rows()];
+    let mut left = vis.clone();
+    left.stokes = -2;
+    let path2 = path.with_extension("pair.fits");
+    std::fs::write(&path2, doppio_io::idi::write_products(&pair, &[vis.clone(), left])).unwrap();
+    let spectra = doppio::astrometry::read(
+        &path2,
+        &doppio::phaseref::Options::new("QSO", "ORB0001"),
+        doppio::feed::Hand::Right,
+        false,
+        Some((&ctx, &select.near_field)),
+    )
+    .unwrap();
+    assert_eq!(spectra.values.len(), data.vis.data.len());
+    for (z, &[re, im]) in spectra.values.iter().zip(&data.vis.data) {
+        assert!((z.re - re).hypot(z.im - im) < 2e-5, "{z} vs {re}, {im}");
+    }
+
     assert_eq!(data.stations.len(), 2);
     assert!(data.stations[0].starts_with("HB = ") && data.stations[0].ends_with("(schedule)"), "{:?}", data.stations);
     for (i, r) in data.shift.iter().enumerate() {

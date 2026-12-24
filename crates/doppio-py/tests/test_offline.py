@@ -16,7 +16,7 @@ from conftest import CRATES, IO_DATA
 
 import doppio
 
-STUB = pathlib.Path(__file__).parents[1] / "doppio.pyi"
+STUB = pathlib.Path(__file__).parents[1] / "doppio" / "__init__.pyi"
 
 
 def test_module():

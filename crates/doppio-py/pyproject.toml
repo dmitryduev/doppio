@@ -34,7 +34,7 @@ Documentation = "https://github.com/dmitryduev/doppio/blob/main/docs/PYTHON.md"
 test = ["pytest", "pyarrow", "polars"]
 
 [tool.maturin]
-# the extension is the whole package: maturin installs doppio.pyi as doppio/__init__.pyi with py.typed
+# Keep the native extension and the array workflows in the same typed package.
 module-name = "doppio"
 # The two programs: maturin cannot build the binaries of other crates into the wheel of an extension
 # module, but it copies `doppio.data/scripts/*` (next to this file, named after the module) into the
@@ -43,8 +43,5 @@ module-name = "doppio"
 # Python package alone.
 # the sdist carries sources and the bundled catalogs, not the test data (third-party files)
 exclude = [{ path = "**/tests/**/*", format = "sdist" }]
-# ... and the type stubs, which maturin otherwise leaves out of the sdist
-include = [{ path = "doppio.pyi", format = "sdist" }]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
