@@ -33,14 +33,26 @@
 //! and one that is [`ConnectOptions::sigmas`] of the errors of that prediction from it stays
 //! open: it may be a jump, which at the start of a run nothing else would show.
 //!
-//! What it does not see. The model is a rate that wanders and a scatter. A phase that swings
-//! with a period of exactly three cycles by a third of a turn, a rate that every scan has wrong
-//! by the same 0.4 turns a cycle, or rate errors that are three times what the fits say, fit a
-//! wrong number of turns better than the right one in some runs, the last two in short runs
-//! only (`docs/VERIFICATION.md` has the counts).
+//! The errors of the rates. With equal cycles, turns that are off by one in every gap fit the
+//! phases as well as the right ones: the rates alone tell them apart, and rates whose errors are
+//! larger than the fits state tell them apart wrongly, by any margin. So the errors of the
+//! rates are not taken at their word: they are multiplied by the factor of [`RATES`] that the
+//! run makes most likely (1 where the rates miss by no more than they should), found together
+//! with the stiffness. Where that factor is above 1, a gap that two scans bridged and would not
+//! have with the larger errors is opened and put to the run as well ([`Whole::reopened`]): one
+//! such gap that is wrong holds the run to wrong turns everywhere.
+//!
+//! What it does not see. The model is a rate that wanders, a scatter, and rate errors of one
+//! size. A phase that swings with a period of exactly three cycles by a third of a turn, a
+//! rate that every scan has wrong by the same 0.4 turns a cycle, rates with twice their stated
+//! errors that happen to lie no further apart than the stated ones allow, and, in runs of 6 to
+//! 12 scans with gaps of 220 s and many times that under a rough atmosphere, wrong turns that
+//! happen to look like a straight phase, fit a wrong number of turns better than the right one
+//! in some runs (`docs/VERIFICATION.md` has the counts).
 //!
 //! What is accepted. The stiffness is not known: `q` and `s` run over a grid, and every pair
-//! within a log-likelihood of [`ALLOWED`] of the most likely one is a stiffness the data allow.
+//! within a log-likelihood of [`ALLOWED`] of the most likely one (of half as much again in a
+//! run of 16 scans or fewer: [`allowed`]) is a stiffness the data allow.
 //! A gap is decided where the best assignment gives it the same turns for every allowed
 //! stiffness, and the margin is at least `4 sigmas^2` for each of them (36 for the 3 sigma of
 //! [`ConnectOptions::sigmas`]: the least that the test of two scans asks of the next number of
@@ -55,6 +67,21 @@ use crate::transfer::{ConnectOptions, Link, Point};
 /// A stiffness is one the data allow where its log-likelihood is within this of the largest: 95 %
 /// for the two numbers of a stiffness.
 pub const ALLOWED: f64 = 3.0;
+
+/// A run of fewer scans than this allows more ([`allowed`]).
+pub const LONG: usize = 24;
+
+/// What a run of `scans` scans allows ([`ALLOWED`]): half as much again with 16 scans or fewer,
+/// and that less from there to [`LONG`]. The likelihood of a stiffness is that of its best
+/// turns, and in a short run wrong turns that happen to look like a straight phase make a
+/// stiff phase the most likely one by more than the loose phase that is true is behind.
+pub fn allowed(scans: usize) -> f64 {
+    ALLOWED * (LONG as f64 / scans.max(1) as f64).clamp(1.0, 1.5)
+}
+
+/// What the errors of the rates may be multiplied by: the factor that the run makes most likely
+/// is taken.
+pub const RATES: [f64; 6] = [1.0, 1.5, 2.0, 3.0, 4.5, 7.0];
 
 /// What a jump costs, as a chi-square: a phase is taken to have jumped where it misses the
 /// prediction of the run by 4 of its errors, and that is decided where it misses by more than
@@ -121,24 +148,30 @@ pub enum Why {
     TooFew,
 }
 
-/// What would decide the gaps that stay open, each by itself with the rest as it is.
+/// What could decide the gaps that stay open, each by itself with the rest as it is. For a run
+/// it is the least: short of it the run bridges none or next to none, and with it not all (a
+/// phase that misses what is predicted, a run too short to fix the rate, and the looser
+/// stiffnesses that the run allows all ask for more, by how much the run cannot say). For two
+/// scans by themselves it is what decides a gap whose phase misses by one error.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Needed {
-    /// The cycle [s] from one scan to the next at which a gap is decided, and the cycle now;
-    /// `None` where none does it.
+    /// The longest cycle [s] from one scan to the next at which a gap can be decided, and the
+    /// cycle now; `None` where none does it.
     pub cycle: Option<f64>,
     pub cycle_now: f64,
-    /// The length of a scan [s], and now.
+    /// The shortest scan [s] with which one can, and now.
     pub scan: Option<f64>,
     pub scan_now: f64,
-    /// The factor on the bandwidth (the errors of phase and rate fall as its square root, that of
-    /// the delay as its power of 1.5).
+    /// The least factor on the bandwidth (the errors of phase and rate fall as its square root,
+    /// that of the delay as its power of 1.5).
     pub bandwidth: Option<f64>,
-    /// The error of a predicted phase that decides a gap [rad], and what it is now.
+    /// The largest error of a predicted phase with which a gap can be decided [rad]
+    /// ([`deciding_sigma`]), and what the error is now.
     pub sigma: f64,
     pub sigma_now: f64,
     /// The numbers are those of two scans by themselves (a run too short to help); else those
-    /// of a long run of such scans with the most likely stiffness.
+    /// of a gap in the middle of a long run of such scans with the stiffest phase that the run
+    /// allows.
     pub two_scans: bool,
 }
 
@@ -154,6 +187,12 @@ pub struct Whole {
     /// The most likely stiffness, and the cycle it is stated for [s].
     pub stiffness: Stiffness,
     pub cycle: f64,
+    /// What the errors of the rates were multiplied by: the factor that the run makes most
+    /// likely, 1 where they are as the fits state them.
+    pub rates: f64,
+    /// Of `tried`: gaps that two scans decided with the errors of the rates as stated and would
+    /// not with `rates` times those. They are put to the run like the others.
+    pub reopened: usize,
     /// The stiffness was stated, not estimated.
     pub stated: bool,
     /// The margin asked for: `4 sigmas^2`.
@@ -254,6 +293,7 @@ fn update(path: &mut Path, h: &[f64; 3], z: f64, r: f64) -> (f64, f64) {
 }
 
 /// The scans of a run as the filter takes them: what each measures and how well.
+#[derive(Clone, Copy)]
 struct Run<'a> {
     freq: f64,
     points: &'a [Point],
@@ -261,6 +301,8 @@ struct Run<'a> {
     /// The density of the walk of the rate [rad^2 / s^3] and the scatter of the phases [rad].
     q: f64,
     scatter: f64,
+    /// What the errors of the rates are multiplied by.
+    rates: f64,
     /// The chi-square a jump costs, and the one beyond which an assignment is dropped.
     jump: f64,
     prune: f64,
@@ -289,7 +331,7 @@ impl Run<'_> {
 
     fn rate(&self, k: usize) -> (f64, f64) {
         let turn = TAU * self.freq;
-        (-turn * self.points[k].rate, (turn * self.points[k].sigma_rate).powi(2))
+        (-turn * self.points[k].rate, (turn * self.rates * self.points[k].sigma_rate).powi(2))
     }
 
     /// `path` with the phase of scan `k` taken at `turns` whole turns.
@@ -330,6 +372,19 @@ impl Run<'_> {
         taken.sigma.push(s.sqrt());
         taken.absolute.push(nearest);
         taken
+    }
+
+    /// What the assignment `choice` costs here (with another stiffness, or other errors of the
+    /// rates, than it was found with): `-2 ln` of its likelihood, as [`Found::cost`].
+    fn cost_of(&self, choice: &[i32]) -> f64 {
+        let fixed = |(c, g): (&i32, &Given)| match (g, *c) {
+            (Given::Open, JUMP) => Given::Jump,
+            (Given::Open, turns) => Given::Turns(f64::from(turns)),
+            (given, _) => *given,
+        };
+        let given: Vec<Given> = choice.iter().zip(self.given).map(fixed).collect();
+        let jumps = choice.iter().zip(self.given).filter(|(c, g)| **g == Given::Open && **c == JUMP).count();
+        Run { given: &given, ..*self }.search().cost + self.jump * jumps as f64
     }
 
     /// The assignments of turns followed along the run.
@@ -468,15 +523,19 @@ fn median(mut values: Vec<f64>) -> f64 {
     values.get(values.len() / 2).copied().unwrap_or(0.0)
 }
 
-/// The error of a predicted phase with which a gap is decided at the margin `margin`, when the
-/// phase misses the prediction by that error: `4 pi (pi - sigma) = margin sigma^2`.
+/// The largest error of a predicted phase with which a gap can be decided at the margin
+/// `margin`: a phase that is where it was predicted has its next best turns a whole turn away,
+/// `(2 pi / sigma)^2` behind. With a larger error no gap is decided, whatever the phases do; with
+/// this one, only those that miss their prediction by nothing.
 pub fn deciding_sigma(margin: f64) -> f64 {
-    TAU * ((1.0 + margin).sqrt() - 1.0) / margin
+    TAU / margin.sqrt()
 }
 
-/// The error of the phase predicted for the next scan in a long run of equal scans [rad]: every
-/// `cycle` seconds a phase and a rate with these errors [rad, rad/s] (the third, of the delay,
-/// is not used).
+/// The error with which a whole turn across one gap is told in the middle of a long run of equal
+/// scans [rad]: every `cycle` seconds a phase and a rate with these errors [rad, rad/s] (the
+/// third, of the delay, is not used). The scans before the gap say where phase and rate are
+/// after it, and so do the scans after it, read backward (the same errors, with the sign of what
+/// phase and rate share turned); a turn is the difference of the two in phase alone.
 fn steady(cycle: f64, errors: [f64; 3], q: f64, scatter: f64) -> f64 {
     let phase_variance = errors[0] * errors[0] + scatter * scatter;
     let mut path = Path {
@@ -494,9 +553,12 @@ fn steady(cycle: f64, errors: [f64; 3], q: f64, scatter: f64) -> f64 {
     let mut s = f64::INFINITY;
     for _ in 0..400 {
         predict(&mut path, cycle, q);
+        let before = path.p;
         update(&mut path, &[0.0, 1.0, 0.0], 0.0, errors[1] * errors[1]);
-        let now = variance(&path.p, &[1.0, 0.0, 0.0], phase_variance);
         update(&mut path, &[1.0, 0.0, 0.0], 0.0, phase_variance);
+        let after = path.p;
+        let both = [before[0][0] + after[0][0], before[0][1] - after[0][1], before[1][1] + after[1][1]];
+        let now = both[0] - both[1] * both[1] / both[2];
         if (now - s).abs() <= 1e-9 * now {
             s = now;
             break;
@@ -542,12 +604,27 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         gaps: given.iter().map(open).collect(),
         stiffness: stiffness.unwrap_or(Stiffness { walk: 0.0, scatter: 0.0 }),
         cycle,
+        rates: 1.0,
+        reopened: 0,
         stated: stiffness.is_some(),
         margin,
         why: None,
         needed: None,
     };
     if tried == 0 {
+        return whole;
+    }
+    // numbers that are not numbers decide nothing (an error of a rate that is infinite is one:
+    // that rate says nothing)
+    let number = |p: &Point| {
+        p.time.is_finite()
+            && p.phase.is_finite()
+            && p.sigma_phase.is_finite()
+            && p.sigma_phase >= 0.0
+            && !p.sigma_rate.is_nan()
+            && (p.rate.is_finite() || p.sigma_rate.is_infinite())
+    };
+    if !points.iter().all(number) {
         return whole;
     }
     let density = |walk: f64| 3.0 * walk * walk / cycle.powi(3);
@@ -558,14 +635,20 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     ];
     // what a gap is decided with: by two scans (their phases, and their rates over half the gap
     // each), or in a long run of such scans
-    let needed = |stiffness: Stiffness, two_scans: bool| -> Needed {
-        let (q, s) = (density(stiffness.walk), stiffness.scatter);
+    // (`stiffnesses`: every one that the run allows, each with its factor on the errors of the
+    // rates. What the stiffest of them needs is the least that any run needs whose phase is one
+    // of them; the looser ones need more, and which of them the phase is the run does not say.)
+    let needed = |stiffnesses: &[(Stiffness, f64)], two_scans: bool| -> Needed {
         let of = |cycle: f64, errors: [f64; 3]| match two_scans {
             true => (2.0 * errors[0].powi(2) + (cycle * errors[1]).powi(2) / 2.0).sqrt(),
-            false => steady(cycle, errors, q, s),
+            false => stiffnesses
+                .iter()
+                .map(|(s, rates)| steady(cycle, [errors[0], rates * errors[1], errors[2]], density(s.walk), s.scatter))
+                .fold(f64::INFINITY, f64::min),
         };
         // two scans decide where the miss and `sigmas` of the error stay within half a turn: a
-        // miss of one error, then; the run where the next best turns are behind by the margin
+        // miss of one error, then. The run: the largest error with which a turn can be told at
+        // all, where the next best turns are behind by the margin
         let sigma = if two_scans { PI / (opt.sigmas + 1.0) } else { deciding_sigma(margin) };
         let sigma_now = of(cycle, errors);
         if !two_scans && sigma_now <= sigma {
@@ -601,28 +684,56 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     };
     if points.len() < FEWEST {
         whole.why = Some(Why::TooFew);
-        whole.needed = Some(needed(whole.stiffness, true));
+        whole.needed = Some(needed(&[(whole.stiffness, 1.0)], true));
         return whole;
     }
-    let run = |stiffness: Stiffness| Run {
+    let run = |stiffness: Stiffness, rates: f64| Run {
         freq,
         points,
         given,
         q: density(stiffness.walk),
         scatter: stiffness.scatter,
+        rates,
         jump: JUMP_COST,
         prune: (4.0 * margin).max(150.0),
     };
-    let grid: Vec<Stiffness> = match stiffness {
+    let stiffnesses: Vec<Stiffness> = match stiffness {
         Some(stated) => vec![stated],
         None => WALKS
             .iter()
             .flat_map(|w| SCATTERS.iter().map(|s| Stiffness { walk: w.to_radians(), scatter: s.to_radians() }))
             .collect(),
     };
-    let found: Vec<(Stiffness, Found)> = grid.iter().map(|s| (*s, run(*s).search())).collect();
+    // The errors of the rates are not taken at their word. With the turns given, what the rates
+    // miss says how large they are, nearly whatever the turns: the stiffnesses are searched with
+    // the errors as stated, the best assignment of each says which factor on them is most likely,
+    // and they are searched again with that, until no other factor is more likely than the best
+    // that was searched.
+    type Searched = Vec<(Stiffness, Found)>;
+    let search = |rates: f64| -> Searched { stiffnesses.iter().map(|s| (*s, run(*s, rates).search())).collect() };
+    let least = |found: &Searched| found.iter().map(|(_, f)| f.cost).fold(f64::INFINITY, f64::min);
+    let mut searched: Vec<(f64, Searched)> = vec![(1.0, search(1.0))];
+    while searched.len() < RATES.len() {
+        let best = searched.iter().map(|(_, found)| least(found)).fold(f64::INFINITY, f64::min);
+        let other = RATES
+            .iter()
+            .filter(|r| searched.iter().all(|(done, _)| done != *r))
+            .map(|r| {
+                let costs =
+                    searched.iter().flat_map(|(_, found)| found).filter(|(_, f)| f.complete || f.cost.is_finite());
+                (*r, costs.map(|(s, f)| run(*s, *r).cost_of(&f.choice)).fold(f64::INFINITY, f64::min))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        match other {
+            Some((rates, cost)) if cost < best - 1e-9 => searched.push((rates, search(rates))),
+            _ => break,
+        }
+    }
+    let (rates, found) = searched.iter().min_by(|a, b| least(&a.1).total_cmp(&least(&b.1))).unwrap();
+    let rates = *rates;
     let (likely, best) = found.iter().min_by(|a, b| a.1.cost.total_cmp(&b.1.cost)).map(|(s, f)| (*s, f)).unwrap();
     whole.stiffness = likely;
+    whole.rates = rates;
     // what each phase of the best assignment misses the scans after it by: the run read from its
     // end, with the turns as they were found (the first gaps are predicted from little, and what
     // the phase misses there says nothing; the scans after them know better)
@@ -641,7 +752,7 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         .collect();
     let as_found: Vec<Given> =
         (0..n - 1).rev().map(|g| if best.choice[g] == JUMP { Given::Jump } else { Given::Turns(0.0) }).collect();
-    let from_end = Run { points: &back, given: &as_found, ..run(likely) }.search();
+    let from_end = Run { points: &back, given: &as_found, ..run(likely, rates) }.search();
     // by the side that predicts it better: the miss, and the error of the prediction
     let miss = |g: usize| {
         let r = n - 2 - g;
@@ -652,7 +763,9 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         }
     };
     // every stiffness the data allow
-    let allowed: Vec<&Found> = found.iter().map(|(_, f)| f).filter(|f| f.cost <= best.cost + 2.0 * ALLOWED).collect();
+    let allow = allowed(points.len());
+    let within: Vec<&(Stiffness, Found)> = found.iter().filter(|(_, f)| f.cost <= best.cost + 2.0 * allow).collect();
+    let allowed: Vec<&Found> = within.iter().map(|(_, f)| f).collect();
     for g in (0..given.len()).filter(|g| given[*g] == Given::Open) {
         let mut least_margin = f64::INFINITY;
         for other in &allowed {
@@ -676,7 +789,8 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         whole.jumps += usize::from(link == Link::Jump);
     }
     if whole.bridged + whole.jumps < tried {
-        whole.needed = Some(needed(likely, false));
+        let loosest: Vec<(Stiffness, f64)> = within.iter().map(|(s, _)| (*s, rates)).collect();
+        whole.needed = Some(needed(&loosest, false));
     }
     whole
 }
@@ -786,7 +900,7 @@ mod tests {
     fn the_run_bridges_what_two_scans_cannot() {
         let clock = Clock { rate: 2.1e-12, amplitude: 40e-12, period: 5400.0 };
         let pairs = ConnectOptions { whole: false, ..Default::default() };
-        let (mut by_pairs, mut by_run, mut wrong, mut gaps) = (0, 0, 0, 0);
+        let (mut by_pairs, mut by_run, mut wrong, mut gaps, mut opened) = (0, 0, 0, 0, 0);
         for seed in 0..300 {
             let (points, turns) = measured(24, CYCLE, clock, WEAK, &mut Rng(seed));
             let two = Series::connect(NU, points.clone(), &pairs);
@@ -794,18 +908,25 @@ mod tests {
             assert!(two.whole.is_none() && score(&two, &turns).1 == 0);
             let (bridged, bad) = score(&all, &turns);
             assert_eq!(all.count(Link::Jump), 0, "nothing jumps in run {seed}");
-            // never fewer than two scans give
-            assert!(bridged >= score(&two, &turns).0);
+            // never fewer than two scans give, and never other turns. (Where the run finds the
+            // errors of the rates larger than stated, which a few of 300 runs do by chance, a gap
+            // of two scans is opened again; the run bridges it with the same turns here.)
+            opened += all.whole.as_ref().map_or(0, |w| w.reopened);
+            assert!(bridged >= score(&two, &turns).0, "run {seed}");
             for (a, b) in two.gaps.iter().zip(&all.gaps) {
-                assert!(a.link != Link::Connected || (b.link, b.turns) == (a.link, a.turns));
+                assert!(a.link != Link::Connected || (b.link, b.turns) == (a.link, a.turns), "run {seed}");
             }
             by_pairs += score(&two, &turns).0;
             by_run += bridged;
             wrong += bad;
             gaps += all.gaps.len();
         }
-        println!("{gaps} gaps: {by_pairs} bridged by two scans, {by_run} with the whole run, {wrong} wrong");
+        println!(
+            "{gaps} gaps: {by_pairs} bridged by two scans, {by_run} with the whole run, {wrong} wrong; {opened} gaps of \
+             two scans opened again"
+        );
         assert!(by_pairs * 5 < gaps && by_run * 100 >= gaps * 97 && wrong == 0, "{by_pairs} {by_run} {wrong}");
+        assert!(opened * 10 < by_pairs, "{opened}");
     }
 
     /// Phases that have nothing to do with each other from scan to scan (a turn of its own for
@@ -916,12 +1037,156 @@ mod tests {
         points[3].sigma_phase = f64::NAN;
         let series = Series::connect(NU, points, &ConnectOptions::default());
         assert_eq!(series.whole.as_ref().map(|w| w.bridged), Some(0));
+        // an error that is not a number is no small error: neither two scans nor the run bridge
+        // a gap next to it (the run bridges none), whichever number it is
+        type Spoil = fn(&mut Point);
+        let spoils: [Spoil; 4] =
+            [|p| p.sigma_phase = f64::NAN, |p| p.sigma_rate = f64::NAN, |p| p.phase = f64::NAN, |p| p.rate = f64::NAN];
+        for spoil in spoils {
+            let (mut points, _) = measured(12, CYCLE, clock, [0.02, WEAK[1], 0.02e-12], &mut Rng(3));
+            let sound = Series::connect(NU, points.clone(), &ConnectOptions::default());
+            assert_eq!(sound.count(Link::Connected), 11);
+            spoil(&mut points[4]);
+            let series = Series::connect(NU, points, &ConnectOptions::default());
+            assert!(
+                series.gaps[3].link != Link::Connected && series.gaps[4].link != Link::Connected,
+                "{:?}",
+                series.gaps
+            );
+            assert_eq!(series.by_run(), (0, 0));
+        }
     }
 
-    /// What the model does not hold, counted so that it can be said: rates whose errors are
-    /// larger than the fits state, a rate that every scan has wrong by the same amount, and a
-    /// phase that swings with a period of exactly three cycles. Errors half again as large as
-    /// stated are borne; the rest gives wrong turns in some runs.
+    /// Rates whose errors are larger than the fits state. With the errors taken at their word a
+    /// run of rates that happen to lie to one side fits a whole turn per cycle off better than
+    /// the truth, by any margin; and one gap that two scans got wrong with them holds the run to
+    /// that. The run finds how large the errors are from what the rates miss, takes them so, and
+    /// opens again what two scans decided with less: nothing is wrong at 1.5, 2 and 3 times the
+    /// stated errors, with 6 scans and with 24, where 5 of 446 were at three times with 6 scans
+    /// (and, with the errors found and the gaps of two scans held, 110 of 733 with 24).
+    #[test]
+    fn rate_errors_larger_than_stated_are_found() {
+        let clock = Clock { rate: 2.1e-12, amplitude: 0.0, period: 1.0 };
+        for n in [6usize, 24] {
+            let runs = if n == 6 { 300 } else { 40 };
+            for factor in [1.0f64, 1.5, 2.0, 3.0] {
+                let (mut bridged, mut wrong, mut reopened, mut found) = (0, 0, 0, Vec::new());
+                for seed in 0..runs {
+                    let mut rng = Rng(20000 + seed);
+                    let (mut points, turns) = measured(n, CYCLE, clock, WEAK, &mut rng);
+                    let more = (factor * factor - 1.0).sqrt() * WEAK[2];
+                    points.iter_mut().for_each(|p| p.rate += more * rng.normal());
+                    let series = Series::connect(NU, points, &ConnectOptions::default());
+                    let (b, w) = score(&series, &turns);
+                    (bridged, wrong) = (bridged + b, wrong + w);
+                    let whole = series.whole.as_ref().unwrap();
+                    reopened += whole.reopened;
+                    found.push(whole.rates);
+                }
+                println!(
+                    "{n} scans, rate errors {factor} times what is stated: {wrong} wrong of {bridged} bridged (of {}); \
+                     found {} times in the median; {reopened} gaps of two scans opened again",
+                    runs as usize * (n - 1),
+                    median(found.clone())
+                );
+                assert_eq!(wrong, 0, "{n} scans, {factor} times");
+                // 24 scans say how large the errors are
+                assert!(n < 24 || (median(found) / factor - 1.0).abs() < 0.3, "{n} scans, {factor} times");
+            }
+        }
+    }
+
+    /// The same where the rates say least: errors of 140 deg over a cycle as stated (phases to
+    /// 9 deg in scans of 60 s) and twice that in truth. Two scans decide nothing there. Three
+    /// runs that were a turn per cycle off in every gap, of 3000 with 12 scans and 3000 with 24,
+    /// are open now; with the errors as stated most gaps are bridged as before.
+    #[test]
+    fn rates_that_lie_to_one_side_do_not_carry_a_run_a_turn_per_cycle_off() {
+        let clock = Clock { rate: 2.1e-12, amplitude: 0.0, period: 1.0 };
+        let phase = 9f64.to_radians();
+        let loose = [phase, WEAK[1], 12f64.sqrt() * phase / 60.0 / (TAU * NU)];
+        // 140 deg over a cycle
+        assert!((TAU * NU * loose[2] * CYCLE).to_degrees().round() == 140.0);
+        let run = |n: usize, seed: u64, factor: f64| {
+            let mut rng = Rng(30000 + seed);
+            let (mut points, turns) = measured(n, CYCLE, clock, loose, &mut rng);
+            let more = (factor * factor - 1.0).sqrt() * loose[2];
+            points.iter_mut().for_each(|p| p.rate += more * rng.normal());
+            let series = Series::connect(NU, points, &ConnectOptions::default());
+            let (bridged, wrong) = score(&series, &turns);
+            (bridged, wrong, series.whole.unwrap().rates)
+        };
+        for (n, seed) in [(12, 189), (12, 386), (24, 2358)] {
+            let (bridged, wrong, rates) = run(n, seed, 2.0);
+            println!(
+                "{n} scans, run {seed}: {bridged} bridged, {wrong} wrong, rate errors found {rates} times the stated"
+            );
+            assert!(wrong == 0 && rates > 1.0, "{n} {seed}: {bridged} {wrong} {rates}");
+        }
+        for n in [12usize, 24] {
+            let (mut twice, mut wrong, mut stated, mut gaps) = (0, 0, 0, 0);
+            for seed in 0..60 {
+                let (b, w, _) = run(n, seed, 2.0);
+                (twice, wrong) = (twice + b, wrong + w);
+                let (b, w, _) = run(n, seed, 1.0);
+                (stated, wrong, gaps) = (stated + b, wrong + w, gaps + n - 1);
+            }
+            println!(
+                "{n} scans: of {gaps} gaps {stated} bridged with the errors as stated, {twice} with twice those; {wrong} wrong"
+            );
+            assert!(
+                wrong == 0 && stated * 10 >= gaps * if n == 12 { 7 } else { 9 } && twice < stated,
+                "{n}: {stated} {twice} {wrong}"
+            );
+        }
+    }
+
+    /// A short run with long gaps under a rough atmosphere: six scans 810, 810, 810, 270 and 270 s
+    /// apart, phases to 4 deg, a phase that wanders by 50 deg rms in 270 s (a case of an
+    /// independent review, its numbers as they were). One turn too many in the first gap makes
+    /// the phase look straight: a stiff phase was the most likely, the loose ones that are true
+    /// were not allowed, and the gap was bridged with the wrong turns at a margin of 51. With
+    /// more allowed in a short run ([`allowed`]) and the errors of the rates found (twice the
+    /// stated here), the three long gaps stay open and the short ones have their turns.
+    #[test]
+    fn wrong_turns_that_look_straight_in_a_short_run_are_left_open() {
+        let scans = [
+            (30.0, -1.9620621911455913, -7.505352060502094e-13, 2.0),
+            (840.0, 0.4341414838267603, -4.715159498722407e-13, 5.0),
+            (1650.0, 2.6494192360990745, -6.359105398396299e-13, 9.0),
+            (2460.0, -0.9792456395774956, -8.981738762615417e-13, 14.0),
+            (2730.0, 1.6663474430443408, -4.139250217845923e-13, 15.0),
+            (3000.0, -1.6433311972233078, -7.357874894736332e-13, 17.0),
+        ];
+        let points: Vec<Point> = scans
+            .iter()
+            .map(|(time, phase, rate, _)| Point {
+                time: *time,
+                start: time - 30.0,
+                stop: time + 30.0,
+                phase: *phase,
+                delay: 1e-9,
+                rate: *rate,
+                sigma_phase: 0.06981317007977318,
+                sigma_delay: 3e-10,
+                sigma_rate: 7.636908322614098e-14,
+            })
+            .collect();
+        let turns: Vec<f64> = scans.iter().map(|s| s.3).collect();
+        let series = Series::connect(NU, points, &ConnectOptions::default());
+        let links: Vec<(Link, f64)> = series.gaps.iter().map(|g| (g.link, g.turns)).collect();
+        println!("{links:?}, rate errors found {} times the stated", series.whole.as_ref().unwrap().rates);
+        assert_eq!(score(&series, &turns).1, 0, "{links:?}");
+        assert!(links[..3].iter().all(|l| l.0 == Link::NotUnique), "{links:?}");
+        assert_eq!(&links[3..], &[(Link::Connected, 1.0), (Link::Connected, 2.0)]);
+        assert_eq!((allowed(6), allowed(16), allowed(24), allowed(500)), (4.5, 4.5, 3.0, 3.0));
+        assert!((allowed(20) - 3.6).abs() < 1e-12);
+    }
+
+    /// What the model does not hold, counted so that it can be said: a rate that every scan has
+    /// wrong by the same amount, a phase that swings with a period of exactly three cycles, and
+    /// a run whose rates are no further apart than their stated errors allow while those errors
+    /// are twice that (one of the 3000 runs of 12 scans above: nothing in it says so).
     #[test]
     fn what_the_model_does_not_hold() {
         let clock = Clock { rate: 2.1e-12, amplitude: 0.0, period: 1.0 };
@@ -939,15 +1204,6 @@ mod tests {
         };
         for n in [6usize, 24] {
             let runs = if n == 6 { 300 } else { 40 };
-            for factor in [1.5f64, 2.0, 3.0] {
-                let worse = |points: &mut [Point], _: &mut [f64], rng: &mut Rng| {
-                    let more = (factor * factor - 1.0).sqrt() * WEAK[2];
-                    points.iter_mut().for_each(|p| p.rate += more * rng.normal());
-                };
-                let (bridged, wrong) = count(n, runs, &worse);
-                println!("{n} scans, rate errors {factor} times what is stated: {wrong} wrong of {bridged} bridged");
-                assert!(factor > 1.5 || wrong == 0);
-            }
             for bias in [0.2, 0.4] {
                 let biased = |points: &mut [Point], _: &mut [f64], _: &mut Rng| {
                     points.iter_mut().for_each(|p| p.rate += bias / (NU * CYCLE));
@@ -971,6 +1227,21 @@ mod tests {
                 println!("{n} scans, a swing of 0.35 turns every {period} cycles: {wrong} wrong of {bridged} bridged");
             }
         }
+        // rates with twice their stated errors (140 deg over a cycle stated) that happen to lie
+        // within the stated ones of a rate a turn per cycle off
+        let phase = 9f64.to_radians();
+        let loose = [phase, WEAK[1], 12f64.sqrt() * phase / 60.0 / (TAU * NU)];
+        let mut rng = Rng(30000 + 2309);
+        let (mut points, turns) = measured(12, CYCLE, clock, loose, &mut rng);
+        points.iter_mut().for_each(|p| p.rate += 3f64.sqrt() * loose[2] * rng.normal());
+        let apart = points.windows(2).map(|w| ((w[1].rate - w[0].rate) / loose[2]).powi(2) / 2.0).sum::<f64>() / 11.0;
+        let series = Series::connect(NU, points, &ConnectOptions::default());
+        let (bridged, wrong) = score(&series, &turns);
+        println!(
+            "rates of twice their errors that are {:.2} of the stated ones apart: {wrong} wrong of {bridged} bridged",
+            apart.sqrt()
+        );
+        assert!(apart.sqrt() < 1.0 && series.whole.unwrap().rates == 1.0);
     }
 
     /// Between a stiff phase and an unrelated one: a phase that wanders from scan to scan by a
@@ -1017,6 +1288,159 @@ mod tests {
         assert!(shares.windows(2).all(|w| w[1] <= w[0] + 0.02), "{shares:?}");
     }
 
+    /// A station as the model has it: a rate that walks so that a phase predicted over `cycle`
+    /// seconds from a phase and a rate that are known is off by `walk` [rad], phases that scatter
+    /// by `scatter` [rad] beyond their errors, and scans of `scan` seconds with `band` times the
+    /// bandwidth at which a scan of 60 s has its phase to `phase` [rad].
+    #[derive(Clone, Copy)]
+    struct Wanderer {
+        walk: f64,
+        over: f64,
+        scatter: f64,
+        phase: f64,
+    }
+
+    impl Wanderer {
+        fn run(&self, n: usize, cycle: f64, scan: f64, band: f64, rng: &mut Rng) -> (Vec<Point>, Vec<f64>) {
+            let q = 3.0 * self.walk * self.walk / self.over.powi(3);
+            let error = self.phase / (scan / 60.0 * band).sqrt();
+            let rate_error = 12f64.sqrt() * error / scan;
+            let (mut phase, mut rate) = (TAU * rng.uniform(), TAU * (rng.uniform() - 0.5) * 4.0 / cycle);
+            let mut turns = Vec::new();
+            let points = (0..n)
+                .map(|k| {
+                    let time = scan / 2.0 + cycle * k as f64;
+                    let measured = phase + error.hypot(self.scatter) * rng.normal();
+                    turns.push(((measured + PI) / TAU).floor());
+                    let point = Point {
+                        time,
+                        start: time - scan / 2.0,
+                        stop: time + scan / 2.0,
+                        phase: wrap(measured),
+                        delay: 1e-9,
+                        rate: -(rate + rate_error * rng.normal()) / (TAU * NU),
+                        sigma_phase: error,
+                        sigma_delay: 0.3e-9,
+                        sigma_rate: rate_error / (TAU * NU),
+                    };
+                    // the rate walks, and the phase with it
+                    let (a, b) = (rng.normal(), rng.normal());
+                    let step = (q * cycle).sqrt() * a;
+                    phase += rate * cycle + cycle * step / 2.0 + (q * cycle.powi(3) / 12.0).sqrt() * b;
+                    rate += step;
+                    point
+                })
+                .collect();
+            (points, turns)
+        }
+    }
+
+    /// Inside a gap that the run bridged, the phase is not on the straight line between its two
+    /// scans to the errors of those: it wanders, as the run found. The phase in the middle of
+    /// such gaps (known here: the station is followed twice as often as it is observed) is off
+    /// the line by 1.2, 2.5 and 4.5 of the errors of the line for rates that walk 10, 25 and 40
+    /// deg over a cycle, and by 0.6 to 0.8 of the error that is stated with what the run found
+    /// added.
+    #[test]
+    fn the_error_inside_a_gap_bridged_by_the_run_grows_with_what_the_phase_does() {
+        for (walk, phase) in [(10.0f64, 6.0f64), (25.0, 4.0), (40.0, 3.0)] {
+            let station = Wanderer { walk: walk.to_radians(), over: 300.0, scatter: 0.0, phase: 1e-6 };
+            let (mut by_line, mut stated, mut gaps, mut off) = (0.0, 0.0, 0usize, 0.0);
+            for seed in 0..40 {
+                let mut rng = Rng(60_000 + seed);
+                // the truth every 150 s; a scan of 60 s with its errors at every other one
+                let (truth, turns) = station.run(47, 150.0, 60.0, 1.0, &mut rng);
+                let error = phase.to_radians();
+                let rate_error = 12f64.sqrt() * error / 60.0 / (TAU * NU);
+                let points: Vec<Point> = truth
+                    .iter()
+                    .step_by(2)
+                    .map(|p| Point {
+                        phase: wrap(p.phase + error * rng.normal()),
+                        rate: p.rate + rate_error * rng.normal(),
+                        sigma_phase: error,
+                        sigma_rate: rate_error,
+                        ..*p
+                    })
+                    .collect();
+                let series = Series::connect(NU, points, &ConnectOptions::default());
+                let by_run = series.whole.as_ref().map(|w| w.gaps.clone()).unwrap_or_default();
+                for gap in
+                    (0..series.gaps.len()).filter(|g| by_run[*g].is_some() && series.gaps[*g].link == Link::Connected)
+                {
+                    let middle = &truth[2 * gap + 1];
+                    let value = series.value(middle.time).unwrap();
+                    let miss = wrap(value.phase - middle.phase - TAU * turns[2 * gap + 1]);
+                    let line = (series.points[gap].sigma_phase / 2.0).hypot(series.points[gap + 1].sigma_phase / 2.0);
+                    assert!((value.sigma_phase - line.hypot(series.between(gap, 0.5))).abs() < 1e-12);
+                    by_line += (miss / line).powi(2);
+                    stated += (miss / value.sigma_phase).powi(2);
+                    off += miss * miss;
+                    gaps += 1;
+                }
+            }
+            let rms = |sum: f64| (sum / gaps as f64).sqrt();
+            println!(
+                "a rate that walks {walk} deg over a cycle of 300 s, phases to {phase} deg: in the middle of {gaps} gaps that \
+                 the run bridged the phase is {:.1} deg rms off the line, {:.1} times the error of the line and {:.2} \
+                 times the error that is stated",
+                rms(off).to_degrees(),
+                rms(by_line),
+                rms(stated)
+            );
+            assert!(gaps > 100 && (0.5..1.1).contains(&rms(stated)), "{gaps} {}", rms(stated));
+            assert!(walk < 20.0 || rms(by_line) > 2.0, "{}", rms(by_line));
+        }
+    }
+
+    /// What a run names for the gaps that stay open is the least that could decide one, and it
+    /// says so. Runs of phases that wander and scatter bridge nothing as they are; each run that
+    /// names a cycle, a scan or a bandwidth is observed again a little short of it (a cycle 15 %
+    /// longer, scans 15 % shorter, 30 % less bandwidth) and the run bridges none or next to none
+    /// there: 0, 0 and 6 of 460 gaps. With what is named it bridges few (0, 3 and 3): that is not
+    /// what the numbers promise. (Two scans, which take the errors as stated, bridge more with
+    /// more bandwidth; what is named is what the run needs.)
+    #[test]
+    fn less_than_what_is_named_bridges_next_to_nothing() {
+        let station =
+            Wanderer { walk: 90f64.to_radians(), over: 300.0, scatter: 10f64.to_radians(), phase: 6f64.to_radians() };
+        let by_run = |cycle: f64, scan: f64, band: f64, seed: u64| -> usize {
+            let (points, _) = station.run(24, cycle, scan, band, &mut Rng(50_000 + seed));
+            Series::connect(NU, points, &ConnectOptions::default()).by_run().0
+        };
+        let (mut named, mut as_it_is, mut short, mut with) = (0, 0, [0; 3], [0; 3]);
+        for seed in 0..60 {
+            let (points, _) = station.run(24, 300.0, 60.0, 1.0, &mut Rng(40_000 + seed));
+            let series = Series::connect(NU, points, &ConnectOptions::default());
+            as_it_is += series.by_run().0;
+            let Some(needed) = series.whole.and_then(|w| w.needed) else { continue };
+            assert!(!needed.two_scans);
+            named += [needed.cycle, needed.scan, needed.bandwidth].iter().any(Option::is_some) as usize;
+            if let Some(cycle) = needed.cycle {
+                assert!(cycle < 300.0);
+                short[0] += by_run(1.15 * cycle, 60.0, 1.0, seed);
+                with[0] += by_run(cycle, 60.0, 1.0, seed);
+            }
+            if let Some(scan) = needed.scan {
+                assert!(scan > 60.0);
+                short[1] += by_run(300.0, scan / 1.15, 1.0, seed);
+                with[1] += by_run(300.0, scan, 1.0, seed);
+            }
+            if let Some(band) = needed.bandwidth {
+                assert!(band > 1.0);
+                short[2] += by_run(300.0, 60.0, band / 1.3, seed);
+                with[2] += by_run(300.0, 60.0, band, seed);
+            }
+        }
+        println!(
+            "{as_it_is} gaps bridged by the run as it is; {named} of 60 runs name what is needed at least; a little short \
+             of the cycle, the scan and the bandwidth: {short:?} bridged by the run; with them: {with:?} (of {} each)",
+            23 * named
+        );
+        assert!(named >= 10 && as_it_is == 0, "{named} {as_it_is}");
+        assert!(short[0] + short[1] == 0 && short[2] * 50 <= 23 * named, "{short:?}");
+    }
+
     /// What would decide the gaps is said in numbers: with the errors of the weak calibrator and
     /// no run to help (4 scans), a shorter cycle, longer scans or more bandwidth, each of which
     /// brings the predicted phase to the error that decides.
@@ -1030,9 +1454,9 @@ mod tests {
         let needed = whole.needed.unwrap();
         println!("{needed:?}");
         // two scans decide where a miss of one error and three more stay within half a turn; the
-        // run where the next best turns are behind by a chi-square of 36
+        // run can where the next best turns, a whole turn away, are behind by a chi-square of 36
         assert!((needed.sigma.to_degrees() - 45.0).abs() < 1e-9 && needed.two_scans);
-        assert!((deciding_sigma(36.0).to_degrees() - 50.8).abs() < 0.1);
+        assert!((deciding_sigma(36.0).to_degrees() - 60.0).abs() < 1e-9);
         assert_eq!((needed.cycle_now, needed.scan_now), (CYCLE, 60.0));
         assert!(needed.cycle.is_some_and(|c| (60.0..CYCLE).contains(&c)), "{:?}", needed.cycle);
         assert!(needed.scan.is_some_and(|s| (60.0..CYCLE).contains(&s)), "{:?}", needed.scan);

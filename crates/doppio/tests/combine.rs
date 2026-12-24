@@ -1068,3 +1068,68 @@ fn a_file_with_both_hands_in_and_out() {
     let (again, info) = image::read_visibilities(&out, &image::Selection::default()).unwrap();
     assert_eq!((again.len(), info.polarization), (result.source(Role::Target).unwrap().vis.len(), Polarization::I));
 }
+
+/// What the run says agrees with itself, and it says when the rates miss by more than their
+/// errors. The weak calibrator's phases miss what two scans predict by 76 deg rms, which is what
+/// the errors of the fits say (1.0 times them): no warning that the turns are not certain goes
+/// with a run that bridges every gap. With a phase of every station that jitters by 32 deg from
+/// one integration to the next (an atmosphere within the scans that no weight knows of), the
+/// rates of the fits are off by twice their errors: the run finds that, in half of the bands or
+/// more, takes the errors so, says it, and bridges no gap wrongly (none of 87 at all).
+#[test]
+fn rates_that_miss_by_more_than_their_errors_are_said() {
+    let about_turns = |w: &String| w.contains("miss what the rates predict");
+    let about_rates =
+        |w: &String| w.contains("the rates of the calibrator's scans miss by more than their errors allow");
+    let calm = calibrate(&weak_calibrator(1), Combine::None);
+    let (_, ratio, _) = calm.misses().unwrap();
+    let whole = calm.whole_run().unwrap();
+    println!("as it is: misses {ratio:.2} times their errors; {}", whole.rule());
+    assert_eq!((whole.tried, whole.bridged), (40, 40));
+    assert!((0.9..1.2).contains(&ratio) && !calm.misses_are_beyond_the_errors());
+    assert!(!calm.warnings.iter().any(|w| about_turns(w) || about_rates(w)), "{:?}", calm.warnings);
+    assert!(!whole.rates_are_beyond_their_errors() && whole.rates[1] == 1.0, "{:?}", whole.rates);
+
+    let (mut bridged, mut gaps) = (0, 0);
+    for seed in 1..=3 {
+        let mut weak = weak_calibrator(seed);
+        let per_row = weak.run.freq.len() * weak.run.channels;
+        for row in 0..weak.run.time.len() {
+            // a normal number of every station and integration, the same in every channel
+            let jitter = |station: u16| {
+                let unit = |k: u64| {
+                    let mut x = (1000 * u64::from(station) + (weak.run.time[row] * 8.0) as u64) * 2 + k;
+                    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+                    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+                    ((x ^ (x >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+                };
+                32f64.to_radians() * (-2.0 * (1.0 - unit(0)).ln()).sqrt() * (TAU * unit(1)).cos()
+            };
+            let (a, b) = weak.run.baseline[row];
+            let turn = Complex::from_polar(1.0, jitter(b) - jitter(a));
+            weak.run.vis[row * per_row..(row + 1) * per_row].iter_mut().for_each(|v| *v *= turn);
+        }
+        let run = calibrate(&weak, Combine::None);
+        let whole = run.whole_run().unwrap();
+        let c = run.connection();
+        println!(
+            "jitter, noise {seed}: rate errors found {:?} times the stated; {} of {} gaps bridged",
+            whole.rates, c.connected, c.gaps
+        );
+        assert!(whole.rates_are_beyond_their_errors() && whole.rates[1] >= 1.5, "{:?}", whole.rates);
+        assert_eq!(run.warnings.iter().filter(|w| about_rates(w)).count(), 1, "{:?}", run.warnings);
+        assert_eq!(run.report()["connection"]["whole_run"]["rate_error_factor"]["median"], whole.rates[1]);
+        // the turns of what is bridged are those of the clock
+        for series in &run.series[4..8] {
+            for (gap, pair) in series.gaps.iter().zip(series.points.windows(2)) {
+                gaps += 1;
+                if gap.link == doppio::doppio_fringe::transfer::Link::Connected {
+                    bridged += 1;
+                    let expected = -TAU * series.freq * 3e-13 * (pair[1].time - pair[0].time);
+                    assert!((pair[1].phase - pair[0].phase - expected).abs() < 2.5, "noise {seed}: {pair:?}");
+                }
+            }
+        }
+    }
+    println!("{bridged} of {gaps} gaps bridged with the jitter, none wrongly");
+}

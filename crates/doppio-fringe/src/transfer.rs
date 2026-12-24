@@ -14,10 +14,13 @@
 //!
 //! A gap that two scans leave open is then put to the whole run ([`crate::whole`]): all the scans
 //! of the station together know its rate far better than two, and the turns of all open gaps are
-//! decided together where they are unique. What two scans decided stays as it is.
+//! decided together where they are unique. What two scans decided stays as it is, unless the run
+//! finds the errors of the rates larger than the fits state: a gap that two scans would not have
+//! bridged with those is put to the run as well.
 //!
 //! Transfer. Inside a connected gap the phase at the reference frequency and the delay go linearly
-//! from one solution to the next; inside a scan next to a refused gap, and in the outer halves of
+//! from one solution to the next (in a gap that the whole run bridged the error of that phase
+//! grows with the gap, by what the run found the phase to do between scans: [`Series::between`]); inside a scan next to a refused gap, and in the outer halves of
 //! the first and the last scan, they follow the rate of that scan. At another frequency of the band
 //! the phase is `psi(t) - 2 pi (nu - nu_ref) tau(t)`: a nanosecond is 36 degrees over 100 MHz, and
 //! a narrow line need not sit at the reference frequency.
@@ -125,6 +128,12 @@ pub struct Series {
 /// Times are compared to this [s]: the last integration of a scan is in the scan.
 const EDGE: f64 = 1e-6;
 
+/// Whether what a phase misses by plus the sigmas of its prediction [rad] reaches half a turn. A
+/// number that is not one does: an error that is not known decides nothing.
+fn not_within_half_a_turn(reach: f64) -> bool {
+    reach.is_nan() || reach >= PI
+}
+
 impl Series {
     /// Order the solutions in time and connect their phases.
     pub fn connect(freq: f64, mut points: Vec<Point>, opt: &ConnectOptions) -> Series {
@@ -142,7 +151,8 @@ impl Series {
             let remainder = b.phase + TAU * turns - predicted;
             let rates = PI * freq * gap * a.sigma_rate.hypot(b.sigma_rate);
             let sigma = a.sigma_phase.hypot(b.sigma_phase).hypot(rates);
-            let link = if remainder.abs() + opt.sigmas * sigma >= PI {
+            // (numbers that are not numbers decide nothing)
+            let link = if not_within_half_a_turn(remainder.abs() + opt.sigmas * sigma) {
                 Link::NotUnique
             } else if remainder.abs() > opt.max_jump {
                 Link::Jump
@@ -167,19 +177,58 @@ impl Series {
             Link::Jump => Given::Jump,
             Link::NotUnique => Given::Open,
         };
-        let given: Vec<Given> = self.gaps.iter().map(given).collect();
-        let whole = whole::decide(self.freq, measured, &given, opt);
-        if whole.bridged + whole.jumps > 0 {
+        let mut given: Vec<Given> = self.gaps.iter().map(given).collect();
+        let mut whole = whole::decide(self.freq, measured, &given, opt);
+        if whole.rates > 1.0 {
+            // The run finds the errors of the rates larger than the fits state. What two scans
+            // decided with the errors as stated, and would not with those, is open again: a gap
+            // that two scans got wrong would hold the run to a whole turn per cycle off.
+            let mut reopened = 0;
+            for (k, gap) in self.gaps.iter().enumerate() {
+                let (a, b) = (&measured[k], &measured[k + 1]);
+                let rates = PI * self.freq * (b.time - a.time) * a.sigma_rate.hypot(b.sigma_rate);
+                let sigma = a.sigma_phase.hypot(b.sigma_phase).hypot(whole.rates * rates);
+                if given[k] != Given::Open && not_within_half_a_turn(gap.remainder.abs() + opt.sigmas * sigma) {
+                    given[k] = Given::Open;
+                    reopened += 1;
+                }
+            }
+            if reopened > 0 {
+                whole = whole::decide(self.freq, measured, &given, opt);
+                whole.reopened = reopened;
+            }
+        }
+        if whole.bridged + whole.jumps + whole.reopened > 0 {
             let mut carried = 0.0;
             for (k, gap) in self.gaps.iter_mut().enumerate() {
-                if let Some(decided) = whole.gaps[k].filter(|d| d.link != Link::NotUnique) {
-                    (gap.link, gap.turns) = (decided.link, decided.turns);
+                if let Some(decided) = whole.gaps[k] {
+                    gap.link = decided.link;
+                    if decided.link != Link::NotUnique {
+                        gap.turns = decided.turns;
+                    }
                 }
                 carried = if gap.link == Link::Connected { carried + gap.turns } else { 0.0 };
                 self.points[k + 1].phase = measured[k + 1].phase + TAU * carried;
             }
         }
         self.whole = Some(whole);
+    }
+
+    /// What the phase does between the two scans of a gap that the whole run bridged, beyond a
+    /// straight line from one to the other [rad, one sigma], at the share `x` of the way: the
+    /// stiffness that the run found says it. The phases of the two scans scatter by its scatter,
+    /// and the phase wanders between them as it does over a cycle, by the power 1.5 of the length
+    /// of the gap; it is taken to be off the line by as much as a phase that walks would be
+    /// (`sqrt(x (1 - x))` of that), which is twice what a rate that walks leaves in the middle.
+    /// Zero in a gap that two scans bridged: their errors were small enough for a straight line.
+    pub fn between(&self, gap: usize, x: f64) -> f64 {
+        let Some(whole) = self.whole.as_ref().filter(|w| w.gaps.get(gap).is_some_and(Option::is_some)) else {
+            return 0.0;
+        };
+        let length = self.points[gap + 1].time - self.points[gap].time;
+        let walk = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
+        let scatter = whole.stiffness.scatter;
+        (walk * walk * x * (1.0 - x) + scatter * scatter * ((1.0 - x).powi(2) + x * x)).max(0.0).sqrt()
     }
 
     /// How many gaps the whole run bridged, and how many it found to be jumps.
@@ -269,7 +318,7 @@ impl Series {
         Ok(Value {
             phase: mix(a.phase, b.phase),
             delay: mix(a.delay, b.delay),
-            sigma_phase: ((1.0 - x) * a.sigma_phase).hypot(x * b.sigma_phase),
+            sigma_phase: ((1.0 - x) * a.sigma_phase).hypot(x * b.sigma_phase).hypot(self.between(k - 1, x)),
             sigma_delay: ((1.0 - x) * a.sigma_delay).hypot(x * b.sigma_delay),
         })
     }

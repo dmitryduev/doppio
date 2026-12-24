@@ -33,6 +33,7 @@ def test_calibration(run):
     # the phases miss their predictions across the gaps by what the errors of the fits say
     assert connection.pop("miss_rms_deg") < 5 and 0.7 < connection.pop("miss_over_sigma_rms") < 1.4
     assert (connection.pop("miss_gaps"), connection.pop("miss_is_random")) == (72, False)
+    assert connection.pop("miss_is_beyond_the_errors") is False
     assert connection.pop("miss_rms_of_random_phases_deg") == pytest.approx(103.92, abs=0.01)
     # (two scans bridge every gap: the whole run is not asked about any)
     assert connection.pop("whole_run") is None
@@ -160,12 +161,15 @@ def test_bands_and_hands_together():
     # the gaps that two scans leave open, decided from the whole run (the default)
     whole = doppio.phaseref(WEAK, **names)
     connection = whole.summary["connection"]
-    assert (connection["connected"], connection["not_unique"]) == (35, 0)
+    # (one band has 8 scans whose rates happen to miss by more than their errors: the run takes
+    # the errors 1.5 times larger there, and its 7 gaps stay open)
+    assert (connection["connected"], connection["not_unique"]) == (28, 7)
     by_run = connection["whole_run"]
-    assert (by_run["tried"], by_run["bridged"], by_run["jumps"], by_run["min_chi2"]) == (35, 35, 0, 36.0)
-    assert by_run["to_bridge_the_rest"] is None and by_run["scatter_deg"] <= 8
+    assert (by_run["tried"], by_run["bridged"], by_run["jumps"], by_run["min_chi2"]) == (35, 28, 0, 36.0)
+    assert (by_run["rate_error_factor"]["median"], by_run["rate_error_factor"]["most"]) == (1.0, 1.5)
+    assert by_run["to_bridge_the_rest"] is not None and by_run["scatter_deg"] <= 8
     assert len(whole.visibilities()["vis"]) > 0 and whole.solutions["solutions"] == apart.solutions["solutions"]
-    assert any(note.startswith("the whole run bridges 35 of the 35 gaps") for note in whole.summary["notes"])
+    assert any(note.startswith("the whole run bridges 28 of the 35 gaps") for note in whole.summary["notes"])
 
     run = doppio.phaseref(WEAK, **names, combine="all")
     summary = run.summary

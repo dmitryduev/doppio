@@ -732,6 +732,13 @@ pub struct WholeRun {
     pub walk: f64,
     pub scatter: f64,
     pub cycle: f64,
+    /// What the errors of the rates were multiplied by: the least, the median and the most over
+    /// the stations and bands of the factor that each run makes most likely, 1 where they are as
+    /// the fits state.
+    pub rates: [f64; 3],
+    /// Of `tried`: gaps that two scans decided with the errors of the rates as stated, and
+    /// would not with what the run finds them to be.
+    pub reopened: usize,
     /// The chi-square by which the next best turns have to be worse.
     pub margin: f64,
     /// What would decide the gaps that stay open, where there are any: the most that any station
@@ -764,28 +771,55 @@ impl WholeRun {
             0 => String::new(),
             n => format!(" and finds {n} phase jumps"),
         };
+        let reopened = match self.reopened {
+            0 => String::new(),
+            n => format!(" ({n} of them bridged by two scans with the errors of the rates as the fits state them)"),
+        };
         format!(
-            "the whole run bridges {} of the {} gaps that two scans leave open{jumps}: {}",
+            "the whole run bridges {} of the {} gaps that two scans leave open{reopened}{jumps}: {}",
             self.bridged,
             self.tried,
             self.rule()
         )
     }
 
+    /// Whether the rates miss by more than their errors allow: in half of the stations and bands
+    /// that had scans enough, the run finds them [`BEYOND`] times the stated or more.
+    pub fn rates_are_beyond_their_errors(&self) -> bool {
+        self.too_few < self.series && self.rates[1] >= BEYOND
+    }
+
+    /// What the run takes the errors of the rates for.
+    pub fn rate_errors(&self) -> String {
+        let times = |x: f64| if x.fract() == 0.0 { format!("{x:.0}") } else { format!("{x:.1}") };
+        match self.rates {
+            [_, _, most] if most <= 1.0 => "the errors of the rates are borne out".to_string(),
+            [least, _, most] if least == most => {
+                format!("the rates miss by {} times their errors, which are taken that much larger", times(most))
+            }
+            [least, _, most] => format!(
+                "the rates miss by {} to {} times their errors, which are taken that much larger",
+                times(least),
+                times(most)
+            ),
+        }
+    }
+
     /// What the run takes, and the stiffness it found.
     pub fn rule(&self) -> String {
         format!(
             "the turns that are unique by a chi-square of {:.0} against the next best, for every stiffness of the \
-             phase that the run allows (found: over a cycle of {:.0} s the rates wander by {} deg of phase, and \
-             the phases scatter by {} deg beyond their errors)",
+             phase that the run allows (found: over a cycle of {:.0} s the rates wander by {} deg of phase, \
+             the phases scatter by {} deg beyond their errors, and {})",
             self.margin,
             self.cycle,
             degrees(self.walk),
-            degrees(self.scatter)
+            degrees(self.scatter),
+            self.rate_errors()
         )
     }
 
-    /// What would bridge the gaps that stay open, in a sentence; `None` where none does.
+    /// The least that could bridge the gaps that stay open, in a sentence; `None` where none are.
     pub fn rest(&self) -> Option<String> {
         let needed = self.needed.filter(|_| self.bridged + self.jumps < self.tried)?;
         let ways: Vec<String> = [
@@ -797,17 +831,30 @@ impl WholeRun {
         .flatten()
         .collect();
         let of = if needed.two_scans { "two scans" } else { "the run" };
-        let decides = format!(
-            "a phase predicted by {of} to {:.0} deg decides a gap, and it is predicted to {:.0} deg",
-            needed.sigma.to_degrees(),
-            needed.sigma_now.to_degrees()
-        );
+        // (two scans predict the phase of the second, and what decides is for a miss of one
+        // error; the run tells a turn from both sides, and what is named is the least)
+        let decides = if needed.two_scans {
+            format!(
+                "a phase predicted by {of} to {:.0} deg decides a gap, and it is predicted to {:.0} deg",
+                needed.sigma.to_degrees(),
+                needed.sigma_now.to_degrees()
+            )
+        } else {
+            format!(
+                "a turn told by {of} to {:.0} deg can decide a gap, and it is told to {:.0} deg. That is the least: \
+                 a phase that misses what is predicted, a short run and the looser phases that the run allows ask \
+                 for more",
+                needed.sigma.to_degrees(),
+                needed.sigma_now.to_degrees()
+            )
+        };
         if !needed.two_scans && needed.sigma_now <= needed.sigma {
             return Some(format!(
-                "the rest is not open for the errors of the scans: a long run of such scans predicts a phase to \
-                 {:.0} deg, and {:.0} deg decides a gap. What leaves a gap open then is a run too short to fix the \
-                 rate, stiffnesses that the run allows and that do not agree on it, or a phase that may have \
-                 jumped; more scans tell, and no other cycle, scan length or bandwidth is asked for",
+                "the rest is not open for the errors of the scans alone: a long run of such scans tells a turn \
+                 across a gap to {:.0} deg with the stiffest phase that this run allows, and {:.0} deg can decide \
+                 one. What leaves a gap open then is a run too short to fix the rate, looser phases that the run \
+                 allows as well, or a phase that may have jumped: more scans tell, and so does a shorter cycle, by \
+                 how much the run cannot say",
                 needed.sigma_now.to_degrees(),
                 needed.sigma.to_degrees()
             ));
@@ -820,7 +867,8 @@ impl WholeRun {
                 self.scatter.to_degrees()
             )
         } else {
-            format!("to bridge the rest, any one of: {}; {decides}", ways.join(", or "))
+            let any = if needed.two_scans { "any one of" } else { "at least one of" };
+            format!("to bridge the rest, {any}: {}; {decides}", ways.join(", or "))
         })
     }
 
@@ -828,7 +876,8 @@ impl WholeRun {
     fn json(&self) -> serde_json::Value {
         let rest = self.needed.map(|n| {
             json!({
-                "is": "each by itself, with the rest as it is: none where it does not do it",
+                "is": "each by itself, with the rest as it is: none where it does not do it. Of a long run: the \
+                       least that could bridge a gap (less bridges none or next to none, and this not all)",
                 "cycle_s": n.cycle,
                 "cycle_now_s": n.cycle_now,
                 "scan_s": n.scan,
@@ -853,6 +902,14 @@ impl WholeRun {
             "cycle_s": self.cycle,
             "walk_deg_per_cycle": self.walk.to_degrees(),
             "scatter_deg": self.scatter.to_degrees(),
+            "rate_error_factor": {
+                "is": "what the errors of the rates are multiplied by: the factor that the run of each station \
+                       and band makes most likely, 1 where they are as the fits state them",
+                "least": self.rates[0],
+                "median": self.rates[1],
+                "most": self.rates[2],
+            },
+            "decided_by_two_scans_and_opened_again": self.reopened,
             "to_bridge_the_rest": rest,
         })
     }
@@ -921,6 +978,46 @@ pub const RANDOM_MISS: f64 = PI / 1.732_050_807_568_877_2;
 
 /// From this many gaps on the run says when the misses are those of random phases.
 pub const RANDOM_GAPS: usize = 8;
+
+/// The errors of the fits do not hold what happens between scans where the phases miss their
+/// predictions by this many times what the errors make of it, or where the whole run finds the
+/// errors of the rates that many times the stated.
+pub const BEYOND: f64 = 1.5;
+
+/// Whether an rms of `ratio` times the errors over `n` values is [`BEYOND`] them and not by
+/// chance: 3 standard deviations of the mean of `n` squares whose sum has the variance
+/// `variance n`.
+fn beyond(ratio: f64, n: usize, variance: f64) -> bool {
+    ratio >= BEYOND && ratio * ratio >= 1.0 + 3.0 * (variance / n as f64).sqrt()
+}
+
+/// The mean square [rad^2] of a miss that is normal with the error `sigma` [rad] and is read
+/// within half a turn of zero: `sigma^2` for a small error, and no more than the `pi^2 / 3` of a
+/// phase anywhere on the circle for a large one.
+pub fn wrapped(sigma: f64) -> f64 {
+    if sigma.is_nan() || sigma <= 0.0 {
+        return 0.0;
+    }
+    if sigma < 0.5 {
+        return sigma * sigma;
+    }
+    if sigma > 6.0 {
+        return PI * PI / 3.0;
+    }
+    // the density of the angle: the normal one with every whole turn added
+    let turns = (4.0 * sigma / TAU).ceil() as i32 + 1;
+    let density = |x: f64| {
+        (-turns..=turns).map(|k| (-(x + TAU * f64::from(k)).powi(2) / (2.0 * sigma * sigma)).exp()).sum::<f64>()
+    };
+    let steps = 720;
+    let (mut sum, mut norm) = (0.0, 0.0);
+    for i in 0..steps {
+        let x = -PI + TAU * (f64::from(i) + 0.5) / f64::from(steps);
+        sum += x * x * density(x);
+        norm += density(x);
+    }
+    sum / norm
+}
 
 /// A calibrated source has a position where the flux of its fit is this many times its error.
 /// Below, the fit follows the noise: it gives a flux and a place for any data, and the place
@@ -2159,8 +2256,11 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         result.notes.push(run.summary());
         result.notes.extend(run.rest());
     }
+    let by_run = result.whole_run();
     if let Some((rms, ratio, gaps)) = result.misses() {
-        if result.misses_are_random() {
+        // (misses that the errors of the fits predict say nothing against them, however large:
+        // two scans then decide little, and the whole run is asked)
+        if result.misses_are_random() && result.misses_are_beyond_the_errors() {
             result.warnings.push(format!(
                 "between its scans the calibrator's phases miss what the rates predict by {:.0} deg rms over {gaps} \
                  gaps, {ratio:.1} times the errors of the fits: that is what phases without any relation to the \
@@ -2169,14 +2269,27 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                 rms.to_degrees(),
                 RANDOM_MISS.to_degrees()
             ));
-        } else if opt.connect.sigmas * rms >= PI {
+        } else if result.misses_are_beyond_the_errors() && opt.connect.sigmas * rms >= PI {
             result.warnings.push(format!(
                 "between its scans the calibrator's phases miss what the rates predict by {:.0} deg rms, {ratio:.1} \
                  times the errors of the fits: those do not hold what happens between scans, and the number of \
-                 turns across a gap is not certain, bridged or not; a shorter cycle would tell",
+                 turns across a gap that two scans bridged with them is not certain; a shorter cycle would tell",
                 rms.to_degrees()
             ));
         }
+    }
+    if let Some(run) = by_run.filter(WholeRun::rates_are_beyond_their_errors) {
+        let opened = match run.reopened {
+            0 => String::new(),
+            n => format!(": {n} gaps that they bridged so were opened again"),
+        };
+        result.warnings.push(format!(
+            "the rates of the calibrator's scans miss by more than their errors allow: by {:.1} times them or more \
+             in half of the stations and bands, as the whole run finds, which takes the errors that much larger \
+             (an atmosphere that moves the phase within a scan does that, or fits surer than they should be). Two \
+             scans by themselves take the errors as stated{opened}",
+            run.rates[1]
+        ));
     }
     Ok(result)
 }
@@ -2306,6 +2419,7 @@ impl PhaseRef {
             sigma_now: needs.iter().map(|n| n.sigma_now).fold(0.0, f64::max),
             two_scans: needs.iter().all(|n| n.two_scans),
         });
+        let most_rates = fitted.iter().map(|w| w.rates).fold(1.0, f64::max);
         Some(WholeRun {
             tried: asked.iter().map(|w| w.tried).sum(),
             bridged: asked.iter().map(|w| w.bridged).sum(),
@@ -2314,6 +2428,12 @@ impl PhaseRef {
             too_few: asked.len() - fitted.len(),
             walk: median(fitted.iter().map(|w| w.stiffness.walk).collect()),
             scatter: median(fitted.iter().map(|w| w.stiffness.scatter).collect()),
+            rates: [
+                fitted.iter().map(|w| w.rates).fold(f64::INFINITY, f64::min).min(most_rates),
+                median(fitted.iter().map(|w| w.rates).collect()).max(1.0),
+                most_rates,
+            ],
+            reopened: asked.iter().map(|w| w.reopened).sum(),
             cycle: median(asked.iter().map(|w| w.cycle).collect()),
             margin: asked[0].margin,
             needed,
@@ -2321,17 +2441,25 @@ impl PhaseRef {
     }
 
     /// How far the phases miss what the rates predict across the gaps between solutions, bridged
-    /// or not: the rms of the misses [rad] (each within half a turn), of the misses over their
-    /// expected errors, and how many gaps that is of. The errors of the fits hold the noise of the
-    /// scans; what the atmosphere does between scans is in the misses alone. `None` without gaps.
+    /// or not: the rms of the misses [rad] (each within half a turn), of the misses over what
+    /// their errors make them (a miss is within half a turn whatever its error: [`wrapped`]), and
+    /// how many gaps that is of. The errors of the fits hold the noise of the scans; what the
+    /// atmosphere does between scans is in the misses alone. `None` without gaps.
     pub fn misses(&self) -> Option<(f64, f64, usize)> {
         let n_band = self.groups.len();
         let others = self.series.iter().enumerate().filter(|(k, _)| k / n_band != self.reference);
         let gaps = others.flat_map(|(_, s)| &s.gaps).filter(|g| g.sigma > 0.0 && g.remainder.is_finite());
         let (n, miss, scaled) = gaps.fold((0usize, 0.0, 0.0), |(n, miss, scaled), g| {
-            (n + 1, miss + g.remainder * g.remainder, scaled + (g.remainder / g.sigma).powi(2))
+            (n + 1, miss + g.remainder * g.remainder, scaled + g.remainder * g.remainder / wrapped(g.sigma))
         });
         (n > 0).then(|| ((miss / n as f64).sqrt(), (scaled / n as f64).sqrt(), n))
+    }
+
+    /// Whether the misses of [`PhaseRef::misses`] are beyond what the errors of the fits make
+    /// them: [`BEYOND`] times or more, in enough gaps for that not to be chance (3 standard
+    /// deviations of what that many give).
+    pub fn misses_are_beyond_the_errors(&self) -> bool {
+        self.misses().is_some_and(|(_, ratio, n)| beyond(ratio, n, 2.0))
     }
 
     /// Whether the misses of [`PhaseRef::misses`] are what phases without any relation to the
@@ -2577,6 +2705,7 @@ impl PhaseRef {
                 "miss_over_sigma_rms": self.misses().map(|m| m.1),
                 "miss_gaps": self.misses().map(|m| m.2),
                 "miss_is_random": self.misses_are_random(),
+                "miss_is_beyond_the_errors": self.misses_are_beyond_the_errors(),
                 "miss_rms_of_random_phases_deg": RANDOM_MISS.to_degrees(),
                 "whole_run": self.whole_run().map(|w| w.json()),
             },

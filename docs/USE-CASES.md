@@ -424,7 +424,7 @@ solutions     reference AA; 11 intervals (one per scan) x 1 fit of all 4 bands, 
               median errors: phase 3.67 deg, delay 0.276 ns, rate 0.0696 ps/s
 coherence     together over one by one: BB 1.00, CC 1.01
 connection    20 of 20 gaps between solutions bridged (14 by the rates of two scans, 6 by the whole run)
-              the whole run takes the turns that are unique by a chi-square of 36 against the next best, for every stiffness of the phase that the run allows (found: over a cycle of 300 s the rates wander by 0.5 deg of phase, and the phases scatter by 2.0 deg beyond their errors)
+              the whole run takes the turns that are unique by a chi-square of 36 against the next best, for every stiffness of the phase that the run allows (found: over a cycle of 300 s the rates wander by 0.5 deg of phase, the phases scatter by 2.0 deg beyond their errors, and the errors of the rates are borne out)
               the phases miss the predictions by 45.8 deg rms, 1.0 times the errors of the fits (20 gaps, bridged or not)
 
 target        TARGET  10h00m00.0000000s 31d30'00.000000" (J2000)
@@ -485,8 +485,12 @@ from the scans themselves, and a gap is bridged only where one number of turns s
 of every other (a chi-square of 36) however stiff the run allows the phase to be. Here that
 is all six: the target keeps 3180 visibilities for 1908, and its position, `AMBIGUOUS` with a
 bootstrap error of 1.5 mas on the gaps of two scans alone (`--no-connect-run`), is single to
-0.03 mas. Where the run does not decide, the gaps stay open and the output says which cycle,
-scan length or bandwidth would close them. The third error, `calibration`, is the noise of
+0.03 mas. Per band (the first command) the phases miss what two scans predict by 76 deg rms,
+which is what the errors of the fits say (1.0 times them): that is no warning, and the run
+bridges all 40 gaps. A warning comes when the misses are beyond the errors, or when the run
+finds the rates off by 1.5 times their errors or more; it then takes the errors that much
+larger. Where the run does not decide, the gaps stay open and the output says the least
+cycle, scan length or bandwidth that could close them. The third error, `calibration`, is the noise of
 the solutions and of the alignment carried to the position; here it is as large as the Fisher
 error, and over 120 simulated runs the positions scatter by the two together (0.91 to 1.02 of
 them).

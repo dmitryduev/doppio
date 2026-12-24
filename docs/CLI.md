@@ -1554,34 +1554,56 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   The errors of the fits hold the noise of the scans, not what the atmosphere does between
   them. The second line says how far the phases miss their predictions over all gaps, bridged
   or not, in degrees and in units of those errors: 1.0 with clocks alone, 15 under a zenith
-  delay that wanders by 20 ps in an hour. Where the misses reach 60 deg rms (`--connect-sigma`
-  of them half a turn) the run warns that the number of turns is not safe, bridged or not.
-  Phases with no relation to the predictions miss by 104 deg rms: from 8 gaps on, misses that
-  large get `THAT IS WHAT RANDOM PHASES GIVE` and a warning. The rates then carry nothing from
-  one scan to the next, and no `--connect-sigma` makes them.
+  delay that wanders by 20 ps in an hour. Where the misses are beyond the errors (1.5 times
+  them or more) and reach 60 deg rms (`--connect-sigma` of them half a turn), the run warns
+  that the turns of the gaps that two scans bridged are not certain. Misses that the errors
+  predict are no warning, however large: two scans then decide little, and the whole run is
+  asked. Phases with no relation to the predictions miss by 104 deg rms: from 8 gaps on,
+  misses that large and beyond the errors get `THAT IS WHAT RANDOM PHASES GIVE` and a warning.
+  The rates then carry nothing from one scan to the next, and no `--connect-sigma` makes them.
 * **Connection over the whole run.** A rate error that is half a turn over the cycle leaves two
   scans undecided, and ten such scans still say how the phase ran. Where gaps are left open,
   the scans of a station and band (five or more) are fitted together: the phase follows a rate
   that wanders as a random walk, plus a scatter per scan beyond its error; the phases and the
   rates of all scans are the data (not the delays, which the ionosphere moves the other way),
-  and the gaps that two scans bridged, and the jumps they found, stay as they are. Every
+  and the gaps that two scans bridged, and the jumps they found, stay as they are (with one
+  exception, below). Every
   number of turns per open gap that the prediction allows (and a jump, where the phase misses
   by 2 sigma or more) is followed through the run; the
   search is complete or says that it is not. The stiffness is not known, so it is not assumed:
   a grid of both figures (rate wander of 0.5 to 128 deg of phase per cycle, scatter of 0 to
-  128 deg) is tried, and those within a likelihood ratio of e^3 of the best are allowed. A gap
+  128 deg) is tried, and those within a likelihood ratio of e^3 of the best are allowed
+  (e^4.5 in a run of 16 scans or fewer, narrowing to e^3 at 24: a short run is fitted too
+  well by a stiff phase with wrong turns). A gap
   is bridged when every allowed stiffness gives it the same turns and the next best turns are
   worse by a chi-square of `4 x --connect-sigma^2` (36: the two differ by 6 sigma) under each
-  of them. Otherwise it stays open, and the output says what would close it: a prediction to
-  51 deg decides a gap at that level, and the cycle, the scan length or the bandwidth that
-  brings it are given, or that none of them does, or that the errors are not what leaves it
-  open (a run too short, stiffnesses that disagree, a possible jump). A bridged gap whose
+  of them. Otherwise it stays open, and the output says the least that could close it: a turn
+  told to 60 deg can decide a gap at that level, and the cycle, the scan length or the
+  bandwidth that brings that in a long run are given. That is a floor, not a promise: short of
+  it the run bridges none or next to none, and with it not all (a phase that misses what is
+  predicted, a short run and the looser phases that the run allows ask for more). Or it says
+  that none of the three does, or that the errors are not what leaves the gap open (a run too
+  short, stiffnesses that disagree, a possible jump). A bridged gap whose
   phase misses by more than `--max-jump`, seen from the side of the run that predicts it
   better, is a jump, and one that misses by `--connect-sigma` of the errors of that prediction
   stays open.
-  The model is a rate that wanders and a scatter: rate errors up to twice what the fits state
-  cost no wrong turn in the tests, and [what does](VERIFICATION.md#connection-over-the-whole-run)
-  is listed. Phases
+  The errors of the rates are not taken at their word. With equal cycles, turns that are one
+  off in every gap fit the phases as well as the right ones, and only the rates tell them
+  apart: rates with twice their stated errors put whole runs a turn per cycle off. So the run
+  also finds by how much the rates miss (1, 1.5, 2, 3, 4.5 or 7 times their errors, whichever
+  is most likely) and takes their errors that much larger; a gap that two scans bridged with
+  the stated errors and would not have with those is opened and decided by the run. Tested
+  where the rates say least (errors of 140 deg over the cycle as stated, 12 and 24 scans):
+  with true errors of 2 and 2.5 times the stated, no wrong turn in 12 000 runs each, where
+  there were 176 and 891 (12 scans) and 46 (24 scans, twice). The price is paid where the
+  errors are right and the run is short: of 100 gaps that were bridged, 65, 87 and all 100
+  are with 8, 12 and 24 such scans.
+  When half of the stations and bands or more find 1.5 times or more, the run warns and prints
+  `THE RATES MISS BY ... TIMES THEIR ERRORS`.
+  The model is a rate that wanders, a scatter and rate errors of one size;
+  [what it does not hold](VERIFICATION.md#connection-over-the-whole-run) is listed. Inside a
+  gap that the run bridged, the error of the phase given to the target grows with the gap by
+  what the run found the phase to do between scans. Phases
   with no relation from scan to scan are found as a scatter of 64 deg or more: nothing is
   bridged, and the misses stay `WHAT RANDOM PHASES GIVE`. The `connection` line counts what
   the run bridged apart from what two scans did; `"connection"."whole_run"` in `--json` and
@@ -1639,7 +1661,8 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `remainder_deg`, `prediction_sigma_deg`. `--json` prints the report: `calibrator`,
   `reference_station`, `solutions` (`solved`, `weak`, `unsure` with `unsure_why`, `absent`,
   `failed_fits`, `baselines_left_out`), `connection` (with
-  `miss_rms_deg`, `miss_over_sigma_rms`, `miss_gaps` and `miss_is_random`), `notes`, `warnings`, and per source `visibilities`,
+  `miss_rms_deg`, `miss_over_sigma_rms`, `miss_gaps`, `miss_is_random` and
+  `miss_is_beyond_the_errors`), `notes`, `warnings`, and per source `visibilities`,
   `left_out` (by reason), `calibration_position_sigma_mas` and `position` (the report of
   `position --json` with `errors_with_calibration_mas`, for the check source with
   `offset_in_sigma`); with `--combine` also `combined`, `feed_rotation` (the mounts used),

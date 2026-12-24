@@ -419,13 +419,21 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
              ({gaps} gaps, bridged or not)",
             rms.to_degrees()
         )?;
-        if result.misses_are_random() {
+        if result.misses_are_random() && result.misses_are_beyond_the_errors() {
             writeln!(
                 out,
                 "              THAT IS WHAT RANDOM PHASES GIVE ({:.0} deg rms): the rates carry nothing across the gaps",
                 phaseref::RANDOM_MISS.to_degrees()
             )?;
         }
+    }
+    if let Some(run) = result.whole_run().filter(|run| run.rates_are_beyond_their_errors()) {
+        writeln!(
+            out,
+            "              THE RATES MISS BY {:.1} TIMES THEIR ERRORS or more in half of the stations and bands: the \
+             whole run takes the errors that much larger",
+            run.rates[1]
+        )?;
     }
     Ok(())
 }
