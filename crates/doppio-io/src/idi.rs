@@ -743,6 +743,18 @@ pub(crate) fn put_header(out: &mut Vec<u8>, cards: &[(String, String)]) {
 /// A FITS-IDI file of the tables this module reads, with `vis` as its only polarization product.
 /// Doubles are written with 17 significant digits, so that [`Idi::read`] gives `idi` back.
 pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
+    write_products(idi, std::slice::from_ref(vis))
+}
+
+/// The same with several polarization products, which have the same rows: `RR` and `LL`, in the
+/// order of their codes (-1, -2, ...).
+///
+/// # Panics
+/// Without a product, or with products whose rows differ in number.
+pub fn write_products(idi: &Idi, products: &[Visibilities]) -> Vec<u8> {
+    let vis = &products[0];
+    assert!(products.iter().all(|p| p.rows() == vis.rows()), "polarization products with different rows");
+    let n_stokes = products.len();
     let num = |x: f64| format!("{x:.16E}");
     let text = |s: &str, n: usize| format!("{s:<n$.n$}").into_bytes();
     let mut out = Vec::new();
@@ -768,7 +780,7 @@ pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
     let keys: Vec<(String, String)> = vec![
         ("OBSCODE".into(), format!("'{}'", idi.obscode)),
         ("RDATE".into(), format!("'{y:04}-{m:02}-{d:02}'")),
-        ("NO_STKD".into(), "1".into()),
+        ("NO_STKD".into(), n_stokes.to_string()),
         ("STK_1".into(), vis.stokes.to_string()),
         ("NO_BAND".into(), n_band.to_string()),
         ("NO_CHAN".into(), idi.n_chan.to_string()),
@@ -859,12 +871,18 @@ pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
         if let Some(uvw) = vis.uvw.get(i).filter(|_| with_uvw) {
             rows.extend(uvw.iter().flat_map(|x| x.to_be_bytes()));
         }
-        rows.extend(vis.weight[i * n_band..(i + 1) * n_band].iter().flat_map(|w| w.to_be_bytes()));
-        let spectra = &vis.data[i * n_band * vis.n_chan..(i + 1) * n_band * vis.n_chan];
-        rows.extend(spectra.iter().flat_map(|v| [v[0].to_be_bytes(), v[1].to_be_bytes()]).flatten());
+        // the first axis runs fastest: complex, product, channel, band
+        for band in 0..n_band {
+            rows.extend(products.iter().flat_map(|p| p.weight[i * n_band + band].to_be_bytes()));
+        }
+        for cell in i * n_band * vis.n_chan..(i + 1) * n_band * vis.n_chan {
+            rows.extend(
+                products.iter().flat_map(|p| [p.data[cell][0].to_be_bytes(), p.data[cell][1].to_be_bytes()]).flatten(),
+            );
+        }
     }
     let mut uv = keys.clone();
-    let axes = [("COMPLEX", 2), ("STOKES", 1), ("FREQ", idi.n_chan), ("BAND", n_band), ("RA", 1), ("DEC", 1)];
+    let axes = [("COMPLEX", 2), ("STOKES", n_stokes), ("FREQ", idi.n_chan), ("BAND", n_band), ("RA", 1), ("DEC", 1)];
     uv.push(("MAXIS".into(), axes.len().to_string()));
     for (i, (name, n)) in axes.iter().enumerate() {
         uv.push((format!("MAXIS{}", i + 1), n.to_string()));
@@ -880,7 +898,10 @@ pub fn write(idi: &Idi, vis: &Visibilities) -> Vec<u8> {
     if with_uvw {
         columns.extend([("UU", "1D".to_string()), ("VV", "1D".into()), ("WW", "1D".into())]);
     }
-    columns.extend([("WEIGHT", format!("{n_band}E")), ("FLUX", format!("{}E", 2 * idi.n_chan * n_band))]);
+    columns.extend([
+        ("WEIGHT", format!("{}E", n_stokes * n_band)),
+        ("FLUX", format!("{}E", 2 * n_stokes * idi.n_chan * n_band)),
+    ]);
     put_table(&mut out, "UV_DATA", &uv, &columns, &rows);
     out
 }
@@ -942,6 +963,26 @@ mod tests {
             data: (0..8 * rows).map(|i| [i as f32, -0.5 * i as f32]).collect(),
         };
         (idi, vis)
+    }
+
+    /// Two hands in one file come back each as it was written.
+    #[test]
+    fn two_products_keep_apart() {
+        let (mut idi, ll) = sample();
+        let rr = Visibilities {
+            stokes: -1,
+            weight: ll.weight.iter().map(|w| 2.0 * w).collect(),
+            data: ll.data.iter().map(|v| [v[0] + 0.25, -v[1]]).collect(),
+            ..ll.clone()
+        };
+        idi.stokes = vec![-1, -2];
+        let mut file = Cursor::new(write_products(&idi, &[rr.clone(), ll.clone()]));
+        let read = Idi::read(&mut file).unwrap();
+        assert_eq!(read.stokes, vec![-1, -2]);
+        for (k, given) in [rr, ll].iter().enumerate() {
+            let back = read.visibilities(&mut file, k, |_, _, _| true).unwrap();
+            assert_eq!((back.stokes, &back.weight, &back.data), (given.stokes, &given.weight, &given.data));
+        }
     }
 
     #[test]

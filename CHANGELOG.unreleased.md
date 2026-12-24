@@ -64,6 +64,27 @@
 - Python: `doppio.position` and `doppio.image` take `scan`, or `antenna1` and `antenna2`, with
   arrays. With times alone the scans of the bootstrap are found from the steps between all
   times, and the result now says so: a `UserWarning` and a sentence in `warnings`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
+- `doppio phaseref --combine bands|hands|all` (Python: `combine=`): the bands, RR and LL, or all
+  of them of a station in one fit, for a calibrator too weak for a band and a hand alone: one
+  phase at the middle of the bands, one delay across them, one rate, with the safeguards of the
+  per-band fit. The bands and hands are aligned on the scans of a bright source (`--align NAME`,
+  or the source of the file that aligns the most stations; two scans that disagree are
+  interpolated and reported), the rotation of the feeds is taken out by the mount the file
+  states for each station (alt-azimuth, equatorial, X-Y, Nasmyth; `--mount STATION=TYPE`
+  overrides, an unknown mount stops the run; `--feed-rotation` does it for one hand too), and a
+  delay across separated bands that the bands themselves cannot settle is `delay_ambiguous`,
+  not a solution. The output has a `coherence` figure per station (all together over the sum of
+  the parts, warned below 0.90). Per band stays the default and names `--combine` where it
+  fails. On a simulated run of three 12 m stations the weak station goes from 0 of 44 solutions
+  to 11 of 11 scans and the phase errors fall by 2.9 (`cargo run -p doppio --example weak`).
+- `doppio phaseref` gives a third error for each position, `calibration`: the noise of the
+  station solutions (and of the alignment) carried through the interpolation to the fitted
+  offset (`PhaseRef.calibration_error()` in Python, `errors_with_calibration_mas` in `--json`).
+  The verdict on the check source counts it. With a strong calibrator it is a tenth of the
+  Fisher error; with a weak one the errors were a half to a third of the scatter without it.
+- `doppio_io::idi::write_products` writes several polarization products into one FITS-IDI file;
+  `doppio::phaseref::synthetic_hands` simulates RR and LL with feed rotation and per-band
+  electronics; `doppio_image::synth::Nodding::schedule` takes an explicit order of scans.
 
 ## Changed
 

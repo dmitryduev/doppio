@@ -709,6 +709,78 @@ fn phaseref_calibrates_a_target_on_its_calibrator() {
     expect(3, &["phaseref", path(&out.join("none.fits")), "--calibrator", "CAL", "--target", "TARGET"]);
 }
 
+/// `doppio phaseref --combine` on a calibrator too weak for one band in one hand
+/// (`doppio::phaseref::weak_run`): per band nothing is calibrated and the output names the
+/// option; with all bands and both hands together the stations are solved and the report says
+/// what was aligned on what and how well it adds up.
+#[test]
+fn phaseref_fits_bands_and_hands_together() {
+    use doppio::doppio_io::idi;
+    let (tables, hands) = doppio::phaseref::weak_run(1, 8, 20.0).file();
+    let out = scratch("combine");
+    let file = out.join("weak.fits");
+    std::fs::write(&file, idi::write_products(&tables, &hands)).unwrap();
+    let file = path(&file);
+    let sources = ["--calibrator", "CAL", "--target", "TARGET", "--check", "CHECK"];
+
+    let apart = expect(1, &cat(&[&["phaseref", file], &sources]));
+    assert!(apart.out.contains("--combine bands, hands or all fits the bands and hands"), "{}", apart.out);
+    assert!(
+        apart.out.contains("connection    0 of ") && apart.err.contains("no visibility of TARGET"),
+        "{}",
+        apart.out
+    );
+
+    let run = expect(0, &cat(&[&["phaseref", file, "--combine", "all", "--npix", "8"], &sources]));
+    for line in [
+        "data          FITS-IDI, RR and LL, 3 stations, 4 bands of 8 channels, 8.4000 to 8.5280 GHz",
+        "alignment     on BRIGHT (chosen), 2 scans: 3 of 3 stations aligned; median error ",
+        "x 1 fit of all 4 bands, RR and LL together: 22 station solutions, 0 not detected, 0 without data",
+        "coherence     together over one by one: BB 1.00, CC 1.00",
+        "(calibration)",
+        "; the errors cover it",
+    ] {
+        assert!(run.out.contains(line), "no {line:?} in\n{}", run.out);
+    }
+    assert!(!run.out.contains("--combine bands, hands or all"), "{}", run.out);
+    assert!(run.err.contains("note: the rotation of the feeds is taken out, by mount: altaz AA BB, equatorial CC"));
+    assert!(run.err.contains("note: bands and hands are aligned on BRIGHT (chosen"), "{}", run.err);
+
+    let report =
+        json(&expect(0, &cat(&[&["--json", "-q", "phaseref", file, "--combine", "all", "--npix", "8"], &sources])).out);
+    assert_eq!((&report["combined"]["what"], &report["alignment"]["source"]), (&json("\"all\""), &json("\"BRIGHT\"")));
+    assert_eq!(report["solutions"]["solved"], 22);
+    assert!(report["coherence"].as_array().unwrap().iter().all(|c| c["below_limit"] == false), "{report}");
+    let position = &report["sources"][1]["position"];
+    let (fisher, all) = (&position["offset"], &position["errors_with_calibration_mas"]);
+    assert!((fisher["east_mas"].as_f64().unwrap() - 0.8).abs() < 3.0 * all["east"].as_f64().unwrap(), "{position}");
+    assert!((fisher["north_mas"].as_f64().unwrap() + 0.5).abs() < 3.0 * all["north"].as_f64().unwrap(), "{position}");
+    assert!(report["sources"][1]["calibration_position_sigma_mas"]["east"].as_f64().unwrap() > 0.0);
+
+    // a wrong mount shows in the coherence, and the run says where
+    let wrong =
+        expect(0, &cat(&[&["phaseref", file, "--combine", "all", "--mount", "CC=altaz", "--no-position"], &sources]));
+    assert!(
+        wrong.out.contains("BELOW 0.90: CC") && wrong.err.contains("warning: the bands and hands of CC add up to"),
+        "{}",
+        wrong.out
+    );
+    let named =
+        expect(0, &cat(&[&["phaseref", file, "--combine", "bands", "--align", "bright", "--no-position"], &sources]));
+    assert!(
+        named.out.contains("alignment     on BRIGHT, 2 scans") && named.out.contains("x 1 fit of all 4 bands:"),
+        "{}",
+        named.out
+    );
+    // mistakes
+    let alone = expect(2, &cat(&[&["phaseref", file, "--align", "BRIGHT"], &sources]));
+    assert!(alone.err.contains("--combine"), "{}", alone.err);
+    expect(2, &cat(&[&["phaseref", file, "--combine", "all", "--mount", "CC=dobsonian"], &sources]));
+    expect(2, &cat(&[&["phaseref", file, "--combine", "everything"], &sources]));
+    let absent = expect(3, &cat(&[&["phaseref", file, "--combine", "all", "--align", "3C84"], &sources]));
+    assert!(absent.err.contains("3C84"), "{}", absent.err);
+}
+
 #[test]
 fn museum_is_the_registry() {
     let listed = json(&expect(0, &["museum", "--json"]).out);

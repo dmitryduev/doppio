@@ -6,8 +6,9 @@ use std::path::PathBuf;
 
 use doppio::doppio_image::MAS;
 use doppio::doppio_io::uvfits;
+use doppio::feed::Mount;
 use doppio::image::{self as pipeline, FitOptions, ImageOptions, ImageProvenance, Model, Polarization};
-use doppio::phaseref::{self as calibration, Calibrated, ConnectOptions, Options};
+use doppio::phaseref::{self as calibration, Calibrated, Combine, ConnectOptions, Options};
 use numpy::{Complex64, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -67,6 +68,31 @@ impl PhaseRef {
     #[getter]
     fn summary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         dict(py, &self.result.report())
+    }
+    /// How well the bands and hands of each station add up where they were fitted together
+    /// (`combine=`): one dict per station and fit with `figure`, the amplitude of all together
+    /// over the sum of the amplitudes one by one (1 when the alignment is right;
+    /// `summary["coherence_limit"]` is where a warning starts), and `offsets_deg`, how far each
+    /// band and hand is from the rest over the run. Empty where each band was fitted by itself.
+    #[getter]
+    fn coherence<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &self.result.report()["coherence"])
+    }
+    /// The alignment of bands and hands on the bright source (`combine=`): `source`, `chosen`
+    /// (not named with `align=`), `scans`, `stations` and `offsets`, one dict per station, hand,
+    /// band and scan with `phase_deg` and `delay_ns` against what the bands and hands of the
+    /// station have in common, and their errors. `None` where each band was fitted by itself.
+    #[getter]
+    fn alignment<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &self.result.solutions_json()["alignment"])
+    }
+    /// What the noise of the calibrator's solutions and of the alignment adds to the errors of a
+    /// position of `source`: (east, north) [mas], to be added in quadrature to those of
+    /// `position()`. Small where the calibrator is strong; with a weak one it can be most of
+    /// the error. `None` where no visibilities are calibrated.
+    #[pyo3(signature = (source="target"))]
+    fn calibration_error(&self, source: &str) -> PyResult<Option<(f64, f64)>> {
+        Ok(self.find(source)?.calibration_error().map(|e| (e[0] / MAS, e[1] / MAS)))
     }
     /// The table of `--solutions`: `solutions`, one dict per interval, band and station
     /// (`status`, `phase_deg`, `delay_ns`, `rate_ps_per_s` with their errors, `detection`,
@@ -189,9 +215,19 @@ impl PhaseRef {
 /// carrier. `polarization`: one product, or `"I"` for the mean of the two hands before the fit
 /// (right for hands that are aligned); `None` is Stokes I where the file has it, else its first
 /// parallel hand.
+///
+/// `combine="bands"`, `"hands"` or `"all"` fits the bands, RR and LL, or all of them of a station
+/// together, for a calibrator too weak for a band and a hand alone: one phase at the middle of
+/// the bands, one delay across them, one rate. The bands and hands are first aligned on the
+/// scans of a bright source (`align=`; `None` takes the source of the file that aligns the most
+/// stations), and the rotation of the feeds is taken out by the mount of each station
+/// (`feed_rotation=False` leaves it in; `mounts={"YS": "nasmyth-right"}` where the file has one
+/// wrong). `feed_rotation=True` takes it out of one hand too. `coherence` says how well the
+/// bands and hands add up.
 #[pyfunction]
 #[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization=None,
-    bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0))]
+    bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0,
+    combine=None, align=None, feed_rotation=None, mounts=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn phaseref(
     py: Python,
@@ -208,7 +244,32 @@ pub fn phaseref(
     detection: Option<f64>,
     connect_sigma: f64,
     max_jump_deg: f64,
+    combine: Option<&str>,
+    align: Option<String>,
+    feed_rotation: Option<bool>,
+    mounts: Option<std::collections::BTreeMap<String, String>>,
 ) -> PyResult<PhaseRef> {
+    let combine = match combine {
+        None => Combine::None,
+        Some(text) => Combine::parse(text)
+            .ok_or_else(|| PyValueError::new_err(format!("combine {text:?}: \"bands\", \"hands\", \"all\" or None")))?,
+    };
+    if align.is_some() && combine == Combine::None {
+        return Err(PyValueError::new_err(
+            "align: bands and hands are aligned where they are fitted together (combine=)",
+        ));
+    }
+    let mounts = mounts
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(station, mount)| match Mount::parse(&mount) {
+            Some(found) => Ok((station, found)),
+            None => {
+                let known: Vec<&str> = Mount::ALL.iter().map(|m| m.name()).collect();
+                Err(PyValueError::new_err(format!("mount {mount:?} of {station}: one of {}", known.join(", "))))
+            }
+        })
+        .collect::<PyResult<Vec<_>>>()?;
     let polarization = polarization
         .map(|text| {
             Polarization::parse(text).ok_or_else(|| {
@@ -237,6 +298,10 @@ pub fn phaseref(
             sigmas: positive("connect_sigma", connect_sigma)?,
             max_jump: positive("max_jump_deg", max_jump_deg)?.to_radians(),
         },
+        combine,
+        align,
+        feed_rotation,
+        mounts,
         ..defaults
     };
     let result = py.detach(|| calibration::phaseref(&file, &options)).map_err(err)?;

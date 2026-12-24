@@ -148,6 +148,35 @@ impl Series {
         self.value(time).map(|v| (v.phase - offset * v.delay, v.sigma_phase.hypot(offset * v.sigma_delay)))
     }
 
+    /// What [`Series::value`] at `time` is made of: for each of up to two solutions its index
+    /// into `points`, the share of its phase and delay, and the seconds its rate is followed for.
+    pub fn shares(&self, time: f64) -> Result<[(usize, f64, f64); 2], Refused> {
+        let (first, last) = match (self.points.first(), self.points.last()) {
+            (Some(first), Some(last)) => (first, last),
+            _ => return Err(Refused::Outside),
+        };
+        if time < first.start - EDGE || time > last.stop + EDGE {
+            return Err(Refused::Outside);
+        }
+        let along = |k: usize| [(k, 1.0, time - self.points[k].time), (k, 0.0, 0.0)];
+        let k = self.points.partition_point(|p| p.time <= time);
+        if k == 0 || k == self.points.len() {
+            return Ok(along(k.saturating_sub(1)));
+        }
+        let (a, b) = (&self.points[k - 1], &self.points[k]);
+        if self.gaps[k - 1].link != Link::Connected {
+            return if time <= a.stop + EDGE {
+                Ok(along(k - 1))
+            } else if time >= b.start - EDGE {
+                Ok(along(k))
+            } else {
+                Err(Refused::Unconnected)
+            };
+        }
+        let x = (time - a.time) / (b.time - a.time);
+        Ok([(k - 1, 1.0 - x, 0.0), (k, x, 0.0)])
+    }
+
     /// The station at `time` [s].
     pub fn value(&self, time: f64) -> Result<Value, Refused> {
         let (first, last) = match (self.points.first(), self.points.last()) {

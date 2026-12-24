@@ -379,6 +379,9 @@ pub struct Nodding {
     pub channels: usize,
     /// A station below this elevation [rad] does not observe.
     pub min_elevation: f64,
+    /// The scans of the run one by one, as indexes into `sources`, in place of `cycle` and
+    /// `cycles`; empty: the cycles.
+    pub schedule: Vec<usize>,
 }
 
 impl Default for Nodding {
@@ -403,6 +406,7 @@ impl Default for Nodding {
             channel_width: 1e6,
             channels: 16,
             min_elevation: 10f64.to_radians(),
+            schedule: Vec::new(),
         }
     }
 }
@@ -463,9 +467,10 @@ impl Array {
             vis: Vec::new(),
             sigma: 0.0,
         };
-        let visits = n.cycle.iter().cycle().take(n.cycle.len() * n.cycles).chain(n.cycle.first());
+        let cycles = n.cycle.iter().cycle().take(n.cycle.len() * n.cycles).chain(n.cycle.first());
+        let visits: Vec<usize> = if n.schedule.is_empty() { cycles.copied().collect() } else { n.schedule.clone() };
         let mut start = 0.0;
-        for (scan, &index) in visits.enumerate() {
+        for (scan, &index) in visits.iter().enumerate() {
             let source = &n.sources[index];
             let (sd, cd) = source.dec.sin_cos();
             for i in 0..(source.dwell / n.integration).round() as usize {

@@ -7,11 +7,13 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use clap::Args;
+use doppio::align::COHERENCE_LIMIT;
 use doppio::doppio_image::{ImageOptions, MAS};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::doppio_io::uvfits;
+use doppio::feed::Mount;
 use doppio::image::{self, FitOptions, ImageProvenance, Polarization, PositionFit};
-use doppio::phaseref::{self, Calibrated, ConnectOptions, Options, PhaseRef, Role};
+use doppio::phaseref::{self, Calibrated, Combine, ConnectOptions, Options, PhaseRef, Role};
 use serde_json::{Value, json};
 
 use crate::image::{decimals, mistake, polarization};
@@ -27,10 +29,24 @@ fn channels(text: &str) -> Result<(usize, usize), String> {
     }
 }
 
+/// What `--combine` fits together.
+fn combine(text: &str) -> Result<Combine, String> {
+    Combine::parse(text).ok_or_else(|| "one of bands, hands, all, none expected".to_string())
+}
+
+/// `NAME=TYPE`: the mount of a station.
+fn mount(text: &str) -> Result<(String, Mount), String> {
+    let kinds = || Mount::ALL.map(Mount::name).join(", ");
+    let (name, kind) = text.split_once('=').ok_or_else(|| format!("STATION=TYPE expected, TYPE one of {}", kinds()))?;
+    let kind = Mount::parse(kind).ok_or_else(|| format!("a mount is one of {}", kinds()))?;
+    Ok((name.trim().to_string(), kind))
+}
+
 #[derive(Args)]
 #[command(after_help = "\
 Examples:
   doppio phaseref exp.FITS --calibrator J1232-0224 --target MEX --check J1243-0218
+  doppio phaseref exp.FITS --calibrator WEAK --target SC --combine all --align 3C84
   doppio phaseref exp.FITS --calibrator CAL --target SC --target-channels 420:424 -o calibrated
   doppio position calibrated/SC.uvf --bootstrap 1000      the target again, with every option
   doppio phaseref exp.FITS --calibrator CAL --target SC --reference EF --solint 60 --json
@@ -45,6 +61,23 @@ left out and counted. The target and the check source are corrected with the sol
 interpolated to the time of each visibility and evaluated at the frequency of each channel:
 the phase at the middle of the band, turned by 2 pi delay (nu - nu_mid). Then the channels of a
 band are averaged. The target is never calibrated on itself.
+
+A calibrator too weak for one band in one hand: --combine fits a station's bands (bands), the RR
+and LL of each band (hands) or everything (all) at once, one phase at the middle of what is
+fitted, one delay across it and one rate, with sqrt(bands x hands) the sensitivity. For that the
+bands and hands are first aligned on a bright source (--align, or the source of the file that
+aligns the most stations): in each of its scans every band and hand is fitted by itself, and
+what each has apart from the others, a phase and a delay per station, is taken out of every
+source. That is taken to be the same on every source, linear in time between two such scans
+and constant outside them; a change beyond the errors is reported. The rotation of the feeds,
+which turns RR and LL in opposite directions and differently on every source, is taken out
+first, by the mount the file states for each station (--mount where the file is wrong; a mount
+that is not handled is refused). The coherence line says what the bands and hands of a station
+add up to on the calibrator against the sum of their amplitudes: 1 if the alignment holds. A
+delay across bands that leave gaps is ambiguous by one over their spacing: it is settled by
+the delay each band has by itself, or the station has no solution there (delay ambiguous).
+Not removed: the curvature of the ionosphere's phase across the bands (0.002 deg per TEC unit
+over 128 MHz at 8.4 GHz, 0.011 at 5 GHz).
 
 A delay of a station is counted positive when its signal is late. What is removed is what the
 calibrator and the source share: clocks, and the part of the troposphere and ionosphere that is
@@ -81,6 +114,23 @@ pub struct Phaseref {
     /// Bands (IFs) to read, counted from 0 [default: all]
     #[arg(long, value_delimiter = ',', value_name = "N")]
     band: Vec<usize>,
+    /// Fit together: bands (all bands of one hand), hands (RR and LL of each band), all, or none
+    #[arg(long, value_name = "WHAT", default_value = "none", value_parser = combine)]
+    combine: Combine,
+    /// The bright source the bands and hands are aligned on [default: the source of the file,
+    /// other than the target and the check source, that aligns the most stations]
+    #[arg(long, value_name = "NAME")]
+    align: Option<String>,
+    /// Take the rotation of the feeds out [default: with --combine]
+    #[arg(long, overrides_with = "no_feed_rotation")]
+    feed_rotation: bool,
+    /// Leave the rotation of the feeds in
+    #[arg(long)]
+    no_feed_rotation: bool,
+    /// The mount of a station where the file has it wrong, STATION=TYPE: altaz, equatorial,
+    /// xy-east, xy-north, nasmyth-right, nasmyth-left
+    #[arg(long, value_name = "STATION=TYPE", value_parser = mount)]
+    mount: Vec<(String, Mount)>,
     /// Seconds without data that end a scan [default: three integrations, 5 s or more]
     #[arg(long, value_name = "S", value_parser = crate::products::positive)]
     scan_gap: Option<f64>,
@@ -126,10 +176,18 @@ fn file_name(source: &str) -> String {
 }
 
 /// How far the check source is from where it is known to be, in units of its errors.
-fn in_sigmas(fit: &PositionFit) -> [f64; 2] {
+fn in_sigmas(fit: &PositionFit, source: &Calibrated) -> [f64; 2] {
+    let total = total(fit, source);
+    [0, 1].map(|k| fit.offset[k] / total[k])
+}
+
+/// The errors of an offset [rad], east and north: the larger of the Fisher and the bootstrap
+/// error, with what the noise of the calibration adds.
+fn total(fit: &PositionFit, source: &Calibrated) -> [f64; 2] {
+    let calibration = source.calibration_error().unwrap_or([0.0; 2]);
     [0, 1].map(|k| {
-        let sigma = fit.bootstrap.as_ref().map_or(fit.fisher.sigma[k], |b| b.sigma[k].max(fit.fisher.sigma[k]));
-        fit.offset[k] / sigma
+        let own = fit.bootstrap.as_ref().map_or(fit.fisher.sigma[k], |b| b.sigma[k].max(fit.fisher.sigma[k]));
+        own.hypot(calibration[k])
     })
 }
 
@@ -150,11 +208,12 @@ fn located(source: &Calibrated, image_options: &ImageOptions, fit_options: &FitO
 fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
     let ghz = |f: f64| f / 1e9;
     let (first, last) = (&result.bands[0], &result.bands[result.bands.len() - 1]);
+    let combined = result.options.combine;
     writeln!(
         out,
         "data          {}, {}, {} stations, {} bands of {} channels, {:.4} to {:.4} GHz",
         result.format,
-        result.polarization.name(),
+        if combined.hands() { "RR and LL" } else { result.polarization.name() },
         result.stations.len(),
         result.bands.len(),
         result.n_chan,
@@ -176,22 +235,46 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         Some(s) => format!("{s} s"),
         None => "scan".to_string(),
     };
+    if let Some(a) = &result.alignment {
+        let stations = result.stations.len();
+        let aligned = result.groups.iter().map(|g| a.aligned(stations, g).len()).min().unwrap_or(0);
+        let whole = |s: &usize| *s == a.reference || result.groups.iter().all(|g| a.lacking(*s, g).is_empty());
+        let partly = match aligned - (0..stations).filter(whole).count().min(aligned) {
+            0 => String::new(),
+            n => format!(" ({n} not in every band{})", if combined.hands() { " and hand" } else { "" }),
+        };
+        writeln!(
+            out,
+            "alignment     on {}{}, {} scan{}: {aligned} of {stations} stations aligned{partly}; median error {:.2} deg",
+            a.source,
+            if a.chosen { " (chosen)" } else { "" },
+            a.scans.len(),
+            if a.scans.len() == 1 { "" } else { "s" },
+            a.typical_sigma().to_degrees()
+        )?;
+    }
+    let fits = match (combined, result.bands.len()) {
+        (Combine::None, n) => format!("{n} bands"),
+        (Combine::Hands, n) => format!("{n} bands, RR and LL of each together"),
+        (Combine::Bands, n) => format!("1 fit of all {n} bands"),
+        (Combine::All, n) => format!("1 fit of all {n} bands, RR and LL together"),
+    };
     writeln!(
         out,
-        "solutions     reference {}; {} intervals (one per {per}) x {} bands: {solved} station solutions, \
+        "solutions     reference {}; {} intervals (one per {per}) x {fits}: {solved} station solutions, \
          {weak} not detected, {absent} without data",
         result.stations[result.reference],
         result.intervals.len(),
-        result.bands.len()
     )?;
     if unsure > 0 {
-        const WHY: [&str; 6] = [
+        const WHY: [&str; 7] = [
             "with another rate that fits as well",
             "against baselines of their own",
             "not settled",
             "not determined",
-            "where the reference has another rate",
+            "where the reference has another rate or delay",
             "on baselines that do not lead to the reference",
+            "with another delay across the bands that fits as well",
         ];
         let why: Vec<String> =
             result.unsure().iter().zip(WHY).filter(|(n, _)| **n > 0).map(|(n, text)| format!("{n} {text}")).collect();
@@ -216,7 +299,40 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
             rate * 1e12
         )?;
     }
+    if !result.coherence.is_empty() {
+        // of a station, the lowest of its fits
+        let mut lowest: Vec<(usize, f64)> = Vec::new();
+        for c in &result.coherence {
+            match lowest.iter_mut().find(|l| l.0 == c.station) {
+                Some(l) => l.1 = l.1.min(c.figure),
+                None => lowest.push((c.station, c.figure)),
+            }
+        }
+        let list = |below: bool| {
+            let of = lowest.iter().filter(|l| (l.1 < COHERENCE_LIMIT) == below);
+            of.map(|(s, figure)| format!("{} {figure:.2}", result.stations[*s])).collect::<Vec<_>>().join(", ")
+        };
+        let low = match list(true) {
+            low if low.is_empty() => String::new(),
+            low => format!("; BELOW {COHERENCE_LIMIT:.2}: {low}"),
+        };
+        writeln!(out, "coherence     together over one by one: {}{low}", list(false))?;
+    }
     let connection = result.connection();
+    // what the file has that could be fitted together and is not
+    let more = match (combined, result.bands.len() > 1, result.parallel_hands && result.format == "FITS-IDI") {
+        (Combine::None, true, true) => "--combine bands, hands or all",
+        (Combine::None, true, false) => "--combine bands",
+        (Combine::None, false, true) => "--combine hands",
+        _ => "",
+    };
+    if !more.is_empty() && (weak > 0 || connection.not_unique > 0) {
+        writeln!(
+            out,
+            "              {more} fits the bands and hands of a station together: more is detected, and the \
+             rates say more"
+        )?;
+    }
     let refused = match (connection.not_unique, connection.jumps) {
         (0, 0) => String::new(),
         (n, j) => format!("; NOT BRIDGED: {n} where the number of turns is not certain, {j} phase jumps"),
@@ -268,11 +384,13 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
         Err(reason) => return writeln!(out, "position      NONE: {reason}"),
     };
     let boot = fit.bootstrap.as_ref();
+    let calibration = source.calibration_error();
     for (k, axis) in ["east ", "north"].iter().enumerate() {
         let sigma = fit.fisher.sigma[k] / MAS;
         let d = decimals(sigma);
         let boot = boot.map_or(String::new(), |b| format!(", {:.d$} (bootstrap)", b.sigma[k] / MAS));
-        writeln!(out, "offset {axis}  {:+.d$} mas  +- {sigma:.d$} (Fisher){boot}", fit.offset[k] / MAS)?;
+        let calibration = calibration.map_or(String::new(), |c| format!(", {:.d$} (calibration)", c[k] / MAS));
+        writeln!(out, "offset {axis}  {:+.d$} mas  +- {sigma:.d$} (Fisher){boot}{calibration}", fit.offset[k] / MAS)?;
     }
     let (ra, dec) = image::sky_position(source.info.ra, source.info.dec, fit.offset[0], fit.offset[1]);
     writeln!(
@@ -301,7 +419,7 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
     }
     match source.role {
         Role::Check => {
-            let [east, north] = in_sigmas(fit);
+            let [east, north] = in_sigmas(fit, source);
             let verdict = if east.abs().max(north.abs()) > 3.0 {
                 "MORE THAN 3 SIGMA: its coordinates are off by this, or the errors do not cover what the \
                  calibrator leaves in"
@@ -334,7 +452,18 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         target_channels: args.target_channels,
         limit: args.detection.unwrap_or(Options::new("", "").limit),
         connect: ConnectOptions { sigmas: args.connect_sigma, max_jump: args.max_jump.to_radians() },
+        combine: args.combine,
+        align: args.align.clone(),
+        feed_rotation: match (args.feed_rotation, args.no_feed_rotation) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        },
+        mounts: args.mount.clone(),
     };
+    if args.align.is_some() && args.combine == Combine::None {
+        return Err(usage("--align: bands and hands are aligned where they are fitted together; give --combine"));
+    }
     if args.max_jump >= 180.0 {
         return Err(usage("--max-jump: a miss of half a turn or more cannot be told from none; give less than 180"));
     }
@@ -394,8 +523,10 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
                     for key in ["input", "provenance", "systematics"] {
                         position.as_object_mut().map(|fields| fields.remove(key));
                     }
+                    let all = total(fit, source);
+                    position["errors_with_calibration_mas"] = json!({ "east": all[0] / MAS, "north": all[1] / MAS });
                     if source.role == Role::Check {
-                        let [east, north] = in_sigmas(fit);
+                        let [east, north] = in_sigmas(fit, source);
                         position["offset_in_sigma"] = json!({ "east": east, "north": north });
                     }
                     entry["position"] = position;
@@ -421,12 +552,17 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
             )?;
             writeln!(
                 out,
-                "              by as much. One-sigma statistical errors: what differs between the calibrator and a"
+                "              by as much. One-sigma statistical errors, the noise of the source (Fisher, bootstrap)"
             )?;
             writeln!(
                 out,
-                "              source (troposphere, ionosphere) is not in them; the check source shows its size."
+                "              and that of the calibrator's solutions (calibration), which add in quadrature. What"
             )?;
+            writeln!(
+                out,
+                "              differs between the calibrator and a source (troposphere, ionosphere) is not in them;"
+            )?;
+            writeln!(out, "              the check source shows its size.")?;
         }
     }
     out.flush()?;

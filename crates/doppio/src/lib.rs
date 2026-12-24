@@ -78,8 +78,10 @@
 // units are written in square brackets ([m], [s], [rad], [Hz]) as in doppio-core
 #![allow(rustdoc::broken_intra_doc_links)]
 
+pub mod align;
 pub mod config;
 pub mod correlate;
+pub mod feed;
 pub mod fringe;
 pub mod idi;
 pub mod image;

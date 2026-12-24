@@ -12,6 +12,7 @@ import pytest
 import doppio
 
 NODDING = pathlib.Path(__file__).parent / "fixtures" / "nodding.fits"
+WEAK = pathlib.Path(__file__).parent / "fixtures" / "weak.fits"
 TRUTH = (0.8, -0.5)  # the target: east, north [mas]
 
 
@@ -31,7 +32,7 @@ def test_calibration(run):
     assert connection.pop("miss_rms_deg") < 5 and 0.7 < connection.pop("miss_over_sigma_rms") < 1.4
     solutions = summary["solutions"]
     assert (solutions["weak"], solutions["unsure"], solutions["baselines_left_out"]) == (0, 0, 0)
-    assert set(solutions["unsure_why"]) == {"ambiguous", "contradicted", "unsettled", "undetermined", "reference_ambiguous", "untied"}
+    assert set(solutions["unsure_why"]) == {"ambiguous", "contradicted", "unsettled", "undetermined", "reference_ambiguous", "untied", "delay_ambiguous"}
     assert summary["solutions"]["solved"] == 78 and connection == {
         "gaps": 72, "connected": 72, "not_unique": 0, "jumps": 0, "sigmas": 3.0, "max_jump_deg": 90.0,
     }  # fmt: skip
@@ -139,3 +140,56 @@ def test_options_and_mistakes():
         doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", max_jump_deg=180)
     with pytest.raises(ValueError, match="polarization"):
         doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", polarization="ZZ")
+
+
+def test_bands_and_hands_together():
+    """A calibrator too weak for one band in one hand (crates/doppio/tests/combine.rs wrote the file:
+    three stations, 4 bands of 32 MHz at 8.4 GHz, RR and LL, a bright source at both ends)."""
+    names = dict(calibrator="CAL", target="TARGET", check="CHECK")
+    apart = doppio.phaseref(WEAK, **names)
+    solved = [s for s in apart.solutions["solutions"] if s["status"] == "solved"]
+    assert {s["station"] for s in solved} == {"BB"} and apart.summary["connection"]["connected"] == 0
+    assert len(apart.visibilities()["vis"]) == 0 and apart.coherence == [] and apart.alignment is None
+    assert apart.calibration_error() is None
+
+    run = doppio.phaseref(WEAK, **names, combine="all")
+    summary = run.summary
+    assert summary["solutions"]["solved"] == 22 and summary["connection"]["connected"] >= 10
+    assert summary["combined"]["what"] == "all" and summary["combined"]["hands"] == ["RR", "LL"]
+    assert summary["feed_rotation"]["mounts"] == {"AA": "altaz", "BB": "altaz", "CC": "equatorial"}
+    assert summary["warnings"] == []
+    # aligned on the bright source, which was not named: both of its scans, 8 bands and hands
+    alignment = run.alignment
+    assert (alignment["source"], alignment["chosen"], len(alignment["scans"])) == ("BRIGHT", True, 2)
+    assert len(alignment["offsets"]) == 2 * 8 * 2 and alignment["stations"] == ["AA", "BB", "CC"]
+    # the bands and hands add up
+    assert [c["station"] for c in run.coherence] == ["BB", "CC"]
+    assert all(abs(c["figure"] - 1) < 0.03 and len(c["offsets_deg"]) == 8 for c in run.coherence)
+    # one fit of everything: the errors of the strong station are sqrt(8) times smaller
+    one = np.median([s["phase_sigma_deg"] for s in solved])
+    together = [s for s in run.solutions["solutions"] if s["station"] == "BB"]
+    assert all(s["band"] is None for s in together)
+    assert one / np.median([s["phase_sigma_deg"] for s in together]) == pytest.approx(8**0.5, rel=0.15)
+    # the target where it is, within the errors of the fit and of the calibration together
+    fit = run.position(npix=8, bootstrap=0)
+    calibration = run.calibration_error()
+    for got, sigma, more, truth in zip(fit.offset_mas, fit.sigma_mas, calibration, TRUTH):
+        assert more > 0 and abs(got - truth) < 3 * np.hypot(sigma, more)
+    assert run.calibration_error("check")[0] > 0
+
+    named = doppio.phaseref(WEAK, **names, combine="all", align="bright", mounts={"cc": "equatorial"})
+    assert named.alignment["chosen"] is False and named.summary["solutions"]["solved"] == 22
+    # the feeds left in, the hands do not add up, and the run says so
+    left_in = doppio.phaseref(WEAK, **names, combine="all", feed_rotation=False)
+    assert min(c["figure"] for c in left_in.coherence) < 0.9
+    assert any("add up to" in w for w in left_in.summary["warnings"])
+    bands = doppio.phaseref(WEAK, **names, combine="bands", polarization="LL")
+    assert bands.summary["input"]["polarization"] == "LL" and bands.summary["solutions"]["solved"] >= 20
+    with pytest.raises(ValueError, match="combine"):
+        doppio.phaseref(WEAK, **names, combine="everything")
+    with pytest.raises(ValueError, match="align"):
+        doppio.phaseref(WEAK, **names, align="BRIGHT")
+    with pytest.raises(ValueError, match="nasmyth-right"):
+        doppio.phaseref(WEAK, **names, combine="all", mounts={"CC": "dobsonian"})
+    with pytest.raises(doppio.MissingError, match="3C84"):
+        doppio.phaseref(WEAK, **names, combine="all", align="3C84")

@@ -403,9 +403,9 @@ of 16 MHz in 1 MHz channels, 0.5 Jy of noise per channel and 10 s.
   | check source, north | +0.02 | 1.05 |
 
   The errors are the Fisher errors of the position fit, 0.0026 mas east and 0.0067 mas north.
-  They contain nothing for the noise of the calibration (0.9 deg per station solution against 36 deg
-  per visibility of the target); the unit scatter says that this is right here, and it would not
-  be with a calibrator as weak as the target.
+  The noise of the calibration (0.9 deg per station solution against 36 deg per visibility of
+  the target) adds a tenth of that, 0.0003 and 0.0007 mas, which the output now gives beside
+  them; with a weak calibrator it is most of the error ([below](#bands-and-hands-together)).
 - **What they do not share is not, by the amount geometry predicts.** A zenith delay left in the
   model of one station (Mauna Kea, where the sources rise from 20 to 60 deg) reaches each source
   through the mapping function `1 / sin(el)` at its own elevation. After the calibrator is taken
@@ -534,7 +534,7 @@ there are left out (33 280 of 529 984 of the target).
 - **The target is recovered within its error**: 46 mas and 29 mas to 0.1 to 0.4 mas, in both
   hands, against errors of 0.3 to 0.5 mas (ours) and 0.2 mas (published). The star is 0.3 mJy
   and nothing was known of where it is.
-- **The check source is not, and why is not known**: 0.3 mas east and 0.5 mas north of the
+- **The check source is not, and why is not known**: 0.3 mas east and 0.5 mas south of the
   published position in both hands, 4 to 7 of its own errors, at 1.5 deg from the calibrator
   and 5 GHz; the two hands agree on it to 0.1 mas, so it is not noise. What is left is tied to
   stations and steady in time: at the published position the phase on Effelsberg-Onsala is -22
@@ -567,8 +567,112 @@ there are left out (33 280 of 529 984 of the target).
   check the direction of the projections of every FITS-IDI file against its station coordinates
   (this file passes), turn them around when it is the other one, and say so.
 
+### Bands and hands together
+
+`--combine` is checked on a simulated run (`crates/doppio/tests/combine.rs`; the run is
+`doppio::phaseref::weak_calibrator`, the example `weak` writes it) and on EG069F. The run: three
+12 m stations (AA and BB alt-azimuth, CC equatorial), 4 bands of 32 MHz at 8.4 GHz, RR and LL,
+an hour; the calibrator in scans of 60 s every 300 s at a signal to noise per band and hand of
+9 on AA-BB and 3.6 on the baselines to CC; a bright source (115 and 40) for 3 minutes at both
+ends; every station, band and hand with a phase anywhere on the circle and a delay of a few ns
+of its own, and clocks tens of ns off.
+
+![Simulated run on a weak calibrator: detection of the weak station, phase errors against the number of bands and hands in one fit, gaps bridged](verification/combine.png)
+
+- **It solves where per band does not.** Per band in RR: BB in 44 of 44 fits (6.0 deg), CC in 0
+  of 44, 0 of 40 gaps bridged, nothing of the target calibrated. All together: 22 of 22
+  station solutions, BB's 10 gaps bridged and 4 of CC's 10, coherence 1.00 and 1.01. The other
+  six gaps of CC are refused, not guessed: its rate error over 300 s is a fifth of a turn.
+- **The gain is the square root of what is joined.** Median phase error of BB per band and
+  hand over that of the joint fit, mean of 6 runs: RR and LL 1.42 (1.41), 4 bands 2.04 (2.00),
+  all eight 2.88 (2.83).
+- **The errors are the scatter**, over 120 realizations, (fitted - true) / sigma:
+
+  | | mean | rms | rms without the calibration's part |
+  |---|---|---|---|
+  | station phase (2640 solutions) | -0.03 | 0.99 | |
+  | station delay | -0.02 | 1.10 | |
+  | station rate | +0.02 | 1.01 | |
+  | target, east | -0.02 | 0.94 | 1.18 |
+  | target, north | -0.06 | 0.95 | 1.04 |
+  | check source, east | +0.02 | 1.09 | 2.95 |
+  | check source, north | -0.22 | 1.01 | 1.78 |
+
+  The truth of a solution is the clock plus what the electronics of the station have in common
+  over its bands and hands. The errors of the positions are the Fisher errors with the
+  calibration's part in quadrature; the Fisher errors alone are up to three times too small
+  for the 1 Jy check source. Positions are fitted in the lobe of the phase center: an hour of
+  three stations leaves the neighboring lobes of the 0.3 Jy target nearly as good, and the fit
+  marks it `AMBIGUOUS`. Without noise both positions come back to 1e-5 mas. (The mean of -0.22
+  is 2.4 of its own error of 0.09; nothing was found behind it.)
+- **A band that is off shows by the predicted amount.** One band of one hand of BB turned on
+  the calibrator after a correct alignment, coherence measured (predicted `|7 + exp(i e)| / 8`):
+  60 deg 0.949 (0.944), 100 deg 0.866 (0.862), 180 deg 0.743 (0.750); the warning below 0.90
+  names the station, band and hand.
+- **Feed rotation, sign and mounts.** With almost no noise, RR minus LL of the solutions parts
+  over the hour by up to 28 deg at BB and 46 deg at CC, as minus twice the difference of the
+  parallactic angles says to 0.6 deg (CC, equatorial, has none of its own); taken out it stays
+  within 0.06 deg. Left in, the coherence of the joint fit is 0.87 and 0.95 and the alignment
+  moves between the two bright scans; CC taken for alt-azimuth gives 0.35.
+- **A delay ambiguity is refused, not guessed.** Two bands 64 MHz apart leave lobes of 10.4 ns.
+  Over 12 runs of 11 scans BB is solved in 132 of 132; CC is solved in 82 and has
+  `delay_ambiguous` in 45; no solution is off by 0.3 of a lobe.
+- **Bright scans that disagree.** With LL of BB drifting from RR by 150 deg an hour, the two
+  bright scans differ by 68 deg in each band and hand (half of 136, as predicted), 100 times
+  their errors: all eight are reported, the alignment is interpolated and the coherence stays
+  above 0.97. With the first scan alone it is 0.80, with a warning.
+
+**EG069F**, whose calibrator needs none of this, as a test that joining changes nothing it
+should not. Aligned on NRAO512 (chosen by the run: one scan of 4 minutes, median error
+0.24 deg), reference JB:
+
+| | station solutions | median phase error | AM Her, east and north [mas] | J1809+5007 [mas] |
+|---|---|---|---|---|
+| RR per band | 1604 of 1680 | 1.15 deg | -45.93 +- 0.50, +28.38 +- 0.31 | -12.40 +- 0.07, +13.97 +- 0.08 |
+| LL per band | 1664 of 1680 | 1.19 deg | -45.47 +- 0.49, +28.56 +- 0.45 | -12.38 +- 0.06, +14.07 +- 0.08 |
+| `--combine hands --mount YS=nasmyth-right` | 1666 of 1680 | 0.91 deg | -45.70 +- 0.35, +28.47 +- 0.25 | -12.39 +- 0.06, +14.02 +- 0.07 |
+| `--combine all` | 208 of 210 | 0.33 deg | -45.70 +- 0.35, +28.49 +- 0.26 | -12.39 +- 0.06, +14.02 +- 0.08 |
+| `--combine all --mount YS=nasmyth-right` | 208 of 210 | 0.33 deg | -45.70 +- 0.35, +28.47 +- 0.25 | -12.39 +- 0.06, +14.02 +- 0.07 |
+
+Errors are the larger of Fisher and bootstrap with the calibration's part (0.001 to 0.002 mas
+here). The joint positions lie between those of the two hands and agree with both within the
+errors; the target's error falls from 0.5 to 0.35 mas east. All gaps are bridged (201 of 201),
+every visibility of the target is calibrated (529 984, against 496 704 in RR per band), and the
+coherence is 1.00 at every station (0.99 at Yebes with the file's mount). Torun's RR is dead
+in two bands: it is aligned and fitted in the other fourteen. The phase error falls by 3.5
+(16 bands and hands: 4 at best).
+**The check source does not move**: 0.28 mas east and 0.53 mas south of the published position
+(0.27 to 0.29 and 0.48 to 0.58 per hand). That rules out two more causes of its offset: bands
+or hands that do not line up (coherence 1.00) and the noise of the calibration (0.002 mas).
+
+The sign of the feed rotation, on the same data: RR minus LL of the per-band solutions of the
+calibrator, about its mean over the run (one alignment), rms over 30 scans, median of the bands:
+
+| station (mount) | left in | taken out | |
+|---|---|---|---|
+| Effelsberg (alt-azimuth) | 2.8 deg | 1.5 deg | |
+| Medicina (alt-azimuth) | 4.3 | 1.8 | |
+| Noto (alt-azimuth) | 6.5 | 2.0 | |
+| Onsala (equatorial) | 8.2 | 2.4 | the reference, Jodrell Bank, turns |
+| Westerbork (equatorial) | 7.7 | 1.6 | |
+| Yebes (alt-azimuth in the file) | 19.7 | 13.7 | 1.7 as `nasmyth-right` |
+| Torun (alt-azimuth) | 4.6 | 4.7 | its feeds turn 1.5 deg against Jodrell Bank's |
+
+What is left, 1.5 to 2.4 deg, is the noise of the two solutions (1.6 deg). With the opposite
+sign the scatter about doubles. The Yebes 40 m is a Nasmyth telescope and the file calls it
+alt-azimuth: its hands follow the parallactic angle plus the elevation (`nasmyth-right`, code
+4), and the joint fit shows the same (coherence 0.96 with the feeds left in, 0.99 as
+alt-azimuth, 1.00 as Nasmyth). Torun's 4.6 deg are not feed rotation and stay: a drift between
+its hands, which costs 0.2 % of coherence. In one hand per band, taking the feeds out (Yebes
+as Nasmyth) moves AM Her by 0.02 mas at most and the check source by up to 0.04 mas, and brings
+its two hands from 0.10 to 0.02 mas of each other north and from 0.01 to 0.04 east; the default
+there still leaves them in.
+
 Not verified: a DiFX file (the same checks apply to it, and a check source with a catalog
-position shows a mirrored sky at once); a UVFITS file written by AIPS with known station delays
+position shows a mirrored sky at once; no file written by `difx2fits` under 1 GB was found at a
+public address without a login: the NRAO tutorial's `TL016B.idifits` is 3.8 GB, the other
+public sets are UVFITS, Measurement Sets or raw correlator output); an X-Y mount on real data
+(DiFX writes both kinds with one code, taken for east-west); a UVFITS file written by AIPS with known station delays
 (the sign of delays from UVFITS rests on the memo; positions from a UVFITS file are verified on
 MOJAVE's); amplitude calibration, flag tables, sources with structure, near-field targets; a
 second public data set.
