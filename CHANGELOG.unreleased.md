@@ -2,12 +2,14 @@
 
 ## Added
 
+- Restore signed CLEAN components and export the model and residual with `doppio image --deconvolve clean` or Python. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/83)
+
 - `doppio image FILE` and `doppio position FILE` (Python: `doppio.image`, `doppio.position`):
   calibrated visibilities (UVFITS of one source, or FITS-IDI) to a dirty image, its beam and the
   position of a compact source. The position is a point source or circular Gaussian fitted to the
   visibilities in double precision, with Fisher errors (weights scaled to a reduced chi^2 of 1)
   and a scan-wise bootstrap; systematics of phase referencing are named and not included. No
-  deconvolution yet.
+  deconvolution is applied by default.
 - Crate `doppio-image`: visibility sets, natural/uniform/robust weighting, direct transform and a
   non-uniform FFT (grid, degrid, FFT behind a backend trait; CPU, `f32` and `f64`), beam fit,
   visibility-domain fit.
