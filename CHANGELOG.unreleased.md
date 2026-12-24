@@ -2,6 +2,8 @@
 
 ## Added
 
+- Solve antenna phases per scan against the reconstructed image with `--self-cal`. This loses absolute astrometry. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/84)
+
 - Restore signed CLEAN components and export the model and residual with `doppio image --deconvolve clean` or Python. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/83)
 
 - `doppio image FILE` and `doppio position FILE` (Python: `doppio.image`, `doppio.position`):
