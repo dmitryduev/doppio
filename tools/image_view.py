@@ -101,7 +101,12 @@ def load(path):
 def export(path, info, planes):
     payload = json.dumps({"info": info, "planes": planes}, allow_nan=False).replace("<", r"\u003c")
     page = TEMPLATE.read_text(encoding="utf-8")
-    with path.open("x", encoding="utf-8") as out:
+    # An export includes every pixel. Set permissions when creating the file
+    # so another user cannot read it before a subsequent chmod.
+    def private(name, flags):
+        return os.open(name, flags, 0o600)
+
+    with open(path, "x", encoding="utf-8", opener=private) as out:
         out.write(page.replace("const snapshot = null;", f"const snapshot = {payload};"))
 
 
