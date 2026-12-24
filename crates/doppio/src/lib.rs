@@ -91,6 +91,7 @@ pub mod linear;
 pub mod phaseref;
 pub mod plan;
 pub mod proposals;
+pub mod xy;
 
 mod context;
 mod observe;

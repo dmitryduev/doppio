@@ -316,6 +316,92 @@ fn search(b: &Baseline, freq: &[f64], limit: f64) -> Result<Option<RateFound>> {
     search_delay_rate(&spectra, &opt, 2)
 }
 
+/// The fringe that several sets of visibilities of one baseline share ([`search_together`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Together {
+    /// The epoch [s] the phases of [`stopped`] are at.
+    pub time: f64,
+    /// Delay [s] and delay rate of the second station against the first, as [`Station`] has them.
+    pub delay: f64,
+    pub rate: f64,
+    /// The sum of the powers at the peak in units of their noise, the sum that noise passes once
+    /// in a thousand searches, and whether the first is above the second.
+    pub power: f64,
+    pub limit: f64,
+    pub detected: bool,
+}
+
+/// The delay and rate that sets of visibilities of one baseline share where their phases are
+/// not known against each other: its four products, in every band. Each set is a [`Baseline`]
+/// with the same rows and its channels at `freq` (the same number in every set, at one
+/// spacing). The powers of the searches are added ([`crate::fit::search_delay_rate_sum`]): a
+/// fringe that no set shows alone is found in their sum. `None` where there is nothing to search.
+pub fn search_together(sets: &[(&Baseline, &[f64])]) -> Result<Option<Together>> {
+    let Some((first, freq)) = sets.first() else { return Ok(None) };
+    let nf = freq.len();
+    let same = |(b, f): &(&Baseline, &[f64])| f.len() == nf && b.time == first.time && b.vis.len() == b.time.len() * nf;
+    if nf < 2 || first.time.len() < 2 || !sets.iter().all(same) {
+        return Ok(None);
+    }
+    let spacing = (freq[nf - 1] - freq[0]) / (nf - 1) as f64;
+    let spectra: Vec<Spectra> = sets
+        .iter()
+        .map(|(b, _)| Spectra {
+            time_mjd: b.time.iter().map(|t| t / 86400.0).collect(),
+            weight: (0..b.time.len())
+                .map(|r| if b.weight[r * nf..(r + 1) * nf].iter().any(|w| *w > 0.0) { 1.0 } else { 0.0 })
+                .collect(),
+            nf,
+            data: (0..b.vis.len())
+                .map(|i| if b.weight[i] > 0.0 { [b.vis[i].re as f32, b.vis[i].im as f32] } else { [0.0; 2] })
+                .collect(),
+        })
+        .collect();
+    let opt =
+        FitOptions { bandwidth: spacing * nf as f64, padd: 2, w_cut: 0.5, edge_channels: 0, ..Default::default() };
+    let Some(found) = crate::fit::search_delay_rate_sum(&spectra, &opt)? else { return Ok(None) };
+    let time = first.time.iter().sum::<f64>() / first.time.len() as f64;
+    let middle = sets.iter().map(|(_, f)| (f[0] + f[nf - 1]) / 2.0).sum::<f64>() / sets.len() as f64;
+    Ok(Some(Together {
+        time,
+        delay: -found.delay,
+        rate: -found.rate / middle,
+        power: found.power,
+        limit: found.limit,
+        detected: found.power >= found.limit,
+    }))
+}
+
+/// The mean of the visibilities of a baseline in the channels `from..to` with the delay and
+/// rate of `at` taken out, about the middle of all its channels and the epoch of `at`, and the
+/// error of its real and of its imaginary part, from the scatter of the visibilities about it.
+/// `None` with fewer than three of them.
+pub fn stopped(b: &Baseline, freq: &[f64], at: &Together, from: usize, to: usize) -> Option<(Complex64, f64)> {
+    let nf = freq.len();
+    let epoch = (at.time, (freq[0] + freq[nf - 1]) / 2.0);
+    let d = [0.0, at.delay, at.rate];
+    let mut turned = Vec::new();
+    for (row, time) in b.time.iter().enumerate() {
+        for (chan, at) in freq.iter().enumerate().take(to.min(nf)).skip(from) {
+            let w = b.weight[row * nf + chan];
+            if w > 0.0 {
+                let g = partials(*at, *time, epoch);
+                let phase = d[1] * g[1] + d[2] * g[2];
+                turned.push((b.vis[row * nf + chan] * Complex64::from_polar(1.0, -phase), w));
+            }
+        }
+    }
+    let weight: f64 = turned.iter().map(|t| t.1).sum();
+    if turned.len() < 3 || weight.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+        return None;
+    }
+    let mean = turned.iter().map(|(v, w)| v * *w).sum::<Complex64>() / weight;
+    // the variance of the weighted mean from the scatter: of both parts together, so a half each
+    let scatter: f64 = turned.iter().map(|(v, w)| w * w * (v - mean).norm_sqr()).sum::<f64>() / (weight * weight);
+    let n = turned.len() as f64;
+    Some((mean, (scatter * n / (n - 1.0) / 2.0).sqrt()))
+}
+
 /// The fringe of one baseline by itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Peak {
@@ -1902,5 +1988,55 @@ pub(crate) mod tests {
         // one band, a channel flagged in the middle: nothing changes
         let solution = solve(&banded(&|c| c != 20, 10.0, 1), &SolveOptions::default()).unwrap();
         assert!(solution.stations.iter().all(|s| s.solved().is_some()));
+    }
+    /// Sets of visibilities that share a delay and a rate and have phases of their own (the
+    /// products of a baseline, in several bands), each too weak to be found: the search over
+    /// their sum finds the fringe, and with it taken out each set has its phase, with an error
+    /// that is the scatter of 300 realizations. Noise alone is not found.
+    #[test]
+    fn a_fringe_that_no_set_shows_is_found_in_their_sum() {
+        let truth = [[0.0, 0.0, 0.0], [0.4, 12e-9, 0.3e-12]];
+        let phases = [0.0, 1.1, -2.0, 2.6, 0.5, -0.9, 1.9, -2.7];
+        let (mut found, mut alone, mut noise_found) = (0, 0, 0);
+        let (mut z, mut n) = (0.0, 0.0f64);
+        for seed in 0..300u64 {
+            // 0.035 of the noise per visibility: 3.4 sigma over the 30 x 32 of one set
+            let sets: Vec<Scan> = phases
+                .iter()
+                .enumerate()
+                .map(|(k, phase)| {
+                    let mut one = scan(&truth, 30, &|_, _| 0.11, 1.0, 1 + seed * 16 + k as u64);
+                    one.baselines[0].vis.iter_mut().for_each(|v| *v *= Complex64::from_polar(1.0, *phase));
+                    one
+                })
+                .collect();
+            alone += usize::from(peak(&sets[0].baselines[0], &sets[0].freq, 6.0).unwrap().is_some_and(|p| p.detected));
+            let together: Vec<(&Baseline, &[f64])> =
+                sets.iter().map(|s| (&s.baselines[0], s.freq.as_slice())).collect();
+            let at = search_together(&together).unwrap().unwrap();
+            if at.detected {
+                found += 1;
+                assert!((at.delay - 12e-9).abs() < 30e-9 && (at.rate - 0.3e-12).abs() < 0.5e-12, "{at:?}");
+                for (set, phase) in sets.iter().zip(&phases) {
+                    let (value, sigma) = stopped(&set.baselines[0], &set.freq, &at, 0, 32).unwrap();
+                    // against the first station's phase of 0.4 and this set's own
+                    let off = (value * Complex64::from_polar(1.0, -0.4 - phase)).im;
+                    (z, n) = (z + (off / sigma).powi(2), n + 1.0);
+                    assert!((sigma - 1.0 / (960f64).sqrt()).abs() < 0.2 / (960f64).sqrt());
+                }
+            }
+            let empty: Vec<Scan> = (0..8).map(|k| scan(&truth, 30, &|_, _| 0.0, 1.0, 9000 + seed * 16 + k)).collect();
+            let together: Vec<(&Baseline, &[f64])> =
+                empty.iter().map(|s| (&s.baselines[0], s.freq.as_slice())).collect();
+            noise_found += usize::from(search_together(&together).unwrap().unwrap().detected);
+        }
+        let z = (z / n).sqrt();
+        println!(
+            "found together in {found} of 300, one set alone in {alone}; noise in {noise_found}; the part across the phase is {z:.2} of its error"
+        );
+        assert!(
+            found >= 290 && alone <= 30 && noise_found <= 3 && (0.85..1.3).contains(&z),
+            "{found} {alone} {noise_found} {z}"
+        );
     }
 }

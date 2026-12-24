@@ -695,12 +695,22 @@ which stations (`feeds={"AA": "linear"}` names them; else the file, else the cro
 which source the phase between X and Y was measured and what it is per station, band and scan
 (`xy`); it is `None` for circular feeds. `ValueError` where it cannot be done: no cross products,
 a phase that nothing determines, a dead feed, cross hands above 0.25 after the conversion (a
-bright source polarized by that much, or a phase that changed), and kinds that the four products
-do not tell: the message gives the `feeds` to choose from, and nothing is chosen for you.
+bright source polarized by that much), and kinds that the four products do not tell: the message
+gives the `feeds` to choose from, and nothing is chosen for you. The phase is followed in time
+(`run.feeds["track"]`, `["steps"]`, `["left_out"]`): on the bright scans, on the calibrator's
+scans (`xy_calibrator=False` leaves them out) and on a target that is a circularly polarized
+tone, `target_circular="R"` or `"L"`, with `tone_file=` where the tone is in another file of the
+run. Every source with the line of the target is the tone (a spacecraft under one name per
+pointing), and a source with a line is never measured as an unpolarized one. The tone says how
+the phase changes and the unpolarized scans what it is: what the tone has beyond them is solved
+per station, taken out and reported (`run.feeds["tone"]["levels"]`), so the other hand, or a
+tone that is not all in one hand, is a warning and no error. A step names the sources of the
+scans on its two sides (`before`, `after`).
 
 `combine="bands"`, `"hands"` or `"all"`, `align="3C84"`, `feed_rotation=False` (or `True` for one
 hand), `mounts={"YS": "nasmyth-right"}` and `feeds={"AA": "linear"}` are `--combine`, `--align`,
-`--no-feed-rotation` / `--feed-rotation`, `--mount` and `--feeds`.
+`--no-feed-rotation` / `--feed-rotation`, `--mount` and `--feeds`; `target_circular`, `tone_file`
+and `xy_calibrator=False` are `--target-circular`, `--tone-file` and `--no-xy-calibrator`.
 
 `reference`, `solint`, `polarization`, `bands`, `scan_gap`, `target_channels=(first, end)`,
 `detection`, `connect_sigma` and `max_jump_deg` are the options of the command; without

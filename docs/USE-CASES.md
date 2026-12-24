@@ -485,7 +485,12 @@ is in the cross products. Where a file has all four products, the run finds the 
 linear feeds (as `--feeds` names them, as the file says, or by their cross hands under
 circular labels), measures the phase between X and Y of each on the bright source and makes
 the four products into circular hands before joining anything: the amplitude is kept at every
-feed angle, on mixed baselines too. A `feeds` line says what was done. The line
+feed angle, on mixed baselines too. A `feeds` line says what was done. That phase drifts and
+steps during a run, so it is followed in time: on the bright scans, on the calibrator's own
+scans, and, where the target is a spacecraft carrier, on the carrier itself
+(`--target-circular R`, with `--tone-file ZOOM.FITS` where the carrier is in another file of
+the run). Steps are found and not smoothed over, and what has no phase is left out and counted.
+Where that leaves too little, `--combine bands` on one labeled product still works as before. The line
 under `connection` says how far the phases miss what the rates predict, bridged or not: at
 104 deg rms they are random, the rates carry nothing across the cycle, and no setting helps. A
 target whose fitted flux is below 5 of its errors is `NOT DETECTED` and gets no position.

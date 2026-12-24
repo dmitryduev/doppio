@@ -422,6 +422,114 @@ pub fn search_delay_rate(spec: &Spectra, opt: &FitOptions, min_spectra: usize) -
     }))
 }
 
+/// The highest cell of [`search_delay_rate_sum`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SumFound {
+    /// Fringe rate [Hz] and delay [s] of the highest cell, each refined by a parabola through
+    /// its neighbors; signs as in [`RateFound`].
+    pub rate: f64,
+    pub delay: f64,
+    /// The sum of the powers there, each in units of the noise of its spectra (the median cell
+    /// over ln 2): noise alone gives a sum of that many exponentials.
+    pub power: f64,
+    /// The sum that noise alone passes in one search in a thousand.
+    pub limit: f64,
+}
+
+/// The upper tail of a sum of `n` unit exponentials at `x`.
+fn tail(n: usize, x: f64) -> f64 {
+    let (mut term, mut sum) = (1.0, 1.0);
+    for k in 1..n {
+        term *= x / k as f64;
+        sum += term;
+    }
+    (-x).exp() * sum
+}
+
+/// Several sets of spectra on one grid of times and channels that share a delay and a fringe
+/// rate and not a phase (the four products of a baseline, its bands): the powers of their
+/// searches ([`search_delay_rate`]) are added cell by cell, each in units of its noise, and the
+/// highest cell of the sum is the fringe of all. What no set shows alone is found so: 16 sets
+/// at 3 sigma each stand 8 sigma above the sum of their noise. `None` where there is nothing
+/// to search.
+pub fn search_delay_rate_sum(sets: &[Spectra], opt: &FitOptions) -> Result<Option<SumFound>> {
+    let Some(first) = sets.first() else { return Ok(None) };
+    let (nf, nt) = (first.nf, first.time_mjd.len());
+    let alike = |s: &Spectra| s.nf == nf && s.time_mjd.len() == nt && s.data.len() == nt * nf && s.weight.len() == nt;
+    if nf < 2 || nt < 2 || !sets.iter().all(alike) {
+        return Ok(None);
+    }
+    let steps: Vec<f64> = first.time_mjd.windows(2).map(|w| (w[1] - w[0]) * 86400.0).collect();
+    let dt = num::median(&steps);
+    if !(dt.is_finite() && dt > 0.0) {
+        return Ok(None);
+    }
+    let t0 = first.time_mjd[0];
+    let row: Vec<usize> = first.time_mjd.iter().map(|t| ((t - t0) * 86400.0 / dt).round() as usize).collect();
+    let ng = row[nt - 1] + 1;
+    let (nl, nr) = (nf << opt.padd, (4 * ng).next_power_of_two());
+    if ng > 16 * nt || row.windows(2).any(|w| w[1] <= w[0]) || nl * nr > 1 << 24 {
+        return Ok(None);
+    }
+    let mut planner = FftPlanner::new();
+    let (to_lag, to_rate) = (planner.plan_fft_forward(nl), planner.plan_fft_forward(nr));
+    let mut sum = vec![0.0f64; nl * nr];
+    let mut used = 0usize;
+    let mut lagged = vec![Complex64::new(0.0, 0.0); ng * nl];
+    let mut column = vec![Complex64::new(0.0, 0.0); nr];
+    let mut power = vec![0.0f64; nl * nr];
+    for set in sets {
+        lagged.fill(Complex64::new(0.0, 0.0));
+        for (i, &g) in row.iter().enumerate().filter(|(i, _)| set.weight[*i] >= opt.w_cut) {
+            let buf = &mut lagged[g * nl..(g + 1) * nl];
+            for (k, v) in set.data[i * nf..(i + 1) * nf].iter().enumerate() {
+                let c = Complex64::new(f64::from(v[0]), f64::from(v[1]));
+                buf[k] = if k % 2 == 0 { c } else { -c };
+            }
+            to_lag.process(buf);
+        }
+        for l in 0..nl {
+            column.fill(Complex64::new(0.0, 0.0));
+            (0..ng).for_each(|g| column[g] = lagged[g * nl + l]);
+            to_rate.process(&mut column);
+            column.iter().enumerate().for_each(|(k, c)| power[l * nr + k] = c.norm_sqr());
+        }
+        let stride = (nl * nr).div_ceil(1 << 16);
+        let noise = num::median(&power.iter().step_by(stride).copied().collect::<Vec<_>>()) / std::f64::consts::LN_2;
+        if noise.is_finite() && noise > 0.0 {
+            sum.iter_mut().zip(&power).for_each(|(s, p)| *s += p / noise);
+            used += 1;
+        }
+    }
+    if used == 0 {
+        return Ok(None);
+    }
+    let at = (0..nl * nr).max_by(|a, b| sum[*a].total_cmp(&sum[*b])).unwrap_or(0);
+    let (l, k) = (at / nr, at % nr);
+    // a parabola through the neighbors, along each axis (both wrap)
+    let refine = |low: f64, mid: f64, high: f64| {
+        let curve = low + high - 2.0 * mid;
+        if curve < 0.0 { ((low - high) / (2.0 * curve)).clamp(-0.5, 0.5) } else { 0.0 }
+    };
+    let bin = k as f64 + refine(sum[l * nr + (k + nr - 1) % nr], sum[at], sum[l * nr + (k + 1) % nr]);
+    let lag = l as f64 + refine(sum[(l + nl - 1) % nl * nr + k], sum[at], sum[(l + 1) % nl * nr + k]);
+    let cycles = if bin > (nr / 2) as f64 { bin - nr as f64 } else { bin };
+    // the limit: the sum that the highest of the independent cells (ng x nf) passes once in a
+    // thousand searches of noise
+    let cells = (ng * nf) as f64;
+    let (mut low, mut high) = (used as f64, used as f64 + 100.0);
+    for _ in 0..60 {
+        let mid = (low + high) / 2.0;
+        if cells * tail(used, mid) > 1e-3 { low = mid } else { high = mid }
+    }
+    Ok(Some(SumFound {
+        rate: cycles / (nr as f64 * dt),
+        delay: (lag - (nl / 2) as f64) / (f64::from(1u32 << opt.padd) * opt.bandwidth),
+        power: sum[at],
+        limit: high,
+    }))
+}
+
 /// [`fit_scan`] with the spectra turned back by `rate` [Hz] about their mean epoch (0: as they are).
 fn fit_at_rate(spec: &Spectra, opt: &FitOptions, rate: f64) -> Result<ScanFit> {
     let (nf, nt) = (spec.nf, spec.time_mjd.len());

@@ -1079,7 +1079,9 @@ What the numbers are, and how far they hold:
   deviations of the lag amplitudes away from it; a fringe below `--detection` (7) is flagged as not
   detected, and takes no part in the flagging and the phase connection. Noise alone gives about
   3.5 and stays below 7; `snr`, frifit's measure of how sharp the peak is, passes 7 in one noise
-  interval in twelve.
+  interval in twelve. Both measure a peak among the lags, not the strength of the signal: a
+  line in a few channels is level over the lags, and one product of it can read 10 where the
+  other three read 100 at the same amplitude. Compare `amplitude` for a carrier.
 * **Fringe rate.** Averaging loses a fringe that turns within the averaging time: at 0.04 Hz
   nothing is left after 26 s. Where a scan has an interval that is not detected, the fit first
   looks for the fringe rate of the scan (the lag transform of every spectrum, Fourier transformed
@@ -1467,8 +1469,95 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     less than 0.25 of the flux are not used. A baseline with feeds 14.5 to 75.5 deg apart, or
     one to a circular station, gives the `d` of a station by itself; parallel feeds give the
     difference of two, crossed feeds their sum; all baselines of a scan in a band are solved
-    together. Between two scans `d` goes linearly in time, and a change beyond 3 of its errors
-    is a warning, as for the alignment.
+    together.
+
+    `d` is no constant of a run: it drifts, and it steps where a sampler or a delay is set anew.
+    Two bright scans an hour apart do not say what it is between them, so it is followed in
+    time, per station and band, on whatever shows it:
+
+    - the scans of the bright sources, as above; they also give the delay between X and Y;
+    - the calibrator's own scans, of which no product is detected by itself. The four products
+      of a baseline in all bands are searched together for the delay and rate they share; with
+      those taken out, the product with the Y feed of a station times the conjugate of the one
+      with its X feed holds `exp(i d)` whatever the fringe is, and these are added over the
+      baselines of the station. The error is taken from what the sum has above its noise
+      (`--no-xy-calibrator` leaves this search out; scans that are detected product by
+      product are used all the same);
+    - a target that is a circularly polarized tone, a spacecraft carrier (`--target-circular R`
+      or `L`; R where no hand is given). Linear feeds have it in all four products at one
+      strength: `XY = -i exp(i d_2) XX`, `YX = i exp(-i d_1) XX`, `YY = exp(i (d_2 - d_1)) XX`
+      for the hand R, whatever the feed angles; the two `i` change sign for L. Every few
+      integrations (4, or as many as it takes for 0.1 rad) give `d` of every linear station at
+      the frequency of the tone. The tone is looked for in the target's channels
+      (`--target-channels`, else the channel with the most power and its neighbors, where it
+      stands 4 times above the band), or in another file of the run that has it, a zoom band
+      (`--tone-file`), and belongs to the band that holds its frequency. A correlator can give
+      a spacecraft one name per pointing. Other line sources at the same frequency (within
+      two channels) are treated as the same tone, apart from sources named for other roles.
+      When choosing sources automatically, the feed fit masks a peak at least 10 times the
+      median power of its band and tests the remaining continuum. This keeps a bright
+      reference with a channel of interference. A note identifies line sources without a
+      detected continuum. The named calibrator and an explicit `--align` are your choice.
+
+      The tone says how `d` changes in time, and the scans of sources that are not polarized
+      say what it is. A scan contributes to the level only if a nearby tone measurement is
+      on the same side of every step seen on either track. The spread of the scans sets a
+      floor on the errors used for weighting so a few bright scans cannot dominate the mean.
+      The offset and any measured rate are taken out of the tone per station and reported
+      (`feeds.tone.levels` in `--json`); its error stays in every phase the tone gives. Zero
+      at every station is the hand as given. Half a turn at every station is the other hand:
+      a warning says so and nothing else changes. Anything else is a tone that is not all in
+      one hand (an ellipse, which changes as the feeds turn) or one that a station sees off
+      the axis of a beam whose X and Y differ there, and a warning gives it per station. A
+      station that no such scan measures next to the tone takes the tone as the hand gives
+      it, and a warning says so.
+
+    What is made of the measurements:
+
+    - A **step** is where the measurements before and after a time differ by more than 0.5 rad
+      and by more than 4 errors of the difference, with a drift common to both sides taken out
+      (4.5 errors where a side has nothing better than 0.1 rad next to the step; one or two
+      such measurements are no side), and the measurements next to it differ by half of it
+      themselves: what bends without a break is no step. The most significant step of any band
+      cuts every band of the station. A step is not smoothed over: the visibilities between
+      the last measurement before it and the first after it are left out, and it is located no
+      better than that (one measurement of the tone, or a scan). A measurement that has the
+      step in its own data, with twice the error of its neighbors, is taken out and the step
+      lies between its neighbors. A step is reported with the sources of the scans on its
+      two sides. Between the scans of two sources it says no more than that what is measured
+      on the one is not what is measured on the other: electronics set anew between them do
+      that (a backend in another mode for the scans of a fringe finder), and so does a source
+      that shows the feeds another way than is taken. Each side gets its own X–Y solution.
+      The alignment of bands and hands still relies on X remaining stable (see [Limits](#limits)).
+    - **Across bands**, the times of the steps are carried and their sizes never: a delay that
+      is set anew steps every band by another amount, so after a step each band starts again
+      from what is measured in that band, and a band that nothing measures before the next
+      step has no `d` there. A drift is another matter (the path before the bands are parted,
+      and they are a percent of the sky frequency apart): between two steps a band follows the
+      changes in time of the station's band with 4 times its measurements to 0.1 rad (the band
+      of a tone), at its own level, unless its own measurements say otherwise (chi-square above
+      4 each, or 9 above what they have about their own mean).
+    - The phases are unwrapped in time order, so scans between two bright references can
+      follow a drift of more than half a turn. Between steps `d` is the mean of the nearest
+      measurements, as many as it takes to know it to 0.05 rad, or their line. A line says that `d` drifted and did not
+      step: it takes a slope at 4 of its errors (with any one poor measurement left out too)
+      and a line that fits better than two levels with a break, by a chi-square of 9. Where
+      the measurements show a change and do not say which it is, the error has what the two
+      differ by at that time, and what is then known no better than 0.35 rad is left out.
+    - Where a band has only one or two precise scans in a stretch, a check across bands
+      compares the weak scans with those precise ones. This check is skipped when all
+      bands have already confirmed a common drift. A discrepancy in one scan or over
+      the stretch can reveal a missed or misplaced step. A warning identifies the station and interval, and only times measured
+      directly to 0.1 rad or better are used there. An isolated weak measurement nearly
+      half a turn off is dropped. When two bands show this, the scan is left out.
+    - The delay between X and Y is the mean of the scans between two steps that show one.
+      Where none does, a tone away from the middle of its band and the scans at the middle
+      give it: they are apart by the delay times their distance in frequency (to a turn of
+      that; the delay nearest to the one before is taken). Where that cannot be done either
+      the delay of another time is kept, and a warning says so and what each ns of a change
+      would do.
+    - A visibility whose `d` is known no better than 0.35 rad, or not at all, is left out. The
+      `feeds` line and the warnings count what was left out and why.
 
     Which stations are linear: as `--feeds` says; as the file says (products XX, YY, XY, YX, or
     X and Y in `POLTYA` of its antenna table); else by the four products. The products are not
@@ -1495,8 +1584,12 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     `--feeds` with every station named settles all of it; so does a bright source at more feed
     angles.
 
-    **Refused**, with the reason: linear feeds in a file without cross products; a station whose
-    `d` nothing determines to 0.2 rad in any band (no baseline in a scan that gives one by
+    **Refused**, with the reason: linear feeds in a file without cross products; a tone taken
+    for the wrong hand, a tone without `--combine hands` or `all`, a tone file that is not
+    there; a run in which no visibility of the calibrator has a `d` at both of its
+    stations (two bright scans that disagree and nothing between them: that is a step, and a
+    line from one to the other is not a calibration); a station whose
+    `d` nothing determines to 0.35 rad in any band (no baseline in a scan that gives one by
     itself: sums and differences alone leave every `d` half a turn uncertain; or baselines that
     contradict each other, as a wrong `--feeds` or `--mount` makes them); a feed with no product
     detected where the other feed of its station has four or more (a dead feed; the station is
@@ -1506,20 +1599,23 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     a baseline of two linear stations as long as it turns no sign, which below 0.25 it cannot.
     Against a circular station it moves `d` by up to `2 atan m` in each of that station's hands,
     by opposite amounts, and the two are taken as one measurement in which nothing of it is
-    left. A scan in which `d` is not determined to 0.2 rad is not used; an error `e` in `d`
-    leaves `cos(e / 2)` of the amplitude, 0.5 % less at that limit. A scan of the bright source
-    that measures no `d` for a station (its feeds parallel or crossed to the others, or a
-    product missing) is a warning: the `d` of the other scans is used there, and a change in
-    between shows only in the cross hands it leaves, which are held to the same 0.25.
+    left. An error `e` in `d` leaves `cos(e / 2)` of the amplitude: 1.5 % less at 0.35 rad. A
+    scan of the bright source that measures no `d` for a station (its feeds parallel or crossed
+    to the others, or a product missing) is a warning: the `d` of the measurements around it in
+    time is used there, and the cross hands it leaves are held to the same 0.25.
+    Where the products as labeled are refused for their cross hands, the message ends with why
+    they were not taken for linear feeds. The cross hands are given as measured: one that is
+    not detected is `not detected (under ...)`, not zero, the bound being the highest peak of
+    its own search over the parallel hands. The two figures of the `feeds` line are over the
+    same fringes (two products or more detected, and a `d` at their time), which it counts.
 
     **Not modeled:** leakage, unequal gains of X and Y, and a feed at a fixed angle in its dish
     that is not a quarter turn. What leaks has the phase of the other feed: a leakage `D` in
     each feed moves a product that holds the share `a` of the flux by up to about `asin(2 D /
     a)`, and `d` with it; for a tenth that is 16 deg where the feeds are 45 deg apart and 53 deg
     at the limit `a = 0.25`. In twelve simulated runs with a tenth per feed (`tests/linear.rs`)
-    three are refused, and in the others the worst `d` is 11 deg off in the median and 17 deg at
-    the most, and the amplitudes are held to about 5 %; an array with products near the limit
-    loses more. A
+    the worst `d` is 10 deg off in the median and 17 deg at the most, and the amplitudes are
+    held to 10 %; an array with products near the limit loses more. A
     warning names the stations left with a tenth or more of the parallel hands in the cross
     hands after the conversion, which leakage, polarization and unequal gains all leave. A Y
     feed with 0.8 of the gain of X costs about 10 % of the amplitude, and one with 0.5 is
@@ -1697,8 +1793,11 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `offset_in_sigma`); with `--combine` also `combined`, `feed_rotation` (the mounts used),
   `alignment` (source, scans, the offsets of every station, hand and band, `on_calibrator`,
   what a scan `missed`), `feeds` (null without linear feeds: per station `feeds`, `known_from`
-  and `quarter_turn`, the `source`, and `xy`, the phase and delay between X and Y per station,
-  band and scan), `cross_hands` (per station the `ratio` to the parallel hands) and
+  and `quarter_turn`; `track`, every measurement of the phase between X and Y with its
+  `source`, time and error; `steps`; `carried` (bands that follow another); `delays` (from a
+  tone and the scans of its band); `tone`; `left_out` per station by reason; the `source`
+  of the delays and `xy`, the phase and delay between X and Y per station, band and bright
+  scan), `cross_hands` (per station the `ratio` to the parallel hands) and
   `coherence` (per station `figure`, `below_limit`, `offsets_deg`). In the table a joint fit has `band` null
   and its `bands` listed. `--no-position` calibrates only. A file that is not calibrated in
   amplitude has its fit in the units of the file, and a reduced chi-square of its weights.
@@ -2065,5 +2164,12 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   ([EG069F](VERIFICATION.md#a-public-observation-eg069f)), a FITS-IDI file of the JIVE
   correlator; no DiFX file and no UVFITS file written by AIPS was run through it: the sign of
   station delays from a UVFITS file rests on AIPS Memo 114, not on a file with known delays.
+* With linear feeds, a step in the phase difference alone cannot identify which feed
+  changed. Band and hand alignment uses X as its reference across the step. An X change
+  can therefore reduce coherence even when the X–Y correction is accurate. Check the
+  amplitude and coherence of the check source on each side. A scan average cannot
+  resolve a step within that scan. Where the band showing the step has no tone,
+  the half of a bordering weak scan nearest the gap is left out. Some integrations can still be assigned to the wrong side, especially
+  when a bright scan spans the step.
 * Timings are from the dev profile on one laptop; no `--release` build was measured, except for
   `image` and `position`.

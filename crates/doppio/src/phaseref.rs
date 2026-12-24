@@ -57,7 +57,7 @@ use doppio_image::{Complex, VisSet};
 use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
 
 use crate::align::{self, Alignment, Coherence, Group, Residual};
-use crate::feed::{self, Feed, Kind, Mount, Sky};
+use crate::feed::{self, Feed, Hand, Kind, Mount, Sky};
 use crate::linear::{self, Feeds};
 use doppio_io::uvfits::{Uvfits, equinox_of, is_uvfits};
 use rayon::prelude::*;
@@ -118,6 +118,20 @@ pub struct Options {
     /// The kind of the feeds of stations by name, in place of what the file and its cross hands
     /// say ([`crate::linear`]). Linear feeds take the hands fitted together (`combine`).
     pub feeds: Vec<(String, Kind)>,
+    /// The target is a circularly polarized tone of this hand (a spacecraft carrier): linear
+    /// feeds have it in all four products, and the phase between X and Y of every linear
+    /// station is followed on it ([`crate::xy`]), and on every other source with its line. What
+    /// the tone has beyond the scans of sources that are not polarized is taken out per station
+    /// ([`crate::linear::ToneLevel`]). `None`: the target says nothing of the feeds.
+    pub target_circular: Option<Hand>,
+    /// Another file of the same run that has the tone of the target, where it is not in the
+    /// bands that are calibrated (a zoom band about a carrier): its four products are read for
+    /// the phases between X and Y and for nothing else, on every source that has the tone.
+    pub tone_file: Option<std::path::PathBuf>,
+    /// Whether the scans of the calibrator that are not detected product by product are
+    /// searched with all products together for the phase between X and Y of linear feeds (on
+    /// by default). A calibrator that is detected product by product is a bright source.
+    pub xy_calibrator: bool,
 }
 
 impl Options {
@@ -139,6 +153,9 @@ impl Options {
             feed_rotation: None,
             mounts: Vec::new(),
             feeds: Vec::new(),
+            target_circular: None,
+            tone_file: None,
+            xy_calibrator: true,
         }
     }
 }
@@ -1120,6 +1137,37 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
              combine hands (every band by itself) or all",
         ));
     }
+    if data.hands.len() != 2 && opt.target_circular.is_some() {
+        return Err(Error::out_of_range(
+            "linear feeds",
+            "a target that is a circularly polarized tone shows the phase between X and Y of linear feeds where \
+             their products are put together: combine hands (every band by itself) or all",
+        ));
+    }
+    if let Some(file) = opt.tone_file.as_ref().filter(|file| !file.is_file()) {
+        let detail = format!("{}, to show the tone of the target, is no file", file.display());
+        return Err(Error::out_of_range("linear feeds", detail));
+    }
+    // (before anything is read of them)
+    if let Some((from, to)) = opt.target_channels
+        && !(from < to && to <= data.n_chan)
+    {
+        let detail = format!("channels {from} to {to} of the target: the bands have channels 0 to {}", data.n_chan);
+        return Err(Error::out_of_range("phase referencing", detail));
+    }
+    calibrate_any(data, opt).map(|mut found| {
+        if opt.target_circular.is_some() && found.feeds.is_none() {
+            found.warnings.push(format!(
+                "{} is said to be a circularly polarized tone: that is for the phase between X and Y of linear \
+                 feeds, and no station of these data is taken to have them. Nothing was done with it",
+                opt.target
+            ));
+        }
+        found
+    })
+}
+
+fn calibrate_any(data: &Data, opt: &Options) -> Result<PhaseRef> {
     // a refusal of the hands as labeled says why they were not taken for linear feeds either
     let with = |first: Error, why: String| match first {
         Error::OutOfRange { what, detail } if detail.contains(NOT_CIRCULAR) => {
@@ -1623,8 +1671,9 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                 }
                 antenna::Scan { stations: ns, freq: group.freq.clone(), baselines: baselines.into_values().collect() }
             };
-            // (the scan, the baseline, its time, the ratio)
-            type Sample = (usize, (usize, usize), f64, f64);
+            // (the scan, the baseline, its time, the ratio, and what a cross hand that is not
+            // detected is under, as a ratio)
+            type Sample = (usize, (usize, usize), f64, f64, f64);
             let samples = |scans: &[Vec<usize>]| -> Vec<Vec<Sample>> {
                 let jobs: Vec<(usize, usize)> =
                     (0..scans.len()).flat_map(|k| (0..n_band).map(move |b| (k, b))).collect();
@@ -1644,13 +1693,19 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                             let time = b.time.iter().sum::<f64>() / b.time.len().max(1) as f64;
                             match (&rr, &ll) {
                                 (Some(rr), Some(ll)) if rr.detection.min(ll.detection) >= CROSS_DETECTION => {
-                                    // a cross hand that is not detected is nothing
+                                    // a cross hand that is not detected is nothing: it is under the
+                                    // highest peak of its own search, which is one of the noise
                                     let cross: Vec<f64> =
                                         crosses.iter().map(|p| if p.detected { p.amplitude } else { 0.0 }).collect();
                                     if !cross.is_empty() {
-                                        let ratio = cross.iter().sum::<f64>() / cross.len() as f64 * 2.0
-                                            / (rr.amplitude + ll.amplitude);
-                                        ratios.push((k, b.stations, time, ratio));
+                                        let parallel = (rr.amplitude + ll.amplitude) / 2.0;
+                                        let ratio = cross.iter().sum::<f64>() / cross.len() as f64 / parallel;
+                                        let noise = crosses
+                                            .iter()
+                                            .filter(|p| !p.detected)
+                                            .map(|p| p.amplitude)
+                                            .fold(0.0, f64::max);
+                                        ratios.push((k, b.stations, time, ratio, noise / parallel));
                                     }
                                 }
                                 // a cross hand that is that strong where a parallel hand is not: feeds
@@ -1660,7 +1715,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                                         / crosses.len() as f64;
                                     let parallel: f64 =
                                         [&rr, &ll].into_iter().map(|p| p.as_ref().map_or(0.0, |p| p.amplitude)).sum();
-                                    ratios.push((k, b.stations, time, cross * 2.0 / parallel));
+                                    ratios.push((k, b.stations, time, cross * 2.0 / parallel, 0.0));
                                 }
                                 _ => {}
                             }
@@ -1689,6 +1744,13 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                 of.sort_by(f64::total_cmp);
                 of
             };
+            // what a cross hand that is not detected is under, at the station: the median
+            let under = |s: usize| -> f64 {
+                let mut of: Vec<f64> =
+                    ratios.iter().flatten().filter(|r| (r.1.0 == s || r.1.1 == s) && r.3 == 0.0).map(|r| r.4).collect();
+                of.sort_by(f64::total_cmp);
+                of.get(of.len() / 2).copied().unwrap_or(f64::NAN)
+            };
             // a station is over the limit where half of its baselines and bands or more are, in
             // any one of its scans: feeds that are parallel in one scan are not in the next
             let over = |s: usize, ratio: &dyn Fn(&Sample) -> f64| -> bool {
@@ -1710,15 +1772,21 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
             };
             let shown = |pick: &dyn Fn(&(f64, usize, bool)) -> bool| -> Vec<String> {
                 let of = found.stations.iter().enumerate().filter_map(|(s, x)| x.filter(|x| pick(x)).map(|x| (s, x)));
-                of.map(|(s, x)| format!("{} {:.2}", stations[s], x.0)).collect()
+                of.map(|(s, x)| match x.0 {
+                    0.0 => format!("{} not detected (under {:.2})", stations[s], under(s)),
+                    ratio => format!("{} {ratio:.2}", stations[s]),
+                })
+                .collect()
             };
             let linear = shown(&|x| x.2);
             if !linear.is_empty() {
                 let above = linear.iter().map(|x| x.split(' ').next().unwrap_or("")).collect::<Vec<_>>().join(", ");
+                let scans = scans.len();
                 let detail = match &made {
                     None => format!(
                         "{NOT_CIRCULAR}: on {} the cross hands (RL, LR) are this fraction of the \
-                         parallel hands (RR, LL), the median over the baselines of a station: {}; above the limit \
+                         parallel hands (RR, LL), the median over the baselines of a station in the bands of its \
+                         {scans} scans where RR and LL are detected at {CROSS_DETECTION}: {}; above the limit \
                          of {CROSS_LIMIT} on half or more of its baselines in a scan: {above}. Circular feeds leave \
                          a few percent on a source that is not polarized. Linear feeds under these labels are made \
                          into circular hands where their cross hands say what they are (--feeds names the kind of a \
@@ -1730,9 +1798,10 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     Some(feeds) => format!(
                         "{NOT_CIRCULAR} after the products of the linear ones ({}) were made into \
                          circular hands: on {} the cross hands (RL, LR) are still this fraction of the parallel \
-                         hands (RR, LL), the median over the baselines of a station: {}; above the limit of \
+                         hands (RR, LL), the median over the baselines of a station in the bands of its {scans} \
+                         scans where RR and LL are detected at {CROSS_DETECTION}: {}; above the limit of \
                          {CROSS_LIMIT} on half or more of its baselines in a scan: {above}. That is what a source \
-                         polarized by that much leaves, or a phase between X and Y that changed since the scan that \
+                         polarized by that much leaves, or a phase between X and Y that changed where nothing \
                          measured it, or feeds of another kind than was taken (--feeds), or mounts other than those \
                          taken (--mount), or feeds that are turned in their dish by an angle that is not a quarter \
                          turn; --align names another source",
@@ -1831,9 +1900,11 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                 ),
                 all if made.is_some() => format!(
                     "after the linear feeds were made into circular hands the cross hands (RL, LR) on {} are this \
-                     fraction of the parallel hands, the median over the baselines of a station: {} (what the \
-                     polarization of the source and the leakage of the feeds leave; refused above {CROSS_LIMIT})",
+                     fraction of the parallel hands, the median over the baselines of a station in the bands of its \
+                     {} scans where RR and LL are detected at {CROSS_DETECTION}: {} (what the polarization of the \
+                     source and the leakage of the feeds leave; refused above {CROSS_LIMIT})",
                     on.name,
+                    scans.len(),
                     all.join(", ")
                 ),
                 all => format!(
@@ -2823,12 +2894,114 @@ impl PhaseRef {
                 "sigmas": m.sigmas,
             })
         };
+        let mut track = Vec::new();
+        for station in f.linear() {
+            for band in 0..f.track.bands {
+                for p in f.track.of(station, band) {
+                    track.push(json!({
+                        "station": self.stations[station],
+                        "band": self.band_numbers[band],
+                        "source": f.track.sources[p.source],
+                        "time": self.stamp(p.time),
+                        "seconds": p.time,
+                        "span_seconds": [p.span.0, p.span.1],
+                        "phase_deg": p.phase.to_degrees(),
+                        "phase_sigma_deg": p.sigma.to_degrees(),
+                        "delay_ns": if p.sigma_delay.is_finite() { json!(p.delay * 1e9) } else { Value::Null },
+                        "delay_sigma_ns": if p.sigma_delay.is_finite() { json!(p.sigma_delay * 1e9) } else { Value::Null },
+                        "offset_mhz": p.offset / 1e6,
+                    }));
+                }
+            }
+        }
+        let steps: Vec<Value> = f
+            .track
+            .steps
+            .iter()
+            .map(|s| {
+                json!({
+                    "station": self.stations[s.station],
+                    "band": self.band_numbers[s.band],
+                    "from": self.stamp(s.from),
+                    "to": self.stamp(s.to),
+                    "seconds": [s.from, s.to],
+                    "phase_deg": s.phase.to_degrees(),
+                    "sigmas": s.sigmas,
+                    "before": f.track.sources.get(s.before),
+                    "after": f.track.sources.get(s.after),
+                })
+            })
+            .collect();
+        let left_out: Vec<Value> = f
+            .left_out
+            .iter()
+            .map(|w| {
+                json!({
+                    "station": self.stations[w.station],
+                    "of": w.of,
+                    "in_a_step": w.stepped,
+                    "unmeasured": w.unmeasured,
+                    "poor": w.poor,
+                })
+            })
+            .collect();
+        let tone = f.tone.as_ref().map_or(Value::Null, |t| {
+            json!({
+                "source": t.source,
+                "sources": t.sources,
+                "hand": t.hand.name(),
+                "hand_borne_out": t.confirmed,
+                "levels": t.levels.iter().map(|l| json!({
+                    "station": self.stations[l.station],
+                    "band": self.band_numbers[l.band],
+                    "offset_deg": l.offset.to_degrees(),
+                    "offset_sigma_deg": l.sigma.to_degrees(),
+                    "offset_at": self.stamp(l.time),
+                    "offset_deg_per_hour": l.rate.to_degrees() * 3600.0,
+                    "scans": l.measurements,
+                    "taken_out": l.taken,
+                })).collect::<Vec<_>>(),
+                "file": t.file,
+                "bands": t.bands.iter().map(|(band, channels, freq, n)| json!({
+                    "band": self.band_numbers[*band],
+                    "channels": [channels.0, channels.1],
+                    "frequency_hz": freq,
+                    "integrations": if *n == usize::MAX { Value::Null } else { json!(n) },
+                })).collect::<Vec<_>>(),
+            })
+        });
         json!({
             "is": "stations with linear feeds: the four products of their baselines were made into the circular \
                    hands RR and LL before anything else, R = (X + i exp(-i d) Y) / sqrt 2 and L = (X - i exp(-i d) Y) \
-                   / sqrt 2, with the phase d by which the Y feed of a station is ahead of its X feed measured on a \
-                   bright source: a phase at the middle of each band and a delay, linear in time between two scans, \
-                   constant before the first and after the last",
+                   / sqrt 2, with the phase d by which the Y feed of a station is ahead of its X feed followed in \
+                   time per station and band (track): on the scans of bright sources, on the scans of the \
+                   calibrator with all products and bands of a baseline searched together, and on a target that \
+                   is a circularly polarized tone. At a time it is the mean of the measurements around it (their \
+                   line where they show a slope), within the steps that were found; what has no phase is left out",
+            "track": track,
+            "steps": steps,
+            "carried": f.track.carried.iter().map(|c| json!({
+                "station": self.stations[c.station],
+                "band": self.band_numbers[c.band],
+                "from_band": self.band_numbers[c.from],
+                "stretch": c.stretch,
+                "level_deg": c.level.to_degrees(),
+                "level_sigma_deg": c.sigma.to_degrees(),
+                "measurements": c.measurements,
+            })).collect::<Vec<_>>(),
+            "delays": f.track.delays.iter().map(|d| json!({
+                "station": self.stations[d.station],
+                "band": self.band_numbers[d.band],
+                "stretch": d.stretch,
+                "delay_ns": d.delay * 1e9,
+                "delay_sigma_ns": d.sigma * 1e9,
+                "scans": d.measurements,
+            })).collect::<Vec<_>>(),
+            "left_out": left_out,
+            "tone": tone,
+            "step_limits": {"phase_deg": crate::xy::XY_STEP.to_degrees(), "sigmas": crate::xy::STEP_SIGMAS},
+            "xy_poor_limit_deg": linear::XY_POOR.to_degrees(),
+            "cross_hands_of": f.cross_of,
             "stations": f.stations.iter().enumerate().map(|(s, x)| json!({
                 "station": self.stations[s],
                 "feeds": x.kind.name(),
@@ -3209,6 +3382,22 @@ pub struct Hands {
     /// The angle [rad] by which the feeds of a station are turned in its dish beyond the feed
     /// angle of its mount; a station past the list is not turned.
     pub turned: Vec<f64>,
+    /// The circular polarization of every source as a fraction of its flux, positive for the
+    /// hand R ([`feed::polarized`]); a source past the list has none.
+    pub circular: Vec<f64>,
+    /// Electronics that are set anew: from `time` [s of the run] on, a hand of a station has
+    /// `change[band]` more (phase [rad] at the middle of the band, delay [s]); a band past the
+    /// list has what the last one has.
+    pub steps: Vec<Reset>,
+}
+
+/// A step of the electronics of one hand of a station ([`Hands::steps`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reset {
+    pub station: usize,
+    pub hand: usize,
+    pub time: f64,
+    pub change: Vec<[f64; 2]>,
 }
 
 impl Hands {
@@ -3268,8 +3457,11 @@ pub fn synthetic_products(
     let since = |time: f64| (start.mjd() - f64::from(day)) * 86400.0 + time;
     let sky = Sky::new(day, since(run.time.last().copied().unwrap_or(0.0) / 2.0));
     let middle = |band: usize| run.frequency(band, 0) + run.channel_width * (n_chan - 1) as f64 / 2.0;
-    let one_by_one =
-        !(hands.feeds.is_empty() && hands.leak.is_empty() && hands.polarization.is_empty() && hands.turned.is_empty());
+    let one_by_one = !(hands.feeds.is_empty()
+        && hands.leak.is_empty()
+        && hands.polarization.is_empty()
+        && hands.turned.is_empty()
+        && hands.circular.is_empty());
     let mut out = Vec::new();
     for &code in codes {
         let mut one = run.clone();
@@ -3308,8 +3500,7 @@ pub fn synthetic_products(
                         feed::times(&[[one, leak[0]], [leak[1], one]], &feed::response(kind, angle(k) + turned))
                     };
                     let [q, u] = hands.polarization.get(one.source[row]).copied().unwrap_or([0.0; 2]);
-                    let real = |x: f64| Complex::new(x, 0.0);
-                    let sky = [[real(1.0 + q), real(u)], [real(u), real(1.0 - q)]];
+                    let sky = feed::polarized(q, u, hands.circular.get(one.source[row]).copied().unwrap_or(0.0));
                     let product = feed::products(&station(a), &sky, &station(b))[of[0]][of[1]];
                     (product.norm(), product.arg())
                 }
@@ -3322,7 +3513,12 @@ pub fn synthetic_products(
                 let own = |station: usize, hand: usize| {
                     let at = (station * 2 + hand) * n_band + band;
                     let (fixed, drift) = (hands.electronics.get(at), hands.drift.get(at));
-                    [0, 1].map(|k| fixed.map_or(0.0, |x| x[k]) + drift.map_or(0.0, |x| x[k]) * time)
+                    let set_anew = |k: usize| -> f64 {
+                        let of = |r: &&Reset| r.station == station && r.hand == hand && time >= r.time;
+                        let change = |r: &Reset| r.change.get(band).or(r.change.last()).map_or(0.0, |x| x[k]);
+                        hands.steps.iter().filter(of).map(change).sum()
+                    };
+                    [0, 1].map(|k| fixed.map_or(0.0, |x| x[k]) + drift.map_or(0.0, |x| x[k]) * time + set_anew(k))
                 };
                 let (first, second) = (own(a, of[0]), own(b, of[1]));
                 for chan in 0..n_chan {
