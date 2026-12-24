@@ -104,7 +104,8 @@ The built-in station and source catalogs. Unless said otherwise the files are re
 - Release, retrieved: ITRF2020-u2024; 2026-11-21.
 - Taken from: https://datacenter.iers.org/products/reference-systems/terrestrial/itrf/itrf2020-u2024/
   (`ITRF2020-u2024_VLBI.SSC.txt`, `ITRF2020-u2024-psd-vlbi.dat`), the copy at the IERS data center; the
-  primary site itrf.ign.fr was in maintenance that day.
+  primary site itrf.ign.fr was in maintenance that day. On 2026-12-24 both files at
+  [IGN](https://itrf.ign.fr/pub/itrf2020-u2024/) matched the bundled copies byte for byte.
 - Cite: Altamimi, Rebischung, Collilieux, Métivier and Chanard 2023, J. Geod. 97, 47,
   doi:10.1007/s00190-023-01738-w.
 - Terms: none stated in the files or in the directory of the IERS data center they were taken from.
@@ -423,10 +424,24 @@ every product lists the files that were used. No source needs a login.
 | pds-geosciences.wustl.edu | Mars Express radio-science (MaRS) level-2 Doppler tables for the verification experiments (`obsdata.rs`) | NASA PDS Geosciences Node (the data set is ESA's, MEX-M-MRS-1/2/3) | the Geosciences Node: "PDS data sets should be cited in the same way that published research is cited", after the PDS page "Citing PDS3 Data", whose example names the data set and "NASA Planetary Data System" as publisher. The citation of this data set itself was not looked up |
 
 `crates/doppio-data/src/catalogs.rs` and `kernels.rs` can also name ICRF3 (hpiers.obspm.fr), the
-ITRF2020 files (datacenter.iers.org), the ocean-pole-tide coefficients of the IERS Conventions
+ITRF2020 VLBI files (itrf.ign.fr and datacenter.iers.org), the ocean-pole-tide coefficients of the IERS Conventions
 (iers-conventions.obspm.fr; Desai 2002) and three NAIF text kernels (`naif0012.tls`, `gm_de440.tpc`,
 `pck00011.tpc`). No pack and no run fetches them: ICRF3, ITRF2020 and the GM values are compiled in
 (above). Only the test of the URLs, `crates/doppio-data/tests/live.rs`, which runs on request, does.
+
+For [ITRF2020](https://itrf.ign.fr/pub/itrf2020/), [u2023](https://itrf.ign.fr/pub/itrf2020-u2023/)
+and [u2024](https://itrf.ign.fr/pub/itrf2020-u2024/), Doppio tries IGN first. On 2026-12-24 the
+IERS copies of eight of the nine VLBI files matched IGN byte for byte and serve as fallbacks.
+Only the original `ITRF2020_VLBI.SSC.txt` uses IGN alone. IGN lists 31912S001 as “Santa Maria”
+and IERS as “Santa Maria ESA”. The coordinates and velocities agree exactly.
+
+The 0.5° ocean pole tide grid is the March 2006 center-of-mass correction to
+[Desai (2002)](https://doi.org/10.1029/2001JC001224). The registry names a
+[pinned pyTMD copy](https://raw.githubusercontent.com/pyTMD/pyTMD/7718a3cb35973f3a07cdd66afe688ecf5bec8913/pyTMD/data/opoleloadcoefcmcor.txt.gz)
+and the [archived IERS file](https://web.archive.org/web/20260209162001id_/https://iers-conventions.obspm.fr/content/chapter7/additional_info/opoleloadcoefcmcor.txt.gz).
+Their compressed SHA-256 is
+`3f256265439ae9c9081107950b4be76ff649d71c1f946eddedba55728ae60234`.
+The live download test checks the inflated file. The grid remains download-only.
 
 ### Correlator verification inputs
 

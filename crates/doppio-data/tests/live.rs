@@ -1,7 +1,7 @@
 //! Live checks of the registry against the real servers. All `#[ignore]`: run with
 //! `cargo test -p doppio-data --test live -- --ignored --nocapture --test-threads 1`.
 //! They use a scratch store, probe (first kilobyte only) everything large, and download in full
-//! only small files: about 9 MB in total.
+//! only small files: about 16 MB in total.
 
 mod common;
 
@@ -26,6 +26,11 @@ use sha2::{Digest, Sha256};
 
 fn day(y: i32, m: u32, d: u32) -> Epoch<Utc> {
     Epoch::from_ymd(y, m, d, 0.0)
+}
+
+fn utc_now() -> Epoch<Utc> {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    Epoch::new(40_587 + (unix / 86_400) as i32, (unix % 86_400) as f64)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -62,7 +67,9 @@ fn everything() -> Vec<Resource> {
         (IonexCenter::Igs, false, day(2024, 6, 28)),
         (IonexCenter::Code, false, day(2024, 6, 28)),
         (IonexCenter::Code, false, day(2026, 10, 7)),
-        (IonexCenter::Code, true, day(2026, 11, 19)),
+        // AIUB rotates the recent rapid maps. Leave time for publication and
+        // avoid a fixed date that disappears from the top-level directory.
+        (IonexCenter::Code, true, Epoch::new(utc_now().day() - 2, 0.0)),
         (IonexCenter::Igs, true, day(2026, 11, 15)),
     ] {
         all.push(ionex(center, rapid, date).unwrap());
@@ -118,10 +125,7 @@ fn live_probe_every_url() {
 fn live_small_downloads() {
     let dir = Scratch::new("live-small");
     let store = Store::at(dir.path());
-    let now = {
-        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-        Epoch::<Utc>::new(40_587 + (unix / 86_400) as i32, (unix % 86_400) as f64)
-    };
+    let now = utc_now();
 
     // leap seconds: fetched, parsed, not expired, installed
     let leap = update_leap_seconds(&store, now).unwrap();
@@ -171,13 +175,18 @@ fn live_small_downloads() {
     assert!(text.starts_with("     1.0            IONOSPHERE MAPS") && text.contains("END OF FILE"));
     assert_eq!(text.matches("START OF TEC MAP").count(), 25, "hourly maps");
 
+    // The pinned copy of the IERS grid must match the archived original.
+    let grid = fs::read(store.fetch(&ocean_pole_tide_grid()).unwrap()).unwrap();
+    assert_eq!(sha256_hex(&grid), "3b1d099df46af0c4a7b5d3fd58db609e1b59579fc4329d29f1150b8cf1375e64");
+    assert_eq!(std::str::from_utf8(&grid).unwrap().lines().count(), 259_214);
+
     // a vgosDB tarball stays a tarball
     let tgz = fs::read(store.fetch(&vgosdb("20131229-i13363").unwrap()).unwrap()).unwrap();
     assert_eq!((tgz.len(), &tgz[..2]), (108_011, &[0x1f, 0x8b][..]));
 
     // every file is in the manifest and hashes back
     let verdicts = store.verify().unwrap();
-    assert!(verdicts.len() >= 12 && verdicts.iter().all(|(_, v)| *v == doppio_data::Verdict::Ok));
+    assert!(verdicts.len() >= 13 && verdicts.iter().all(|(_, v)| *v == doppio_data::Verdict::Ok));
     println!("{} files, {} bytes on disk", verdicts.len(), store.total_size().unwrap());
 }
 

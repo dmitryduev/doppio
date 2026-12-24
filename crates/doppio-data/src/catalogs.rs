@@ -1,8 +1,8 @@
 //! Static catalogs and grids: ICRF3, ITRF2020 (VLBI), the ocean-pole-tide coefficient grid, the
 //! Radio Fundamental Catalogue, the station catalog of the EVN Observation Planner and the
 //! locations catalog of SCHED.
-//! URLs answered on 2026-11-21 (see `tests/live.rs`). Who provides each file, the paper to cite and
-//! the terms of the source: `REFERENCES.md` at the root of the repository.
+//! See `tests/live.rs` for URL checks and `REFERENCES.md` at the root of the repository for
+//! providers, citations and terms.
 
 use crate::resource::{Kind, Resource};
 
@@ -27,7 +27,7 @@ pub fn icrf3(band: Icrf3Band) -> Resource {
 }
 
 /// Which ITRF2020 solution: the 2022 release (reference epoch 2015.0) or an annual update
-/// (u2024: reference epoch 2020.0, 227 VLBI points).
+/// (u2024: reference epoch 2020.0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItrfRelease {
     Itrf2020,
@@ -46,10 +46,8 @@ pub enum ItrfFile {
     Discontinuities,
 }
 
-/// ITRF2020 VLBI catalog files (IGN and IERS; Altamimi et al. 2023, J. Geod. 97, 47) from the
-/// IERS data center. The u2024 files are compiled into `doppio-station`; nothing fetches these.
-// ponytail: the primary site itrf.ign.fr answered every URL with a maintenance page on
-// 2026-11-21 and is not listed; add it as a mirror once its paths can be verified.
+/// ITRF2020 VLBI catalog files from IGN (Altamimi et al. 2023, J. Geod. 97, 47), with IERS
+/// mirrors where the files match. `doppio-station` embeds the u2024 positions and PSD models.
 pub fn itrf2020(release: ItrfRelease, file: ItrfFile) -> Resource {
     let tag = match release {
         ItrfRelease::Itrf2020 => "ITRF2020",
@@ -61,14 +59,14 @@ pub fn itrf2020(release: ItrfRelease, file: ItrfFile) -> Resource {
         ItrfFile::Psd => format!("{tag}-psd-vlbi.dat"),
         ItrfFile::Discontinuities => format!("{tag}-soln-vlbi.snx"),
     };
-    Resource::new(
-        format!(
-            "https://datacenter.iers.org/products/reference-systems/terrestrial/itrf/{}/{name}",
-            tag.to_lowercase()
-        ),
-        format!("catalogs/{name}"),
-        Kind::Text,
-    )
+    let path = format!("{}/{name}", tag.to_ascii_lowercase());
+    let source = Resource::new(format!("https://itrf.ign.fr/pub/{path}"), format!("catalogs/{name}"), Kind::Text);
+    // On 2026-12-24 only the original SSC differed at IERS (site name for 31912S001).
+    // A Resource mirror must serve identical bytes.
+    if (release, file) == (ItrfRelease::Itrf2020, ItrfFile::Ssc) {
+        return source;
+    }
+    source.mirror(format!("https://datacenter.iers.org/products/reference-systems/terrestrial/itrf/{path}"))
 }
 
 /// Ocean-pole-tide loading coefficients (Desai 2002; IERS Conventions 2010 section 7.1.5), from
@@ -76,10 +74,17 @@ pub fn itrf2020(release: ItrfRelease, file: ItrfFile) -> Resource {
 /// after 14 header lines, 6.3 MB gzipped, 24 MB inflated.
 pub fn ocean_pole_tide_grid() -> Resource {
     Resource::new(
-        "https://iers-conventions.obspm.fr/content/chapter7/additional_info/opoleloadcoefcmcor.txt.gz",
+        concat!(
+            "https://raw.githubusercontent.com/pyTMD/pyTMD/7718a3cb35973f3a07cdd66afe688ecf5bec8913/",
+            "pyTMD/data/opoleloadcoefcmcor.txt.gz"
+        ),
         "catalogs/opoleloadcoefcmcor.txt.gz",
         Kind::Gzip,
     )
+    .mirror(concat!(
+        "https://web.archive.org/web/20260209162001id_/",
+        "https://iers-conventions.obspm.fr/content/chapter7/additional_info/opoleloadcoefcmcor.txt.gz"
+    ))
     .inflated()
 }
 
@@ -130,4 +135,37 @@ pub fn sched_locations() -> Resource {
         Kind::Text,
     )
     .max_age_days(30.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn itrf_sources_preserve_filenames_and_only_use_matching_mirrors() {
+        for (release, tag) in [
+            (ItrfRelease::Itrf2020, "ITRF2020"),
+            (ItrfRelease::U2023, "ITRF2020-u2023"),
+            (ItrfRelease::U2024, "ITRF2020-u2024"),
+        ] {
+            for (file, suffix) in [
+                (ItrfFile::Ssc, "_VLBI.SSC.txt"),
+                (ItrfFile::Psd, "-psd-vlbi.dat"),
+                (ItrfFile::Discontinuities, "-soln-vlbi.snx"),
+            ] {
+                let catalog = itrf2020(release, file);
+                let name = format!("{tag}{suffix}");
+                let path = format!("{}/{name}", tag.to_lowercase());
+                assert_eq!(catalog.path, format!("catalogs/{name}"));
+                assert_eq!(catalog.kind, Kind::Text);
+                assert_eq!(catalog.urls[0], format!("https://itrf.ign.fr/pub/{path}"));
+                if name == "ITRF2020_VLBI.SSC.txt" {
+                    assert_eq!(catalog.urls.len(), 1);
+                } else {
+                    let iers = "https://datacenter.iers.org/products/reference-systems/terrestrial/itrf";
+                    assert_eq!(&catalog.urls[1..], [format!("{iers}/{path}")]);
+                }
+            }
+        }
+    }
 }
