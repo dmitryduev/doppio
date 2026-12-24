@@ -113,6 +113,16 @@ pub const XY_POOR: f64 = 0.35;
 /// then, and one that is not seen is not there. A scan of noise says nothing either way.
 pub const STRONG: f64 = 0.05;
 
+/// A source that is said to be a tone has a line where a channel holds this many times the
+/// median power of its band; one that nobody said anything of, where it holds [`LINE_SURE`]
+/// times that (interference in a channel of a source with a spectrum is not a line source).
+pub const LINE_STANDS: f64 = 4.0;
+pub const LINE_SURE: f64 = 10.0;
+
+/// The level of a tone at a station is taken from the scans of sources that are not polarized
+/// where they give what the two differ by to this [rad] ([`ToneLevel`]).
+pub const TONE_LEVEL: f64 = 0.35;
+
 /// How the kind of a station's feeds is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Known {
@@ -187,17 +197,48 @@ pub struct Feeds {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tone {
     pub source: String,
+    /// Every source that has the tone: the target, and the sources of the file with a line where
+    /// the target has its own (a spacecraft under one name per pointing).
+    pub sources: Vec<String>,
     /// The hand it was taken for.
     pub hand: Hand,
     /// Whether the scans of sources that are not polarized bear that hand out: `Some(true)`
-    /// where they do, `None` where nothing in a band of the tone says.
+    /// where every station that they say it of has the tone within an eighth of a turn of
+    /// them, `None` where nothing in a band of the tone says.
     pub confirmed: Option<bool>,
+    /// What the tone is from the scans of sources that are not polarized, per station and band
+    /// of the tone: the tone says how the phase changes in time, and those scans what it is.
+    pub levels: Vec<ToneLevel>,
     /// The file it was read from, where that is another one than the data.
     pub file: Option<String>,
     /// Per band it is in: the band, its channels in the file it was read from (first and one
     /// past the last), its frequency [Hz], and how many integrations one measurement is of
     /// (`usize::MAX`: a scan).
     pub bands: Vec<(usize, (usize, usize), f64, usize)>,
+}
+
+/// What the tone gives for the phase between X and Y of a station less what the scans of
+/// sources that are not polarized give at the same times, in a band of the tone. A tone in the
+/// hand it is taken for, seen on the axis of ideal feeds, is at zero; in the other hand it is
+/// half a turn off at every station; a tone that is not all in one hand, or one that a station
+/// sees away from the axis of a beam whose X and Y differ there, is off by an amount of its
+/// own at each station, which stays as long as the tone and the pointing do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToneLevel {
+    pub station: usize,
+    pub band: usize,
+    /// The difference [rad] at `time` [s of the day the data count from] and its error, over
+    /// `measurements` scans (those within a scan of the tone in time, and not across a step of
+    /// it; scans far from the rest are left out).
+    pub offset: f64,
+    pub sigma: f64,
+    pub measurements: usize,
+    pub time: f64,
+    /// How it changes [rad/s], where the scans show that to [`xy::SLOPE_SIGMAS`] times its error
+    /// (a tone that is not all in one hand, as the feeds turn); zero where they do not.
+    pub rate: f64,
+    /// Whether it is taken out of the tone: where it is known to [`TONE_LEVEL`].
+    pub taken: bool,
 }
 
 /// How much of the data of a linear station has no phase between X and Y: counted in rows of
@@ -482,6 +523,47 @@ fn relations(quad: &Quad, states: &[u8]) -> Vec<Relation> {
         }];
     }
     out
+}
+
+/// The middle of angles [rad] at times [s] with their errors, that a few of them far from the
+/// rest do not move: about the one that the others are nearest to, the mean of those within
+/// three times their error (or the spread of all, where that is more) of it, none of them
+/// counting for more than a measurement to [`xy::XY_SURE`]; its error, no less than their
+/// scatter says; how many they are; the time it is of; and their rate [rad/s] where six or
+/// more show one to [`xy::SLOPE_SIGMAS`] times its error, else zero. A scan of a bright source
+/// that was made in another state of the electronics than the scans around it is measured ten
+/// times better than they are, and is one such.
+fn middle_of(rows: &[(f64, f64, f64)]) -> Option<(f64, f64, usize, f64, f64)> {
+    let far = |center: f64| rows.iter().map(|r| wrap(r.1 - center).abs()).sum::<f64>();
+    let center = rows.iter().map(|r| r.1).min_by(|a, b| far(*a).total_cmp(&far(*b)))?;
+    let mut apart: Vec<f64> = rows.iter().map(|r| wrap(r.1 - center).abs()).collect();
+    apart.sort_by(f64::total_cmp);
+    let spread = 1.4826 * apart[apart.len() / 2];
+    let kept: Vec<(f64, f64, f64)> = rows
+        .iter()
+        .map(|r| (r.0, wrap(r.1 - center), r.2.max(xy::XY_SURE)))
+        .filter(|r| r.1.abs() <= 3.0 * r.2.max(spread))
+        .collect();
+    let weight: f64 = kept.iter().map(|r| 1.0 / (r.2 * r.2)).sum();
+    if kept.is_empty() || weight.is_nan() || weight <= 0.0 {
+        return None;
+    }
+    let of = |f: &dyn Fn(&(f64, f64, f64)) -> f64| kept.iter().map(|r| f(r) / (r.2 * r.2)).sum::<f64>() / weight;
+    let (time, mean) = (of(&|r| r.0), of(&|r| r.1));
+    let scale = |rate: f64, free: usize| -> f64 {
+        let chi2: f64 = kept.iter().map(|r| ((r.1 - mean - rate * (r.0 - time)) / r.2).powi(2)).sum();
+        if kept.len() > free { (chi2 / (kept.len() - free) as f64).max(1.0) } else { 1.0 }
+    };
+    let sxx = of(&|r| (r.0 - time).powi(2)) * weight;
+    let mut rate = 0.0;
+    if kept.len() >= 6 && sxx > 0.0 {
+        let slope = of(&|r| (r.0 - time) * r.1) * weight / sxx;
+        if slope.abs() >= xy::SLOPE_SIGMAS * (scale(slope, 2) / sxx).sqrt() {
+            rate = slope;
+        }
+    }
+    let free = if rate == 0.0 { 1 } else { 2 };
+    Some((wrap(center + mean), (scale(rate, free) / weight).sqrt(), kept.len(), time, rate))
 }
 
 /// The inverse of a small symmetric positive definite matrix (row-major `n x n`), by elimination;
@@ -883,9 +965,31 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
         Some(name) => by_name(name).filter(|s| Some(s.id) != target).into_iter().collect(),
         None => data.sources.iter().filter(|s| seen.contains(&s.id) && !others.contains(&s.id)).collect(),
     };
+    // a source whose power is in a line (the carrier of a spacecraft under one name per pointing,
+    // a maser) is none to measure feeds on as on a source that is not polarized: a tone that is
+    // polarized has all four products at one strength whatever the feed angles
+    let rows_of = |of: &Data, id: i32| -> Vec<usize> { (0..of.rows()).filter(|r| of.source[*r] == id).collect() };
+    let mut with_line: Vec<String> = Vec::new();
+    if opt.align.is_none() {
+        candidates.retain(|s| {
+            let line = !lines(data, &rows_of(data, s.id), None, LINE_SURE).is_empty();
+            if line {
+                with_line.push(s.name.clone());
+            }
+            !line || s.name.eq_ignore_ascii_case(&opt.calibrator)
+        });
+    }
     if candidates.is_empty() {
         // (a source that is not there, or the target: the calibration says which)
-        return Ok(Err("there is no source to look at: the one named to align on is the target, or not there".into()));
+        return Ok(Err(if with_line.is_empty() {
+            "there is no source to look at: the one named to align on is the target, or not there".into()
+        } else {
+            format!(
+                "there is no source to look at: {} {} power in a line, and nothing else is there beside the target",
+                with_line.join(", "),
+                if with_line.len() == 1 { "has its" } else { "have their" }
+            )
+        }));
     }
     // the sources that the kinds of the feeds and the table of phases are taken from; the scans
     // of the calibrator say what the phases do between those of a named source besides
@@ -1295,10 +1399,11 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     let mut names: Vec<String> = candidates.iter().map(|s| s.name.clone()).collect();
     let mut warnings = Vec::new();
     let mut tone = None;
+    let mut level = vec![0.0; ns * n_band];
     let other = match (opt.target_circular, &opt.tone_file) {
         (Some(_), Some(path)) => {
-            let reading =
-                Reading { polarization: None, bands: &[], sources: Some(&[opt.target.as_str()]), apart: true };
+            // (every source of it: the tone may be there under more names than the target's)
+            let reading = Reading { polarization: None, bands: &[], sources: None, apart: true };
             let read = Data::read_with(path, &reading)?;
             if read.hands.len() != 2 || read.cross.is_empty() {
                 return Err(mistake(format!(
@@ -1321,9 +1426,26 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     };
     let on = held.sources.iter().find(|s| s.name.eq_ignore_ascii_case(&opt.target));
     if let (Some(hand), Some(on)) = (opt.target_circular, on) {
-        let rows: Vec<usize> = (0..held.rows()).filter(|r| held.source[*r] == on.id).collect();
         let wanted = if other.is_some() { None } else { opt.target_channels };
-        let mut lines = lines(held, &rows, wanted);
+        let own = lines(held, &rows_of(held, on.id), wanted, LINE_STANDS);
+        // the same tone under other names (a spacecraft has one per pointing): every other
+        // source with a line where the target has its own, to two channels. Not the sources
+        // that are named for something else
+        let apart =
+            |a: &Line, b: &Line| a.band != b.band || a.channels.0 > b.channels.1 + 2 || b.channels.0 > a.channels.1 + 2;
+        let named_for = [Some(opt.calibrator.as_str()), opt.check.as_deref(), opt.align.as_deref()];
+        let free =
+            |s: &&Source| s.id != on.id && !named_for.iter().flatten().any(|name| s.name.eq_ignore_ascii_case(name));
+        let mut same: Vec<&Source> = vec![on];
+        for source in held.sources.iter().filter(free) {
+            let theirs = lines(held, &rows_of(held, source.id), None, LINE_SURE);
+            if theirs.iter().any(|line| own.iter().any(|o| !apart(line, o))) {
+                same.push(source);
+            }
+        }
+        let whose = |id: i32| same.iter().position(|s| s.id == id);
+        let rows: Vec<usize> = (0..held.rows()).filter(|r| whose(held.source[*r]).is_some()).collect();
+        let mut lines = if same.len() == 1 { own } else { lines(held, &rows, wanted, LINE_STANDS) };
         // the band of these data that a line is in
         let (found, mut outside) = (lines.len(), Vec::new());
         lines.retain_mut(|line| {
@@ -1354,8 +1476,10 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                 outside.join(", ")
             ));
         } else {
-            // per station and line: the pairs of every integration, over its baselines
+            // per station and line: the pairs of every integration, over its baselines; and
+            // which of the sources each time is of
             let mut sums: BTreeMap<(usize, usize), Series> = BTreeMap::new();
+            let mut at_time: Vec<(f64, usize)> = Vec::new();
             let mut ordered = rows.clone();
             ordered.sort_by(|a, b| held.time[*a].total_cmp(&held.time[*b]));
             for &row in &ordered {
@@ -1365,8 +1489,12 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                 if first == second || (states[first] == 0 && states[second] == 0) {
                     continue;
                 }
+                let Some(which) = whose(held.source[row]) else { continue };
                 let time = held.time[row] + later;
-                let toward = sky.toward(on.ra, on.dec, time);
+                if at_time.last().is_none_or(|last| last.0 != time) {
+                    at_time.push((time, which));
+                }
+                let toward = sky.toward(same[which].ra, same[which].dec, time);
                 let chi = (feeds[first].angle(toward), feeds[second].angle(toward));
                 let expected = model(states, (first, second), chi, &hand.sky());
                 for (l, line) in lines.iter().enumerate() {
@@ -1382,6 +1510,10 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                     }
                 }
             }
+            let source_at = |time: f64| -> usize {
+                let k = at_time.partition_point(|x| x.0 < time).min(at_time.len().saturating_sub(1));
+                candidates.len() + at_time.get(k).map_or(0, |x| x.1)
+            };
             // as many integrations to a measurement as it takes to know the phase to 0.1 rad,
             // within a scan: a gap of more than five integrations ends one
             let mut used = vec![0usize; lines.len()];
@@ -1401,7 +1533,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                 }
                 let offset = line.freq - middle[line.into];
                 let with = |n: usize| -> Vec<Point> {
-                    series.iter().flat_map(|s| chunks(s, n, offset, candidates.len())).collect()
+                    series.iter().flat_map(|s| chunks(s, n, offset, source_at(s[0].0))).collect()
                 };
                 let good = |points: &[Point]| {
                     let mut sigmas: Vec<f64> = points.iter().map(|p| p.sigma).collect();
@@ -1415,73 +1547,145 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                     of_tone[station * n_band + line.into].extend(found);
                 }
             }
-            names.push(on.name.clone());
-            // which hand it is: the scans of sources that are not polarized say, in the bands of
-            // the tone. With the other hand every phase is half a turn off, and R and L of every
-            // linear station change places
+            names.extend(same.iter().map(|s| s.name.clone()));
+            // what the tone is: the scans of sources that are not polarized say, in the bands of
+            // the tone, station by station. The tone says how the phase changes in time, and
+            // those scans what it is: a tone in the other hand is half a turn from them at
+            // every station, and one that is not all in one hand (or that a station sees away
+            // from the axis of a beam whose X and Y differ there) is off by an amount of its
+            // own at each
             let alone = Track::new(ns, n_band, names.clone(), of_tone.clone());
-            let (mut sum, mut weight) = (Complex::new(0.0, 0.0), 0.0);
+            let scans = Track::new(ns, n_band, names.clone(), points.clone());
+            let mut levels: Vec<ToneLevel> = Vec::new();
             for station in (0..ns).filter(|s| states[*s] != 0) {
                 for line in &lines {
-                    let offset = line.freq - middle[line.into];
-                    for p in points[station * n_band + line.into].iter().filter(|p| p.sigma_delay.is_finite()) {
-                        let Ok(at) = alone.at(station, line.into, p.time) else { continue };
-                        // (what the scan says the phase is at the frequency of the tone)
-                        let there = p.phase - std::f64::consts::TAU * offset * p.delay;
-                        let error = [p.sigma, at.sigma, std::f64::consts::TAU * offset * p.sigma_delay];
-                        let variance: f64 = error.iter().map(|e| e * e).sum();
-                        if variance <= 0.25 {
-                            sum += Complex::from_polar(1.0 / variance, wrap(at.phase - there));
-                            weight += 1.0 / variance;
+                    let band = line.into;
+                    let offset = line.freq - middle[band];
+                    let of = alone.of(station, band);
+                    // how far apart the scans of the tone are: of the gaps between its
+                    // measurements, the middle one of those that are no gaps within a scan
+                    let mut gaps: Vec<f64> = of.windows(2).map(|w| w[1].span.0 - w[0].span.1).collect();
+                    gaps.sort_by(f64::total_cmp);
+                    let usual = gaps.get(gaps.len() / 2).copied().unwrap_or(0.0);
+                    let long: Vec<f64> = gaps.iter().copied().filter(|g| *g > 5.0 * usual).collect();
+                    let within = long.get(long.len() / 2).copied().unwrap_or(usual);
+                    let mut rows: Vec<(f64, f64, f64)> = Vec::new();
+                    for p in &points[station * n_band + band] {
+                        // (a scan next to the tone in time, with no step of the tone between)
+                        if !alone.beside(station, band, p.span, within) {
+                            continue;
                         }
+                        let Ok(at) = alone.at(station, band, p.time) else { continue };
+                        // (what the scan says the phase is at the frequency of the tone, with
+                        // the delay of its time)
+                        let known = scans.at(station, band, p.time).ok().filter(|x| !x.delay_carried);
+                        let (delay, sigma_delay) = known.map_or((p.delay, p.sigma_delay), |x| (x.delay, x.sigma_delay));
+                        let there = p.phase - std::f64::consts::TAU * offset * delay;
+                        let of_delay = if sigma_delay.is_finite() { sigma_delay } else { 0.0 };
+                        let error = [p.sigma, at.sigma, std::f64::consts::TAU * offset * of_delay];
+                        rows.push((p.time, wrap(at.phase - there), error.iter().map(|e| e * e).sum::<f64>().sqrt()));
+                    }
+                    if let Some((offset, sigma, measurements, time, rate)) = middle_of(&rows) {
+                        let taken = sigma <= TONE_LEVEL;
+                        levels.push(ToneLevel { station, band, offset, sigma, measurements, time, rate, taken });
                     }
                 }
             }
-            let significant = weight > 0.0 && sum.norm() / weight.sqrt() >= 3.0;
-            let apart = sum.arg();
             let quarter = std::f64::consts::FRAC_PI_4;
-            if significant && wrap(apart - std::f64::consts::PI).abs() < quarter {
-                return Err(mistake(format!(
-                    "the tone of {} is taken for the hand {} (--target-circular), and with that the phases between X \
-                     and Y of the linear stations are {:.0} deg from what the scans of sources that are not polarized \
-                     say in the same band: half a turn, which is what the other hand does (R and L of every linear \
-                     station would change places). --target-circular {} is the other hand",
-                    on.name,
-                    hand.name(),
-                    apart.to_degrees().abs(),
-                    hand.other().name()
-                )));
+            let said: Vec<ToneLevel> = levels.iter().filter(|l| l.taken).copied().collect();
+            let half = std::f64::consts::PI;
+            let other_hand = !said.is_empty() && said.iter().all(|l| wrap(l.offset - half).abs() < quarter);
+            let silent: Vec<&str> = (0..ns)
+                .filter(|s| (0..n_band).any(|band| !of_tone[s * n_band + band].is_empty()))
+                .filter(|s| !said.iter().any(|l| l.station == *s))
+                .map(|s| array.names[s].as_str())
+                .collect();
+            for (at, found) in of_tone.iter_mut().enumerate() {
+                let own = said.iter().find(|l| (l.station, l.band) == (at / n_band, at % n_band));
+                let shift = |time: f64| match own {
+                    Some(l) => -l.offset - l.rate * (time - l.time),
+                    None if other_hand => half,
+                    None => 0.0,
+                };
+                found.iter_mut().for_each(|p| p.phase = wrap(p.phase + shift(p.time)));
+                level[at] = own.map_or(0.0, |l| l.sigma);
             }
-            let confirmed = if !significant {
+            let listed = |of: &[ToneLevel]| -> String {
+                let each = |l: &ToneLevel| {
+                    format!(
+                        "{:+.0} +- {:.0} deg at {}{} ({} scan{}{})",
+                        l.offset.to_degrees(),
+                        l.sigma.to_degrees(),
+                        array.names[l.station],
+                        if lines.len() > 1 { format!(" in band {}", data.band_numbers[l.band]) } else { String::new() },
+                        l.measurements,
+                        if l.measurements == 1 { "" } else { "s" },
+                        if l.rate == 0.0 {
+                            String::new()
+                        } else {
+                            format!(", and {:+.0} deg an hour", l.rate.to_degrees() * 3600.0)
+                        }
+                    )
+                };
+                of.iter().map(each).collect::<Vec<_>>().join(", ")
+            };
+            let confirmed = if said.is_empty() {
                 warnings.push(format!(
                     "whether the tone of {} has the hand {} (--target-circular) is not checked: no scan of a source \
-                     that is not polarized measures the phase between X and Y, with its delay, in a band of the tone \
-                     to 0.5 rad. With the other hand R and L of every linear station change places",
+                     that is not polarized measures the phase between X and Y next to the tone in time, in a band of \
+                     it, to {TONE_LEVEL} rad. With the other hand R and L of every linear station change places",
                     on.name,
                     hand.name()
                 ));
                 None
-            } else if apart.abs() < quarter {
+            } else if said.iter().all(|l| l.offset.abs() < quarter) {
                 Some(true)
+            } else if other_hand {
+                warnings.push(format!(
+                    "the tone of {} is taken for the hand {} (--target-circular), and it is the other one: the phases \
+                     between X and Y that it gives are half a turn from what the scans of sources that are not \
+                     polarized give at the same times ({}). That is taken out, and nothing else changes; \
+                     --target-circular {} says it",
+                    on.name,
+                    hand.name(),
+                    listed(&said),
+                    hand.other().name()
+                ));
+                Some(false)
             } else {
                 warnings.push(format!(
-                    "the tone of {} gives phases between X and Y that are {:.0} deg from what the scans of sources \
-                     that are not polarized give in the same band: neither the hand {} nor the other (half a turn). \
-                     A tone that is not all in one hand, or a delay between X and Y that is not what the scans say, \
-                     does that",
+                    "the tone of {} is not seen as the hand {} (--target-circular) at every station, nor as the \
+                     other: the phases between X and Y that it gives are {} from what the scans of sources that are \
+                     not polarized give at the same times. A tone that is not all in one hand does that (and changes \
+                     it as the feeds turn), and so does one that a station sees away from the axis of a beam whose X \
+                     and Y differ there. What each station has of it is taken out: the tone says how the phase \
+                     changes in time, and those scans what it is",
                     on.name,
-                    apart.to_degrees(),
-                    hand.name()
+                    hand.name(),
+                    listed(&said)
                 ));
                 Some(false)
             };
+            if !(said.is_empty() || silent.is_empty()) {
+                warnings.push(format!(
+                    "at {} no scan of a source that is not polarized says what the tone of {} is from the phase \
+                     between X and Y (next to the tone in time, to {TONE_LEVEL} rad): it is taken as the hand {} gives \
+                     it, which the other stations {}",
+                    silent.join(", "),
+                    on.name,
+                    if other_hand { hand.other().name() } else { hand.name() },
+                    if confirmed == Some(true) || other_hand { "bear out" } else { "do not bear out" }
+                ));
+            }
             for (at, found) in of_tone.into_iter().enumerate() {
                 points[at].extend(found);
             }
             tone = Some(Tone {
                 source: on.name.clone(),
+                sources: same.iter().map(|s| s.name.clone()).collect(),
                 hand,
                 confirmed,
+                levels,
                 file: opt.tone_file.as_ref().map(|path| path.display().to_string()),
                 bands: lines
                     .iter()
@@ -1492,7 +1696,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
             });
         }
     }
-    let track = Track::new(ns, n_band, names, points);
+    let track = Track::new(ns, n_band, names, points).leveled(level);
 
     let stations: Vec<StationFeeds> = (0..ns)
         .map(|s| StationFeeds {
@@ -1547,19 +1751,20 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
             .take(6)
             .map(|s| {
                 format!(
-                    "{} by {:+.0} deg in band {} between {} and {}",
+                    "{} by {:+.0} deg in band {} between {}",
                     array.names[s.station],
                     s.phase.to_degrees(),
                     data.band_numbers[s.band],
-                    clock(s.from),
-                    clock(s.to)
+                    track.sides(s, &clock)
                 )
             })
             .collect();
         return Err(mistake(format!(
             "no visibility of {} has a phase between X and Y at both of its stations: {}. A phase that differs \
-             between two measurements by more than {:.0} deg is a step unless measurements between them show a drift, \
-             and nothing between the two times of a step is calibrated with a phase that nothing measures. What \
+             between two measurements by more than {:.0} deg is a step unless measurements between them show a drift \
+             (the electronics set anew between the two, or two sources that show the feeds differently: the data do \
+             not say which), and nothing between the two times of a step is calibrated with a phase that nothing \
+             measures. What \
              measures it between the scans of the bright sources: the scans of the calibrator where all its products \
              together are detected, and a target that is a circularly polarized tone (--target-circular). --combine \
              bands fits the bands of one labeled product without any of this",
@@ -1626,6 +1831,22 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
         warnings,
     };
     found.warnings.extend(untold);
+    let tone_sources: &[String] = found.tone.as_ref().map_or(&[], |t| &t.sources);
+    with_line.retain(|name| !tone_sources.contains(name));
+    if !with_line.is_empty() {
+        found.notes.push(format!(
+            "{} {} power in a line (a channel with {LINE_SURE} times the median of its band or more): no source to \
+             measure the phase between X and Y on as on one that is not polarized, and not used for it{}",
+            with_line.join(", "),
+            if with_line.len() == 1 { "has its" } else { "have their" },
+            if opt.target_circular.is_some() {
+                ""
+            } else {
+                " (--target-circular takes a target that is a circularly polarized tone, and every source with its \
+                 line, to follow the phase on)"
+            }
+        ));
+    }
     // a station that nothing says anything of
     let silent: Vec<&str> = (0..ns)
         .filter(|s| stated[*s].is_none() && above[*s].1 == 0 && pair_has(data, &array, *s))
@@ -1683,8 +1904,8 @@ impl Line {
 /// The lines of a source in its `rows`: per band, the channels `wanted` where they hold four
 /// times the power of the others or more (or where they are all there is); or, with none
 /// wanted, the channel with the most power and those beside it that have a quarter of what it
-/// has above the rest, where that is four times the median of the band or more.
-fn lines(data: &Data, rows: &[usize], wanted: Option<(usize, usize)>) -> Vec<Line> {
+/// has above the rest, where that is `stands` times the median of the band or more.
+fn lines(data: &Data, rows: &[usize], wanted: Option<(usize, usize)>, stands: f64) -> Vec<Line> {
     let (n_band, n_chan) = (data.bands.len(), data.n_chan);
     let mut out = Vec::new();
     for band in 0..n_band {
@@ -1719,7 +1940,7 @@ fn lines(data: &Data, rows: &[usize], wanted: Option<(usize, usize)>) -> Vec<Lin
                 let part = |c: usize| mean[c] - rest >= 0.25 * (mean[peak] - rest);
                 let from = (0..peak).rev().take_while(|c| part(*c)).last().unwrap_or(peak);
                 let to = (peak + 1..n_chan).take_while(|c| part(*c)).last().map_or(peak + 1, |c| c + 1);
-                (n_chan >= 4 && mean[peak] > 0.0 && mean[peak] >= 4.0 * rest && to - from <= n_chan / 2)
+                (n_chan >= 4 && mean[peak] > 0.0 && mean[peak] >= stands * rest && to - from <= n_chan / 2)
                     .then_some((from, to))
             }
         };
@@ -2025,10 +2246,32 @@ impl Feeds {
                     )
                 })
                 .collect();
+            let also = match t.sources.len() {
+                0 | 1 => String::new(),
+                n => format!(
+                    " (and {} with the same line: {})",
+                    if n == 2 { "one more source".to_string() } else { format!("{} more sources", n - 1) },
+                    t.sources[1..].join(", ")
+                ),
+            };
+            let taken: Vec<String> = t
+                .levels
+                .iter()
+                .filter(|l| l.taken)
+                .map(|l| {
+                    format!(
+                        "{} {:+.0} +- {:.0} deg ({} scans)",
+                        array.names[l.station],
+                        l.offset.to_degrees(),
+                        l.sigma.to_degrees(),
+                        l.measurements
+                    )
+                })
+                .collect();
             self.notes.push(format!(
-                "{} is taken as a tone of the hand {}: all four products of linear feeds have it, and the cross over \
-                 the parallel ones give the phase between X and Y of each station, whatever the feed angles; in {}. \
-                 {}",
+                "{}{also} is taken as a tone of the hand {}: all four products of linear feeds have it, and the cross \
+                 over the parallel ones give the phase between X and Y of each station, whatever the feed angles; in \
+                 {}. {}{}",
                 t.source,
                 t.hand.name(),
                 bands.join("; "),
@@ -2037,6 +2280,16 @@ impl Feeds {
                     Some(false) =>
                         "The scans of sources that are not polarized do not bear the hand out (see the warning)",
                     None => "Nothing bears the hand out (see the warning)",
+                },
+                if taken.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        ". The tone says how the phase changes in time and those scans what it is: what the tone has \
+                         beyond them at a station, over the scans next to it in time, is taken out of it ({}), and \
+                         its error stays in every phase that the tone gives",
+                        taken.join(", ")
+                    )
                 }
             ));
         }
@@ -2076,20 +2329,41 @@ impl Feeds {
                 .take(6)
                 .map(|s| {
                     format!(
-                        "by {:+.0} deg in band {} between {} and {} ({:.0} times the error)",
+                        "by {:+.0} deg in band {} between {} ({:.0} times the error)",
                         s.phase.to_degrees(),
                         data.band_numbers[s.band],
-                        clock(s.from),
-                        clock(s.to),
+                        self.track.sides(s, &clock),
                         s.sigmas
                     )
                 })
                 .collect();
+            // the steps between the scans of two sources: what is measured on one source is not
+            // what is measured on the other, and that is all the data say
+            let mut pairs: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+            for s in steps.iter().filter(|s| s.before != s.after) {
+                *pairs.entry((s.before.min(s.after), s.before.max(s.after))).or_default() += 1;
+            }
+            let between: usize = pairs.values().sum();
+            let listed: Vec<String> = pairs
+                .iter()
+                .map(|((a, b), n)| format!("{} and {} {n}", self.track.sources[*a], self.track.sources[*b]))
+                .collect();
+            let sources = match between {
+                0 => String::new(),
+                n => format!(
+                    " {n} of {} between the scans of two sources ({}): what is measured on the one is not what is \
+                     measured on the other. The electronics set anew between them do that, and so does a source \
+                     that shows the feeds another way than is taken (the data do not say which); each is made with \
+                     what is measured on its side.",
+                    if steps.len() == 1 { "it is".to_string() } else { format!("the {} are", steps.len()) },
+                    listed.join(", ")
+                ),
+            };
             self.warnings.push(format!(
-                "the phase between X and Y of {} steps {}: {}{}. A step is not smoothed over: every band is taken \
-                 anew after it, from what is measured in that band (a step of the delay between X and Y is another \
-                 phase in every band, and the size in one band says nothing of the next); the visibilities between \
-                 the two times of a step are left out",
+                "the phase between X and Y of {} steps {}: {}{}.{sources} A step is not smoothed over: every band is \
+                 taken anew after it, from what is measured in that band (a step of the delay between X and Y is \
+                 another phase in every band, and the size in one band says nothing of the next); the visibilities \
+                 between the two times of a step are left out",
                 array.names[station],
                 if steps.len() == 1 { "once".to_string() } else { format!("{} times", steps.len()) },
                 shown.join("; "),
@@ -2234,6 +2508,28 @@ impl Feeds {
 mod tests {
     use super::*;
     use std::f64::consts::{FRAC_PI_2, PI};
+
+    /// The middle of angles: a few that are far from the rest and measured much better do not
+    /// move it, the wrap of the angles does not, and a rate is given where the angles show one.
+    #[test]
+    fn the_middle_of_angles_is_not_moved_by_a_few_far_ones() {
+        let scatter = |k: usize| 0.1 * ((k * 7 % 5) as f64 - 2.0) / 2.0;
+        let mut rows: Vec<(f64, f64, f64)> = (0..20).map(|k| (k as f64 * 300.0, wrap(3.1 + scatter(k)), 0.1)).collect();
+        // (three scans in another state, ten times better measured)
+        rows.extend([(100.0, 1.0, 0.01), (3000.0, -0.4, 0.01), (5900.0, 0.3, 0.01)]);
+        let (offset, sigma, n, _, rate) = middle_of(&rows).unwrap();
+        assert!(
+            wrap(offset - 3.1).abs() < 0.03 && sigma < 0.03 && n == 20 && rate == 0.0,
+            "{offset} {sigma} {n} {rate}"
+        );
+        // a rate of 0.4 rad an hour
+        let rows: Vec<(f64, f64, f64)> =
+            (0..20).map(|k| (k as f64 * 300.0, wrap(-3.0 + scatter(k) + 0.4 * k as f64 / 12.0), 0.1)).collect();
+        let (offset, sigma, n, time, rate) = middle_of(&rows).unwrap();
+        assert!((rate * 3600.0 - 0.4).abs() < 0.05 && n == 20 && sigma < 0.03, "{rate} {n} {sigma}");
+        assert!(wrap(offset - (-3.0 + 0.4 * time / 3600.0)).abs() < 0.03, "{offset} at {time}");
+        assert!(middle_of(&[]).is_none());
+    }
 
     /// The quad of a baseline of two stations with feeds of `kinds` at the feed angles `chi`,
     /// whose Y feeds are ahead of their X feeds by `xy`, on a source that is not polarized: the

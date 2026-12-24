@@ -2565,6 +2565,8 @@ impl PhaseRef {
                     "seconds": [s.from, s.to],
                     "phase_deg": s.phase.to_degrees(),
                     "sigmas": s.sigmas,
+                    "before": f.track.sources.get(s.before),
+                    "after": f.track.sources.get(s.after),
                 })
             })
             .collect();
@@ -2584,8 +2586,19 @@ impl PhaseRef {
         let tone = f.tone.as_ref().map_or(Value::Null, |t| {
             json!({
                 "source": t.source,
+                "sources": t.sources,
                 "hand": t.hand.name(),
                 "hand_borne_out": t.confirmed,
+                "levels": t.levels.iter().map(|l| json!({
+                    "station": self.stations[l.station],
+                    "band": self.band_numbers[l.band],
+                    "offset_deg": l.offset.to_degrees(),
+                    "offset_sigma_deg": l.sigma.to_degrees(),
+                    "offset_at": self.stamp(l.time),
+                    "offset_deg_per_hour": l.rate.to_degrees() * 3600.0,
+                    "scans": l.measurements,
+                    "taken_out": l.taken,
+                })).collect::<Vec<_>>(),
                 "file": t.file,
                 "bands": t.bands.iter().map(|(band, channels, freq, n)| json!({
                     "band": self.band_numbers[*band],

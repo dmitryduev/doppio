@@ -145,6 +145,10 @@ pub struct Step {
     /// The change [rad] in that band, and in its errors.
     pub phase: f64,
     pub sigmas: f64,
+    /// What the measurements next to it in that band were made on, before and after: indexes
+    /// into the sources of the track.
+    pub before: usize,
+    pub after: usize,
 }
 
 /// Why a station has no phase between X and Y in a band at a time.
@@ -220,6 +224,10 @@ pub struct Track {
     pub carried: Vec<Carried>,
     /// The delays that a tone and the scans of its band give between two steps.
     pub delays: Vec<Delayed>,
+    /// The error [rad] of the level of the measurements away from the middle of a band (a tone
+    /// whose level is taken from the scans, [`Track::leveled`]), `level[station * bands + band]`:
+    /// it is in every phase that such measurements give, and more of them do not bring it down.
+    pub level: Vec<f64>,
 }
 
 /// The mean of values with errors, or the line through them at `time` (not beyond the first
@@ -396,8 +404,17 @@ impl Track {
             of.retain(|p| p.sigma.is_finite() && p.sigma <= XY_USABLE && p.phase.is_finite());
             of.sort_by(|a, b| a.time.total_cmp(&b.time));
         }
-        let mut track =
-            Track { stations, bands, sources, points, steps: Vec::new(), carried: Vec::new(), delays: Vec::new() };
+        let level = vec![0.0; stations * bands];
+        let mut track = Track {
+            stations,
+            bands,
+            sources,
+            points,
+            steps: Vec::new(),
+            carried: Vec::new(),
+            delays: Vec::new(),
+            level,
+        };
         for station in 0..stations {
             // the most significant step of any band, then again with every band cut there
             for _ in 0..64 {
@@ -452,6 +469,7 @@ impl Track {
             steps: self.steps.clone(),
             carried: Vec::new(),
             delays: Vec::new(),
+            level: vec![0.0; self.points.len()],
         };
         alone.points[station * self.bands + band] = here.iter().filter(|p| p.offset == offset).map(|p| **p).collect();
         let prior = here.first().map_or(0.0, |p| self.delay(station, band, p.time).0);
@@ -633,14 +651,18 @@ impl Track {
                             others.len() >= 2 && side[0].sigma > 2.0 * others[others.len() / 2]
                         };
                         let (mut from, mut to, mut within) = (series[i].span.1, series[i + 1].span.0, Vec::new());
+                        let mut sides = (before[0].source, after[0].source);
                         if odd(&before) {
-                            (from, within) = (before[1].span.1, vec![(offset, series[i].time)]);
+                            (from, within, sides.0) =
+                                (before[1].span.1, vec![(offset, series[i].time)], before[1].source);
                         }
                         if odd(&after) {
-                            to = after[1].span.0;
+                            (to, sides.1) = (after[1].span.0, after[1].source);
                             within.push((offset, series[i + 1].time));
                         }
-                        best = Some((Step { station, band, from, to, phase: change, sigmas }, within));
+                        let step =
+                            Step { station, band, from, to, phase: change, sigmas, before: sides.0, after: sides.1 };
+                        best = Some((step, within));
                     }
                 }
             }
@@ -699,6 +721,40 @@ impl Track {
         }
     }
 
+    /// The track with the errors of the levels of what is measured away from the middle of each
+    /// band ([`Track::level`]).
+    pub fn leveled(mut self, level: Vec<f64>) -> Track {
+        self.level = level;
+        self.level.resize(self.points.len(), 0.0);
+        self
+    }
+
+    /// Whether the band has a measurement away from its middle within `within` seconds of the
+    /// `span` of a scan, with no step between the two.
+    pub fn beside(&self, station: usize, band: usize, span: (f64, f64), within: f64) -> bool {
+        let stretch = self.stretch(station, (span.0 + span.1) / 2.0);
+        let near = |p: &&Point| p.offset != 0.0 && p.span.1 >= span.0 - within && p.span.0 <= span.1 + within;
+        stretch.is_some()
+            && self.of(station, band).iter().filter(near).any(|p| self.stretch(station, p.time) == stretch)
+    }
+
+    /// Between what a step is: the scans of which sources, and the times (as `clock` writes
+    /// them) at which the one ends and the other starts.
+    pub fn sides(&self, step: &Step, clock: &dyn Fn(f64) -> String) -> String {
+        let name = |k: usize| self.sources.get(k).map_or("?", String::as_str);
+        if step.before == step.after {
+            format!("{} and {}, within the scans of {}", clock(step.from), clock(step.to), name(step.before))
+        } else {
+            format!(
+                "the scan of {} that ends {} and that of {} that starts {}",
+                name(step.before),
+                clock(step.from),
+                name(step.after),
+                clock(step.to)
+            )
+        }
+    }
+
     /// The measurements of a station in a band.
     pub fn of(&self, station: usize, band: usize) -> &[Point] {
         &self.points[station * self.bands + band]
@@ -711,7 +767,7 @@ impl Track {
 
     /// Which stretch of a station a time is in: its steps part them, a time at the start of a
     /// step is before it and one at its end after it. `None` between the two.
-    fn stretch(&self, station: usize, time: f64) -> Option<usize> {
+    pub fn stretch(&self, station: usize, time: f64) -> Option<usize> {
         let mut n = 0;
         for step in self.steps_of(station) {
             if time > step.from && time < step.to {
@@ -786,7 +842,7 @@ impl Track {
         let middle = points.partition_point(|p| p.time <= time);
         let (mut low, mut high) = (middle, middle);
         let mut taken: Vec<(f64, f64, f64)> = Vec::new();
-        let (mut weight, mut far) = (0.0, 0.0);
+        let (mut weight, mut far, mut away_weight) = (0.0, 0.0, 0.0);
         // (as many as it takes on each side for half of that, where a side has them: what is
         // before a time and what is after it both say what it is between them)
         let (enough, mut sides) = (1.0 / (XY_GOOD * XY_GOOD), [0.0f64; 2]);
@@ -810,6 +866,7 @@ impl Track {
             taken.push((p.time, p.phase + TAU * p.offset * delay, p.sigma));
             let w = 1.0 / (p.sigma * p.sigma).max(1e-24);
             (weight, far) = (weight + w, far + w * p.offset);
+            away_weight += if p.offset != 0.0 { w } else { 0.0 };
             sides[usize::from(k >= middle)] += w;
             (low, high) = (low.min(k), high.max(k + 1));
         }
@@ -820,7 +877,9 @@ impl Track {
         let (phase, sigma) = estimate(&taken, time, true);
         // what the error of the delay leaves in a phase that was measured away from the middle
         let away = TAU * (far / weight) * if sigma_delay.is_finite() { sigma_delay } else { 0.0 };
-        Ok(At { phase, sigma: sigma.hypot(away), delay, sigma_delay, delay_carried })
+        // and the error of the level of what was measured there, by its share
+        let level = self.level.get(station * self.bands + band).copied().unwrap_or(0.0) * away_weight / weight;
+        Ok(At { phase, sigma: sigma.hypot(away).hypot(level), delay, sigma_delay, delay_carried })
     }
 }
 
