@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use doppio::doppio_image::MAS;
 use doppio::doppio_io::uvfits;
-use doppio::feed::Mount;
+use doppio::feed::{Kind, Mount};
 use doppio::image::{self as pipeline, FitOptions, ImageOptions, ImageProvenance, Model, Polarization};
 use doppio::phaseref::{self as calibration, Calibrated, Combine, ConnectOptions, Options};
 use numpy::{Complex64, PyArray1};
@@ -85,6 +85,16 @@ impl PhaseRef {
     #[getter]
     fn alignment<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         dict(py, &self.result.solutions_json()["alignment"])
+    }
+    /// What was made of linear feeds (`doppio phaseref --json`, `feeds`): `stations` (`feeds`,
+    /// `known_from`: named, file, cross hands or labels; `quarter_turn`), the `source` the phase
+    /// between X and Y was measured on and its `scans`, `xy` (one dict per station, band and scan
+    /// with `phase_deg`, `delay_ns` and their errors: how far the Y feed is ahead of the X
+    /// feed), what `moved` between two scans, the bands left `undetermined`, and the cross hands
+    /// over the parallel hands before and after. `None` where no station has linear feeds.
+    #[getter]
+    fn feeds<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        dict(py, &self.result.report()["feeds"])
     }
     /// What the noise of the calibrator's solutions and of the alignment adds to the errors of a
     /// position of `source`: (east, north) [mas], to be added in quadrature to those of
@@ -229,10 +239,18 @@ impl PhaseRef {
 /// (`feed_rotation=False` leaves it in; `mounts={"YS": "nasmyth-right"}` where the file has one
 /// wrong). `feed_rotation=True` takes it out of one hand too. `coherence` says how well the
 /// bands and hands add up.
+///
+/// Linear feeds: with `combine="hands"` or `"all"` and a file with all four products, those of
+/// every baseline of a linear station are made into circular hands first, with the phase and the
+/// delay between its X and Y feeds measured on the bright source (`PhaseRef.feeds`). Which
+/// stations are linear: `feeds={"AA": "linear", "BB": "circular"}`, else as the file says, else
+/// those whose cross hands show it, whatever the labels. What cannot be done is an error: no
+/// cross products, a phase between X and Y that nothing determines, a bright source polarized by
+/// more than 0.25.
 #[pyfunction]
 #[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization=None,
     bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0,
-    combine=None, align=None, feed_rotation=None, mounts=None))]
+    combine=None, align=None, feed_rotation=None, mounts=None, feeds=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn phaseref(
     py: Python,
@@ -253,6 +271,7 @@ pub fn phaseref(
     align: Option<String>,
     feed_rotation: Option<bool>,
     mounts: Option<std::collections::BTreeMap<String, String>>,
+    feeds: Option<std::collections::BTreeMap<String, String>>,
 ) -> PyResult<PhaseRef> {
     let combine = match combine {
         None => Combine::None,
@@ -275,6 +294,20 @@ pub fn phaseref(
             }
         })
         .collect::<PyResult<Vec<_>>>()?;
+    let feeds = feeds
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(station, kind)| match Kind::parse(&kind) {
+            Some(found) => Ok((station, found)),
+            None => Err(PyValueError::new_err(format!("feeds {kind:?} of {station}: \"linear\" or \"circular\""))),
+        })
+        .collect::<PyResult<Vec<_>>>()?;
+    if feeds.iter().any(|f| f.1 == Kind::Linear) && !combine.hands() {
+        return Err(PyValueError::new_err(
+            "feeds: the products of linear feeds are put together where the hands are fitted together \
+             (combine=\"hands\" or \"all\")",
+        ));
+    }
     let polarization = polarization
         .map(|text| {
             Polarization::parse(text).ok_or_else(|| {
@@ -307,6 +340,7 @@ pub fn phaseref(
         align,
         feed_rotation,
         mounts,
+        feeds,
         ..defaults
     };
     let result = py.detach(|| calibration::phaseref(&file, &options)).map_err(err)?;

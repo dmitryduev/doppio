@@ -1429,15 +1429,98 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     lacks: there the alignment is what the other scans give. A station with a dead band or hand
     is aligned, and fitted, in the others (a note lists them); one that the bright source does
     not detect is left out with a warning.
-  * **Circular feeds.** RR and LL are one signal in two copies for circular feeds alone, and a
-    file can label the hands of linear feeds RR and LL. Where the file has the cross hands (RL,
-    LR), their amplitude against the parallel hands is measured on the source of the alignment,
-    on every baseline that detects RR and LL at 25 in a band: a few percent for circular feeds,
-    the tangent of the angle between the two feeds for linear ones. A station whose baselines
-    are mostly above 0.25 stops the run before anything is joined (`--combine bands` still fits
-    the bands of one hand); a note gives the ratios otherwise, or says that the file has no
-    cross hands and its labels are taken. **Linear feeds are not supported** for `hands` and
-    `all`.
+  * **Circular and linear feeds** (`--feeds STATION=linear|circular`). RR and LL are one signal
+    in two copies for circular feeds alone, and a file can label the hands of linear feeds RR
+    and LL. Where the file has the cross hands, their amplitude against the parallel hands is
+    measured on the source of the alignment, on every baseline that detects both parallel hands
+    at 25 in a band: a few percent for circular feeds. A note gives the ratios, or says that the
+    file has no cross hands and its labels are taken.
+
+    A linear feed X at the feed angle `chi` (the angle of the mount above, north through east)
+    and Y a quarter turn further see `X = E_n cos chi + E_e sin chi` and
+    `Y = -E_n sin chi + E_e cos chi`, so that `(X + i Y) / sqrt 2 = exp(-i chi) (E_n + i E_e) / sqrt 2`
+    is R with the feed angle in its phase as for a circular feed (minus `chi` in R, plus in L),
+    and `(X - i Y) / sqrt 2` is L. A product is the conjugate of the first station times the
+    second. With `a = chi_1 - chi_2`, a source that is not polarized gives two linear stations
+    `XX = YY = cos a`, `XY = sin a`, `YX = -sin a` of its flux, and a linear first station
+    against a circular second one `XR = exp(i a) / sqrt 2`, `XL = exp(-i a) / sqrt 2`,
+    `YR = i XR`, `YL = -i XL`. One product of linear feeds holds the source by the cosine of
+    the angle between the feeds, with its sign, and the rest is in the cross products.
+
+    With `--combine hands` or `all` and all four products in the file, the products of every
+    baseline of a linear station are made into circular hands before anything else:
+    `R = (X + i exp(-i d) Y) / sqrt 2`, `L = (X - i exp(-i d) Y) / sqrt 2`, where `d` is the
+    phase by which the electronics of the station's Y feed are ahead of its X feed, a phase at
+    the middle of each band and a delay. Feed rotation, alignment and the joint fit then go on
+    as above, and the mean of RR and LL is the total intensity at the noise of all four
+    products. `d` is measured on the bright source in each of its scans (the `feeds` line; the
+    alignment is then taken from the same source): in a product the Y feed of the second
+    station adds `+d_2` and that of the first `-d_1`, so two products of a baseline that differ
+    in the feed of one station differ in phase by its `d` and by the signs above. Products with
+    less than 0.25 of the flux are not used. A baseline with feeds 14.5 to 75.5 deg apart, or
+    one to a circular station, gives the `d` of a station by itself; parallel feeds give the
+    difference of two, crossed feeds their sum; all baselines of a scan in a band are solved
+    together. Between two scans `d` goes linearly in time, and a change beyond 3 of its errors
+    is a warning, as for the alignment.
+
+    Which stations are linear: as `--feeds` says; as the file says (products XX, YY, XY, YX, or
+    X and Y in `POLTYA` of its antenna table); else by the four products. The products are not
+    taken as labeled where, in any scan of the bright source, the cross hands of a station are
+    above 0.25 of the parallel hands on half or more of its baselines (a baseline whose cross
+    hands are detected at 25 and whose parallel hands are not counts: crossed linear feeds are
+    that). Then every station that is not named is tried as circular, as linear and as linear
+    with its feeds a quarter turn on (which feed is called X is the station's own matter), on
+    the fringes with two products detected to 0.05 rad, and the set that leaves the least in the
+    cross hands and in the pattern of the amplitudes over the feed angles is taken, whatever the
+    labels. A note says what was found and how; a warning where a quarter turn is not told
+    (feeds near 45 deg apart in every scan that counts).
+
+    The four products do not always tell, and then **the kinds are not chosen**. On one scan a
+    linear and a circular station change places exactly; linear feeds that are parallel look
+    circular; linear feeds 45 deg apart look like one linear and one circular station. Where a
+    set of other kinds leaves within 1.5 times as much (plus 0.01 of the parallel hands), the
+    run is refused and prints the sets as `--feeds` to choose from, unless the phases between X
+    and Y stay put from scan to scan for one of them alone (taken, with a warning). Where the
+    cross hands pass for circular and a station is not named, linear feeds on the mounts of the
+    file are considered: if they would be parallel enough on the bright source to pass too, the
+    run is refused where RR and LL, read as XX and YY, would hold less than 0.97 of a source
+    anywhere in the run, and goes on with a warning where it is the same result either way.
+    `--feeds` with every station named settles all of it; so does a bright source at more feed
+    angles.
+
+    **Refused**, with the reason: linear feeds in a file without cross products; a station whose
+    `d` nothing determines to 0.2 rad in any band (no baseline in a scan that gives one by
+    itself: sums and differences alone leave every `d` half a turn uncertain; or baselines that
+    contradict each other, as a wrong `--feeds` or `--mount` makes them); a feed with no product
+    detected where the other feed of its station has four or more (a dead feed; the station is
+    named); cross hands still above 0.25 of the parallel hands at a linear station in any scan
+    after the conversion, with the `d` in use in that scan. That is the tolerance for the
+    polarization of the bright source: a fraction `m` leaves `m` there. It does not move `d` on
+    a baseline of two linear stations as long as it turns no sign, which below 0.25 it cannot.
+    Against a circular station it moves `d` by up to `2 atan m` in each of that station's hands,
+    by opposite amounts, and the two are taken as one measurement in which nothing of it is
+    left. A scan in which `d` is not determined to 0.2 rad is not used; an error `e` in `d`
+    leaves `cos(e / 2)` of the amplitude, 0.5 % less at that limit. A scan of the bright source
+    that measures no `d` for a station (its feeds parallel or crossed to the others, or a
+    product missing) is a warning: the `d` of the other scans is used there, and a change in
+    between shows only in the cross hands it leaves, which are held to the same 0.25.
+
+    **Not modeled:** leakage, unequal gains of X and Y, and a feed at a fixed angle in its dish
+    that is not a quarter turn. What leaks has the phase of the other feed: a leakage `D` in
+    each feed moves a product that holds the share `a` of the flux by up to about `asin(2 D /
+    a)`, and `d` with it; for a tenth that is 16 deg where the feeds are 45 deg apart and 53 deg
+    at the limit `a = 0.25`. In twelve simulated runs with a tenth per feed (`tests/linear.rs`)
+    three are refused, and in the others the worst `d` is 11 deg off in the median and 17 deg at
+    the most, and the amplitudes are held to about 5 %; an array with products near the limit
+    loses more. A
+    warning names the stations left with a tenth or more of the parallel hands in the cross
+    hands after the conversion, which leakage, polarization and unequal gains all leave. A Y
+    feed with 0.8 of the gain of X costs about 10 % of the amplitude, and one with 0.5 is
+    refused by the limit above. A feed at another fixed angle adds a phase between R and L,
+    which the alignment takes out, but can turn the sign of a product and with it `d` by half a
+    turn: the coherence line then falls (`--feeds` and a mount do not describe such a feed).
+    `--combine bands` and `none` read one product as it is, and say so for a station that the
+    file or its antenna table calls linear; nothing is turned as a circular hand would be.
   * **The delay across bands** has ambiguities of one over the band spacing wherever the bands
     leave gaps. They are settled by the delay each band shows by itself: the fit is also tried
     at every other delay, and a station with a second delay within a chi-square of 25 of its
@@ -1533,7 +1616,9 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `position --json` with `errors_with_calibration_mas`, for the check source with
   `offset_in_sigma`); with `--combine` also `combined`, `feed_rotation` (the mounts used),
   `alignment` (source, scans, the offsets of every station, hand and band, `on_calibrator`,
-  what a scan `missed`), `cross_hands` (per station the `ratio` to the parallel hands) and
+  what a scan `missed`), `feeds` (null without linear feeds: per station `feeds`, `known_from`
+  and `quarter_turn`, the `source`, and `xy`, the phase and delay between X and Y per station,
+  band and scan), `cross_hands` (per station the `ratio` to the parallel hands) and
   `coherence` (per station `figure`, `below_limit`, `offsets_deg`). In the table a joint fit has `band` null
   and its `bands` listed. `--no-position` calibrates only. A file that is not calibrated in
   amplitude has its fit in the units of the file, and a reduced chi-square of its weights.

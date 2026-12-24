@@ -11,11 +11,12 @@ use doppio::doppio_core::Vec3;
 use doppio::doppio_fringe::antenna::{Outcome, Why};
 use doppio::doppio_image::{Complex, ImageOptions, MAS};
 use doppio::doppio_io::idi::{self, Idi, Visibilities};
-use doppio::feed::Mount;
+use doppio::feed::{Kind, Mount};
 use doppio::fringe::InputFile;
 use doppio::image::{self, FitOptions, Polarization};
+use doppio::linear::Known;
 use doppio::phaseref::{
-    self, Combine, Data, Hands, Options, PhaseRef, Role, WeakRun, weak_bands, weak_calibrator, weak_run,
+    self, CROSS_LIMIT, Combine, Data, Hands, Options, PhaseRef, Role, WeakRun, weak_bands, weak_calibrator, weak_run,
 };
 use rayon::prelude::*;
 
@@ -582,11 +583,12 @@ fn the_source_to_align_on_is_chosen_by_its_errors() {
 /// A file can label the hands of linear feeds RR and LL. They are not one signal in two copies:
 /// a source that is not polarized gives the parallel hands the cosine of the angle between the
 /// feeds of two stations and the cross hands its sine, where circular feeds leave the cross
-/// hands a few percent. The cross hands of the source of the alignment tell the two apart
-/// before anything is fitted together: linear feeds are refused, and the bands of one hand
-/// are still fitted together.
+/// hands a few percent. The cross hands of the bright source tell the two apart before
+/// anything is fitted together: the four products of linear feeds are made into circular hands
+/// (`doppio::linear`), and without the cross hands the bands of one hand are still fitted
+/// together.
 #[test]
-fn linear_feeds_under_circular_labels_are_not_fitted_together() {
+fn linear_feeds_under_circular_labels_are_told_by_their_cross_hands() {
     let mut weak = weak_run(1, 8, 20.0);
     weak.hands.leakage = 0.1;
     let with_cross = |weak: &WeakRun, combine: Combine| {
@@ -613,14 +615,16 @@ fn linear_feeds_under_circular_labels_are_not_fitted_together() {
 
     weak.hands.linear = true;
     for combine in [Combine::All, Combine::Hands] {
-        let refused = with_cross(&weak, combine).unwrap_err().to_string();
-        println!("{refused}");
-        assert!(
-            refused.contains("the feeds do not look circular: on BRIGHT")
-                && refused.contains("CC ")
-                && refused.contains("--combine bands fits the bands of one hand"),
-            "{refused}"
-        );
+        let made = with_cross(&weak, combine).unwrap();
+        let feeds = made.feeds.as_ref().unwrap();
+        println!("{}", feeds.notes[0]);
+        assert!(feeds.stations.iter().all(|s| s.kind == Kind::Linear && s.known == Known::CrossHands));
+        // (the feeds of the run leak a tenth, which is what is left)
+        assert!(feeds.source == "BRIGHT" && feeds.cross_as_labeled > CROSS_LIMIT && feeds.cross_converted < 0.15);
+        assert!(made.coherence.iter().all(|c| c.figure > 0.9), "{:?}", made.coherence);
+        // (a band by itself does not detect the calibrator in every scan)
+        let solved = made.outcomes()[0];
+        assert!(if combine == Combine::All { solved == 22 } else { solved > 40 }, "{solved}");
     }
     // the labels alone do not show it: the hands part, and the coherence says so after the fact
     let (tables, hands) = weak.file();
@@ -639,8 +643,8 @@ fn linear_feeds_under_circular_labels_are_not_fitted_together() {
     let path = scratch.0.join("linear.fits");
     let four: Vec<Visibilities> = hands.iter().cloned().chain(weak.cross()).collect();
     std::fs::write(&path, idi::write_products(&tables, &four)).unwrap();
-    let refused = phaseref::phaseref(&path, &options(Combine::All)).unwrap_err().to_string();
-    assert!(refused.contains("the feeds do not look circular: on BRIGHT"), "{refused}");
+    let read = phaseref::phaseref(&path, &options(Combine::All)).unwrap();
+    assert_eq!(read.feeds.as_ref().map(|f| f.linear()), Some(vec![0, 1, 2]));
     assert!(phaseref::phaseref(&path, &options(Combine::Bands)).is_ok());
 }
 

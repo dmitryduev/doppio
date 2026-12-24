@@ -700,6 +700,15 @@ class PhaseRef:
         errors per station, hand, band and scan); ``on_calibrator`` (the coherence is then 1 by
         construction), and what a scan ``missed`` of a station's bands and hands. ``None`` where
         each band was fitted by itself."""
+    @property
+    def feeds(self) -> dict[str, Any] | None:
+        """What was made of linear feeds: ``stations`` (``feeds``, ``known_from``: named, file,
+        cross hands or labels; ``quarter_turn``), the ``source`` the phase between X and Y was
+        measured on and its ``scans``, ``xy`` (``phase_deg``, ``delay_ns`` and their errors per
+        station, band and scan: how far the Y feed is ahead of the X feed), what ``moved`` between
+        two scans, the bands left ``undetermined``, and ``cross_hands_as_labeled`` and
+        ``cross_hands_converted``, the cross hands over the parallel hands before and after.
+        ``None`` where no station has linear feeds."""
     def calibration_error(self, source: str = "target") -> tuple[float, float] | None:
         """What the noise of the calibrator's solutions and of the alignment adds to the errors of
         a position of ``source``: (east, north) [mas], to add in quadrature to those of
@@ -750,6 +759,7 @@ def phaseref(
     align: str | None = None,
     feed_rotation: bool | None = None,
     mounts: Mapping[str, str] | None = None,
+    feeds: Mapping[str, Literal["linear", "circular"]] | None = None,
 ) -> PhaseRef:
     """Phase-reference a target to its calibrator, from a FITS-IDI file with channels or a
     multi-source UVFITS file: station phases, delays and rates are fitted on each scan of
@@ -767,4 +777,12 @@ def phaseref(
     most stations), and the rotation of the feeds is taken out by the mount of each station
     (``feed_rotation=False`` leaves it in; ``mounts={"YS": "nasmyth-right"}`` where the file has
     one wrong; ``feed_rotation=True`` takes it out of a single hand too). `PhaseRef.coherence`
-    says how well the bands and hands add up."""
+    says how well the bands and hands add up.
+
+    Linear feeds: with ``combine="hands"`` or ``"all"`` and a file with all four products, those
+    of every baseline of a linear station are made into circular hands first, with the phase and
+    the delay between its X and Y feeds measured on the bright source (`PhaseRef.feeds`). Which
+    stations are linear: ``feeds={"AA": "linear", "BB": "circular"}``, else as the file says,
+    else those whose cross hands show it, whatever the labels. What cannot be done raises: no
+    cross products, a phase between X and Y that nothing determines, a bright source polarized
+    by more than 0.25."""

@@ -89,10 +89,30 @@
   rate fits as well, since one that is noise at a station hides fringes in two bursts in the
   sum. On EG069F with `--combine hands` the Effelsberg scan at 17:34:40 is refused in all 8
   bands. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
-- `--combine hands` and `all` are for circular feeds, and check it where the file has the cross
-  hands: on the alignment source RL and LR above 0.25 of RR and LL at a station (linear feeds
-  under circular labels) stop the run before anything is joined; `--combine bands` still works.
-  `cross_hands` in `--json`. Linear feeds are not supported for combining hands. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- `--combine hands` and `all` check that the feeds are circular where the file has the cross
+  hands: RL and LR against RR and LL on the alignment source, per station (`cross_hands` in
+  `--json`). (@dmitryduev in https://github.com/dmitryduev/doppio/pull/71)
+- Linear feeds in `doppio phaseref --combine hands|all` (Python: `combine=`): the four products
+  of every baseline of a linear station are made into circular hands, with the phase and the
+  delay between its X and Y feeds measured on the bright source in each of its scans, and RR
+  and LL then go through feed rotation, alignment and the joint fit as those of circular feeds:
+  one total-intensity visibility per baseline at the noise of all four products, on baselines
+  of two linear stations and of a linear and a circular one. Which stations are linear:
+  `--feeds STATION=linear|circular` (`feeds={...}`), the file (products XX to YX, or X and Y in
+  its antenna table), else the four products, whatever the labels; feeds a quarter turn from the
+  axis of the mount are found. Kinds that the products do not tell (a linear and a circular
+  station on one scan, linear feeds that are parallel or 45 deg apart) are not chosen: the run
+  is refused and prints the `--feeds` to choose from. Refused with the reason too: no cross
+  products, a phase between X and Y that nothing determines, a dead feed, cross hands above
+  0.25 in any scan after the conversion (a bright source polarized by that much, or a phase
+  that changed since it was measured). A `feeds` line and note, `feeds` in `--json`,
+  `PhaseRef.feeds`. Leakage is not taken out: a tenth per feed moves the phase between X and Y
+  by 11 deg in the median of the simulated runs and can move it by tens, and a warning names
+  the stations it shows at. Files of circular feeds are untouched. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/72)
+- `doppio_io::idi::Idi::feeds` (`POLTYA`, `POLTYB` of the `ANTENNA` table, read and written);
+  `doppio_fringe::antenna::fringe` (the fringe of one baseline); `doppio::feed::Kind` and the
+  response of a feed as a matrix; `doppio::phaseref::Hands` simulates linear feeds, leakage per
+  feed and polarized sources. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/72)
 - `doppio phaseref` always says how far the phases miss what the rates predict, over every gap
   with solutions on both sides, bridged or not, and when the misses are what random phases
   give (104 deg rms; `miss_is_random` in `--json`): the rates then carry nothing between scans

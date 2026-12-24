@@ -43,6 +43,10 @@ pub struct Idi {
     pub n_chan: usize,
     pub bands: Vec<Band>,
     pub antennas: Vec<Antenna>,
+    /// What the `ANTENNA` table says of the feeds: antenna number, and the letters of `POLTYA` and
+    /// `POLTYB` (`R`, `L`, `X`, `Y`; a space where the file has none). Empty without that table
+    /// or those columns.
+    pub feeds: Vec<(i32, [char; 2])>,
     pub sources: Vec<Source>,
     /// Rows of `INTERFEROMETER_MODEL`, each with its `MODEL_COMPS` row where the file has one.
     pub model: Vec<ModelRow>,
@@ -377,6 +381,7 @@ impl Idi {
             n_chan: 0,
             bands: Vec::new(),
             antennas: Vec::new(),
+            feeds: Vec::new(),
             sources: Vec::new(),
             model: Vec::new(),
             uv: Vec::new(),
@@ -481,6 +486,20 @@ impl Idi {
             }
             (None, None) => return Err(bad("no ARRAY_GEOMETRY and no ANTENNA table")),
         };
+        let mut feeds = Vec::new();
+        if let Some(t) = table("ANTENNA")
+            && let (Some(no), Some(a), Some(b)) = (t.find("ANTENNA_NO"), t.find("POLTYA"), t.find("POLTYB"))
+            && "EDIJKB".contains(no.kind)
+            && a.kind == 'A'
+            && b.kind == 'A'
+        {
+            let rows = t.load(&mut r)?;
+            let letter = |c: &Column, row: &[u8]| c.text(row).trim().chars().next().unwrap_or(' ').to_ascii_uppercase();
+            feeds = rows
+                .chunks_exact(t.row_len.max(1))
+                .map(|row| (no.num(row, 0) as i32, [letter(a, row), letter(b, row)]))
+                .collect();
+        }
 
         let t = need("SOURCE")?;
         let rows = t.load(&mut r)?;
@@ -594,6 +613,7 @@ impl Idi {
             n_chan,
             bands,
             antennas,
+            feeds,
             sources,
             model,
             uv,
@@ -803,6 +823,19 @@ pub fn write_products(idi: &Idi, products: &[Visibilities]) -> Vec<u8> {
             .map(|(n, f)| (n, f.to_string()));
     put_table(&mut out, "ARRAY_GEOMETRY", &keys, &columns, &rows);
 
+    if !idi.feeds.is_empty() {
+        let mut rows = Vec::new();
+        for (no, letters) in &idi.feeds {
+            let name = idi.antennas.iter().find(|a| a.no == *no).map_or("", |a| a.name.as_str());
+            rows.extend(text(name, 8));
+            rows.extend(no.to_be_bytes());
+            rows.extend(letters.iter().flat_map(|c| text(&c.to_string(), 1)));
+        }
+        let columns = [("ANNAME", "8A"), ("ANTENNA_NO", "1J"), ("POLTYA", "1A"), ("POLTYB", "1A")]
+            .map(|(n, f)| (n, f.to_string()));
+        put_table(&mut out, "ANTENNA", &keys, &columns, &rows);
+    }
+
     let mut rows = Vec::new();
     for s in &idi.sources {
         rows.extend(s.id.to_be_bytes());
@@ -945,6 +978,7 @@ mod tests {
             n_chan: 4,
             bands: vec![band(8.4e9, 1), band(8.5e9, -1)],
             antennas: vec![antenna(1, "AA", 4e6), antenna(2, "BB", 5e6)],
+            feeds: vec![(1, ['X', 'Y']), (2, ['R', 'L'])],
             sources: vec![source(1, "CAL"), source(2, "TARGET-1")],
             model: vec![row(0.5, 1, true), row(0.5, 2, true), row(0.625, 1, false)],
             uv: Vec::new(),

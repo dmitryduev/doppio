@@ -462,9 +462,13 @@ every scan, and all gaps of the stronger station and 4 of 10 of the weak one are
 comes from another source: aligned on the calibrator itself (`--align CAL`) it is 1 by
 construction, and the line says so.
 
-RR and LL are one signal in two copies for circular feeds only. Where a file has the cross hands
-too, the run measures them on the bright source and refuses to join the hands of feeds that are
-linear under circular labels; `--combine bands` still joins the bands of one hand. The line
+RR and LL are one signal in two copies for circular feeds only. One product of linear feeds
+holds a source by the cosine of the angle between the feeds of its two stations, and the rest
+is in the cross products. Where a file has all four products, the run finds the stations with
+linear feeds (as `--feeds` names them, as the file says, or by their cross hands under
+circular labels), measures the phase between X and Y of each on the bright source and makes
+the four products into circular hands before joining anything: the amplitude is kept at every
+feed angle, on mixed baselines too. A `feeds` line says what was done. The line
 under `connection` says how far the phases miss what the rates predict, bridged or not: at
 104 deg rms they are random, the rates carry nothing across the cycle, and no setting helps. A
 target whose fitted flux is below 5 of its errors is `NOT DETECTED` and gets no position.

@@ -11,7 +11,7 @@ use doppio::align::COHERENCE_LIMIT;
 use doppio::doppio_image::{ImageOptions, MAS};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::doppio_io::uvfits;
-use doppio::feed::Mount;
+use doppio::feed::{Kind, Mount};
 use doppio::image::{self, FitOptions, ImageProvenance, Polarization, PositionFit};
 use doppio::phaseref::{self, Calibrated, Combine, ConnectOptions, Options, PhaseRef, Role};
 use serde_json::{Value, json};
@@ -39,6 +39,13 @@ fn mount(text: &str) -> Result<(String, Mount), String> {
     let kinds = || Mount::ALL.map(Mount::name).join(", ");
     let (name, kind) = text.split_once('=').ok_or_else(|| format!("STATION=TYPE expected, TYPE one of {}", kinds()))?;
     let kind = Mount::parse(kind).ok_or_else(|| format!("a mount is one of {}", kinds()))?;
+    Ok((name.trim().to_string(), kind))
+}
+
+/// `NAME=KIND`: the feeds of a station.
+fn feeds(text: &str) -> Result<(String, Kind), String> {
+    let (name, kind) = text.split_once('=').ok_or("STATION=KIND expected, KIND linear or circular")?;
+    let kind = Kind::parse(kind).ok_or("feeds are linear or circular")?;
     Ok((name.trim().to_string(), kind))
 }
 
@@ -72,14 +79,26 @@ source. That is taken to be the same on every source, linear in time between two
 constant outside them; a change beyond the errors is reported. The rotation of the feeds, which
 turns RR and LL in opposite directions and differently on every source, is taken out first, by the
 mount the file states for each station (--mount where the file is wrong; a mount that is not
-handled is refused). RR and LL are one signal in two copies for circular feeds alone: where the
-file has the cross hands and they are more than 0.25 of the parallel hands on that source, the
-feeds are linear under circular labels, and the hands are not fitted together. The coherence line
-says what the bands and hands of a station add up to on the calibrator against the sum of their
-amplitudes: 1 if the alignment holds. A delay across bands that leave gaps is ambiguous by one
-over their spacing: it is settled by the delay each band has by itself, or the station has no
-solution there (delay ambiguous). Not removed: the curvature of the ionosphere's phase across the
-bands (0.002 deg per TEC unit over 128 MHz at 8.4 GHz, 0.011 at 5 GHz).
+handled is refused). The coherence line says what the bands and hands of a station add up to on
+the calibrator against the sum of their amplitudes: 1 if the alignment holds. A delay across
+bands that leave gaps is ambiguous by one over their spacing: it is settled by the delay each
+band has by itself, or the station has no solution there (delay ambiguous). Not removed: the
+curvature of the ionosphere's phase across the bands (0.002 deg per TEC unit over 128 MHz at
+8.4 GHz, 0.011 at 5 GHz).
+
+Linear feeds: RR and LL are one signal in two copies for circular feeds alone. One product of
+linear feeds holds a source by the cosine of the angle between the feeds of its two stations,
+and the rest is in the cross products. Where the hands are fitted together and the file has all
+four products, those of every baseline of a linear station are made into circular hands first,
+R = (X + i exp(-i d) Y) / sqrt 2 and L = (X - i exp(-i d) Y) / sqrt 2, d the phase by which the Y
+feed of the station is ahead of its X feed: a phase and a delay per band, measured in every scan
+of the bright source and reported like the alignment. Which stations are linear: as --feeds says,
+as the file says (products XX to YX, or X and Y in its antenna table), else the stations whose
+cross hands are above 0.25 of the parallel hands, whatever the labels. Refused: linear feeds
+without cross products; a phase between X and Y that nothing determines (it takes a baseline with
+feeds 14.5 to 75.5 deg apart, or one to a circular station, in a scan of the bright source); and
+cross hands still above 0.25 after that, as a source polarized by that much leaves them (below
+that its polarization does not move the phase between X and Y: docs/CLI.md says why).
 
 A delay of a station is counted positive when its signal is late. What is removed is what the
 calibrator and the source share: clocks, and the part of the troposphere and ionosphere that is
@@ -134,6 +153,10 @@ pub struct Phaseref {
     /// xy-east, xy-north, nasmyth-right, nasmyth-left
     #[arg(long, value_name = "STATION=TYPE", value_parser = mount)]
     mount: Vec<(String, Mount)>,
+    /// The feeds of a station, STATION=linear or STATION=circular [default: as the file says,
+    /// or linear where the cross hands show it]
+    #[arg(long, value_name = "STATION=KIND", value_parser = feeds)]
+    feeds: Vec<(String, Kind)>,
     /// Seconds without data that end a scan [default: three integrations, 5 s or more]
     #[arg(long, value_name = "S", value_parser = crate::products::positive)]
     scan_gap: Option<f64>,
@@ -238,6 +261,26 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         Some(s) => format!("{s} s"),
         None => "scan".to_string(),
     };
+    if let Some(f) = &result.feeds {
+        let linear: Vec<&str> = f.linear().into_iter().map(|s| result.stations[s].as_str()).collect();
+        let lacking = match f.undetermined.len() {
+            0 => String::new(),
+            n => format!("; {n} bands of a station without one, left out"),
+        };
+        writeln!(
+            out,
+            "feeds         linear at {}: X-Y phase on {}{}, {} scan{}, median error {:.2} deg{lacking}; cross hands \
+             {:.2} of the parallel hands before, {:.2} after",
+            linear.join(", "),
+            f.source,
+            if f.chosen { " (chosen)" } else { "" },
+            f.xy.scans.len(),
+            if f.xy.scans.len() == 1 { "" } else { "s" },
+            f.xy.typical_sigma().to_degrees(),
+            f.cross_as_labeled,
+            f.cross_converted
+        )?;
+    }
     if let Some(a) = &result.alignment {
         let stations = result.stations.len();
         let aligned = result.groups.iter().map(|g| a.aligned(stations, g).len()).min().unwrap_or(0);
@@ -477,7 +520,14 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
             _ => None,
         },
         mounts: args.mount.clone(),
+        feeds: args.feeds.clone(),
     };
+    if args.feeds.iter().any(|f| f.1 == Kind::Linear) && !args.combine.hands() {
+        return Err(usage(
+            "--feeds: the products of linear feeds are put together where the hands are fitted together; give \
+             --combine hands or --combine all",
+        ));
+    }
     if args.align.is_some() && args.combine == Combine::None {
         return Err(usage("--align: bands and hands are aligned where they are fitted together; give --combine"));
     }
