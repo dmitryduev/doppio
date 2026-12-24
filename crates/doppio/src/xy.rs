@@ -228,6 +228,9 @@ pub struct Track {
     /// whose level is taken from the scans, [`Track::leveled`]), `level[station * bands + band]`:
     /// it is in every phase that such measurements give, and more of them do not bring it down.
     pub level: Vec<f64>,
+    /// Station and stretch pairs where the weak scans contradict the bright scans.
+    /// Keep direct measurements there but do not interpolate across the disagreement.
+    pub inconsistent: Vec<(usize, usize)>,
 }
 
 /// The mean of values with errors, or the line through them at `time` (not beyond the first
@@ -355,6 +358,22 @@ fn level(points: &[&Point]) -> (f64, f64) {
     (im.atan2(re), w)
 }
 
+/// Squared residual of a scan in units of its variance. Compare with a drift of `angle`
+/// between the bright scans, holding the endpoint outside them or with one scan alone.
+fn drift_residual(p: &Point, a: &Point, b: &Point, angle: f64) -> f64 {
+    let fraction = if b.time > a.time { ((p.time - a.time) / (b.time - a.time)).clamp(0.0, 1.0) } else { 0.0 };
+    (wrap(p.phase - a.phase - fraction * angle) / p.sigma.max(1e-12)).powi(2)
+}
+
+/// The better of the short and long paths, and its chi-square.
+fn drift(a: &Point, b: &Point, points: &[&Point]) -> (f64, f64) {
+    let short = wrap(b.phase - a.phase);
+    let long = short - short.signum() * TAU;
+    let fit = |angle| points.iter().map(|p| drift_residual(p, a, b, angle)).sum::<f64>();
+    let (near, far) = (fit(short), fit(long));
+    if near <= far { (short, near) } else { (long, far) }
+}
+
 /// Whether a drift between two bright scans also fits the weak ones between them.
 /// Test the short and long ways round. A single weak scan near one end can tell
 /// neither the sense of the drift nor even whether the change was sudden.
@@ -366,17 +385,8 @@ fn fits_drift(points: &[&Point]) -> bool {
     if a.sigma > XY_SURE || b.sigma > XY_SURE || b.time <= a.time {
         return false;
     }
-    let short = wrap(b.phase - a.phase);
-    [short, short - short.signum() * TAU].iter().any(|angle| {
-        let chi2 = points[1..points.len() - 1]
-            .iter()
-            .map(|p| {
-                let f = (p.time - a.time) / (b.time - a.time);
-                (wrap(p.phase - a.phase - f * angle) / p.sigma).powi(2)
-            })
-            .sum::<f64>();
-        chi2 < (points.len() - 2) as f64 + SIDE
-    })
+    let between = &points[1..points.len() - 1];
+    drift(a, b, between).1 < between.len() as f64 + SIDE
 }
 
 /// What the measurements `before` and `after` a time (nearest first) say of a step between
@@ -455,6 +465,7 @@ impl Track {
             steps: Vec::new(),
             carried: Vec::new(),
             delays: Vec::new(),
+            inconsistent: Vec::new(),
             level,
         };
         for station in 0..stations {
@@ -484,9 +495,52 @@ impl Track {
             for stretch in 0..=track.steps_of(station).count() {
                 let found = track.carry(station, stretch);
                 track.carried.extend(found);
+                if track.inconsistent_scans(station, stretch) {
+                    track.inconsistent.push((station, stretch));
+                }
             }
         }
         track
+    }
+
+    /// A step missed by one band can put the scans of another in the wrong stretch.
+    /// Test all weak continuum measurements against the bright ones there, both in
+    /// each scan across bands and over the stretch. The per-scan test catches a short
+    /// excursion that would disappear among many well measured scans.
+    fn inconsistent_scans(&self, station: usize, stretch: usize) -> bool {
+        let mut residuals = Vec::new();
+        for band in 0..self.bands {
+            let rows = self
+                .of(station, band)
+                .iter()
+                .filter(|p| p.offset == 0.0 && self.stretch(station, p.time) == Some(stretch));
+            let mut bright = rows.clone().filter(|p| p.sigma <= XY_SURE);
+            let Some(a) = bright.next() else { continue };
+            let b = bright.next_back().unwrap_or(a);
+            let weak: Vec<_> = rows.filter(|p| p.sigma > XY_SURE).collect();
+            let (angle, _) = drift(a, b, &weak);
+            residuals.extend(weak.iter().map(|p| (p.span, drift_residual(p, a, b, angle))));
+        }
+        // A chi-square of n has mean n and variance 2n. Keep a minimum margin for
+        // very few scans, where the upper tail is far from Gaussian.
+        let n = residuals.len() as f64;
+        let chi2 = residuals.iter().map(|r| r.1).sum::<f64>();
+        if chi2 - n > (WEAK_STEP_SIGMAS * (2.0 * n).sqrt()).max(STEP_SIGMAS.powi(2)) {
+            return true;
+        }
+        residuals.sort_by(|((a, _), _), ((b, _), _)| a.total_cmp(b));
+        let (mut end, mut excess) = (f64::NEG_INFINITY, 0.0);
+        for ((from, to), z2) in residuals {
+            if from > end {
+                excess = 0.0;
+            }
+            excess += z2 - 1.0;
+            end = end.max(to);
+            if excess > WEAK_STEP_SIGMAS.powi(2) {
+                return true;
+            }
+        }
+        false
     }
 
     /// The delay of a band in a stretch that no scan there measures, from a tone away from the
@@ -511,6 +565,7 @@ impl Track {
             steps: self.steps.clone(),
             carried: Vec::new(),
             delays: Vec::new(),
+            inconsistent: Vec::new(),
             level: vec![0.0; self.points.len()],
         };
         alone.points[station * self.bands + band] = here.iter().filter(|p| p.offset == offset).map(|p| **p).collect();
@@ -837,6 +892,11 @@ impl Track {
     /// Phase and delay between X and Y of a station in a band at `time`, or why there is none.
     pub fn at(&self, station: usize, band: usize, time: f64) -> Result<At, Why> {
         let stretch = self.stretch(station, time);
+        if stretch.is_some_and(|k| self.inconsistent.contains(&(station, k)))
+            && !self.of(station, band).iter().any(|p| p.sigma <= XY_SURE && p.span.0 <= time && time <= p.span.1)
+        {
+            return Err(Why::Poor { sigma: f64::INFINITY });
+        }
         let carried = self.carried.iter().find(|c| (c.station, c.band, Some(c.stretch)) == (station, band, stretch));
         if let Some((c, Ok(path))) = carried.map(|c| (c, self.own(station, c.from, time))) {
             let (delay, sigma_delay, delay_carried) = self.delay(station, band, time);
@@ -1253,5 +1313,29 @@ mod tests {
             let (phase, sigma) = estimate(&rows, 7.0, true);
             assert!(wrap(phase - truth(7.0)).abs() < 5.0 * sigma && sigma < 0.05, "{degrees} {phase} {sigma}");
         }
+    }
+
+    #[test]
+    fn weak_scans_that_contradict_the_bright_ones_count() {
+        let rows: Vec<_> = (0..=14)
+            .map(|i| {
+                let t = f64::from(i);
+                if i == 0 || i == 14 { (t, 0.0, 0.01) } else { (t, if (5..=9).contains(&i) { 2.0 } else { 0.0 }, 0.3) }
+            })
+            .collect();
+        let (phase, sigma) = estimate(&rows, 7.0, true);
+        assert!(wrap(phase - 2.0).abs() < 5.0 * sigma || sigma > 0.35, "{phase} {sigma}");
+    }
+
+    /// At one scan the departure looks marginal in either band alone, but together the
+    /// bands rule out using the bright endpoints to a fraction of a degree there.
+    #[test]
+    fn the_weak_scans_test_a_stretch_across_bands() {
+        let band = |off| vec![point(0.0, 0.0, 0.01), point(300.0, off, 0.3), point(600.0, 0.0, 0.01)];
+        let one = Track::new(1, 1, vec![], vec![band(1.1)]);
+        assert!(one.at(0, 0, 300.0).is_ok());
+        let track = Track::new(1, 2, vec![], vec![band(1.1), band(-1.1)]);
+        assert!(matches!(track.at(0, 0, 300.0), Err(Why::Poor { .. })));
+        assert!(track.at(0, 0, 0.0).is_ok());
     }
 }

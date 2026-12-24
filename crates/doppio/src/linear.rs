@@ -2652,6 +2652,18 @@ impl Feeds {
                 }
             ));
         }
+        for &(station, stretch) in &self.track.inconsistent {
+            if let Some((from, to)) = self.track.span_of(station, stretch) {
+                self.warnings.push(format!(
+                    "the weak scans of {} from {} to {} disagree with the bright scans across bands; a step may have \
+                     been missed or misplaced. Only times measured directly to {:.0} deg or better are used there",
+                    array.names[station],
+                    clock(from),
+                    clock(to),
+                    xy::XY_SURE.to_degrees()
+                ));
+            }
+        }
         // the bands that follow another band
         let mut followed: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
         for c in &self.track.carried {
