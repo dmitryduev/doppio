@@ -559,8 +559,8 @@ fn relations(quad: &Quad, states: &[u8]) -> Vec<Relation> {
 
 /// The middle of angles [rad] at times [s] with their errors, that a few of them far from the
 /// rest do not move: about the one that the others are nearest to, the mean of those within
-/// three times their error (or the spread of all, where that is more) of it, none of them
-/// counting for more than a measurement to [`xy::XY_SURE`]; its error, no less than their
+/// three times their error of it. For both the cut and the weights, floor each error at
+/// the spread of the scans or [`xy::XY_SURE`], whichever is larger; its error, no less than their
 /// scatter says; how many they are; the time it is of; and their rate [rad/s] where six or
 /// more show one to [`xy::SLOPE_SIGMAS`] times its error, else zero. A scan of a bright source
 /// that was made in another state of the electronics than the scans around it is measured ten
@@ -571,31 +571,39 @@ fn middle_of(rows: &[(f64, f64, f64)]) -> Option<(f64, f64, usize, f64, f64)> {
     let mut apart: Vec<f64> = rows.iter().map(|r| wrap(r.1 - center).abs()).collect();
     apart.sort_by(f64::total_cmp);
     let spread = 1.4826 * apart[apart.len() / 2];
-    let kept: Vec<(f64, f64, f64)> = rows
+    // Use the same error floor for the weights and the outlier cut. A bright scan
+    // just inside the cut cannot then outweigh all the weaker ones together.
+    let kept: Vec<_> = rows
         .iter()
-        .map(|r| (r.0, wrap(r.1 - center), r.2.max(xy::XY_SURE)))
+        .map(|&(time, phase, sigma)| (time, wrap(phase - center), sigma.max(xy::XY_SURE)))
         .filter(|r| r.1.abs() <= 3.0 * r.2.max(spread))
+        .map(|(t, y, sigma)| (t, y, sigma.max(spread).powi(-2), sigma))
         .collect();
-    let weight: f64 = kept.iter().map(|r| 1.0 / (r.2 * r.2)).sum();
+    let weight: f64 = kept.iter().map(|r| r.2).sum();
     if kept.is_empty() || weight.is_nan() || weight <= 0.0 {
         return None;
     }
-    let of = |f: &dyn Fn(&(f64, f64, f64)) -> f64| kept.iter().map(|r| f(r) / (r.2 * r.2)).sum::<f64>() / weight;
-    let (time, mean) = (of(&|r| r.0), of(&|r| r.1));
-    let scale = |rate: f64, free: usize| -> f64 {
-        let chi2: f64 = kept.iter().map(|r| ((r.1 - mean - rate * (r.0 - time)) / r.2).powi(2)).sum();
-        if kept.len() > free { (chi2 / (kept.len() - free) as f64).max(1.0) } else { 1.0 }
+    let time = kept.iter().map(|r| r.2 * r.0).sum::<f64>() / weight;
+    let mean = kept.iter().map(|r| r.2 * r.1).sum::<f64>() / weight;
+    // The spread includes any real drift. For errors propagate the scan uncertainties
+    // through the weighted fit, or take the scatter about that fit if larger.
+    let scatter = |rate: f64, free: usize| -> f64 {
+        let chi2: f64 = kept.iter().map(|r| r.2 * (r.1 - mean - rate * (r.0 - time)).powi(2)).sum();
+        if kept.len() > free { chi2 / (kept.len() - free) as f64 } else { 0.0 }
     };
-    let sxx = of(&|r| (r.0 - time).powi(2)) * weight;
+    let sxx = kept.iter().map(|r| r.2 * (r.0 - time).powi(2)).sum::<f64>();
     let mut rate = 0.0;
     if kept.len() >= 6 && sxx > 0.0 {
-        let slope = of(&|r| (r.0 - time) * r.1) * weight / sxx;
-        if slope.abs() >= xy::SLOPE_SIGMAS * (scale(slope, 2) / sxx).sqrt() {
+        let slope = kept.iter().map(|r| r.2 * (r.0 - time) * r.1).sum::<f64>() / sxx;
+        let variance = kept.iter().map(|r| (r.2 * (r.0 - time) * r.3 / sxx).powi(2)).sum::<f64>();
+        if slope.abs() >= xy::SLOPE_SIGMAS * variance.max(scatter(slope, 2) / sxx).sqrt() {
             rate = slope;
         }
     }
     let free = if rate == 0.0 { 1 } else { 2 };
-    Some((wrap(center + mean), (scale(rate, free) / weight).sqrt(), kept.len(), time, rate))
+    let variance = kept.iter().map(|r| (r.2 * r.3 / weight).powi(2)).sum::<f64>();
+    let sigma = variance.max(scatter(rate, free) / weight).sqrt();
+    Some((wrap(center + mean), sigma, kept.len(), time, rate))
 }
 
 /// The inverse of a small symmetric positive definite matrix (row-major `n x n`), by elimination;
@@ -1815,8 +1823,8 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
                     let within = long.get(long.len() / 2).copied().unwrap_or(usual);
                     let mut rows: Vec<(f64, f64, f64)> = Vec::new();
                     for p in &points[station * n_band + band] {
-                        // (a scan next to the tone in time, with no step of the tone between)
-                        if !alone.beside(station, band, p.span, within) {
+                        // (a scan next to the tone in time, with no step on either track between)
+                        if !alone.beside(&scans, station, band, p.span, within) {
                             continue;
                         }
                         let Ok(at) = alone.at(station, band, p.time) else { continue };
@@ -3060,5 +3068,14 @@ mod tests {
         }
         // the others parallel too: nothing says which half turn
         assert!(measure(&at([1.6, 0.1, 0.05]), &[1, 1, 1]).is_empty());
+    }
+
+    #[test]
+    fn a_bright_scan_within_the_cut_cannot_set_the_level() {
+        let mut rows: Vec<_> =
+            (1..=12).map(|i| (300.0 * f64::from(i), if i % 2 == 0 { 0.3 } else { -0.3 }, 0.35)).collect();
+        rows.extend([(0.0, 1.1, 0.01), (3900.0, 1.1, 0.01)]);
+        let (level, _, n, _, rate) = middle_of(&rows).unwrap();
+        assert!(n == 14 && level.abs() < 0.2 && rate == 0.0, "{level} {n} {rate}");
     }
 }

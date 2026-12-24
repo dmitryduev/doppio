@@ -729,13 +729,18 @@ impl Track {
         self
     }
 
-    /// Whether the band has a measurement away from its middle within `within` seconds of the
-    /// `span` of a scan, with no step between the two.
-    pub fn beside(&self, station: usize, band: usize, span: (f64, f64), within: f64) -> bool {
-        let stretch = self.stretch(station, (span.0 + span.1) / 2.0);
-        let near = |p: &&Point| p.offset != 0.0 && p.span.1 >= span.0 - within && p.span.0 <= span.1 + within;
-        stretch.is_some()
-            && self.of(station, band).iter().filter(near).any(|p| self.stretch(station, p.time) == stretch)
+    /// Whether a tone measurement is within `within` seconds of the scan, on the same side
+    /// of every step seen on either track. The scans may show a step after the tone ends.
+    pub fn beside(&self, scans: &Track, station: usize, band: usize, span: (f64, f64), within: f64) -> bool {
+        let time = (span.0 + span.1) / 2.0;
+        let stretch = |t| Some((self.stretch(station, t)?, scans.stretch(station, t)?));
+        let Some(here) = stretch(time) else { return false };
+        self.of(station, band).iter().any(|p| {
+            p.offset != 0.0
+                && p.span.1 >= span.0 - within
+                && p.span.0 <= span.1 + within
+                && stretch(p.time) == Some(here)
+        })
     }
 
     /// Between what a step is: the scans of which sources, and the times (as `clock` writes
@@ -1179,5 +1184,15 @@ mod tests {
         assert!(track.delays.is_empty());
         assert_eq!(track.without_delay(0), vec![(0, 1)]);
         assert!(track.at(0, 0, 2000.0).is_ok_and(|at| at.delay_carried && at.delay == 5e-9));
+    }
+
+    #[test]
+    fn scans_after_a_step_beyond_the_tone_cannot_set_its_level() {
+        let mut tone = point(100.0, 0.0, 0.02);
+        tone.offset = 8e6;
+        let alone = Track::new(1, 1, vec![], vec![vec![tone]]);
+        let scans = Track::new(1, 1, vec![], vec![vec![point(110.0, 0.0, 0.02), point(130.0, 1.5, 0.02)]]);
+        assert!(alone.beside(&scans, 0, 0, (109.0, 111.0), 40.0));
+        assert!(!alone.beside(&scans, 0, 0, (129.0, 131.0), 40.0));
     }
 }
