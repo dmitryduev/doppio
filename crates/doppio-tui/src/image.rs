@@ -14,6 +14,18 @@ use ratatui::widgets::{Block, Widget};
 use crate::draw::{fit, heatmap, panel, put, put_centered};
 use crate::theme::{self, BG, CARAMEL, CREMA, FOAM, GOOD, HOT, PANEL, SIGNAL, SIGNAL_DIM};
 
+/// Image products can contain unpublished observations. Set permissions at
+/// creation time and refuse to replace a file or follow an existing symlink.
+pub fn create_snapshot(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.write(true).create_new(true).open(path)
+}
+
 pub struct View {
     info: VisInfo,
     samples: usize,
@@ -133,7 +145,7 @@ impl View {
             anyhow::ensure!(pixels.iter().all(|v| v.is_finite()), "image plane exceeds the single precision range");
             summary["planes"][plane.title] = json!(pixels);
         }
-        let mut out = std::io::BufWriter::new(std::fs::File::create_new(path)?);
+        let mut out = std::io::BufWriter::new(create_snapshot(path)?);
         serde_json::to_writer(&mut out, &summary)?;
         out.flush()?;
         Ok(())
@@ -192,16 +204,20 @@ impl View {
             put(buf, area, 0, 0, "Image view needs 64 x 18", theme::strong());
             return;
         }
-        let title = format!(
-            "  CREMA   /   IMAGE      {}    ·    {}    ·    {:.3}–{:.3} GHz    ·    {} antennas    ·    {} vis    ·    {} scans",
-            safe(&self.info.source),
-            self.info.format,
-            self.info.frequency[0] * 1e-9,
-            self.info.frequency[1] * 1e-9,
-            self.info.antennas.len(),
-            self.samples,
-            self.info.scans
-        );
+        let title = if w < 118 {
+            format!(" CREMA / IMAGE    {}    {}    {} vis", safe(&self.info.source), self.info.format, self.samples)
+        } else {
+            format!(
+                "  CREMA   /   IMAGE      {}    ·    {}    ·    {:.3}–{:.3} GHz    ·    {} antennas    ·    {} vis    ·    {} scans",
+                safe(&self.info.source),
+                self.info.format,
+                self.info.frequency[0] * 1e-9,
+                self.info.frequency[1] * 1e-9,
+                self.info.antennas.len(),
+                self.samples,
+                self.info.scans
+            )
+        };
         put(buf, area, 0, 0, &title, theme::strong().bg(PANEL));
         let planes = self.planes();
         let selected = &planes[self.selected];
@@ -225,16 +241,19 @@ impl View {
         let readout =
             format!(" E {:+.3}   N {:+.3} mas    {:+.6} {} ", l / MAS + 0., m / MAS + 0., sample, selected.unit);
         if side >= 36 {
-            let bar = Rect::new(area.x + side * 2 - 23, area.y + side + 6, 22, 1);
+            let bar = Rect::new(area.x + side * 2 - 23, area.y + h - 3, 22, 1);
             heatmap(buf, bar, |x, _, width, _| signal(2. * x as f64 / (width - 1) as f64 - 1.));
-            put(buf, area, i32::from(side * 2) - 25, i32::from(side + 6), "−", theme::fg(SIGNAL));
-            put(buf, area, i32::from(side * 2), i32::from(side + 6), "+", theme::fg(CREMA));
+            put(buf, area, i32::from(side * 2) - 25, i32::from(h - 3), "−", theme::fg(SIGNAL));
+            put(buf, area, i32::from(side * 2), i32::from(h - 3), "+", theme::fg(CREMA));
         }
-        put(buf, area, 1, i32::from(side + 6), &readout, theme::fg(SIGNAL));
+        put(buf, area, 1, i32::from(h - 3), &readout, theme::fg(SIGNAL));
         let status =
             if self.warnings.is_empty() { "".to_owned() } else { format!("   {} warnings", self.warnings.len()) };
-        let keys =
-            format!(" TAB plane   arrows pan   +/- zoom   p peak   l scale   r reset   ? notes{status}   q quit");
+        let keys = if w < 100 {
+            " Tab plane  arrows pan  +/- zoom  p peak  ? notes  q quit".to_owned()
+        } else {
+            format!(" TAB plane   arrows pan   +/- zoom   p peak   l scale   r reset   ? notes{status}   q quit")
+        };
         put(buf, area, 1, i32::from(h) - 1, &keys, theme::fg(CREMA).bg(PANEL));
     }
 

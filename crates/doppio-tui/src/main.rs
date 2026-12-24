@@ -457,7 +457,13 @@ fn emit_buffer(cli: &Cli, mut buf: ratatui::buffer::Buffer) -> Result<()> {
         theme::downgrade(&mut buf);
     }
     if let Some(path) = &cli.export_svg {
-        std::fs::write(path, export::svg(&buf)).with_context(|| format!("cannot write {}", path.display()))?;
+        let svg = export::svg(&buf);
+        if cli.imaging.image.is_some() {
+            doppio_tui::image::create_snapshot(path).and_then(|mut f| f.write_all(svg.as_bytes()))
+        } else {
+            std::fs::write(path, svg)
+        }
+        .with_context(|| format!("cannot write {}", path.display()))?;
     }
     if cli.snapshot.is_some() {
         let frame = if cli.ansi { export::ansi(&buf) } else { export::text(&buf) };
@@ -657,6 +663,7 @@ fn inspect(cli: &Cli, path: &std::path::Path) -> Result<()> {
     use doppio::doppio_image::MAS;
     use doppio::image::{ImageOptions, ReconstructionRequest, Selection};
     let args = &cli.imaging;
+    doppio::image::check_image_outputs(path, cli.export_svg.as_deref())?;
     if cli.snapshot.as_deref().or(cli.screen.as_deref()).is_some_and(|name| name != "image") {
         bail!("use --snapshot image or --screen image with --image");
     }

@@ -78,7 +78,8 @@ rm -f crates/doppio-tui/docs/proposals-decided.svg
 # Optional public BL Lac UVFITS. The screenshot contains the source label, never the path.
 if test -n "${CREMA_BL_LAC:-}"; then
     target/debug/crema --image "$CREMA_BL_LAC" --cell 0.1 --deconvolve clean --iterations 1000 \
-        --threshold 0.003 --zoom 1 --size 160x48 --export-svg crates/doppio-tui/docs/image.svg
+        --threshold 0.003 --zoom 1 --size 160x48 --export-svg "target/crema-image-$$.svg"
+    mv "target/crema-image-$$.svg" crates/doppio-tui/docs/image.svg
 fi
 if grep -lE '/(Users|home)/' crates/doppio-tui/docs/*.svg; then
     echo "a local path got into the pictures above" >&2

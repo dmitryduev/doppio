@@ -49,6 +49,8 @@ reduced χ² deserves particular scrutiny.
   positive and blue is negative. The slice spans the whole input field.
 * **?** opens the notes and warnings. **q** exits. Use `--snapshot image` for
   a text frame or `--export-svg field.svg --size 160x48` for a figure.
+  Choose new files for the SVG and viewer outputs. Image snapshots are
+  created with owner-only permissions on Unix.
   Set `CREMA_BL_LAC` to the public [MOJAVE](https://www.cv.nrao.edu/MOJAVE/)
   UVFITS file to regenerate the example with `docs/render.sh`.
 

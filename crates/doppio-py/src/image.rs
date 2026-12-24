@@ -110,6 +110,7 @@ impl Image {
             )
         })?;
         py.detach(|| {
+            pipeline::check_image_outputs(std::path::Path::new(&info.input.path), [path.as_path()]).map_err(err)?;
             let fits = match plane {
                 "image" => pipeline::fits(&self.dirty, info, Plane::Image, &self.provenance),
                 "beam" => pipeline::fits(&self.dirty, info, Plane::Beam, &self.provenance),
@@ -379,7 +380,15 @@ pub fn image<'py>(
 ) -> PyResult<Image> {
     let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
     let opt = common.options()?.with_backend(backend).map_err(err)?;
-    let (set, info, guessed) = common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
+    // Save the absolute input for delayed write_fits calls after chdir.
+    // The report and provenance retain the name the caller supplied.
+    let input = file.as_deref().map(std::path::absolute).transpose()?;
+    if let Some(path) = &input {
+        pipeline::check_image_outputs(path, [output.as_deref(), beam_output.as_deref()].into_iter().flatten())
+            .map_err(err)?;
+    }
+    let (set, mut info, guessed) =
+        common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
     let request =
         pipeline::ReconstructionRequest { deconvolve, iterations, threshold, self_cal, regularization, smoothness };
     let (dirty, provenance) = py.detach(|| pipeline::make_image(&set, info.as_ref(), &opt, request)).map_err(err)?;
@@ -392,6 +401,9 @@ pub fn image<'py>(
         if let (Some(text), Some(list)) = (guessed, report["warnings"].as_array_mut()) {
             list.push(serde_json::json!(text));
         }
+    }
+    if let (Some(info), Some(input)) = (&mut info, input) {
+        info.input.path = input.display().to_string();
     }
     let made = Image { dirty, info, provenance, report };
     for (path, plane) in [(output, "image"), (beam_output, "beam")] {

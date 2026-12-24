@@ -942,6 +942,7 @@ dependencies = [
  "doppio-validate",
  "parquet",
  "rayon",
+ "same-file",
  "serde",
  "serde_json",
  "sha2",

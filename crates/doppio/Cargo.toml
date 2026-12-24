@@ -23,6 +23,7 @@ doppio-data.workspace = true
 doppio-model.workspace = true
 doppio-fringe.workspace = true
 doppio-image.workspace = true
+same-file.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
