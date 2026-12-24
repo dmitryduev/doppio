@@ -4,6 +4,9 @@
 //! every difference of two pixel coordinates. Even a component in a corner thus
 //! subtracts the correct response at the opposite edge. The restoring Gaussian
 //! and all output planes use the orientation in [`crate::dirty`].
+mod rml;
+pub use rml::RmlDiagnostics;
+
 use doppio_core::{Error, Result};
 use std::f64::consts::LN_2;
 
@@ -16,12 +19,14 @@ use crate::{
 pub enum Algorithm {
     #[default]
     Clean,
+    Rml,
 }
 
 impl Algorithm {
     pub fn name(self) -> &'static str {
         match self {
             Self::Clean => "clean",
+            Self::Rml => "rml",
         }
     }
 }
@@ -35,11 +40,22 @@ pub struct ReconstructionOptions {
     pub threshold: Option<f64>,
     /// Solve antenna phases against an initial model, then image again.
     pub self_cal: bool,
+    /// RML sparsity penalty in Jy. Default 1% of the magnitude of the dirty peak.
+    pub regularization: Option<f64>,
+    /// RML total squared variation coefficient. Default 0.001.
+    pub smoothness: Option<f64>,
 }
 
 impl Default for ReconstructionOptions {
     fn default() -> Self {
-        Self { algorithm: Algorithm::Clean, iterations: 200, threshold: None, self_cal: false }
+        Self {
+            algorithm: Algorithm::Clean,
+            iterations: 200,
+            threshold: None,
+            self_cal: false,
+            regularization: None,
+            smoothness: None,
+        }
     }
 }
 
@@ -53,7 +69,9 @@ pub struct Reconstruction {
     /// The image of the remaining visibilities [Jy/dirty beam].
     pub residual: Vec<f64>,
     pub iterations: usize,
-    pub threshold: f64,
+    pub threshold: Option<f64>,
+    pub converged: bool,
+    pub rml: Option<RmlDiagnostics>,
     pub residual_rms: f64,
     /// Instrumental phases removed in the second pass. Empty for fixed phases.
     pub phases: Vec<crate::Phase>,
@@ -161,12 +179,15 @@ fn clean(
         iterations = i + 1;
     }
     let residual_rms = robust_rms(&residual);
+    let converged = residual.iter().all(|v| v.abs() <= limit);
     Ok(Reconstruction {
         algorithm: Algorithm::Clean,
         model,
         residual,
         iterations,
-        threshold: limit,
+        threshold: Some(limit),
+        converged,
+        rml: None,
         residual_rms,
         phases: vec![],
     })
@@ -204,11 +225,22 @@ fn restore(sky: &Reconstruction, n: usize, cell: f64, beam: Beam) -> Vec<f64> {
 /// Deconvolve and restore an image, retaining its model and residual.
 /// Fit positions on the calibrated visibilities with [`crate::locate`].
 pub fn reconstruct(vis: &VisSet, opt: &ImageOptions, cfg: &ReconstructionOptions) -> Result<DirtyImage> {
-    if cfg.iterations == 0 || cfg.threshold.is_some_and(|t| !t.is_finite() || t < 0.) {
+    let invalid = |x: f64| !x.is_finite() || x < 0.;
+    if cfg.iterations == 0
+        || cfg.threshold.is_some_and(invalid)
+        || cfg.regularization.is_some_and(invalid)
+        || cfg.smoothness.is_some_and(invalid)
+    {
         return Err(Error::out_of_range(
             "deconvolution",
-            "give positive iterations and a finite nonnegative threshold",
+            "give positive iterations and finite nonnegative thresholds and penalties",
         ));
+    }
+    if cfg.algorithm == Algorithm::Clean && (cfg.regularization.is_some() || cfg.smoothness.is_some()) {
+        return Err(Error::out_of_range("regularization", "regularization and smoothness require RML"));
+    }
+    if cfg.algorithm == Algorithm::Rml && cfg.threshold.is_some() {
+        return Err(Error::out_of_range("threshold", "threshold applies to CLEAN only"));
     }
     let mut map = dirty_image(vis, opt)?;
     let beam = map.restoring.ok_or_else(|| {
@@ -217,6 +249,7 @@ pub fn reconstruct(vis: &VisSet, opt: &ImageOptions, cfg: &ReconstructionOptions
     let samples = Samples::new(vis, &map);
     let sky = match cfg.algorithm {
         Algorithm::Clean => clean(&samples, &map, opt, cfg)?,
+        Algorithm::Rml => rml::estimate(&samples, vis, &map, opt, cfg)?,
     };
     if cfg.self_cal {
         let prediction = Transform::new(&samples, map.n, opt)?.forward(&sky.model);

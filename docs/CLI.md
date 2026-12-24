@@ -1182,6 +1182,10 @@ wrote bllac.fits
 * Use [`--deconvolve clean`](DECONVOLUTION.md) for a restored map. Control the stopping level
   in Jy/beam with `--threshold` and the update cap with `--iterations`. Save the unconvolved
   model and the remaining signal with `--model-output` and `--residual-output`.
+  To fit a nonnegative sky with sparsity and smoothness penalties use
+  [`--deconvolve rml`](DECONVOLUTION.md#regularized-maximum-likelihood).
+  [`--self-cal`](DECONVOLUTION.md#phase-only-self-calibration) can improve either map on a
+  strong source but loses the astrometric reference.
 * **Beam**: the elliptical Gaussian fitted to the main lobe of the dirty beam down to half its
   maximum (FWHM; angle from north through east). Where the lobe has shoulders that is wider than
   a fit to its top: the survey's beam for this file (Difmap) has a minor axis of 0.645 mas against

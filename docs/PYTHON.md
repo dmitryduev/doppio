@@ -610,7 +610,10 @@ pyarrow.table(t).select(["scan", "delay", "phase_connected", "snr"])
 [`doppio position`](CLI.md#position) do, on a calibrated UVFITS or FITS-IDI file or on arrays.
 For a [restored image](DECONVOLUTION.md), use `deconvolve="clean"` with optional
 `threshold` in Jy/beam and an `iterations` cap. This populates `im.model` and `im.residual`,
-both of which are `None` for a dirty image.
+both of which are `None` for a dirty image. Use `deconvolve="rml"` with
+`regularization` and `smoothness` for a nonnegative sky. For strong sources
+`self_cal=True` solves one phase per antenna per scan before re-imaging at
+the cost of losing the astrometric reference.
 
 ```python
 im = doppio.image("2200+420.u.2019_06_13.uvf", npix=1024, cell_mas=0.1)
