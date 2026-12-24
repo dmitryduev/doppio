@@ -114,3 +114,15 @@ def test_reference_line_scaled_as_delay():
     reverse = fit_position(swapped, **(kw | dict(reference_elevation=ref[:, ::-1])))
     np.testing.assert_allclose(fit.offset_mas, reverse.offset_mas)
     np.testing.assert_allclose(fit.covariance, reverse.covariance)
+
+
+def test_reference_line_has_no_leverage_on_common_atmosphere():
+    # At the line frequency and the same elevation the station phase cancels.
+    # Even a very bright source must leave these priors unchanged.
+    data, _, truth, *_ = observation(51, zenith=0., tec=0., noise=1e-6)
+    mono = replace(data, vis=data.vis[:, 2:3], weight=data.weight[:, 2:3], freq=data.freq[2:3])
+    fit = fit_position(mono, reference_elevation=mono.elevation, reference_frequency_hz=mono.freq[0],
+                       zenith_sigma_ps=20., tec_sigma=5., initial_mas=truth)
+    np.testing.assert_allclose(fit.offset_mas, truth, atol=1e-6)
+    np.testing.assert_allclose(fit.covariance[2:, 2:], np.diag([400.] * 5 + [25.] * 5), atol=1e-10)
+    np.testing.assert_allclose(fit.tec, 0., atol=1e-8)
