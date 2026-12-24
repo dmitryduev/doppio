@@ -107,10 +107,11 @@ pub(crate) fn polarization(text: &str) -> Result<Polarization, String> {
 Examples:
   doppio image 2200+420.u.2019_06_13.uvf                  beam, peak and rms of the dirty image
   doppio image cal.uvf -o cal.fits --beam-output beam.fits --npix 1024 --cell 0.1
+  doppio image cal.uvf --deconvolve clean -o clean.fits --residual-output residual.fits
   doppio image cal.uvf --weighting robust --robust 0 --json
   doppio image exp.FITS --source J2202+4216 --polarization RR --band 0,1
 
-The image is the dirty one: the Fourier transform of the weighted visibilities, with the
+By default the image is the dirty one: the Fourier transform of the weighted visibilities, with the
 sidelobes of the array in it. Its peak is in Jy per beam; the beam is the elliptical Gaussian
 fitted to the main lobe of the dirty beam (FWHM, position angle from north through east). The
 rms is a robust one over the whole image, sidelobes included; the thermal noise is what the
@@ -121,7 +122,22 @@ a FITS-IDI file. A FITS-IDI file straight from a correlator is not calibrated.")
 pub struct Image {
     #[command(flatten)]
     common: Common,
-    /// Write the dirty image as a FITS file (tangent-plane WCS about the phase center)
+    /// Restore a model and add the residual back [default: dirty image]
+    #[arg(long, value_parser = ["clean"])]
+    deconvolve: Option<String>,
+    /// Maximum number of deconvolution updates [default: 200]
+    #[arg(long, requires = "deconvolve", value_name = "N")]
+    iterations: Option<usize>,
+    /// Stop CLEAN below this absolute residual [Jy/beam, default: four residual rms]
+    #[arg(long, requires = "deconvolve", value_name = "JY")]
+    threshold: Option<f64>,
+    /// Write the component map in Jy/pixel
+    #[arg(long, requires = "deconvolve", value_name = "FITS")]
+    model_output: Option<PathBuf>,
+    /// Write the residual in Jy/dirty beam
+    #[arg(long, requires = "deconvolve", value_name = "FITS")]
+    residual_output: Option<PathBuf>,
+    /// Write the image as a FITS file (tangent-plane WCS about the phase center)
     #[arg(short, long, value_name = "FITS")]
     output: Option<PathBuf>,
     /// Write the dirty beam as a FITS file
@@ -317,21 +333,43 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     let started = Instant::now();
     let (vis, info) = args.common.read(global)?;
     let opt = args.common.options();
-    let dirty = {
+    let (dirty, provenance) = {
         let _progress = Progress::start(global.quiet, format!("imaging {} visibilities", vis.len()));
-        image::dirty_image(&vis, &opt).map_err(mistake)?
+        image::make_image(&vis, Some(&info), &opt, args.deconvolve.as_deref(), args.iterations, args.threshold)
+            .map_err(mistake)?
     };
-    let provenance = ImageProvenance::new(Some(&info), format!("{opt:?}"));
-    for (path, plane) in [(&args.output, Plane::Image), (&args.beam_output, Plane::Beam)] {
+    let outputs = [
+        (&args.output, "image"),
+        (&args.beam_output, "beam"),
+        (&args.model_output, "model"),
+        (&args.residual_output, "residual"),
+    ];
+    // Preflight all planes before writing any, including aliases of the input.
+    let mut paths = vec![&args.common.file];
+    for path in outputs.iter().filter_map(|(path, _)| path.as_ref()) {
+        if paths.iter().any(|p| *p == path || same_file::is_same_file(p, path).unwrap_or(false)) {
+            return Err(usage(format!("give each FITS input and output a different path: {}", path.display())));
+        }
+        paths.push(path);
+    }
+    for (path, plane) in outputs {
         if let Some(path) = path {
-            let bytes =
-                image::fits(&dirty, &info, plane, &provenance).write(&format!("doppio {}", env!("CARGO_PKG_VERSION")));
+            let fits = match plane {
+                "image" => image::fits(&dirty, &info, Plane::Image, &provenance),
+                "beam" => image::fits(&dirty, &info, Plane::Beam, &provenance),
+                _ => image::component_fits(&dirty, &info, plane, &provenance)?,
+            };
+            let bytes = fits.write(&format!("doppio {}", env!("CARGO_PKG_VERSION")));
             std::fs::write(path, bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", path.display()))?;
         }
     }
     let mut out = output::stdout();
     if global.json {
         let mut report = image::image_report(Some(&info), &vis, &dirty, &provenance);
+        if dirty.reconstruction.is_some() {
+            report["model_output"] = serde_json::json!(args.model_output);
+            report["residual_output"] = serde_json::json!(args.residual_output);
+        }
         report["output"] = serde_json::json!(args.output.as_ref().map(|p| p.display().to_string()));
         report["beam_output"] = serde_json::json!(args.beam_output.as_ref().map(|p| p.display().to_string()));
         writeln!(out, "{report}")?;
@@ -344,17 +382,33 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
             dirty.peak.l / MAS,
             dirty.peak.m / MAS
         )?;
-        writeln!(
-            out,
-            "rms           {:.3} mJy/beam over the dirty image (sidelobes included); thermal {:.3} mJy/beam from the weights",
-            dirty.rms * 1e3,
-            dirty.noise * 1e3
-        )?;
+        if let Some(sky) = &dirty.reconstruction {
+            writeln!(
+                out,
+                "restoration   {}, {} iterations, {:.5} Jy in the model",
+                sky.algorithm.name(),
+                sky.iterations,
+                sky.model.iter().sum::<f64>()
+            )?;
+            writeln!(
+                out,
+                "rms           {:.3} mJy/beam residual, {:.3} mJy/beam thermal from the weights",
+                sky.residual_rms * 1e3,
+                dirty.noise * 1e3
+            )?;
+        } else {
+            writeln!(
+                out,
+                "rms           {:.3} mJy/beam over the dirty image (sidelobes included); thermal {:.3} mJy/beam from the weights",
+                dirty.rms * 1e3,
+                dirty.noise * 1e3
+            )?;
+        }
     }
     out.flush()?;
     if !global.quiet {
         info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
-        for path in [&args.output, &args.beam_output].into_iter().flatten() {
+        for path in outputs.iter().filter_map(|(path, _)| path.as_ref()) {
             eprintln!("wrote {}", path.display());
         }
         eprintln!("{}: imaged in {:.2} s", info.input.path, started.elapsed().as_secs_f64());

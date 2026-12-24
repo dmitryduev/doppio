@@ -168,7 +168,7 @@ enum Command {
     Fx(correlate::Fx),
     /// Fringe-fit correlated spectra: residual delays and phases per scan (frifit's successor)
     Fringe(fringe::Fringe),
-    /// Dirty image and beam of calibrated visibilities (UVFITS, FITS-IDI)
+    /// Dirty or restored image and beam of calibrated visibilities (UVFITS, FITS-IDI)
     Image(image::Image),
     /// Position of a compact source from its visibilities, with statistical errors
     Position(image::Position),

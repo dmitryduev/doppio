@@ -507,12 +507,18 @@ def fringe(
 
 @final
 class Image:
-    """A dirty image with its beam (`image()`)."""
+    """A dirty or restored image with its beam (`image()`)."""
 
     @property
     def image(self) -> npt.NDArray[np.float64]:
         """The image [Jy/beam], ``npix x npix``: ``image[iy, ix]`` with north up (``iy``) and east
         to the left (``ix``), the phase center at ``[npix // 2, npix // 2]``."""
+    @property
+    def model(self) -> npt.NDArray[np.float64] | None:
+        """Model [Jy/pixel], or None before deconvolution."""
+    @property
+    def residual(self) -> npt.NDArray[np.float64] | None:
+        """Residual [Jy/dirty beam], or None before deconvolution."""
     @property
     def beam(self) -> npt.NDArray[np.float64]:
         """The dirty beam, 1 at its center."""
@@ -529,7 +535,7 @@ class Image:
         """Offset of the peak from the phase center [mas]: (east, north)."""
     @property
     def rms(self) -> float:
-        """Robust rms of the whole dirty image [Jy/beam], sidelobes included."""
+        """Robust rms of the whole image [Jy/beam], sources included."""
     @property
     def noise(self) -> float:
         """The thermal noise the weights predict [Jy/beam]."""
@@ -540,7 +546,7 @@ class Image:
     @property
     def summary(self) -> dict[str, Any]:
         """The report of ``doppio image --json``."""
-    def write_fits(self, path: str | os.PathLike[str], plane: Literal["image", "beam"] = "image") -> None:
+    def write_fits(self, path: str | os.PathLike[str], plane: Literal["image", "beam", "model", "residual"] = "image") -> None:
         """Write the image or the beam as a FITS file with a tangent-plane WCS about the phase
         center. Needs an image made from a file."""
 
@@ -613,8 +619,11 @@ def image(
     precision: Literal["f64", "f32"] = "f64",
     output: str | os.PathLike[str] | None = None,
     beam_output: str | os.PathLike[str] | None = None,
+    deconvolve: Literal["clean"] | None = None,
+    iterations: int | None = None,
+    threshold: float | None = None,
 ) -> Image:
-    """The dirty image and beam of calibrated visibilities: ``file`` (UVFITS of one source, or
+    """An image and beam of calibrated visibilities from ``file`` (UVFITS of one source, or
     FITS-IDI), or arrays ``u``, ``v`` [wavelengths], ``vis`` [Jy, complex] with optional ``weight``
     and ``time`` [s]. With arrays a source ``(l, m)`` east and north of the phase center has the
     phase ``-2 pi (u l + v m)``."""

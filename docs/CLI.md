@@ -1174,12 +1174,14 @@ wrote bllac.fits
 2200+420.u.2019_06_13.uvf: imaged in 0.05 s
 ```
 
-* **The image is dirty**: the Fourier transform of the weighted visibilities, normalized so that
-  a point source of S Jy peaks at S, with the sidelobes of the array in it. There is no
-  deconvolution yet. North is up and east to the left; `-o` and `--beam-output` write FITS images
+* **By default the image is dirty**. It is the Fourier transform of the weighted visibilities, normalized so that
+  a point source of S Jy peaks at S, with the sidelobes of the array in it. North is up and east to the left; `-o` and `--beam-output` write FITS images
   (32-bit, `RA---SIN`/`DEC--SIN` about the phase center, `BMAJ`/`BMIN`/`BPA`, the input's SHA-256
   in `HISTORY`). `RADESYS` and `EQUINOX` are those the data state (`FK5` 2000, `FK4` 1950) and
   are left out when the file states none; coordinates are never converted.
+* Use [`--deconvolve clean`](DECONVOLUTION.md) for a restored map. Control the stopping level
+  in Jy/beam with `--threshold` and the update cap with `--iterations`. Save the unconvolved
+  model and the remaining signal with `--model-output` and `--residual-output`.
 * **Beam**: the elliptical Gaussian fitted to the main lobe of the dirty beam down to half its
   maximum (FWHM; angle from north through east). Where the lobe has shoulders that is wider than
   a fit to its top: the survey's beam for this file (Difmap) has a minor axis of 0.645 mas against
@@ -1956,7 +1958,7 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   (see above); the gap before a scan waits for the slowest antenna instead of letting it arrive
   late; azimuth slews take the shorter way around (no cable wrap); the calibrator is one for the
   whole window.
-* `image` and `position`: the image is not deconvolved; one source and one pointing per run; no
+* `image` and `position`: one source and one pointing per run; no
   w-term, no primary beam. Signs were found on real files: a UVFITS file of MOJAVE fits its
   survey's model one way and not the other, and a FITS-IDI file of the EVN (EG069F) has its
   projections as station 1 minus station 2 by its station coordinates and gives two sources at

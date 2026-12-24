@@ -146,3 +146,27 @@ def test_gaussian_on_a_point_source_and_few_scans():
     few = doppio.position(u=u, v=v, vis=vis, weight=weight, time=time, bootstrap=50, scan_gap=100)
     assert few.summary["input"]["scans"] == 4 and len(few.warnings) == 1
     assert "draws from 4 scans" in few.warnings[0] and few.summary["warnings"] == few.warnings
+
+
+def test_clean(tmp_path):
+    image = doppio.image(SYNTH, npix=64, cell_mas=0.05)
+    assert image.model is image.residual is None
+    with pytest.raises(ValueError, match="deconvolve"):
+        doppio.image(SYNTH, threshold=0.005)
+    restored = doppio.image(SYNTH, npix=64, cell_mas=0.05, deconvolve="clean", threshold=0.005)
+    assert restored.model.shape == restored.residual.shape == (64, 64)
+    assert np.max(np.abs(restored.residual)) <= 0.005
+    assert np.unravel_index(restored.model.argmax(), restored.model.shape) == (30, 28)
+    assert restored.model.sum() == pytest.approx(1.5, abs=0.01)
+    assert restored.peak_offset_mas == pytest.approx(TRUTH, abs=0.002)
+    assert np.array_equal(image.beam, restored.beam)
+    summary = restored.summary["reconstruction"]
+    assert summary["model_flux_jy"] == pytest.approx(restored.model.sum())
+    assert summary["residual_rms_jy_per_beam"] < image.rms
+    for plane in ("image", "residual", "model"):
+        path = tmp_path / f"{plane}.fits"
+        restored.write_fits(path, plane=plane)
+        header = path.read_bytes()[:2880].decode()
+        assert ("JY/PIXEL" in header) == (plane == "model")
+        assert ("BMAJ" in header) == (plane != "model")
+        assert ("restored image" in header) == (plane == "image")
