@@ -492,15 +492,23 @@ impl ImageProvenance {
     }
 }
 
+/// Requested reconstruction, as entered by a command-line or Python user.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ReconstructionRequest<'a> {
+    pub deconvolve: Option<&'a str>,
+    pub iterations: Option<usize>,
+    pub threshold: Option<f64>,
+    pub self_cal: bool,
+}
+
 /// Shared image command and Python binding, including the settings written into FITS history.
 pub fn make_image(
     vis: &VisSet,
     info: Option<&VisInfo>,
     opt: &ImageOptions,
-    deconvolve: Option<&str>,
-    iterations: Option<usize>,
-    threshold: Option<f64>,
+    request: ReconstructionRequest<'_>,
 ) -> Result<(DirtyImage, ImageProvenance)> {
+    let ReconstructionRequest { deconvolve, iterations, threshold, self_cal } = request;
     let mut options = format!("{opt:?}");
     let image = if let Some(name) = deconvolve {
         let algorithm = match name {
@@ -510,13 +518,17 @@ pub fn make_image(
         let cfg = ReconstructionOptions {
             algorithm,
             threshold,
+            self_cal,
             iterations: iterations.unwrap_or(ReconstructionOptions::default().iterations),
         };
         options.push_str(&format!(" {cfg:?}"));
         reconstruct(vis, opt, &cfg)?
     } else {
-        if iterations.is_some() || threshold.is_some() {
-            return Err(Error::out_of_range("deconvolution", "iterations and threshold require deconvolve"));
+        if iterations.is_some() || threshold.is_some() || self_cal {
+            return Err(Error::out_of_range(
+                "deconvolution",
+                "iterations, threshold and self-calibration require deconvolve",
+            ));
         }
         dirty_image(vis, opt)?
     };
@@ -580,6 +592,9 @@ fn write_plane(
         ),
     ];
     history.extend(provenance.options.as_bytes().chunks(72).map(|c| String::from_utf8_lossy(c).into_owned()));
+    if image.reconstruction.as_ref().is_some_and(|s| !s.phases.is_empty()) {
+        history.push(SELF_CAL_WARNING.to_string());
+    }
     fits_image::FitsImage {
         nx: n,
         ny: n,
@@ -632,6 +647,9 @@ fn beam_json(beam: Option<Beam>) -> Value {
     )
 }
 
+pub const SELF_CAL_WARNING: &str =
+    "phase self-calibration can shift the image origin. Use the original phase-referenced visibilities for astrometry.";
+
 /// The report of `doppio image`: one JSON object, angles in mas and degrees as their keys say.
 /// `info`: the file the visibilities came from, `None` for arrays.
 pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, provenance: &ImageProvenance) -> Value {
@@ -661,7 +679,13 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
             "threshold_jy_per_beam":sky.threshold,
             "model_flux_jy":sky.model.iter().sum::<f64>(),
             "residual_rms_jy_per_beam":sky.residual_rms,
+            "phases":sky.phases.iter().map(|phase|json!({
+                "scan":phase.scan,"antenna":phase.antenna,"reference":phase.reference,"radians":phase.radians
+            })).collect::<Vec<_>>(),
         });
+        if !sky.phases.is_empty() {
+            report["warnings"].as_array_mut().unwrap().push(json!(SELF_CAL_WARNING));
+        }
     }
     report
 }

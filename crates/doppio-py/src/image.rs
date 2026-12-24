@@ -344,7 +344,7 @@ impl Common<'_> {
 #[pyo3(signature = (file=None, *, u=None, v=None, vis=None, weight=None, time=None, scan=None,
     antenna1=None, antenna2=None, source=None, polarization="I", bands=None, scan_gap=None, npix=512,
     cell_mas=None, weighting="natural", robust=0.0, method="auto", precision="f64", output=None,
-    beam_output=None, deconvolve=None, iterations=None, threshold=None))]
+    beam_output=None, deconvolve=None, iterations=None, threshold=None, self_cal=false))]
 #[allow(clippy::too_many_arguments)]
 pub fn image<'py>(
     py: Python<'py>,
@@ -372,15 +372,23 @@ pub fn image<'py>(
     deconvolve: Option<&str>,
     iterations: Option<usize>,
     threshold: Option<f64>,
+    self_cal: bool,
 ) -> PyResult<Image> {
     let common = Common { source, polarization, bands, scan_gap, npix, cell_mas, weighting, robust, method, precision };
     let opt = common.options()?;
-    // (an image does not depend on what a scan is)
-    let (set, info, _) = common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
-    let (dirty, provenance) = py
-        .detach(|| pipeline::make_image(&set, info.as_ref(), &opt, deconvolve, iterations, threshold))
-        .map_err(err)?;
-    let report = pipeline::image_report(info.as_ref(), &set, &dirty, &provenance);
+    let (set, info, guessed) = common.visibilities(py, file, [u, v, vis, weight, time, scan, antenna1, antenna2])?;
+    let request = pipeline::ReconstructionRequest { deconvolve, iterations, threshold, self_cal };
+    let (dirty, provenance) = py.detach(|| pipeline::make_image(&set, info.as_ref(), &opt, request)).map_err(err)?;
+    let mut report = pipeline::image_report(info.as_ref(), &set, &dirty, &provenance);
+    if self_cal {
+        let category = py.get_type::<pyo3::exceptions::PyUserWarning>();
+        for warning in [Some(pipeline::SELF_CAL_WARNING), guessed.as_deref()].into_iter().flatten() {
+            PyErr::warn(py, &category, &std::ffi::CString::new(warning).unwrap_or_default(), 1)?;
+        }
+        if let (Some(text), Some(list)) = (guessed, report["warnings"].as_array_mut()) {
+            list.push(serde_json::json!(text));
+        }
+    }
     let made = Image { dirty, info, provenance, report };
     for (path, plane) in [(output, "image"), (beam_output, "beam")] {
         if let Some(path) = path {

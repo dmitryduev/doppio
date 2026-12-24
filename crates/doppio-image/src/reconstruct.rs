@@ -1,4 +1,4 @@
-//! Image reconstruction at fixed, calibrated visibility phases.
+//! Image reconstruction with optional per-scan phase self-calibration.
 //!
 //! Högbom CLEAN updates the entire residual with each point. The dirty beam needs
 //! every difference of two pixel coordinates. Even a component in a corner thus
@@ -7,7 +7,7 @@
 use doppio_core::{Error, Result};
 use std::f64::consts::LN_2;
 
-use crate::dirty::{direct_adjoint, peak, robust_rms};
+use crate::dirty::{direct_adjoint, direct_forward, peak, robust_rms};
 use crate::{
     Beam, Complex, DirtyImage, ImageOptions, Method, Nufft, Precision, Real, VisSet, dirty_image, imaging_weights,
 };
@@ -33,11 +33,13 @@ pub struct ReconstructionOptions {
     pub iterations: usize,
     /// CLEAN stopping level [Jy/beam]. None uses four times the residual MAD scaled to rms.
     pub threshold: Option<f64>,
+    /// Solve antenna phases against an initial model, then image again.
+    pub self_cal: bool,
 }
 
 impl Default for ReconstructionOptions {
     fn default() -> Self {
-        Self { algorithm: Algorithm::Clean, iterations: 200, threshold: None }
+        Self { algorithm: Algorithm::Clean, iterations: 200, threshold: None, self_cal: false }
     }
 }
 
@@ -53,6 +55,8 @@ pub struct Reconstruction {
     pub iterations: usize,
     pub threshold: f64,
     pub residual_rms: f64,
+    /// Instrumental phases removed in the second pass. Empty for fixed phases.
+    pub phases: Vec<crate::Phase>,
 }
 
 /// Normalized imaging weights and image-space sampling frequencies. The cell
@@ -74,20 +78,44 @@ impl Samples {
             weight,
         }
     }
+}
 
-    fn beam(&self, n: usize, opt: &ImageOptions) -> Result<Vec<f64>> {
-        fn transform<T: Real>(samples: &Samples, n: usize, tol: f64) -> Result<Vec<f64>> {
-            let plan = Nufft::<T>::new(n, &samples.x, &samples.y, tol)?;
-            let unit: Vec<_> = samples.weight.iter().map(|&w| Complex::new(T::of(w), T::zero())).collect();
-            Ok(plan.adjoint(&unit).iter().map(|c| c.re.f64()).collect())
-        }
+enum Transform<'a> {
+    Direct(&'a Samples, usize),
+    Single(Nufft<f32>),
+    Double(Nufft<f64>),
+}
+
+impl<'a> Transform<'a> {
+    fn new(samples: &'a Samples, n: usize, opt: &ImageOptions) -> Result<Self> {
         if opt.method == Method::Direct {
-            let unit: Vec<_> = self.weight.iter().map(|&w| Complex::new(w, 0.)).collect();
-            Ok(direct_adjoint(&self.x, &self.y, &unit, n).iter().map(|c| c.re).collect())
-        } else {
-            match opt.precision {
-                Precision::F64 => transform::<f64>(self, n, opt.tolerance.unwrap_or(1e-9)),
-                Precision::F32 => transform::<f32>(self, n, opt.tolerance.unwrap_or(1e-5)),
+            return Ok(Self::Direct(samples, n));
+        }
+        let (x, y) = (&samples.x, &samples.y);
+        Ok(match opt.precision {
+            Precision::F64 => Self::Double(Nufft::new(n, x, y, opt.tolerance.unwrap_or(1e-9))?),
+            Precision::F32 => Self::Single(Nufft::new(n, x, y, opt.tolerance.unwrap_or(1e-5))?),
+        })
+    }
+    fn forward(&self, sky: &[f64]) -> Vec<Complex<f64>> {
+        fn complex<T: Real>(plane: &[f64]) -> Vec<Complex<T>> {
+            plane.iter().map(|&f| Complex::new(T::of(f), T::zero())).collect()
+        }
+        match self {
+            Self::Direct(s, n) => direct_forward(&s.x, &s.y, &complex(sky), *n),
+            Self::Double(p) => p.forward(&complex(sky)),
+            Self::Single(p) => {
+                p.forward(&complex(sky)).iter().map(|z| Complex::new(z.re as f64, z.im as f64)).collect()
+            }
+        }
+    }
+    fn adjoint(&self, data: &[Complex<f64>]) -> Vec<f64> {
+        match self {
+            Self::Direct(s, n) => direct_adjoint(&s.x, &s.y, data, *n).iter().map(|z| z.re).collect(),
+            Self::Double(p) => p.adjoint(data).iter().map(|z| z.re).collect(),
+            Self::Single(p) => {
+                let values: Vec<_> = data.iter().map(|z| Complex::new(z.re as f32, z.im as f32)).collect();
+                p.adjoint(&values).iter().map(|z| z.re as f64).collect()
             }
         }
     }
@@ -102,7 +130,8 @@ fn clean(
 ) -> Result<Reconstruction> {
     let n = dirty.n;
     let width = 2 * n - 1;
-    let psf = samples.beam(width, opt)?;
+    let unit: Vec<_> = samples.weight.iter().map(|&w| Complex::new(w, 0.)).collect();
+    let psf = Transform::new(samples, width, opt)?.adjoint(&unit);
     let center = psf[(n - 1) * width + n - 1];
     let mut residual = dirty.image.clone();
     let mut model = vec![0.; n * n];
@@ -132,7 +161,15 @@ fn clean(
         iterations = i + 1;
     }
     let residual_rms = robust_rms(&residual);
-    Ok(Reconstruction { algorithm: Algorithm::Clean, model, residual, iterations, threshold: limit, residual_rms })
+    Ok(Reconstruction {
+        algorithm: Algorithm::Clean,
+        model,
+        residual,
+        iterations,
+        threshold: limit,
+        residual_rms,
+        phases: vec![],
+    })
 }
 
 /// Convolve the components with a peak-one restoring beam. A square patch
@@ -181,6 +218,15 @@ pub fn reconstruct(vis: &VisSet, opt: &ImageOptions, cfg: &ReconstructionOptions
     let sky = match cfg.algorithm {
         Algorithm::Clean => clean(&samples, &map, opt, cfg)?,
     };
+    if cfg.self_cal {
+        let prediction = Transform::new(&samples, map.n, opt)?.forward(&sky.model);
+        let (corrected, phases) = crate::selfcal::calibrate(vis, &prediction)?;
+        let mut result = reconstruct(&corrected, opt, &ReconstructionOptions { self_cal: false, ..*cfg })?;
+        if let Some(final_sky) = result.reconstruction.as_mut() {
+            final_sky.phases = phases;
+        }
+        return Ok(result);
+    }
     map.image = restore(&sky, map.n, map.cell, beam);
     if map.image.iter().any(|x| !x.is_finite()) {
         return Err(Error::Other("nonfinite restored image, check the data and weights".into()));

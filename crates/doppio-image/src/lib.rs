@@ -38,6 +38,7 @@ pub mod fit;
 pub mod nufft;
 pub mod reconstruct;
 mod rng;
+pub mod selfcal;
 pub mod synth;
 pub mod vis;
 pub mod weight;
@@ -50,6 +51,7 @@ pub use dirty::{DirtyImage, ImageOptions, Method, Peak, Precision, dirty_image};
 pub use fit::{Errors, FitOptions, Lobe, LobeSearch, Model, PositionFit, fit_position, fit_source, locate};
 pub use nufft::Nufft;
 pub use reconstruct::{Algorithm, Reconstruction, ReconstructionOptions, reconstruct};
+pub use selfcal::Phase;
 pub use vis::VisSet;
 pub use weight::{Weighting, imaging_weights};
 
