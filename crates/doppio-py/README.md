@@ -2,14 +2,14 @@
 
 doppio (DOPPler + Interferometric Observables) computes what is needed to observe a spacecraft with
 radio telescopes: VLBI delays in the far and the near field, one-, two- and three-way Doppler,
-pointings and uvw, and the delay tables of the SFXC correlator. After the correlator it fits the
-fringes (`doppio fringe`: from correlated spectra to residual delays and phases). It is a Rust rewrite
+pointings and uvw, and the delay tables of the SFXC correlator. Use it to correlate recordings,
+fit fringes, reference a target to a calibrator, reconstruct the sky and measure a position. It is a Rust rewrite
 of pypride, the code behind the PRIDE experiments of Duev et al. (2012, A&A 541, A43; 2016, A&A 593,
 A34), and of frifit, its fringe fitter.
 
 One install gives three things:
 
-- the Python package `doppio` (Python 3.11 or later; numbers come from the Rust pipeline),
+- the Python package `doppio` (Python 3.11 or later; Rust and NumPy),
 - the command line `doppio`,
 - the terminal UI `crema`.
 
@@ -20,14 +20,12 @@ crema --demo
 python -c "import doppio; print(doppio.__version__)"
 ```
 
-**Upgrading to 0.4.0** — `doppio fringe` flags a fringe whose lag peak stands less than 7 deviations above its
-background and leaves it out of the phase connection; where a scan has such an interval it looks for
-a fringe rate and removes it. Its table has two more columns, `detection` and `rate`. `--detection 0
---rate-search never` gives the 0.3 behavior. Delay and Doppler tables follow VEX clock changes
-within a scan, which moves the values after such a change. See the
-[fringe guide](https://github.com/dmitryduev/doppio/blob/v0.4.0/docs/CLI.md#fringe).
-Coming from 0.2, read the
-[note for 0.3.0](https://github.com/dmitryduev/doppio/blob/v0.4.0/docs/GROUNDS.md#upgrading-to-030) first.
+**New in 0.5.0** — Start with `doppio image FILE` on calibrated UVFITS, add `--deconvolve clean`
+for a restored map and inspect it with `crema --image FILE --deconvolve clean`. Use
+`doppio phaseref` on multi-source FITS-IDI. For a strong spacecraft carrier and a weak
+calibrator, see [inverse phase referencing](https://github.com/dmitryduev/doppio/blob/main/docs/INVERSE.md).
+Read the [upgrade notes](https://github.com/dmitryduev/doppio/blob/main/docs/GROUNDS.md#upgrading-to-050)
+before comparing output with previous versions.
 
 First steps that need nothing but the install (the first run downloads a planetary ephemeris and
 Earth orientation, about 42 MB, into `~/.doppio`, and planning adds the spacecraft's orbit and a

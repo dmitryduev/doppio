@@ -1325,6 +1325,8 @@ one-sigma statistical errors; not in them: delay error times the separation from
 
 ## phaseref
 
+To compare X-Y measurements before leveling a carrier, see [Diagnosing X-Y disagreements](XY_DIAGNOSTICS.md).
+
 From a multi-source file of a phase-referenced observation to the target's position relative to
 its calibrator: station solutions on the calibrator, their transfer to the target and to a check
 source, calibrated visibilities, and the fit of [`position`](#position) on them.
@@ -2183,5 +2185,3 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   especially when a bright scan spans the step.
 * Timings are from the dev profile on one laptop; no `--release` build was measured, except for
   `image` and `position`.
-
-To compare the X-Y measurements before leveling a carrier, see [Diagnosing X-Y disagreements](XY_DIAGNOSTICS.md).

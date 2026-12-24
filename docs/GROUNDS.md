@@ -6,6 +6,7 @@ missing, where the data comes from, how the code is laid out and how to build it
 
 - [Why it exists](#why-it-exists)
 - [Three ways in, at length](#three-ways-in-at-length)
+- [Upgrading to 0.5.0](#upgrading-to-050)
 - [Upgrading to 0.4.0](#upgrading-to-040)
 - [Upgrading to 0.3.0](#upgrading-to-030)
 - [Building from source](#building-from-source)
@@ -139,6 +140,27 @@ doppio downloaded, its URL. Ten years from now "which ephemeris was that" will h
 Coming from pypride: VEX goes in; Parquet, JSON, SFXC `.del` tables and VEX come out. pypride's text
 products are not written, and `--legacy all` switches all 33 defects back on (pypride as its public
 history has it, not a replay of a particular run).
+
+## Upgrading to 0.5.0
+
+- Update parsers of `info --json` and `plan --json`. The keys `in_catalogue` and
+  `setup.polarisation` became `in_catalog` and `setup.polarization`. Python `plan()` follows
+  suit. The old input spellings still work. Recorded configurations retain `catalogue` for
+  reproducible hashes. See [spellings](CLI.md#spellings).
+- Check old configurations for repeated gravitating bodies, duplicate spacecraft names,
+  nonfinite values or negative plasma density. These inputs now fail validation.
+- Use [FITS-IDI or UVFITS](CLI.md#image) with their own phase conventions. The UVFITS
+  reader and writer conjugate the visibility. Preserve the recorded baseline order.
+  Investigate warnings about missing coordinates or reversed projections before interpreting
+  the sign of an offset. Simultaneous pointings stay separate.
+- For [phase referencing](CLI.md#phaseref), check the calibrated fraction, suspected
+  phase jumps, ambiguous lobes and the check source. A formal fit error excludes orbit,
+  reference position and structure errors. Inspect [X-Y measurements](XY_DIAGNOSTICS.md)
+  before interpreting a line that disagrees with the continuum.
+- [Imaging](DECONVOLUTION.md) defaults to a dirty map. Phase self-calibration loses
+  absolute position. Fit the original referenced visibilities for astrometry.
+  [Inverse referencing](INVERSE.md), [atmospheric fits](NUISANCE.md) and
+  [MultiView](MULTIVIEW.md) ship in the Python package and need explicit physical bounds.
 
 ## Upgrading to 0.4.0
 

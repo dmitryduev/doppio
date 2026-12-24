@@ -31,6 +31,10 @@ first, copies the two binaries to `crates/doppio-py/doppio.data/scripts/` (ignor
 runs `maturin build`. The binaries in the wheel are the ordinary native programs; Python is not
 involved when they run. A second distribution for the programs is not needed.
 
+The wheel and source distribution also carry the typed Python package, including the
+NumPy workflows for inverse phase referencing, atmosphere fitting and MultiView.
+`tools/smoke_wheel.sh` checks their imports and typing files in a fresh environment.
+
 The limit of this: only `tools/build_wheel.sh` produces the complete wheel. `maturin develop`, `pip
 install` from the sdist and `pip install git+...#subdirectory=crates/doppio-py` give the Python
 package alone, and say nothing about it. From source the programs come from cargo (below).
@@ -40,7 +44,7 @@ package alone, and say nothing about it. From source the programs come from carg
 From a clean `main` on which CI is green, on a branch (nothing is committed to `main` directly):
 
 ```
-V=0.4.0
+V=0.5.0
 sed -i.bak "s/^version = \".*\"/version = \"$V\"/" Cargo.toml && rm Cargo.toml.bak && cargo update --workspace
 ```
 
@@ -173,7 +177,7 @@ the programs without Python has the archives, or cargo:
 
 ```
 cargo install --locked --git https://github.com/dmitryduev/doppio doppio-cli doppio-tui
-cargo install --locked --git https://github.com/dmitryduev/doppio --tag v0.4.0 doppio-cli doppio-tui
+cargo install --locked --git https://github.com/dmitryduev/doppio --tag v0.5.0 doppio-cli doppio-tui
 ```
 
 Both put `doppio` and `crema` into `~/.cargo/bin`. If a Rust user asks for the library, publish then,

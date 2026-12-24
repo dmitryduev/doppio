@@ -5,7 +5,8 @@
 doppio is a Swiss army knife for spacecraft VLBI. Point radio telescopes at a spacecraft and it has a
 blade for every step: the plan before a schedule exists, delays in the far and the near field,
 Doppler, pointings, uvw and the delay tables the SFXC correlator reads. Then it takes the recordings
-and correlates them, finds the clock offsets, tracks the carrier and fits the fringes. If somebody
+and correlates them, finds clock offsets, tracks the carrier and fits fringes. With a nearby
+calibrator it can measure a target's position and reconstruct the sky. If somebody
 else's correlator got the spacecraft wrong, it re-models their output and finds the fringes anyway.
 
 The delay model is the heart of it. On 6,344 observations of quasars it agrees with Calc/Solve, the
@@ -28,7 +29,7 @@ Earth-rotation matrices). Light travels 15 micrometers in 0.05 ps. A human hair 
 One install, three ways in: `doppio` on the command line, `import doppio` in Python, and `crema`, the
 terminal UI on top. It is the Rust rewrite of [pypride](https://github.com/dmitryduev/pypride), the
 Python 2 and Fortran code I wrote during my PhD; [why I rewrote it](#why-it-exists) is below. Version
-0.4, MIT, built with AI coding assistants under my direction:
+0.5.0, MIT, built with AI coding assistants under my direction:
 [read this before you rely on it](#before-you-rely-on-it).
 
 ## Try it
@@ -45,7 +46,7 @@ The last line plans six hours on JUICE from five stations and writes a draft VEX
 `~/.doppio`: 65 MB in 17 s when I ran it from an empty store. `doppio data update` refreshes what went
 stale, and `DOPPIO_OFFLINE=1` keeps it off the network.
 
-No Rust needed: one wheel of about 23 MB carries the Python package (3.11 or later) and both programs,
+One wheel carries the Python package (3.11 or later) and both programs,
 for Linux (x86_64 and aarch64, glibc 2.28 or later) and macOS (arm64 and x86_64). Nobody has tried
 Windows. No Python needed either: a [release](https://github.com/dmitryduev/doppio/releases) has the
 two programs on their own. It is `vlbi` on PyPI because `doppio` and `crema` were taken: coffee is a
@@ -93,13 +94,14 @@ Each row is a worked example with real output in [docs/USE-CASES.md](docs/USE-CA
 | [a spacecraft carrier](docs/USE-CASES.md#track-a-spacecraft-carrier) | `doppio correlate tone` | residual line, phase and rate against the orbit, with controls |
 | [fringe fits](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe` | residual delays, rates and connected phases (frifit's successor), with noise flagged as noise |
 | [fringes somebody else's correlator smeared](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe exp.FITS --model doppio` | a DiFX FITS-IDI file re-referenced to doppio's delay model, then fitted |
-| [an image and a position](docs/USE-CASES.md#image-a-source-and-measure-its-position) | `doppio image`, `doppio position` | the dirty image and beam of calibrated visibilities; a source position with its statistical error |
+| [an image and a position](docs/USE-CASES.md#image-a-source-and-measure-its-position) | `doppio image`, `doppio position` | a dirty or restored map, the beam and a fit to the visibilities with statistical errors |
+| [a weak calibrator near a strong carrier](docs/INVERSE.md) | `doppio.astrometry` in Python | station phases from the line and a position from all continuum visits |
 | [a target relative to its calibrator](docs/USE-CASES.md#reference-a-target-to-its-calibrator) | `doppio phaseref` | station solutions on the calibrator, transferred to the target; turns between scans counted from the whole run where two scans cannot; a check source says what the error bar is worth |
 | [a calibrator too weak for one band](docs/USE-CASES.md#a-calibrator-too-weak-for-one-band) | `doppio phaseref --combine all` | all bands and both hands of a station in one fit, aligned on a bright source, feed rotation taken out, linear feeds made into circular hands; a coherence figure says whether they add up |
 | [a second opinion](docs/USE-CASES.md#compare-with-sfxc) | `doppio correlate reference` | your visibilities against SFXC's, bin for bin |
 | [the old answers](docs/USE-CASES.md#bring-back-an-old-answer) | `doppio museum`, `--legacy` | pypride's behavior back, one defect at a time |
 
-`doppio fx` and `doppio correlate` are new in 0.4 and experimental.
+`doppio fx` and `doppio correlate` remain experimental.
 
 ![Affogato in a terminal: two seconds of J0442-0017 on Cambridge and Defford, a fringe at lag +1](docs/shots/fx-live.svg)
 
@@ -117,6 +119,12 @@ stronger of two controls. [Replay it from the original IQ](docs/DSLWP.md).*
 
 *[Phase referencing](docs/USE-CASES.md#reference-a-target-to-its-calibrator) on the EVN's public EG069F: the 0.3 mJy star AM Her, placed
 against a calibrator 0.56 deg away. The check source was correlated off its position, and the output flags it.*
+
+![BL Lac in the image viewer, with a restored map, beam and a cut through the jet](docs/benchmarks/crema-image.png)
+
+*The jet of BL Lac at 15 GHz. Open calibrated visibilities in `crema --image FILE`,
+[reconstruct the field](docs/DECONVOLUTION.md) and inspect the residuals
+[in an MCP App or offline](docs/IMAGE_VIEWER.md).*
 
 ## Why the near field matters
 
@@ -183,9 +191,9 @@ file. It was a long PhD. [The long version](docs/GROUNDS.md#why-it-exists).
   pass that re-derived the numbers with separate code. It is not a human reviewer.
 - The correlator is experimental. Its evidence is one public two-station scan, one lunar packet and
   archived spectra; [what each does and does not establish](docs/CORRELATOR.md).
-- Upgrading changes numbers: read the notes [for 0.4](docs/GROUNDS.md#upgrading-to-040) (fringe
-  detection, clock changes within a scan) and [for 0.3](docs/GROUNDS.md#upgrading-to-030) (uvw signs
-  in SFXC tables).
+- See the [0.5.0 upgrade notes](docs/GROUNDS.md#upgrading-to-050) for JSON keys, file conventions
+  and calibration checks. The [0.4](docs/GROUNDS.md#upgrading-to-040) and
+  [0.3](docs/GROUNDS.md#upgrading-to-030) notes cover fringe detection, clocks and uvw signs.
 - Everything else is in [docs/GROUNDS.md](docs/GROUNDS.md), the grounds at the bottom of the cup: what
   changed since pypride, the long list of known gaps, the data store, the crates, building from source.
 

@@ -7,7 +7,7 @@ build-backend = "maturin"
 # taken there, so it is `pip install vlbi`. The import name stays `doppio` (module-name below) and the
 # programs stay `doppio` and `crema`. See docs/RELEASING.md, "Names".
 name = "vlbi"
-description = "VLBI delays, Doppler, pointings and uvw for spacecraft tracking: the Python package doppio with the programs doppio and crema"
+description = "VLBI planning, delays, Doppler, correlation, phase referencing, imaging and astrometry for spacecraft and radio sources"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
