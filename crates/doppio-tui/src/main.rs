@@ -30,6 +30,9 @@ struct Imaging {
     /// Inspect a calibrated UVFITS or FITS-IDI field and fit a point to the original visibilities
     #[arg(long, value_name="FILE", conflicts_with_all=["vex","demo","proposals"])]
     image: Option<PathBuf>,
+    /// Save data for the offline HTML viewer or read-only MCP App (up to 512 pixels per side)
+    #[arg(long, requires = "image", value_name = "FILE", conflicts_with = "export_svg")]
+    export_view: Option<PathBuf>,
     /// Source of a multi-source file
     #[arg(long, requires = "image")]
     source: Option<String>,
@@ -668,7 +671,10 @@ fn inspect(cli: &Cli, path: &std::path::Path) -> Result<()> {
         smoothness: args.smoothness,
         self_cal: args.self_cal,
     };
-    let headless = cli.snapshot.is_some() || cli.export_svg.is_some();
+    if args.export_view.is_some() && opt.n > 512 {
+        bail!("--export-view supports up to 512 pixels per side");
+    }
+    let headless = cli.snapshot.is_some() || cli.export_svg.is_some() || args.export_view.is_some();
     if !headless {
         if !stdout().is_terminal() {
             bail!("use --snapshot image or --export-svg FILE outside a terminal");
@@ -676,6 +682,12 @@ fn inspect(cli: &Cli, path: &std::path::Path) -> Result<()> {
         eprintln!("Imaging calibrated visibilities and fitting the source…");
     }
     let mut view = doppio_tui::image::View::open(path, &selection, &opt, request)?;
+    if let Some(output) = args.export_view.as_deref() {
+        view.export_view(output).with_context(|| format!("cannot save {}", output.display()))?;
+        if cli.snapshot.is_none() {
+            return Ok(());
+        }
+    }
     view.arrange(cli.mode.unwrap_or(0), cli.zoom.unwrap_or(0), cli.help_overlay);
     for key in &cli.keys {
         if !view.key(*key) {

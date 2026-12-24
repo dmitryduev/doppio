@@ -1,5 +1,8 @@
 # Imaging beyond the dirty map
 
+View the maps and the fit in [crema](../crates/doppio-tui/README.md#images-and-positions)
+or a [local MCP App](IMAGE_VIEWER.md).
+
 Start with calibrated visibilities of a single field. Check the [dirty image,
 beam and warnings](CLI.md#image) first. Use enough pixels to cover the emission
 and several pixels across the beam. A small field can leave sidelobes of

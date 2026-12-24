@@ -34,3 +34,34 @@ fn dirty_only_still_has_the_beam() {
     assert!(text.contains("DIRTY BEAM"));
     assert!(!text.contains("RESTORED"));
 }
+
+#[test]
+fn exported_view_matches_the_rendered_fit_and_does_not_leak_the_input_path() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../doppio-py/tests/fixtures/synth.uvf");
+    let file = std::env::temp_dir().join(format!("doppio-view-test-{}.json", std::process::id()));
+    let save = || {
+        Command::new(env!("CARGO_BIN_EXE_crema"))
+            .env("CREMA_SETTINGS", "/dev/null")
+            .env("DOPPIO_OFFLINE", "1")
+            .arg("--image")
+            .arg(&fixture)
+            .args(["--npix", "64", "--cell", "0.05", "--deconvolve", "clean", "--export-view"])
+            .arg(&file)
+            .output()
+            .unwrap()
+    };
+    let result = save();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(!save().status.success(), "do not overwrite an existing file");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    assert!(!text.contains("synth.uvf"));
+    let view: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(view["schema"], "doppio.image.v1");
+    assert_eq!(view["planes"]["RESTORED"].as_array().unwrap().len(), 64 * 64);
+    assert_eq!(view["planes"].as_object().unwrap().len(), 5);
+    assert!((view["fit"]["east_mas"].as_f64().unwrap() - 0.2).abs() < 0.002);
+    let model: Vec<_> = view["planes"]["MODEL"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+    assert_eq!(model[30 * 64 + 28], model.iter().copied().fold(0., f64::max));
+    assert!((model.iter().sum::<f64>() - 1.5).abs() < 0.02);
+}
