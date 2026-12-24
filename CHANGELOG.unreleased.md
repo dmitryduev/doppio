@@ -136,7 +136,7 @@
   that would close them, and unrelated phases are still called random. The gaps that two
   scans bridge are unchanged; `--no-connect-run` (`connect_run=False`) is the test of two
   scans alone. `"connection"."whole_run"` in the report, `whole_run` per gap in
-  `solutions.json`; crate module `doppio_fringe::whole`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/PRNUM)
+  `solutions.json`; crate module `doppio_fringe::whole`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/73)
 
 ## Fixed
 
