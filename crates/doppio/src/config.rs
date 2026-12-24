@@ -2,7 +2,7 @@
 //! physics; every deviation is an explicit field. `config.example.toml` at the crate root lists
 //! every key with its default (a test keeps it equal to `Config::default()`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use doppio_core::{Body, Error, Result};
@@ -625,6 +625,9 @@ impl Config {
         for id in self.legacy.enable.clone() {
             self.enable_legacy(&id)?;
         }
+        // Check the values before comparing their TOML representations. NaN
+        // differs from itself and would look like a change made by a legacy id.
+        self.validate()?;
         let clash = differing(&asked, &self)
             .into_iter()
             .find_map(|(s, k, v)| explicit(&s, &k).map(|written| (s, k, v, written)));
@@ -646,7 +649,6 @@ impl Config {
                 ),
             ));
         }
-        self.validate()?;
         Ok(self)
     }
 
@@ -678,16 +680,21 @@ impl Config {
     /// Consistency checks that the types cannot express.
     pub fn validate(&self) -> Result<()> {
         let bad = |what: String| Err(Error::parse("configuration", what));
+        let mut names = BTreeSet::new();
         for sc in &self.spacecraft {
             let sources = usize::from(!sc.kernels.is_empty())
                 + usize::from(sc.mission.is_some())
                 + usize::from(sc.horizons.is_some())
                 + usize::from(sc.oem.is_some());
-            if sc.name.is_empty() || sources != 1 {
+            if sc.name.trim().is_empty() || sources != 1 {
                 return bad(format!(
                     "[[spacecraft]] {:?}: needs a name and exactly one of kernels, mission, horizons, oem",
                     sc.name
                 ));
+            }
+            // Context::target looks up configured names without regard to ASCII case.
+            if !names.insert(sc.name.to_ascii_lowercase()) {
+                return bad(format!("[[spacecraft]] name {:?} occurs more than once (case insensitive)", sc.name));
             }
             if !sc.kernels.is_empty() && sc.id.is_none() {
                 return bad(format!("[[spacecraft]] {:?}: kernels need the NAIF id", sc.name));
@@ -706,8 +713,30 @@ impl Config {
                 ));
             }
         }
-        if self.model.bodies.is_empty() || self.model.light_time_tol.is_nan() || self.model.light_time_tol <= 0.0 {
-            return bad("[model]: bodies must not be empty and light_time_tol must be positive".into());
+        if !self.model.gamma.is_finite() {
+            return bad("[model] gamma must be finite".into());
+        }
+        if !self.model.light_time_tol.is_finite() || self.model.light_time_tol <= 0.0 {
+            return bad("[model] light_time_tol must be finite and positive".into());
+        }
+        if self.model.bodies.is_empty() {
+            return bad("[model] bodies must not be empty".into());
+        }
+        let mut bodies = BTreeSet::new();
+        for &id in &self.model.bodies {
+            if !bodies.insert(id) {
+                return bad(format!("[model] bodies repeats NAIF id {id} and would count its gravity twice"));
+            }
+        }
+        if !self.media.plasma_density_1au.is_finite() || self.media.plasma_density_1au < 0.0 {
+            return bad("[media] plasma_density_1au must be finite and nonnegative".into());
+        }
+        for station in &self.stations.overrides {
+            for (key, xyz) in [("position", station.position), ("velocity", station.velocity)] {
+                if !xyz.into_iter().all(f64::is_finite) {
+                    return bad(format!("[[stations.override]] {:?} {key} must contain finite numbers", station.name));
+                }
+            }
         }
         if self.stations.legacy_site_epoch_2000 && self.stations.catalog != StationCatalogKind::LegacyGlo {
             return bad("[stations]: legacy_site_epoch_2000 needs catalog = \"legacy-glo\"".into());
@@ -808,6 +837,40 @@ mod tests {
         assert!(c.model.legacy_double_shapiro && c.eop.series == EopSource::LegacyC14);
     }
 
+    #[test]
+    fn config_checks_physical_values_before_comparing_legacy_switches() {
+        for (text, key) in [
+            ("[model]\ngamma = nan", "gamma"),
+            ("[model]\ngamma = -inf", "gamma"),
+            ("[model]\nlight_time_tol = inf", "light_time_tol"),
+            ("[media]\nplasma_density_1au = +inf", "plasma_density_1au"),
+            ("[[stations.override]]\nname='AA'\nposition=[1,2,nan]", "position"),
+            ("[[stations.override]]\nname='AA'\nposition=[1,2,3]\nvelocity=[0,-inf,0]", "velocity"),
+        ] {
+            let error = Config::from_toml(text).unwrap_err().to_string();
+            assert!(error.contains(key) && error.contains("finite") && !error.contains("legacy id"), "{error}");
+        }
+        let mut config = Config::default();
+        config.model.gamma = f64::NAN;
+        assert!(config.validate().unwrap_err().to_string().contains("finite"));
+        let bad = Config::from_json(r#"{"media":{"plasma_density_1au":-1.0}}"#).unwrap_err();
+        assert!(bad.to_string().contains("plasma_density_1au"));
+        let zero =
+            Config::from_json(r#"{"media":{"solar_plasma":"inverse-square","plasma_density_1au":0.0}}"#).unwrap();
+        assert_eq!(Config::from_toml(&zero.to_toml()).unwrap(), zero);
+    }
+
+    #[test]
+    fn config_rejects_repeated_gravity_terms_and_ambiguous_targets() {
+        let repeated = Config::from_json(r#"{"model":{"bodies":[10,399,10]}}"#).unwrap_err().to_string();
+        assert!(repeated.contains("bodies") && repeated.contains("10"), "{repeated}");
+        let two = "[[spacecraft]]\nname='Probe'\nmission='mex'\n[[spacecraft]]\nname='PROBE'\noem='other.oem'";
+        let repeated = Config::from_toml(two).unwrap_err().to_string();
+        assert!(repeated.contains("spacecraft") && repeated.contains("PROBE"), "{repeated}");
+        assert!(Config::from_toml(&two.replace("PROBE", "PROBE2")).is_ok());
+        assert!(Config::from_toml("[[spacecraft]]\nname='  '\nmission='mex'").is_err());
+    }
+
     /// Regression: ids were re-applied on every load and build and silently won over keys the
     /// user had set (a legacy dump edited to `legacy_double_shapiro = false` loaded as true).
     #[test]
@@ -866,6 +929,9 @@ mod tests {
             assert!(detail.contains("site-epoch-2000"), "{detail}");
             // and the message names it as the file wrote it
             assert!(detail.starts_with(&format!("[stations] {key} is set")), "{detail}");
+            let json = format!(r#"{{"stations":{{"{key}":"builtin"}},"legacy":{{"enable":["site-epoch-2000"]}}}}"#);
+            let Err(Error::Parse { detail: mapping, .. }) = Config::from_json(&json) else { panic!("{key} in JSON") };
+            assert_eq!(mapping, detail);
         }
         assert_eq!(
             Config::default().sha256(),

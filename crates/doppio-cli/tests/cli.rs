@@ -237,6 +237,22 @@ fn config_init_and_show() {
     assert!(unknown.err.contains("hint: `doppio museum`"), "{}", unknown.err);
 }
 
+#[test]
+fn config_invalid_physics_is_a_usage_error_in_json_mode() {
+    let dir = scratch("config-invalid");
+    let file = dir.join("doppio.toml");
+    for (text, field) in [
+        ("[model]\ngamma = inf", "gamma"),
+        ("[model]\nlight_time_tol = nan", "light_time_tol"),
+        ("[media]\nplasma_density_1au = -2.5", "plasma_density_1au"),
+        ("[model]\nbodies = [10, 10]", "bodies"),
+    ] {
+        std::fs::write(&file, text).unwrap();
+        let run = expect(2, &["config", "show", "--config", path(&file), "--json"]);
+        assert!(run.out.is_empty() && run.err.contains(field) && !run.err.contains("legacy id"), "{}", run.err);
+    }
+}
+
 /// `doppio fringe` on the GR035 T6Zc calibrator: frifit's own text file with `--frifit all`, the
 /// Parquet table, JSON Lines, and no flagged point with the default flagging.
 #[test]

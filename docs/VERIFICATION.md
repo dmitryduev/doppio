@@ -250,6 +250,23 @@ times and ends the uplink between them. Both stations then keep phase zero on th
 correlated). No visibilities of either paper were reprocessed. The unit-level oracles of each crate (ERFA,
 SPICE, IERS test cases) are described in the crate tests, not here.
 
+## Configuration checks
+
+A repeated entry in `[model] bodies` used to enter the gravity sum twice. In a
+far-field test with DE440s, repeating the Sun in `[10, 399]` shifted the Hh–Wb
+delay by 49.47 ps. This was a calculation at 2013-12-29 00:30 UTC for a synthetic
+source at RA 0.9 rad, Dec 0.5 rad, with the troposphere and ionosphere off.
+An infinite PPN gamma returned a NaN delay. Both inputs now fail at configuration
+load. The SDK tests also check finite station coordinates, velocities and model
+parameters, zero plasma density, and spacecraft names that differ only in case.
+
+For a valid-input comparison, `config show` round-tripped all 33 legacy ids
+individually, the alternate spelling `planet-center-barycenter`, `all`, and
+`all,ephemeris-de421`. On GR035, scans No0122 and No0123 at Hh and Ur with
+a 30 s step, the JSON delay rows matched byte for byte before and after validation.
+The comparison covered both `catalog` and `catalogue` with the default models,
+`--legacy planet-center-barycenter` and `--legacy all` (20 rows per run).
+
 ## The pypride defects, with measured sizes
 
 The registry `crates/doppio/src/legacy.rs` holds 33 places where pypride deviated from the correct model or
