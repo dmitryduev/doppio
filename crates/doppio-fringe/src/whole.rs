@@ -38,9 +38,10 @@
 //! larger than the fits state tell them apart wrongly, by any margin. So the errors of the
 //! rates are not taken at their word: they are multiplied by the factor of [`RATES`] that the
 //! run makes most likely (1 where the rates miss by no more than they should), found together
-//! with the stiffness. Where that factor is above 1, a gap that two scans bridged and would not
-//! have with the larger errors is opened and put to the run as well ([`Whole::reopened`]): one
-//! such gap that is wrong holds the run to wrong turns everywhere.
+//! with the stiffness. One wrong pair can fix wrong turns throughout a run and even bias that
+//! estimate. Before the fit, [`crate::transfer::Series`] checks the scatter of successive rates
+//! independently of the phases. When that scatter reaches the first higher factor, any pair
+//! that would fail with those errors goes to the run. The fitted factor can reopen more gaps.
 //!
 //! What it does not see. The model is a rate that wanders, a scatter, and rate errors of one
 //! size. A phase that swings with a period of exactly three cycles by a third of a turn, a
@@ -190,8 +191,8 @@ pub struct Whole {
     /// What the errors of the rates were multiplied by: the factor that the run makes most
     /// likely, 1 where they are as the fits state them.
     pub rates: f64,
-    /// Of `tried`: gaps that two scans decided with the errors of the rates as stated and would
-    /// not with `rates` times those. They are put to the run like the others.
+    /// Of `tried`: pairs reconsidered because of the scatter of the rates or the fitted `rates`
+    /// factor. Both checks use the errors of the original measurements.
     pub reopened: usize,
     /// The stiffness was stated, not estimated.
     pub stated: bool,
@@ -1092,6 +1093,39 @@ mod tests {
                 assert_eq!(wrong, 0, "{n} scans, {factor} times");
                 // 24 scans say how large the errors are
                 assert!(n < 24 || (median(found) / factor - 1.0).abs() < 0.3, "{n} scans, {factor} times");
+            }
+        }
+    }
+
+    /// One bad rate gives two adjacent gaps a plausible but wrong turn. Every pair can pass,
+    /// leaving the fit no reason to run unless the rates are checked first.
+    #[test]
+    fn the_rates_can_reopen_a_run_that_every_pair_passes() {
+        let points: Vec<_> = (0..5)
+            .map(|k| {
+                let time = f64::from(k) * CYCLE;
+                Point {
+                    time,
+                    start: time - 30.0,
+                    stop: time + 30.0,
+                    rate: if k == 2 { 2.0 / (NU * CYCLE) } else { 0.0 },
+                    sigma_phase: 4f64.to_radians(),
+                    sigma_rate: 62f64.to_radians() / (TAU * NU * CYCLE),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let pairs = ConnectOptions { whole: false, ..Default::default() };
+        let two = Series::connect(NU, points.clone(), &pairs);
+        let truth = [0.0; 5];
+        assert_eq!(score(&two, &truth), (4, 2));
+        assert!(two.rate_scatter().unwrap() > 3.0);
+        let all = Series::connect(NU, points, &ConnectOptions::default());
+        assert_eq!(all.whole.as_ref().unwrap().reopened, 4);
+        assert_eq!(score(&all, &truth).1, 0);
+        for (k, gap) in all.gaps.iter().enumerate() {
+            if gap.link == Link::NotUnique {
+                assert!(all.value((k as f64 + 0.5) * CYCLE).is_err());
             }
         }
     }

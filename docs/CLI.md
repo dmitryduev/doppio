@@ -1598,8 +1598,14 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   there were 176 and 891 (12 scans) and 46 (24 scans, twice). The price is paid where the
   errors are right and the run is short: of 100 gaps that were bridged, 65, 87 and all 100
   are with 8, 12 and 24 such scans.
+  Before fitting any turns, a run of at least five scans checks successive rate differences
+  against their errors in quadrature. At 1.5 times those errors rms or more, pairs that
+  would fail at the larger errors go to the run, even if every pair passed originally.
+  Real rate drift can also cause this, so the run still fits its own error factor.
   When half of the stations and bands or more find 1.5 times or more, the run warns and prints
-  `THE RATES MISS BY ... TIMES THEIR ERRORS`.
+  `THE RATES MISS BY ... TIMES THEIR ERRORS`. When either the scatter or the fitted factor
+  reaches 3 in even one station and band, a separate warning identifies the worst case.
+  Check the transfer on an independent source before using the position.
   The model is a rate that wanders, a scatter and rate errors of one size;
   [what it does not hold](VERIFICATION.md#connection-over-the-whole-run) is listed. Inside a
   gap that the run bridged, the error of the phase given to the target grows with the gap by

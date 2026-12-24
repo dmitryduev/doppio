@@ -736,8 +736,8 @@ pub struct WholeRun {
     /// the stations and bands of the factor that each run makes most likely, 1 where they are as
     /// the fits state.
     pub rates: [f64; 3],
-    /// Of `tried`: gaps that two scans decided with the errors of the rates as stated, and
-    /// would not with what the run finds them to be.
+    /// Of `tried`: pairs reconsidered after checking the scatter of the rates or fitting their
+    /// errors to the run.
     pub reopened: usize,
     /// The chi-square by which the next best turns have to be worse.
     pub margin: f64,
@@ -773,7 +773,7 @@ impl WholeRun {
         };
         let reopened = match self.reopened {
             0 => String::new(),
-            n => format!(" ({n} of them bridged by two scans with the errors of the rates as the fits state them)"),
+            n => format!(" (including {n} reopened after checking the rate errors)"),
         };
         format!(
             "the whole run bridges {} of the {} gaps that two scans leave open{reopened}{jumps}: {}",
@@ -2289,6 +2289,28 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
              (an atmosphere that moves the phase within a scan does that, or fits surer than they should be). Two \
              scans by themselves take the errors as stated{opened}",
             run.rates[1]
+        ));
+    }
+    // One noisy station can lose a whole turn per cycle while the median still looks good.
+    // Give the worst case even with pair-only connection or when all pairs passed.
+    let worst = result
+        .series
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| k / n_group != reference)
+        .map(|(k, s)| {
+            let fitted = s.whole.as_ref().map_or(1.0, |w| w.rates);
+            let scatter = s.rate_scatter().unwrap_or(0.0);
+            (k, fitted.max(scatter), fitted > scatter)
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((k, factor, fitted)) = worst.filter(|(_, factor, _)| *factor >= 3.0) {
+        let measure = if fitted { "the fitted rate errors are" } else { "successive rates differ by" };
+        result.warnings.push(format!(
+            "at {} in bands {:?}, {measure} {factor:.1} times the stated errors rms. Rapid drift or underestimated \
+             noise can make even a connected run wrong by a turn per cycle. Check the phases on an independent source",
+            result.stations[k / n_group],
+            result.groups[k % n_group]
         ));
     }
     Ok(result)

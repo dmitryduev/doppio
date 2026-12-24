@@ -465,12 +465,13 @@ fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
         assert_eq!(result.warnings.iter().any(|w| w.contains("miss what the rates predict")), warned, "{rms}");
         let rates = "the rates of the calibrator's scans miss by more than their errors allow";
         assert_eq!(result.warnings.iter().any(|w| w.contains(rates) && w.contains("were opened again")), warned);
-        assert_eq!(
-            result.report()["warnings"].as_array().unwrap().len(),
-            2 * usize::from(warned),
-            "{:?}",
-            result.warnings
-        );
+        let severe = result.series.iter().any(|s| {
+            s.rate_scatter().is_some_and(|x| x >= 3.0) || s.whole.as_ref().is_some_and(|w| w.rates >= 3.0)
+        });
+        let report = result.report();
+        assert_eq!(report["warnings"].to_string().contains("wrong by a turn per cycle"), severe);
+        assert_eq!(report["warnings"].as_array().unwrap().len(), 2 * usize::from(warned) + usize::from(severe));
+        assert!(!warned || severe);
         let whole = result.whole_run();
         assert_eq!(whole.is_some_and(|w| w.rates_are_beyond_their_errors() && w.reopened > 0), warned, "{whole:?}");
     }
