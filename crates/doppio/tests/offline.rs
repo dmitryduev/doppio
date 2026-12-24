@@ -1449,8 +1449,12 @@ fn fits_idi_rereferenced_to_doppios_model() {
     let mut opt = FringeOptions { flagging: Flagging::None, ..Default::default() };
     opt.fit.edge_channels = 6;
     let mut data = read_idi(&path, &select, Some(&exp)).unwrap();
-    // the first scan lies in a scan of the schedule and has its name
-    assert_eq!(data.scans, [scan.name.as_str(), "No0002", "No0003"]);
+    // Only the first pointing inherits the schedule name. No0002 and No0003 already
+    // name later scans in the evening schedule and must not label either orbiter pointing.
+    assert_eq!(data.scans, [scan.name.as_str(), "No0150", "No0151"]);
+    for name in &data.scans[1..] {
+        assert!(!exp.scans.iter().any(|s| s.name == *name));
+    }
     assert_eq!(data.groups().len(), 2);
 
     // as correlated: the fringe turns at 5e-11 s/s x 8.4 GHz. Without noise to speak of, the
