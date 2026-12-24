@@ -14,12 +14,19 @@
 //! hand that is where the other is flagged. Baseline projections are taken from the file, times
 //! the frequency; nothing is computed from a station catalog.
 //!
-//! Sign. Both formats follow AIPS: with the `(u, v)` of the file, a source `(l, m)` east and north
-//! of the phase center has the phase `+2 pi (u l + v m)`. [`doppio_image`] and
-//! `doppio_fringe::solve` count the baseline the other way round (`-2 pi (u l + v m)`), so the
-//! projections are negated on reading. Checked on a public survey file: its visibilities fit the
-//! survey's own CLEAN model with a reduced chi^2 of 1.25 this way and of 27 the other way
-//! (`docs/USE-CASES.md`).
+//! Sign. [`doppio_image`] has `(u, v)` of station 1 minus station 2 and a source `(l, m)` east and
+//! north of the phase center at the phase `-2 pi (u l + v m)`. A FITS-IDI file is that as it is
+//! written: its projections are station 1 minus station 2 and its phases those of the correlator.
+//! A UVFITS file as AIPS writes it has the same baseline and the opposite phase (AIPS Memo 114,
+//! section 2.1): its visibilities are conjugated on reading, and on writing ([`conjugate`]). What
+//! real files showed: a public survey UVFITS file fits the survey's own CLEAN model with a
+//! reduced chi^2 of 1.25 this way and of 27 the other way, and a public EVN FITS-IDI file has
+//! `WW` equal to the delay of station 1 minus station 2 from its station coordinates and gives
+//! two sources at their published offsets (`docs/VERIFICATION.md`). An image cannot tell a
+//! conjugate from a baseline counted the other way; the station delays of `doppio phaseref` can,
+//! and their sign from a UVFITS file rests on the memo: no UVFITS file with known station delays
+//! was at hand. The direction of the projections of a FITS-IDI file is checked against its
+//! station coordinates on reading ([`projections`]).
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -41,6 +48,69 @@ pub use doppio_image::{
     Beam, DirtyImage, Errors, FitOptions, ImageOptions, Lobe, LobeSearch, Method, Model, Peak, PositionFit, Precision,
     VisSet, Weighting, dirty_image, fit_position, fit_source, locate,
 };
+
+/// A visibility `[re, im, weight]` between the phase convention of FITS-IDI, which
+/// [`doppio_image`] has, and that of a UVFITS file: the conjugate, both ways.
+pub fn conjugate(cell: [f64; 3]) -> [f64; 3] {
+    [cell[0], -cell[1], cell[2]]
+}
+
+/// Greenwich sidereal time [rad] at an MJD (UTC), to a degree: enough for the sign of a projection.
+pub fn sidereal_time(mjd: f64) -> f64 {
+    (280.460_618_37 + 360.985_647_366_29 * (mjd - 51544.5)).to_radians()
+}
+
+/// Do the baseline projections of a FITS-IDI file run as the format has them, station 1 minus
+/// station 2? Told from `WW` against the delay that the station coordinates of the file and the
+/// rotation of the Earth give, over up to 500 rows. `None` where the file has no station
+/// coordinates or the two do not agree in either direction.
+pub fn projections(idi: &Idi, vis: &doppio_io::idi::Visibilities) -> Option<bool> {
+    let place =
+        |no: i32| idi.antennas.iter().find(|a| a.no == no).map(|a| a.xyz).filter(|x| x.iter().any(|c| *c != 0.0));
+    let step = (vis.rows() / 500).max(1);
+    let (mut same, mut both) = (0.0, 0.0);
+    for row in (0..vis.rows().min(vis.uvw.len())).step_by(step) {
+        let (Some(a), Some(b)) = (place(vis.baseline[row].0), place(vis.baseline[row].1)) else { continue };
+        let Some(source) = idi.sources.iter().find(|s| s.id == vis.source[row]) else { continue };
+        // the direction of the source as the Earth sees it
+        let hour_angle = sidereal_time(vis.time[row].mjd()) - source.ra;
+        let toward = [source.dec.cos() * hour_angle.cos(), -source.dec.cos() * hour_angle.sin(), source.dec.sin()];
+        let w: f64 = (0..3).map(|k| (a[k] - b[k]) * toward[k]).sum::<f64>() / 299_792_458.0;
+        same += w * vis.uvw[row][2];
+        both += (w * vis.uvw[row][2]).abs();
+    }
+    (both > 0.0 && same.abs() > 0.9 * both).then_some(same > 0.0)
+}
+
+/// What brings the projections of a FITS-IDI file to station 1 minus station 2: the factor to
+/// take them with, and a warning where it is not 1 or could not be found ([`projections`]). A
+/// file with the baselines counted the other way gives every source mirrored through its phase
+/// center, at full strength: nothing else shows it.
+pub fn direction(idi: &Idi, vis: &doppio_io::idi::Visibilities) -> (f64, Option<String>) {
+    match projections(idi, vis) {
+        Some(true) => (1.0, None),
+        Some(false) => (
+            -1.0,
+            Some(
+                "the baseline projections (UU, VV, WW) of this file run from station 1 to station 2 by its own \
+                 station coordinates, the opposite of FITS-IDI: they are turned around; taken as written they \
+                 would mirror every source through its phase center"
+                    .into(),
+            ),
+        ),
+        None if vis.rows() == 0 => (1.0, None),
+        None => (
+            1.0,
+            Some(
+                "the direction of the baseline projections (UU, VV, WW) could not be checked: the file has no \
+                 station coordinates that agree with them; they are taken as FITS-IDI has them, station 1 minus \
+                 station 2, and a file that counts the other way gives every source mirrored through its phase \
+                 center"
+                    .into(),
+            ),
+        ),
+    }
+}
 
 /// Which polarization is imaged.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -86,7 +156,7 @@ pub struct Selection {
 }
 
 /// The frame of a file that names none.
-const NO_FRAME: &str = "not stated in the file";
+pub(crate) const NO_FRAME: &str = "not stated in the file";
 
 /// What a visibility set was read from.
 #[derive(Clone, Debug)]
@@ -117,11 +187,14 @@ pub struct VisInfo {
     pub scans: usize,
     /// What the file leaves in doubt, in words for whoever uses the result.
     pub warnings: Vec<String>,
+    /// The calibrator the visibilities are phase-referenced to, at the coordinates it was assumed
+    /// at ([`crate::phaseref`]); `None` for data that do not say.
+    pub calibrator: Option<Source>,
     pub input: InputFile,
 }
 
 /// The polarization products of a file that make the selected one: one index, or the two hands.
-fn products(stokes: &[i32], want: Polarization, path: &Path) -> Result<Vec<usize>> {
+pub(crate) fn products(stokes: &[i32], want: Polarization, path: &Path) -> Result<Vec<usize>> {
     let at = |code: i32| stokes.iter().position(|s| *s == code);
     let found = match want {
         Polarization::Product(code) => at(code).map(|i| vec![i]),
@@ -138,7 +211,7 @@ fn products(stokes: &[i32], want: Polarization, path: &Path) -> Result<Vec<usize
 
 /// One visibility from the selected products, each (re, im, weight): the mean of those that are
 /// not flagged, with the weight of a mean.
-fn combine(parts: impl Iterator<Item = [f64; 3]>) -> Option<(Complex<f64>, f64)> {
+pub(crate) fn combine(parts: impl Iterator<Item = [f64; 3]>) -> Option<(Complex<f64>, f64)> {
     let (mut sum, mut variance, mut n) = (Complex::new(0.0, 0.0), 0.0, 0.0);
     for [re, im, weight] in parts {
         if weight > 0.0 && weight.is_finite() {
@@ -150,7 +223,7 @@ fn combine(parts: impl Iterator<Item = [f64; 3]>) -> Option<(Complex<f64>, f64)>
     (n > 0.0).then(|| (sum / n, n * n / variance))
 }
 
-fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
+pub(crate) fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
     if let Some(bad) = selected.iter().find(|b| **b >= n) {
         let detail = format!("band {bad}: the file has bands 0 to {}", n.saturating_sub(1));
         return Err(Error::parse(path.display().to_string(), detail));
@@ -163,7 +236,7 @@ fn bands_of(selected: &[usize], n: usize, path: &Path) -> Result<Vec<usize>> {
 }
 
 /// The median of the values above zero; 0 where there is none.
-fn median_positive(values: impl Iterator<Item = f64>) -> f64 {
+pub(crate) fn median_positive(values: impl Iterator<Item = f64>) -> f64 {
     let mut values: Vec<f64> = values.filter(|x| *x > 0.0 && x.is_finite()).collect();
     values.sort_by(f64::total_cmp);
     values.get(values.len() / 2).copied().unwrap_or(0.0)
@@ -260,11 +333,12 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         |set: &mut VisSet, uvw: [f64; 3], freq: f64, vis: (Complex<f64>, f64), time: f64, pair: (i32, i32), band| {
             frequency = [frequency[0].min(freq), frequency[1].max(freq)];
             seen.extend([pair.0, pair.1]);
-            // seconds to wavelengths, and the sign of the module documentation
-            set.push(uvw.map(|x| -x * freq), vis.0, vis.1, time, (pair.0 as u16, pair.1 as u16), band as u16);
+            // seconds to wavelengths: station 1 minus station 2, the sign of the module documentation
+            set.push(uvw.map(|x| x * freq), vis.0, vis.1, time, (pair.0 as u16, pair.1 as u16), band as u16);
         };
     let (format, source, ra, dec, frame, names, day0, integration);
     let mut warnings = Vec::new();
+    let mut calibrator = None;
     if is_uvfits(&mut file).map_err(named)? {
         let uv = Uvfits::read(&mut file).map_err(named)?;
         let chosen = uvfits_source(&uv, select.source.as_deref(), path)?;
@@ -279,7 +353,8 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
             let time = uv.time[row].since(Epoch::new(day0, 0.0));
             for &band in &bands {
                 for chan in 0..uv.n_chan {
-                    let cell = |p: &usize| uv.cell(row, band, chan, *p).map(f64::from);
+                    // the conjugate of what a FITS-IDI file has on the same baseline (see the top)
+                    let cell = |p: &usize| conjugate(uv.cell(row, band, chan, *p).map(f64::from));
                     match combine(picked.iter().map(cell)) {
                         Some(vis) => note(&mut set, uv.uvw[row], uv.bands[band].channel(chan), vis, time, (a, b), band),
                         None => flagged += 1,
@@ -291,6 +366,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         (format, source, ra, dec, frame) = ("UVFITS", chosen.name, chosen.ra, chosen.dec, chosen.frame);
         warnings.extend(chosen.warning);
         names = uv.antennas.clone();
+        calibrator = uv.calibrator.clone();
     } else {
         let idi = Idi::read(&mut file).map_err(named)?;
         let known = || idi.sources.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ");
@@ -322,8 +398,11 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
             )));
         }
         day0 = first.time.first().map_or(0, |t| t.day());
+        let (sign, turned) = direction(&idi, first);
+        warnings.extend(turned);
         for row in 0..first.rows() {
             let time = first.time[row].since(Epoch::new(day0, 0.0));
+            let uvw = first.uvw[row].map(|x| x * sign);
             for &band in &bands {
                 // the mean of the channels that hold data, at the center of the band
                 let center = idi.bands[band].freq
@@ -338,7 +417,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
                     if n > 0.0 { [sum.re / n, sum.im / n, weight] } else { [0.0; 3] }
                 };
                 match combine(hands.iter().map(part)) {
-                    Some(vis) => note(&mut set, first.uvw[row], center, vis, time, first.baseline[row], band),
+                    Some(vis) => note(&mut set, uvw, center, vis, time, first.baseline[row], band),
                     None => flagged += 1,
                 }
             }
@@ -380,6 +459,7 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
         flagged,
         scans,
         warnings,
+        calibrator,
         input: input_file(path)?,
     };
     Ok((set, info))
@@ -540,6 +620,22 @@ fn errors_json(e: &Errors) -> Value {
 /// What the phase center of a data set stands for: the reference of every offset.
 pub const REFERENCE_MEANING: &str = "the direction the data were correlated and calibrated to: the catalog coordinates of a natural source; for a spacecraft the trajectory given to the correlator, which the coordinates only label";
 
+/// What a phase-referenced position hangs on.
+pub const CALIBRATOR_MEANING: &str = "the calibrator the data are phase-referenced to, at the coordinates it was assumed at: the position is relative to them, and an error of them moves it by as much";
+
+/// The calibrator of phase-referenced data, for a report.
+pub fn calibrator_json(c: &Source) -> Value {
+    json!({
+        "is": CALIBRATOR_MEANING,
+        "name": c.name,
+        "ra": format_ra_vex(c.ra, 7),
+        "dec": format_dec_vex(c.dec, 6),
+        "ra_deg": c.ra.to_degrees(),
+        "dec_deg": c.dec.to_degrees(),
+        "frame": if c.equinox.trim().is_empty() { NO_FRAME } else { c.equinox.trim() },
+    })
+}
+
 /// What to know before a fitted position is used, each in a sentence: what the file leaves in
 /// doubt, lobes that compete, a bootstrap over too few scans or with replicates that failed.
 pub fn position_warnings(info: Option<&VisInfo>, fit: &PositionFit) -> Vec<String> {
@@ -607,6 +703,7 @@ pub fn position_report(
         }),
         None => json!({"is": "the phase center of the arrays", "meaning": REFERENCE_MEANING}),
     };
+    let relative_to = info.and_then(|info| info.calibrator.as_ref()).map(calibrator_json);
     let epoch = info.map(|info| {
         json!({
             "mean": info.epoch.to_string(),
@@ -640,6 +737,7 @@ pub fn position_report(
         "input": input_json(info, vis),
         "model": match fit.model { Model::Point => "point", Model::Gaussian => "gaussian" },
         "reference": reference,
+        "relative_to": relative_to,
         "epoch": epoch,
         "offset": {
             "east_mas": fit.offset[0] / MAS,
@@ -670,33 +768,75 @@ pub fn position_report(
     })
 }
 
+/// What says where the scans of arrays are.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ArrayScans<'a> {
+    /// The scan of every visibility: nothing is detected.
+    pub scan: Option<&'a [u32]>,
+    /// The two antennas of every visibility: the integration time is then the step along one
+    /// baseline, as for a file.
+    pub baseline: Option<&'a [(u16, u16)]>,
+    /// Seconds without data that end a scan.
+    pub gap: Option<f64>,
+}
+
 /// A visibility set from arrays: `u`, `v` [wavelengths] counted as [`VisSet`] counts them (a
 /// source at `(l, m)` has the phase `-2 pi (u l + v m)`), visibilities [Jy], weights (`None`: all
 /// 1) and times [s] (`None`: all 0, one scan).
+///
+/// Scans. The bootstrap draws scans, so it matters what one is. With `scans.scan` they are given.
+/// With `scans.gap`, or with the antennas, they are found as for a file. With times alone the
+/// steps between all times are all there is to go by, and time stamps that differ between
+/// baselines by milliseconds then look like integrations: the scans found that way come back
+/// with a warning that says how many they are and what ended them.
 pub fn visibilities_from_arrays(
     u: &[f64],
     v: &[f64],
     vis: &[Complex<f64>],
     weight: Option<&[f64]>,
     time: Option<&[f64]>,
-    scan_gap: Option<f64>,
-) -> Result<VisSet> {
+    scans: ArrayScans,
+) -> Result<(VisSet, Option<String>)> {
     let n = vis.len();
-    let lengths = [Some(u.len()), Some(v.len()), weight.map(<[f64]>::len), time.map(<[f64]>::len)];
+    let lengths = [
+        Some(u.len()),
+        Some(v.len()),
+        weight.map(<[f64]>::len),
+        time.map(<[f64]>::len),
+        scans.scan.map(<[u32]>::len),
+        scans.baseline.map(<[(u16, u16)]>::len),
+    ];
     if lengths.iter().flatten().any(|l| *l != n) {
         return Err(Error::out_of_range(
             "visibilities",
-            format!("u, v, vis, weight and time of different lengths ({n} visibilities)"),
+            format!("u, v, vis, weight, time, scan and antennas of different lengths ({n} visibilities)"),
         ));
     }
     let mut set = VisSet::default();
     for i in 0..n {
         let (weight, time) = (weight.map_or(1.0, |w| w[i]), time.map_or(0.0, |t| t[i]));
-        set.push([u[i], v[i], 0.0], vis[i], weight, time, (0, 0), 0);
+        set.push([u[i], v[i], 0.0], vis[i], weight, time, scans.baseline.map_or((0, 0), |b| b[i]), 0);
     }
     set.check()?;
-    set.assign_scans(scan_gap);
-    Ok(set)
+    if let Some(scan) = scans.scan {
+        // numbered from 0 without holes, in the order of their numbers
+        let mut numbers: Vec<u32> = scan.to_vec();
+        numbers.sort_unstable();
+        numbers.dedup();
+        set.scan = scan.iter().map(|s| numbers.binary_search(s).unwrap_or(0) as u32).collect();
+        return Ok((set, None));
+    }
+    let gap = scans.gap.unwrap_or_else(|| set.scan_gap(0.0));
+    let found = set.assign_scans(Some(gap));
+    let guessed = time.is_some() && scans.gap.is_none() && scans.baseline.is_none();
+    let warning = guessed.then(|| {
+        format!(
+            "the scans were found from the times alone: {found}, each ended by {gap:.3} s without data (three \
+             times the typical step between all times, 5 s or more); the bootstrap draws scans, so give scan, \
+             the antennas or scan_gap if that is not what a scan is"
+        )
+    });
+    Ok((set, warning))
 }
 
 #[cfg(test)]

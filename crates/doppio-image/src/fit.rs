@@ -381,6 +381,11 @@ fn minimize(
         let mut q = p;
         (0..np).for_each(|k| q[k] += delta[k]);
         q[3] = q[3].max(0.0);
+        // A step too small to change any parameter: the minimum, to rounding. Data almost without
+        // noise end here, their formal errors being as small as the rounding of a step.
+        if q == p {
+            return Ok((p, s, iteration));
+        }
         let t = eval(&q);
         if t.chi2.is_nan() || t.chi2 > s.chi2 {
             lambda *= 10.0;

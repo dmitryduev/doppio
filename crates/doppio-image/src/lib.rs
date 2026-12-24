@@ -14,8 +14,9 @@
 //!
 //! Conventions. A source `(l, m)` [rad] from the phase center, `l` toward east (`d RA cos Dec`), `m`
 //! toward north, has the visibility `S exp(-2 pi i (u l + v m))`: the sign of
-//! `doppio_fringe::solve`. UVFITS and FITS-IDI files carry `(u, v)` of the opposite sign; the
-//! reader (`doppio::image`) turns them. An image is row-major with rows along `m`
+//! `doppio_fringe::solve`, with `(u, v)` of station 1 minus station 2. A FITS-IDI file is that as
+//! it is written, a UVFITS file its conjugate; the reader (`doppio::image`) says how that was
+//! found. An image is row-major with rows along `m`
 //! (north up) and columns along `-l` (east to the left), as a FITS image stores it: pixel
 //! `(ix, iy)` is `l = -(ix - n / 2) cell`, `m = (iy - n / 2) cell`.
 //!

@@ -94,6 +94,7 @@ Each row is a worked example with real output in [docs/USE-CASES.md](docs/USE-CA
 | [fringe fits](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe` | residual delays, rates and connected phases (frifit's successor), with noise flagged as noise |
 | [fringes somebody else's correlator smeared](docs/USE-CASES.md#fit-the-fringes) | `doppio fringe exp.FITS --model doppio` | a DiFX FITS-IDI file re-referenced to doppio's delay model, then fitted |
 | [an image and a position](docs/USE-CASES.md#image-a-source-and-measure-its-position) | `doppio image`, `doppio position` | the dirty image and beam of calibrated visibilities; a source position with its statistical error |
+| [a target relative to its calibrator](docs/USE-CASES.md#reference-a-target-to-its-calibrator) | `doppio phaseref` | station solutions on the calibrator, transferred to the target; a check source says what the error bar is worth |
 | [a second opinion](docs/USE-CASES.md#compare-with-sfxc) | `doppio correlate reference` | your visibilities against SFXC's, bin for bin |
 | [the old answers](docs/USE-CASES.md#bring-back-an-old-answer) | `doppio museum`, `--legacy` | pypride's behavior back, one defect at a time |
 

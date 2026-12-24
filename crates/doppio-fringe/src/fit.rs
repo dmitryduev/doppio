@@ -316,26 +316,35 @@ pub fn fit_scan(spec: &Spectra, opt: &FitOptions) -> Result<ScanFit> {
     }
 }
 
-/// What [`search_rate`] found.
-struct RateFound {
-    /// Fringe rate of the highest cell [Hz].
-    rate: f64,
+/// The highest cell of a search over delay and fringe rate ([`search_delay_rate`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RateFound {
+    /// Fringe rate of the highest cell [Hz]: the phase advances by `2 pi rate` a second.
+    pub rate: f64,
+    /// Delay of the highest cell [s], to the lag: the phase advances by `2 pi delay` per Hz.
+    pub delay: f64,
     /// Its height above the median cell, in robust standard deviations of the cells.
-    detection: f64,
+    pub detection: f64,
     /// The height noise alone reaches as rarely as one lag spectrum reaches [`FitOptions::rate_limit`].
-    limit: f64,
+    pub limit: f64,
 }
 
 /// Fringe rate of a scan: the highest cell of the lag transform of every usable spectrum, Fourier
 /// transformed along time. `None` where there is nothing to search: fewer than 8 spectra, epochs
 /// that do not advance, or gaps that make the time grid 16 times longer than the spectra.
 fn search_rate(spec: &Spectra, opt: &FitOptions) -> Result<Option<RateFound>> {
+    search_delay_rate(spec, opt, 8)
+}
+
+/// The search of [`RateSearch`] for whoever needs its delay too (the antenna-based fit starts from
+/// it): the highest cell over delay and rate of spectra with `min_spectra` usable ones or more.
+pub fn search_delay_rate(spec: &Spectra, opt: &FitOptions, min_spectra: usize) -> Result<Option<RateFound>> {
     let (nf, nt) = (spec.nf, spec.time_mjd.len());
     if spec.weight.len() != nt || spec.data.len() != nt * nf || nf <= 2 * opt.edge_channels {
         return Ok(None);
     }
     let keep: Vec<usize> = (0..nt).filter(|&i| spec.weight[i] >= opt.w_cut).collect();
-    if keep.len() < 8 {
+    if keep.len() < min_spectra.max(2) {
         return Ok(None);
     }
     let steps: Vec<f64> = keep.windows(2).map(|w| (spec.time_mjd[w[1]] - spec.time_mjd[w[0]]) * 86400.0).collect();
@@ -372,7 +381,7 @@ fn search_rate(spec: &Spectra, opt: &FitOptions) -> Result<Option<RateFound>> {
     }
     let stride = (nl * nr).div_ceil(1 << 20);
     let mut sample = Vec::with_capacity(nl * nr / stride + 1);
-    let (mut best, mut at, mut sides) = (0.0f64, 0usize, (0.0, 0.0));
+    let (mut best, mut at, mut at_lag, mut sides) = (0.0f64, 0usize, 0usize, (0.0, 0.0));
     let mut column = vec![Complex64::new(0.0, 0.0); nr];
     for l in 0..nl {
         column.fill(Complex64::new(0.0, 0.0));
@@ -386,7 +395,7 @@ fn search_rate(spec: &Spectra, opt: &FitOptions) -> Result<Option<RateFound>> {
                 sample.push(a);
             }
             if a > best {
-                (best, at) = (a, k);
+                (best, at, at_lag) = (a, k, l);
                 sides = (column[(k + nr - 1) % nr].norm(), column[(k + 1) % nr].norm());
             }
         }
@@ -406,6 +415,8 @@ fn search_rate(spec: &Spectra, opt: &FitOptions) -> Result<Option<RateFound>> {
     let limit = ((one * one + 2.0 * (ng as f64).ln()).sqrt() - 1.177) / 0.664;
     Ok(Some(RateFound {
         rate: cycles / (nr as f64 * dt),
+        // zero delay is the central lag; a lag is 1 / (padding x bandwidth)
+        delay: (at_lag as f64 - (nl / 2) as f64) / (f64::from(1u32 << padd) * opt.bandwidth),
         detection: if mad > 0.0 { (best - med) / (1.4826 * mad) } else { 0.0 },
         limit,
     }))

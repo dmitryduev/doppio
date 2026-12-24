@@ -15,6 +15,7 @@ mod image;
 mod info;
 mod museum;
 mod output;
+mod phaseref;
 mod plan;
 mod products;
 
@@ -56,6 +57,7 @@ Examples:
   doppio fringe T6Zc.MEX.sub5 --vex gr035.vix   residual delays and phases of correlated spectra
   doppio image cal.uvf -o cal.fits           dirty image and beam of calibrated visibilities
   doppio position target.uvf                 where a compact source is, with its errors
+  doppio phaseref exp.FITS --calibrator CAL --target SC   the target relative to its calibrator
   doppio museum                              what pypride got wrong, and how to switch it on
 
 Results go to stdout, notes and progress to stderr. `doppio <command> --help` has more examples.",
@@ -170,6 +172,8 @@ enum Command {
     Image(image::Image),
     /// Position of a compact source from its visibilities, with statistical errors
     Position(image::Position),
+    /// Phase-reference a target to its calibrator: calibrated visibilities, solutions, position
+    Phaseref(phaseref::Phaseref),
     /// Plan an observation of a spacecraft: windows, calibrators, a schedule, a VEX file
     Plan(plan::Plan),
     /// Look things up: a station, a source, a solar-system body, a VEX experiment, a delay table
@@ -304,6 +308,7 @@ fn run(cli: &Cli) -> anyhow::Result<u8> {
         Command::Fringe(args) => fringe::run(global, args),
         Command::Image(args) => image::run_image(global, args),
         Command::Position(args) => image::run_position(global, args),
+        Command::Phaseref(args) => phaseref::run(global, args),
         Command::Plan(args) => plan::run(global, args),
         Command::Info(command) => info::run(global, command),
         Command::Museum(args) => museum::run(global, args),
@@ -358,7 +363,7 @@ mod tests {
         }
         let mut leaves = 0;
         walk(&Cli::command(), &mut leaves);
-        assert_eq!(leaves, 30);
+        assert_eq!(leaves, 31);
     }
 
     #[test]

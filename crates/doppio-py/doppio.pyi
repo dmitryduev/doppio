@@ -598,6 +598,9 @@ def image(
     vis: npt.ArrayLike | None = None,
     weight: npt.ArrayLike | None = None,
     time: npt.ArrayLike | None = None,
+    scan: npt.ArrayLike | None = None,
+    antenna1: npt.ArrayLike | None = None,
+    antenna2: npt.ArrayLike | None = None,
     source: str | None = None,
     polarization: str = "I",
     bands: Sequence[int] | None = None,
@@ -624,6 +627,9 @@ def position(
     vis: npt.ArrayLike | None = None,
     weight: npt.ArrayLike | None = None,
     time: npt.ArrayLike | None = None,
+    scan: npt.ArrayLike | None = None,
+    antenna1: npt.ArrayLike | None = None,
+    antenna2: npt.ArrayLike | None = None,
     source: str | None = None,
     polarization: str = "I",
     bands: Sequence[int] | None = None,
@@ -644,4 +650,89 @@ def position(
     resamplings of the scans, bootstrap errors. Statistical errors only. The offset is from the
     phase center of the data. The ``lobes`` highest maxima of the likelihood in the field of the
     image (and all that could compete) are fitted and compared: see ``ambiguous``. Input as for
-    `image()`."""
+    `image()`.
+
+    The bootstrap draws scans. A file has them; with arrays give ``scan`` (a number per
+    visibility), or ``antenna1`` and ``antenna2`` (scans are then found as in a file), or
+    ``scan_gap``. With ``time`` alone they are found from the steps between all times, and the
+    result says so: a ``UserWarning`` and a sentence in ``warnings``."""
+
+@final
+class PhaseRef:
+    """A phase-referenced observation, calibrated (`phaseref()`)."""
+
+    @property
+    def stations(self) -> list[str]: ...
+    @property
+    def reference(self) -> str:
+        """The reference station: its phase, delay and rate are zero. Where none was asked for, the
+        station in most visibilities of the calibrator, or another that has solutions in more of
+        its scans (``summary["notes"]`` then says so)."""
+    @property
+    def calibrator(self) -> dict[str, Any]:
+        """The calibrator as it was assumed: ``name``, ``ra_deg``, ``dec_deg``, ``frame``.
+        Positions are relative to these coordinates."""
+    @property
+    def sources(self) -> list[tuple[str, str]]:
+        """(name, role) of the calibrated sources, the calibrator first."""
+    @property
+    def summary(self) -> dict[str, Any]:
+        """The report of ``doppio phaseref --json`` without the positions: ``solutions`` (stations
+        ``solved``, ``weak``: not detected, ``unsure``: detected and not to be trusted, by reason in
+        ``unsure_why``, ``absent``), ``connection`` and, per source, what was calibrated and what
+        was ``left_out``."""
+    @property
+    def solutions(self) -> dict[str, Any]:
+        """The table of station solutions (``solutions``: ``status``, ``phase_deg``, ``delay_ns``,
+        ``rate_ps_per_s``, their errors, ``detection``, ``seconds``) and of the ``gaps`` between
+        them (``link``, ``turns``, ``remainder_deg``). A late station has a positive delay."""
+    def visibilities(self, source: str = "target") -> dict[str, Any]:
+        """The calibrated visibilities of a source (``"target"``, ``"check"``, ``"calibrator"`` or
+        its name), channels averaged per band: arrays ``u``, ``v``, ``w`` [wavelengths], ``vis``,
+        ``weight``, ``time`` [s since 0 h of the day ``mjd0``], ``scan``, ``antenna1``,
+        ``antenna2``, ``band``. They go to `position()` and `image()` as they are."""
+    def position(
+        self,
+        source: str = "target",
+        *,
+        npix: int = 512,
+        cell_mas: float | None = None,
+        model: Literal["point", "gaussian"] = "point",
+        bootstrap: int = 200,
+        seed: int = 1,
+        lobes: int = 5,
+    ) -> Position:
+        """The position of a calibrated source: the offset from its phase center, relative to the
+        calibrator as assumed (``summary["relative_to"]``). Statistical errors only."""
+    def image(self, source: str = "target", *, npix: int = 512, cell_mas: float | None = None) -> Image:
+        """The dirty image of a calibrated source."""
+    def write(self, path: str | os.PathLike[str], source: str = "target") -> None:
+        """Write the calibrated visibilities of a source as a UVFITS file of one source."""
+    def write_solutions(self, path: str | os.PathLike[str]) -> None:
+        """Write the table of solutions and gaps as JSON."""
+
+def phaseref(
+    file: str | os.PathLike[str],
+    *,
+    calibrator: str,
+    target: str,
+    check: str | None = None,
+    reference: str | None = None,
+    solint: float | None = None,
+    polarization: str | None = None,
+    bands: Sequence[int] | None = None,
+    scan_gap: float | None = None,
+    target_channels: tuple[int, int] | None = None,
+    detection: float | None = None,
+    connect_sigma: float = 3.0,
+    max_jump_deg: float = 90.0,
+) -> PhaseRef:
+    """Phase-reference a target to its calibrator, from a FITS-IDI file with channels or a
+    multi-source UVFITS file: station phases, delays and rates are fitted on each scan of
+    ``calibrator`` (or every ``solint`` seconds), joined in time with the help of the rates, and
+    applied to ``target`` and ``check`` at the time of each visibility and the frequency of each
+    channel. A gap where the number of turns is not certain is not bridged: what is in it is left
+    out and counted. The target is never calibrated on itself. ``target_channels=(first, end)``
+    keeps those channels of the target: a spacecraft carrier. ``polarization``: one product, or
+    ``"I"`` for the mean of the two hands before the fit (right for hands that are aligned);
+    ``None`` is Stokes I where the file has it, else its first parallel hand."""

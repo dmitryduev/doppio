@@ -1,0 +1,141 @@
+"""doppio.phaseref on a simulated run the Rust tests wrote (crates/doppio/tests/phaseref.rs): four
+stations nod between a calibrator, a target 0.8 mas east and 0.5 mas south of its phase center,
+and a check source at its own, with clocks tens of ns off."""
+
+import json
+import pathlib
+import warnings
+
+import numpy as np
+import pytest
+
+import doppio
+
+NODDING = pathlib.Path(__file__).parent / "fixtures" / "nodding.fits"
+TRUTH = (0.8, -0.5)  # the target: east, north [mas]
+
+
+@pytest.fixture(scope="module")
+def run():
+    return doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", check="CHECK")
+
+
+def test_calibration(run):
+    assert run.stations == ["MK", "LA", "SC", "BR"] and run.reference == "MK"
+    assert run.sources == [("CAL", "calibrator"), ("TARGET", "target"), ("CHECK", "check")]
+    assert run.calibrator["name"] == "CAL" and run.calibrator["dec_deg"] == pytest.approx(30)
+    assert "PhaseRef(calibrator CAL, reference MK, 78 solutions (0 not found), 72 of 72 gaps bridged" in repr(run)
+    summary = run.summary
+    connection = summary["connection"]
+    # the phases miss their predictions across the gaps by what the errors of the fits say
+    assert connection.pop("miss_rms_deg") < 5 and 0.7 < connection.pop("miss_over_sigma_rms") < 1.4
+    solutions = summary["solutions"]
+    assert (solutions["weak"], solutions["unsure"], solutions["baselines_left_out"]) == (0, 0, 0)
+    assert set(solutions["unsure_why"]) == {"ambiguous", "contradicted", "unsettled", "undetermined", "reference_ambiguous", "untied"}
+    assert summary["solutions"]["solved"] == 78 and connection == {
+        "gaps": 72, "connected": 72, "not_unique": 0, "jumps": 0, "sigmas": 3.0, "max_jump_deg": 90.0,
+    }  # fmt: skip
+    # one hand in the file: read without a note
+    assert summary["input"]["polarization"] == "RR" and summary["notes"] == [] and summary["warnings"] == []
+    target = summary["sources"][1]
+    assert (target["name"], target["visibilities"], target["scans"]) == ("TARGET", 432, 6)
+    assert set(target["left_out"].values()) == {0}
+
+    # the table: Los Alamos is 31 ns late an hour before the run and falls behind; a late station
+    # has a positive delay
+    table = run.solutions
+    assert table["reference_station"] == "MK" and len(table["gaps"]) == 72
+    late = [s for s in table["solutions"] if s["station"] == "LA" and s["band"] == 0]
+    assert len(late) == 13 and all(s["status"] == "solved" for s in late)
+    seconds = np.array([s["seconds"] for s in late])
+    delay = np.array([s["delay_ns"] for s in late])
+    assert delay == pytest.approx(31 + 9e-4 * (seconds - 3600), abs=5 * late[0]["delay_sigma_ns"])
+    assert np.median([s["rate_ps_per_s"] for s in late]) == pytest.approx(0.9, abs=0.05)
+
+
+def test_position_relative_to_the_calibrator(run):
+    fit = run.position()
+    for got, sigma, truth in zip(fit.offset_mas, fit.sigma_mas, TRUTH):
+        assert abs(got - truth) < 3 * sigma and sigma < 0.05
+    assert fit.summary["relative_to"]["name"] == "CAL" and fit.summary["reference"]["frame"] == "J2000"
+    assert fit.summary["input"]["source"] == "TARGET" and fit.bootstrap_sigma_mas is not None
+    # the check source is where it is known to be, within its errors
+    check = run.position("check", bootstrap=0)
+    assert all(abs(offset) < 3 * sigma for offset, sigma in zip(check.offset_mas, check.sigma_mas))
+    assert run.position("CHECK", bootstrap=0).offset_mas == check.offset_mas
+    image = run.image(npix=128)
+    assert image.image.shape == (128, 128) and image.peak == pytest.approx(0.2, abs=0.02)
+    with pytest.raises(ValueError, match="TARGET .target."):
+        run.position("NOPE")
+
+
+def test_visibilities_as_arrays(run):
+    data = run.visibilities("target")
+    assert set(data) == {"u", "v", "w", "vis", "weight", "time", "scan", "antenna1", "antenna2", "band", "mjd0"}
+    assert data["vis"].shape == (432,) and data["vis"].dtype == np.complex128
+    assert sorted(set(data["scan"])) == list(range(6)) and set(data["band"]) == {0, 1}
+    arrays = {k: data[k] for k in ("u", "v", "vis", "weight", "time")}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # with the scans given, nothing is guessed and nothing is said
+        fit = doppio.position(**arrays, scan=data["scan"])
+        same = doppio.position(**arrays, antenna1=data["antenna1"], antenna2=data["antenna2"])
+    assert fit.offset_mas == pytest.approx(run.position().offset_mas, abs=1e-9)
+    assert fit.bootstrap_sigma_mas == pytest.approx(run.position().bootstrap_sigma_mas, rel=1e-9)
+    assert same.bootstrap_sigma_mas == fit.bootstrap_sigma_mas and fit.summary["input"]["scans"] == 6
+    assert fit.warnings == []
+
+    # times alone, each baseline stamped a little later than the last: the scans cannot be told
+    # from the integrations, and the result says so
+    late = data["time"] + 0.01 * (8 * data["antenna1"] + data["antenna2"])
+    with pytest.warns(UserWarning, match="from the times alone: 36,"):
+        guessed = doppio.position(**{**arrays, "time": late})
+    assert guessed.warnings[0].startswith("the scans were found from the times alone") and "give scan" in guessed.warnings[0]
+    assert guessed.summary["input"]["scans"] == 36
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no bootstrap, no scans to be wrong about
+        doppio.position(**{**arrays, "time": late}, bootstrap=0)
+        doppio.position(**{**arrays, "time": late}, scan_gap=100.0)
+        doppio.image(**{**arrays, "time": late}, npix=64)
+    with pytest.raises(ValueError, match="both antenna1 and antenna2"):
+        doppio.position(**arrays, antenna1=data["antenna1"])
+    with pytest.raises(ValueError, match="different lengths"):
+        doppio.position(**arrays, scan=data["scan"][:5])
+
+
+def test_files(run, tmp_path):
+    run.write(tmp_path / "target.uvf")
+    run.write(tmp_path / "check.uvf", "check")
+    run.write_solutions(tmp_path / "solutions.json")
+    again = doppio.position(tmp_path / "target.uvf")
+    assert again.offset_mas == pytest.approx(run.position().offset_mas, abs=1e-3)
+    assert again.summary["relative_to"]["name"] == "CAL"
+    assert doppio.image(tmp_path / "check.uvf", npix=64).summary["input"]["source"] == "CHECK"
+    assert json.loads((tmp_path / "solutions.json").read_text()) == run.solutions
+
+
+def test_options_and_mistakes():
+    line = doppio.phaseref(
+        NODDING, calibrator="CAL", target="TARGET", reference="LA", solint=30, target_channels=(2, 6), bands=[1]
+    )
+    assert line.reference == "LA" and line.summary["solutions"]["intervals"] == 26
+    assert line.summary["input"]["bands"] == [1] and len(line.visibilities()["vis"]) == 216
+    fit = line.position(bootstrap=0)
+    assert fit.offset_mas == pytest.approx(TRUTH, abs=0.2)
+    # no gap may be bridged: nothing of the target is calibrated, and it is counted
+    none = doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", connect_sigma=5000)
+    assert none.summary["connection"]["not_unique"] == 72
+    assert none.summary["sources"][1]["left_out"]["unconnected_gap"] == 432 and len(none.visibilities()["vis"]) == 0
+    with pytest.raises(ValueError, match="no visibilities are calibrated"):
+        none.write("never.uvf")
+    with pytest.raises(doppio.MissingError, match="CAL, TARGET, CHECK"):
+        doppio.phaseref(NODDING, calibrator="CAL", target="NOPE")
+    with pytest.raises(doppio.MissingError, match="reference station XX"):
+        doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", reference="XX")
+    with pytest.raises(ValueError):
+        doppio.phaseref(NODDING, calibrator="CAL", target="CAL")
+    with pytest.raises(ValueError, match="channels"):
+        doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", target_channels=(6, 12))
+    with pytest.raises(ValueError, match="max_jump_deg"):
+        doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", max_jump_deg=180)
+    with pytest.raises(ValueError, match="polarization"):
+        doppio.phaseref(NODDING, calibrator="CAL", target="TARGET", polarization="ZZ")

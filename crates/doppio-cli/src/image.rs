@@ -98,7 +98,7 @@ fn finite(text: &str) -> Result<f64, String> {
     }
 }
 
-fn polarization(text: &str) -> Result<Polarization, String> {
+pub(crate) fn polarization(text: &str) -> Result<Polarization, String> {
     Polarization::parse(text).ok_or_else(|| "one of I, RR, LL, RL, LR, XX, YY, XY, YX expected".to_string())
 }
 
@@ -208,7 +208,7 @@ impl Common {
 }
 
 /// A cell or a size that cannot be is the caller's mistake.
-fn mistake(e: Error) -> anyhow::Error {
+pub(crate) fn mistake(e: Error) -> anyhow::Error {
     match e {
         Error::OutOfRange { .. } => usage(e.to_string()),
         other => other.into(),
@@ -305,7 +305,7 @@ fn describe(out: &mut impl Write, vis: &VisSet, info: &VisInfo, dirty: &DirtyIma
 }
 
 /// Decimals that show two digits of an error given in mas.
-fn decimals(sigma_mas: f64) -> usize {
+pub(crate) fn decimals(sigma_mas: f64) -> usize {
     if sigma_mas > 0.0 && sigma_mas.is_finite() {
         (1.0 - sigma_mas.log10().floor()).clamp(3.0, 9.0) as usize
     } else {
@@ -425,6 +425,20 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
             out,
             "              for a spacecraft the trajectory given to the correlator, which the coordinates only label"
         )?;
+        if let Some(calibrator) = &info.calibrator {
+            writeln!(
+                out,
+                "relative to   the calibrator {} at {} {} ({}), as it was assumed when the phases",
+                calibrator.name,
+                format_ra_vex(calibrator.ra, 7),
+                format_dec_vex(calibrator.dec, 6),
+                calibrator.equinox.trim()
+            )?;
+            writeln!(
+                out,
+                "              were referenced to it: an error of these coordinates moves the position by as much"
+            )?;
+        }
         writeln!(
             out,
             "epoch         {}: the mean time of the visibilities by their weights, in the time system of the file",

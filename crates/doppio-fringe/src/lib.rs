@@ -10,12 +10,15 @@
 //! | [`fit`] | group delay, phase and SNR of every averaging interval of a scan |
 //! | [`flag`] | outlier flags over the scans of a baseline |
 //! | [`connect`] | phase connection across scans with a wrapped Kalman filter |
+//! | [`antenna`] | station phase, delay and rate of a scan from all its baselines |
+//! | [`transfer`] | station solutions connected across scans and carried to other times and frequencies |
 //! | [`solve`] | phase-referenced position offset per epoch: least squares, dirty image, ambiguities |
 //! | [`num`] | least squares, Chebyshev series, unwrapping, percentiles |
 //!
 //! The crate takes spectra and numbers, never files: reading correlator output and splitting it into
 //! the scans of a VEX schedule is the pipeline's (`doppio::fringe`).
 
+pub mod antenna;
 pub mod clock;
 pub mod connect;
 #[cfg(feature = "cuda")]
@@ -31,5 +34,6 @@ pub mod sfxc_delay;
 pub mod sfxc_lag;
 pub mod solve;
 pub mod tone;
+pub mod transfer;
 
 pub use fit::{FitOptions, Peak, RateSearch, ScanFit, Spectra, fit_scan};

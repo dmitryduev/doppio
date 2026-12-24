@@ -22,7 +22,8 @@ ln -s raw/n24l2.vix n24l2.vix; ln -s raw/n24l2_cm_no0004.vdif cm.vdif; ln -s raw
 | [Plan an observation](#plan-an-observation) | [Predict delays, pointings and uvw](#predict-delays-pointings-and-uvw) | [Check a recording](#check-a-recording) | [Fit the fringes](#fit-the-fringes) |
 | | [Predict a carrier frequency](#predict-a-carrier-frequency) | [Correlate and watch the fringe](#correlate-and-watch-the-fringe) | [Image a source and measure its position](#image-a-source-and-measure-its-position) |
 | | [Write the delay tables for SFXC](#write-the-delay-tables-for-sfxc) | [Find a station clock offset](#find-a-station-clock-offset) | [Compare with SFXC](#compare-with-sfxc) |
-| | | [Track a spacecraft carrier](#track-a-spacecraft-carrier) | [Bring back an old answer](#bring-back-an-old-answer) |
+| | | [Track a spacecraft carrier](#track-a-spacecraft-carrier) | [Reference a target to its calibrator](#reference-a-target-to-its-calibrator) |
+| | | | [Bring back an old answer](#bring-back-an-old-answer) |
 
 ## Plan an observation
 
@@ -343,6 +344,60 @@ close, and with three the output says `AMBIGUOUS` and lists them. Both errors ar
 reference dominates (delay error times the separation from the calibrator, ionosphere, calibrator
 position and structure), and that is not in them. More: [`doppio image`](CLI.md#image),
 [`doppio position`](CLI.md#position), [from Python](PYTHON.md#imaging-and-positions).
+
+## Reference a target to its calibrator
+
+*The telescopes nodded between a calibrator and the target. Where is the target relative to the
+calibrator, and what is that error bar worth?*
+
+```
+$ cargo run --release -p doppio --example nodding -- nodding.fits
+nodding.fits: 8700 visibilities of 2 bands x 16 channels, 5 stations, 2.9 h, 2.8 MB
+$ doppio phaseref nodding.fits --calibrator CAL --target TARGET --check CHECK -o calibrated
+calibrator    CAL  10h00m00.0000000s 30d00'00.000000" (J2000), taken for a point at these coordinates
+solutions     reference MK; 49 intervals (one per scan) x 2 bands: 392 station solutions, 0 not detected, 0 without data
+connection    384 of 384 gaps between solutions bridged with the rates
+
+target        TARGET  10h00m00.0000000s 32d00'00.000000" (J2000)
+visibilities  5760 calibrated in 24 scans, 0 left out
+offset east   +0.8003 mas  +- 0.0026 (Fisher), 0.0025 (bootstrap)
+offset north  -0.4959 mas  +- 0.0067 (Fisher), 0.0057 (bootstrap)
+
+check         CHECK  10h04m00.0000000s 28d30'00.000000" (J2000)
+offset east   -0.0029 mas  +- 0.0026 (Fisher), 0.0022 (bootstrap)
+offset north  +0.0112 mas  +- 0.0066 (Fisher), 0.0064 (bootstrap)
+verdict       from its phase center: -1.1 sigma east, +1.7 sigma north; the errors cover it
+$ doppio position calibrated/TARGET.uvf
+relative to   the calibrator CAL at 10h00m00.0000000s 30d00'00.000000" (J2000), as it was assumed when the phases
+              were referenced to it: an error of these coordinates moves the position by as much
+```
+
+(A simulated run, not an observation: five stations nod for three hours between a 2 Jy
+calibrator, a 0.2 Jy target 2 deg north of it, put 0.8 mas east and 0.5 mas south of its phase
+center, and a check source, with station clocks up to 42 ns off and running. Run on 2026-12-23
+with a release build, 0.06 s; some lines cut.)
+
+![Simulated phase referencing: the station delays found on the calibrator, the dirty image of the calibrated target, and the errors of the fitted positions of target and check source with and without a zenith-delay error at one station](verification/phaseref.png)
+
+Each station's phase, delay and rate against the reference station are fitted on every scan of
+the calibrator (left: the clocks that were put in, found), joined in time with the help of the
+rates, and applied to the other sources at the time and frequency of each visibility; the target
+is never calibrated on itself. A gap in which the number of turns is not certain is not bridged:
+what is in it is left out and counted. What the calibrator and the target share is removed, the
+clocks exactly, and the position comes back within its error. What they do not share stays, and
+the errors know nothing of it. Leave 200 ps of zenith delay in the model of one station
+(`--zenith-delay-ps 200`, the orange points): the target moves by 0.012 mas, the check source by
+0.11 mas, 4 sigma east and 4.6 north, and the `verdict` line says `MORE THAN 3 SIGMA`. That
+is what a check source is for, and estimating such errors is the next stage. The position is
+relative to the calibrator's assumed coordinates, which every output names.
+
+On a real observation, the EVN's public EG069F at 5 GHz, the same command puts the 0.3 mJy
+star AM Her 45.93 mas west and 28.38 mas north of where the file was correlated, 0.1 and 0.4 mas
+from the published position, within its error of 0.3 to 0.5 mas; the check source at 1.5 deg
+is 0.3 and 0.5 mas off, several of its errors, which is what a check source is there to show
+([the numbers](VERIFICATION.md#a-public-observation-eg069f)). More:
+[`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing),
+[predicted against measured bias](VERIFICATION.md#phase-referencing).
 
 ## Bring back an old answer
 

@@ -1,0 +1,457 @@
+//! `doppio phaseref`: a multi-source file of a phase-referenced observation to calibrated
+//! visibilities of the target (and of a check source), the table of station solutions, and the
+//! positions relative to the calibrator.
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use clap::Args;
+use doppio::doppio_image::{ImageOptions, MAS};
+use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
+use doppio::doppio_io::uvfits;
+use doppio::image::{self, FitOptions, ImageProvenance, Polarization, PositionFit};
+use doppio::phaseref::{self, Calibrated, ConnectOptions, Options, PhaseRef, Role};
+use serde_json::{Value, json};
+
+use crate::image::{decimals, mistake, polarization};
+use crate::output::{self, Progress};
+use crate::{Global, usage};
+
+/// `A:B`: channels A to B - 1, counted from 0.
+fn channels(text: &str) -> Result<(usize, usize), String> {
+    let parsed = text.split_once(':').and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?)));
+    match parsed {
+        Some((a, b)) if a < b => Ok((a, b)),
+        _ => Err("FIRST:END expected, channels counted from 0 and END not included, as in 12:14".to_string()),
+    }
+}
+
+#[derive(Args)]
+#[command(after_help = "\
+Examples:
+  doppio phaseref exp.FITS --calibrator J1232-0224 --target MEX --check J1243-0218
+  doppio phaseref exp.FITS --calibrator CAL --target SC --target-channels 420:424 -o calibrated
+  doppio position calibrated/SC.uvf --bootstrap 1000      the target again, with every option
+  doppio phaseref exp.FITS --calibrator CAL --target SC --reference EF --solint 60 --json
+
+In every scan of the calibrator (or every --solint seconds of it) the phase, delay and rate of
+each station against the reference station are fitted to all baselines at once, each band on
+its own; a station that is not detected has no solution there, not a guessed one. The solutions
+are then joined in time: the rates measured in two neighboring scans say how many turns the phase
+made between them. A gap where that is not certain (the prediction is uncertain by a good part
+of a turn, or misses by more than --max-jump) is not bridged, and the visibilities in it are
+left out and counted. The target and the check source are corrected with the solutions
+interpolated to the time of each visibility and evaluated at the frequency of each channel:
+the phase at the middle of the band, turned by 2 pi delay (nu - nu_mid). Then the channels of a
+band are averaged. The target is never calibrated on itself.
+
+A delay of a station is counted positive when its signal is late. What is removed is what the
+calibrator and the source share: clocks, and the part of the troposphere and ionosphere that is
+the same toward both. What differs between them stays, and no error bar knows of it: a check
+source, a second calibrator treated as a target, shows how large it is.
+
+The positions are offsets from each source's phase center, relative to the coordinates the
+calibrator was correlated at, which is assumed a point there. FILE is a FITS-IDI file with
+channels, as DiFX and SFXC write, or a multi-source UVFITS file.")]
+pub struct Phaseref {
+    /// A multi-source FITS-IDI or UVFITS file of the calibrator, the target and others
+    #[arg(value_name = "FILE")]
+    file: PathBuf,
+    /// The source the station solutions are fitted on
+    #[arg(long, value_name = "NAME")]
+    calibrator: String,
+    /// The source to calibrate and locate
+    #[arg(long, value_name = "NAME")]
+    target: String,
+    /// A second calibrator treated as a target: its offset shows what the errors are worth
+    #[arg(long, value_name = "NAME")]
+    check: Option<String>,
+    /// Reference station [default: the one in most visibilities of the calibrator, or another
+    /// that has solutions in more of its scans]
+    #[arg(long, value_name = "STATION")]
+    reference: Option<String>,
+    /// Seconds of calibrator per solution [default: a scan]
+    #[arg(long, value_name = "S", value_parser = crate::products::positive)]
+    solint: Option<f64>,
+    /// One product (RR, LL, XX, YY, ...) or I, the mean of the parallel hands before the fit
+    /// [default: I if the file has it, else its first parallel hand]
+    #[arg(long, alias = "polarisation", value_name = "PRODUCT", value_parser = polarization)]
+    polarization: Option<Polarization>,
+    /// Bands (IFs) to read, counted from 0 [default: all]
+    #[arg(long, value_delimiter = ',', value_name = "N")]
+    band: Vec<usize>,
+    /// Seconds without data that end a scan [default: three integrations, 5 s or more]
+    #[arg(long, value_name = "S", value_parser = crate::products::positive)]
+    scan_gap: Option<f64>,
+    /// Channels of the target to keep, FIRST:END from 0: those of a spacecraft carrier
+    #[arg(long, value_name = "A:B", value_parser = channels)]
+    target_channels: Option<(usize, usize)>,
+    /// Detection significance a station needs for a solution
+    #[arg(long, value_name = "X", value_parser = crate::products::positive)]
+    detection: Option<f64>,
+    /// A gap is bridged if the predicted phase is within half a turn at this many sigma
+    #[arg(long, default_value_t = 3.0, value_name = "X", value_parser = crate::products::positive)]
+    connect_sigma: f64,
+    /// Largest miss of the predicted phase across a gap [deg]; more is a phase jump
+    #[arg(long, default_value_t = 90.0, value_name = "DEG", value_parser = crate::products::positive)]
+    max_jump: f64,
+    /// Directory for the calibrated visibilities, NAME.uvf per source, and solutions.json
+    #[arg(short, long, value_name = "DIR")]
+    output: Option<PathBuf>,
+    /// Write the table of station solutions and gaps as JSON
+    #[arg(long, value_name = "FILE")]
+    solutions: Option<PathBuf>,
+    /// Calibrate only: fit no positions
+    #[arg(long)]
+    no_position: bool,
+    /// Bootstrap replicates over scans for the position errors; 0: none
+    #[arg(long, default_value_t = 200, value_name = "N")]
+    bootstrap: usize,
+    /// Seed of the bootstrap
+    #[arg(long, default_value_t = 1, value_name = "N")]
+    seed: u64,
+    /// Pixels along one side of the image the fit starts from
+    #[arg(long, default_value_t = 512, value_name = "N")]
+    npix: usize,
+    /// Pixel size [mas] [default: a sixth of the fringe spacing of the longest baseline]
+    #[arg(long, value_name = "MAS", value_parser = crate::products::positive)]
+    cell: Option<f64>,
+}
+
+/// A file name of a source name.
+fn file_name(source: &str) -> String {
+    let safe = |c: char| if c.is_ascii_alphanumeric() || "+-._".contains(c) { c } else { '_' };
+    format!("{}.uvf", source.chars().map(safe).collect::<String>())
+}
+
+/// How far the check source is from where it is known to be, in units of its errors.
+fn in_sigmas(fit: &PositionFit) -> [f64; 2] {
+    [0, 1].map(|k| {
+        let sigma = fit.bootstrap.as_ref().map_or(fit.fisher.sigma[k], |b| b.sigma[k].max(fit.fisher.sigma[k]));
+        fit.offset[k] / sigma
+    })
+}
+
+/// The position of one calibrated source, or why there is none.
+type Located = Result<(image::DirtyImage, PositionFit), String>;
+
+fn located(source: &Calibrated, image_options: &ImageOptions, fit_options: &FitOptions) -> anyhow::Result<Located> {
+    if source.vis.is_empty() {
+        return Ok(Err("no visibilities are calibrated".to_string()));
+    }
+    match image::locate(&source.vis, image_options, fit_options) {
+        Ok(found) => Ok(Ok(found)),
+        Err(e @ doppio::doppio_core::Error::OutOfRange { .. }) => Err(mistake(e)),
+        Err(e) => Ok(Err(e.to_string())),
+    }
+}
+
+fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
+    let ghz = |f: f64| f / 1e9;
+    let (first, last) = (&result.bands[0], &result.bands[result.bands.len() - 1]);
+    writeln!(
+        out,
+        "data          {}, {}, {} stations, {} bands of {} channels, {:.4} to {:.4} GHz",
+        result.format,
+        result.polarization.name(),
+        result.stations.len(),
+        result.bands.len(),
+        result.n_chan,
+        ghz(first.freq),
+        ghz(last.freq + last.ch_width * result.n_chan as f64)
+    )?;
+    let calibrator = &result.calibrator;
+    writeln!(
+        out,
+        "calibrator    {}  {} {} ({}), taken for a point at these coordinates",
+        calibrator.name,
+        format_ra_vex(calibrator.ra, 7),
+        format_dec_vex(calibrator.dec, 6),
+        calibrator.equinox.trim()
+    )?;
+    let [solved, weak, unsure, absent] = result.outcomes();
+    let [phase, delay, rate] = result.typical_errors();
+    let per = match result.options.solint {
+        Some(s) => format!("{s} s"),
+        None => "scan".to_string(),
+    };
+    writeln!(
+        out,
+        "solutions     reference {}; {} intervals (one per {per}) x {} bands: {solved} station solutions, \
+         {weak} not detected, {absent} without data",
+        result.stations[result.reference],
+        result.intervals.len(),
+        result.bands.len()
+    )?;
+    if unsure > 0 {
+        const WHY: [&str; 6] = [
+            "with another rate that fits as well",
+            "against baselines of their own",
+            "not settled",
+            "not determined",
+            "where the reference has another rate",
+            "on baselines that do not lead to the reference",
+        ];
+        let why: Vec<String> =
+            result.unsure().iter().zip(WHY).filter(|(n, _)| **n > 0).map(|(n, text)| format!("{n} {text}")).collect();
+        writeln!(out, "              {unsure} detected and NOT SOLVED: {}", why.join(", "))?;
+    }
+    if result.dropped > 0 {
+        writeln!(
+            out,
+            "              {} detected baselines left out of their fits: they do not close with the others",
+            result.dropped
+        )?;
+    }
+    if !result.failed.is_empty() {
+        writeln!(out, "              {} fits failed, the first: {}", result.failed.len(), result.failed[0].reason)?;
+    }
+    if solved > 0 {
+        writeln!(
+            out,
+            "              median errors: phase {:.2} deg, delay {:.3} ns, rate {:.4} ps/s",
+            phase.to_degrees(),
+            delay * 1e9,
+            rate * 1e12
+        )?;
+    }
+    let connection = result.connection();
+    let refused = match (connection.not_unique, connection.jumps) {
+        (0, 0) => String::new(),
+        (n, j) => format!("; NOT BRIDGED: {n} where the number of turns is not certain, {j} phase jumps"),
+    };
+    writeln!(
+        out,
+        "connection    {} of {} gaps between solutions bridged with the rates{refused}",
+        connection.connected, connection.gaps
+    )?;
+    if let Some((rms, ratio)) = result.misses() {
+        writeln!(
+            out,
+            "              the phases miss the predictions by {:.1} deg rms, {ratio:.1} times the errors of the fits",
+            rms.to_degrees()
+        )?;
+    }
+    Ok(())
+}
+
+fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Located>) -> std::io::Result<()> {
+    let left = &source.left_out;
+    writeln!(out)?;
+    writeln!(
+        out,
+        "{:<13} {}  {} {} ({})",
+        source.role.name(),
+        source.info.source,
+        format_ra_vex(source.info.ra, 7),
+        format_dec_vex(source.info.dec, 6),
+        source.info.frame
+    )?;
+    let why = match left.uncalibrated() {
+        0 => String::new(),
+        _ => format!(
+            ": {} in gaps that are not bridged, {} outside the calibrator scans, {} of stations without solutions",
+            left.unconnected, left.outside, left.unsolved
+        ),
+    };
+    writeln!(
+        out,
+        "visibilities  {} calibrated in {} scans, {} left out{why}",
+        source.vis.len(),
+        source.info.scans,
+        left.uncalibrated()
+    )?;
+    let Some(position) = position else { return Ok(()) };
+    let (_, fit) = match position {
+        Ok(found) => found,
+        Err(reason) => return writeln!(out, "position      NONE: {reason}"),
+    };
+    let boot = fit.bootstrap.as_ref();
+    for (k, axis) in ["east ", "north"].iter().enumerate() {
+        let sigma = fit.fisher.sigma[k] / MAS;
+        let d = decimals(sigma);
+        let boot = boot.map_or(String::new(), |b| format!(", {:.d$} (bootstrap)", b.sigma[k] / MAS));
+        writeln!(out, "offset {axis}  {:+.d$} mas  +- {sigma:.d$} (Fisher){boot}", fit.offset[k] / MAS)?;
+    }
+    let (ra, dec) = image::sky_position(source.info.ra, source.info.dec, fit.offset[0], fit.offset[1]);
+    writeln!(
+        out,
+        "position      {} {}  (the phase center plus the offset)",
+        format_ra_vex(ra, 8),
+        format_dec_vex(dec, 7)
+    )?;
+    let ambiguous = match fit.lobes.as_ref() {
+        Some(search) if search.ambiguous => "; AMBIGUOUS: another lobe fits nearly as well",
+        _ => "",
+    };
+    if fit.flux.abs() >= 1e-3 {
+        writeln!(
+            out,
+            "fit           {:.4} +- {:.4} Jy, reduced chi2 {:.3}, {} scans{ambiguous}",
+            fit.flux, fit.fisher.flux, fit.chi2_reduced, fit.scans
+        )?;
+    } else {
+        // a correlator's file: correlation coefficients, and weights that are no variances
+        writeln!(
+            out,
+            "fit           {:.3e} +- {:.1e} in the units of the file, reduced chi2 {:.2e} of its weights, {} scans{ambiguous}",
+            fit.flux, fit.fisher.flux, fit.chi2_reduced, fit.scans
+        )?;
+    }
+    match source.role {
+        Role::Check => {
+            let [east, north] = in_sigmas(fit);
+            let verdict = if east.abs().max(north.abs()) > 3.0 {
+                "MORE THAN 3 SIGMA: its coordinates are off by this, or the errors do not cover what the \
+                 calibrator leaves in"
+            } else {
+                "the errors cover it"
+            };
+            writeln!(
+                out,
+                "verdict       from its phase center: {east:+.1} sigma east, {north:+.1} sigma north; {verdict}"
+            )
+        }
+        Role::Calibrator => {
+            writeln!(out, "              (calibrated on itself: it sits at its phase center by construction)")
+        }
+        Role::Target => Ok(()),
+    }
+}
+
+pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
+    let started = Instant::now();
+    let options = Options {
+        calibrator: args.calibrator.clone(),
+        target: args.target.clone(),
+        check: args.check.clone(),
+        reference: args.reference.clone(),
+        solint: args.solint,
+        polarization: args.polarization,
+        bands: args.band.clone(),
+        scan_gap: args.scan_gap,
+        target_channels: args.target_channels,
+        limit: args.detection.unwrap_or(Options::new("", "").limit),
+        connect: ConnectOptions { sigmas: args.connect_sigma, max_jump: args.max_jump.to_radians() },
+    };
+    if args.max_jump >= 180.0 {
+        return Err(usage("--max-jump: a miss of half a turn or more cannot be told from none; give less than 180"));
+    }
+    let name = args.file.file_name().map_or("file".into(), |n| n.to_string_lossy().into_owned());
+    let result = {
+        let _progress = Progress::start(global.quiet, format!("calibrating {name}"));
+        phaseref::phaseref(&args.file, &options).map_err(mistake)?
+    };
+
+    // the positions: the target and the check source; the calibrator too, to show that it is one
+    let image_options = ImageOptions { n: args.npix, cell: args.cell.map(|mas| mas * MAS), ..Default::default() };
+    let fit_options = FitOptions { bootstrap: args.bootstrap, seed: args.seed, ..Default::default() };
+    let mut positions: Vec<Option<Located>> = Vec::new();
+    for source in &result.sources {
+        let wanted = !args.no_position && source.role != Role::Calibrator;
+        let _progress = Progress::start(global.quiet || !wanted, format!("fitting {}", source.info.source));
+        positions.push(if wanted { Some(located(source, &image_options, &fit_options)?) } else { None });
+    }
+
+    // the files
+    let mut written: Vec<(String, PathBuf)> = Vec::new();
+    let write = |path: &PathBuf, bytes: Vec<u8>| {
+        std::fs::write(path, bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", path.display()))
+    };
+    let table = || format!("{}\n", result.solutions_json()).into_bytes();
+    if let Some(dir) = &args.output {
+        std::fs::create_dir_all(dir).map_err(|e| anyhow::anyhow!("cannot create {}: {e}", dir.display()))?;
+        let antennas = result.antennas();
+        for source in result.sources.iter().filter(|s| !s.vis.is_empty()) {
+            let path = dir.join(file_name(&source.info.source));
+            write(&path, uvfits::write(&source.uvfits(&antennas)))?;
+            written.push((source.info.source.clone(), path));
+        }
+        let path = dir.join("solutions.json");
+        write(&path, table())?;
+        written.push(("solutions".to_string(), path));
+    }
+    if let Some(path) = &args.solutions {
+        write(path, table())?;
+        written.push(("solutions".to_string(), path.clone()));
+    }
+
+    let mut out = output::stdout();
+    if global.json {
+        let mut report = result.report();
+        for (i, source) in result.sources.iter().enumerate() {
+            let entry = &mut report["sources"][i];
+            entry["output"] = written.iter().find(|w| w.0 == source.info.source).map_or(Value::Null, |w| json!(w.1));
+            match &positions[i] {
+                None => {}
+                Some(Err(reason)) => entry["position"] = json!({ "failed": reason }),
+                Some(Ok((dirty, fit))) => {
+                    let provenance = ImageProvenance::new(Some(&source.info), format!("{options:?} {fit_options:?}"));
+                    let full = image::position_report(Some(&source.info), &source.vis, dirty, fit, &provenance);
+                    // the report of `doppio position`, without what this report already says once
+                    let mut position = full;
+                    for key in ["input", "provenance", "systematics"] {
+                        position.as_object_mut().map(|fields| fields.remove(key));
+                    }
+                    if source.role == Role::Check {
+                        let [east, north] = in_sigmas(fit);
+                        position["offset_in_sigma"] = json!({ "east": east, "north": north });
+                    }
+                    entry["position"] = position;
+                }
+            }
+        }
+        let solutions = written.iter().rev().find(|w| w.0 == "solutions");
+        report["solutions"]["output"] = solutions.map_or(Value::Null, |w| json!(w.1));
+        writeln!(out, "{report}")?;
+    } else {
+        describe(&mut out, &result)?;
+        for (source, position) in result.sources.iter().zip(&positions) {
+            if source.role != Role::Calibrator {
+                source_lines(&mut out, source, position.as_ref())?;
+            }
+        }
+        if !args.no_position {
+            writeln!(out)?;
+            writeln!(
+                out,
+                "relative to   the calibrator {} as assumed above: an error of its coordinates moves every position",
+                result.calibrator.name
+            )?;
+            writeln!(
+                out,
+                "              by as much. One-sigma statistical errors: what differs between the calibrator and a"
+            )?;
+            writeln!(
+                out,
+                "              source (troposphere, ionosphere) is not in them; the check source shows its size."
+            )?;
+        }
+    }
+    out.flush()?;
+    if !global.quiet {
+        result.notes.iter().for_each(|note| eprintln!("note: {note}"));
+        result.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
+        for source in &result.sources {
+            source.info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
+        }
+        for (i, position) in positions.iter().enumerate() {
+            if let Some(Ok((_, fit))) = position {
+                let name = &result.sources[i].info.source;
+                image::position_warnings(None, fit).iter().for_each(|warning| eprintln!("warning: {name}: {warning}"));
+            }
+        }
+        written.iter().for_each(|(_, path)| eprintln!("wrote {}", path.display()));
+        eprintln!("{}: calibrated in {:.2} s", result.input.path, started.elapsed().as_secs_f64());
+    }
+    // a target that could not be calibrated or located is a failure, said after the report
+    let target = result.sources.iter().position(|s| s.role == Role::Target);
+    match target.map(|i| (&result.sources[i], &positions[i])) {
+        Some((source, _)) if source.vis.is_empty() => {
+            anyhow::bail!("no visibility of {} could be calibrated", source.info.source)
+        }
+        Some((source, Some(Err(reason)))) => anyhow::bail!("{}: no position: {reason}", source.info.source),
+        _ => Ok(0),
+    }
+}

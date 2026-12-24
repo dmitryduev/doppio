@@ -1,0 +1,305 @@
+//! The solutions of one station in one band over the scans of a calibrator ([`crate::antenna`]),
+//! connected in phase and carried to other times and frequencies: what phase referencing applies
+//! to the sources between the calibrator scans.
+//!
+//! Connection. A phase is known to a whole number of turns. Between two scans the rates say how
+//! far it went: from the phase of the first scan the mean of the two rates predicts the phase of
+//! the second, and the number of turns is the one that brings the measured phase nearest to the
+//! prediction. That choice is unique only while the prediction is good to well under half a turn.
+//! Its error is that of the two phases and of the rates over the gap; a gap is refused as
+//! [`Link::NotUnique`] when what is left over plus [`ConnectOptions::sigmas`] times that error
+//! reaches half a turn, and as a [`Link::Jump`] when what is left over is more than
+//! [`ConnectOptions::max_jump`], which the rates do not explain (a phase slip, or an atmosphere
+//! faster than the cycle). Nothing is interpolated across a refused gap.
+//!
+//! Transfer. Inside a connected gap the phase at the reference frequency and the delay go linearly
+//! from one solution to the next; inside a scan next to a refused gap, and in the outer halves of
+//! the first and the last scan, they follow the rate of that scan. At another frequency of the band
+//! the phase is `psi(t) - 2 pi (nu - nu_ref) tau(t)`: a nanosecond is 36 degrees over 100 MHz, and
+//! a narrow line need not sit at the reference frequency.
+
+use std::f64::consts::{PI, TAU};
+
+/// One solution of a station: [`crate::antenna::Station`] with the extent of its scan.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Point {
+    /// The epoch of the solution [s], and the first and the last time of its scan.
+    pub time: f64,
+    pub start: f64,
+    pub stop: f64,
+    /// Phase [rad] at the reference frequency; after [`Series::connect`] continuous across the
+    /// connected gaps.
+    pub phase: f64,
+    /// Delay [s] and delay rate [s/s].
+    pub delay: f64,
+    pub rate: f64,
+    pub sigma_phase: f64,
+    pub sigma_delay: f64,
+    pub sigma_rate: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ConnectOptions {
+    /// How many standard deviations of the predicted phase must fit within half a turn, together
+    /// with what the prediction leaves over.
+    pub sigmas: f64,
+    /// The most the measured phase may differ from the predicted one [rad].
+    pub max_jump: f64,
+}
+
+impl Default for ConnectOptions {
+    fn default() -> ConnectOptions {
+        ConnectOptions { sigmas: 3.0, max_jump: PI / 2.0 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Link {
+    Connected,
+    /// The number of turns over the gap is not unique: the rates are not known well enough for a
+    /// gap this long.
+    NotUnique,
+    /// The phase is not where the rates put it.
+    Jump,
+}
+
+/// What stands between two consecutive solutions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gap {
+    pub link: Link,
+    /// Whole turns between the two phases as they were measured, each within half a turn of zero:
+    /// what the connection adds to the second.
+    pub turns: f64,
+    /// Measured minus predicted phase of the second solution [rad], within `-pi..pi`.
+    pub remainder: f64,
+    /// One-sigma error of the prediction [rad].
+    pub sigma: f64,
+}
+
+/// Why there is no phase at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Refused {
+    /// Before the first or after the last scan of the calibrator (or there is none).
+    Outside,
+    /// In a gap that is not connected.
+    Unconnected,
+}
+
+/// A station at one time: its phase [rad] at the reference frequency of the band, its delay [s],
+/// and their one-sigma errors.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Value {
+    pub phase: f64,
+    pub delay: f64,
+    pub sigma_phase: f64,
+    pub sigma_delay: f64,
+}
+
+/// The solutions of one station in one band, in time order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Series {
+    /// The frequency the phases are at [Hz].
+    pub freq: f64,
+    pub points: Vec<Point>,
+    /// `gaps[k]` stands between `points[k]` and `points[k + 1]`.
+    pub gaps: Vec<Gap>,
+}
+
+/// Times are compared to this [s]: the last integration of a scan is in the scan.
+const EDGE: f64 = 1e-6;
+
+impl Series {
+    /// Order the solutions in time and connect their phases.
+    pub fn connect(freq: f64, mut points: Vec<Point>, opt: &ConnectOptions) -> Series {
+        points.sort_by(|a, b| a.time.total_cmp(&b.time));
+        let mut gaps = Vec::with_capacity(points.len().saturating_sub(1));
+        // the turns the phase of the solution before has been moved by
+        let mut carried = 0.0;
+        for k in 1..points.len() {
+            let (a, b) = (points[k - 1], points[k]);
+            let gap = b.time - a.time;
+            let predicted = a.phase - TAU * freq * gap * (a.rate + b.rate) / 2.0;
+            let turns = ((predicted - b.phase) / TAU).round();
+            let remainder = b.phase + TAU * turns - predicted;
+            let rates = PI * freq * gap * a.sigma_rate.hypot(b.sigma_rate);
+            let sigma = a.sigma_phase.hypot(b.sigma_phase).hypot(rates);
+            let link = if remainder.abs() + opt.sigmas * sigma >= PI {
+                Link::NotUnique
+            } else if remainder.abs() > opt.max_jump {
+                Link::Jump
+            } else {
+                Link::Connected
+            };
+            gaps.push(Gap { link, turns: turns - carried, remainder, sigma });
+            carried = if link == Link::Connected { turns } else { 0.0 };
+            points[k].phase += TAU * carried;
+        }
+        Series { freq, points, gaps }
+    }
+
+    /// How many gaps are of this kind.
+    pub fn count(&self, link: Link) -> usize {
+        self.gaps.iter().filter(|g| g.link == link).count()
+    }
+
+    /// The phase of the station [rad] at `time` [s] and `freq` [Hz], and its one-sigma error.
+    pub fn at(&self, time: f64, freq: f64) -> Result<(f64, f64), Refused> {
+        let offset = TAU * (freq - self.freq);
+        self.value(time).map(|v| (v.phase - offset * v.delay, v.sigma_phase.hypot(offset * v.sigma_delay)))
+    }
+
+    /// The station at `time` [s].
+    pub fn value(&self, time: f64) -> Result<Value, Refused> {
+        let (first, last) = match (self.points.first(), self.points.last()) {
+            (Some(first), Some(last)) => (first, last),
+            _ => return Err(Refused::Outside),
+        };
+        if time < first.start - EDGE || time > last.stop + EDGE {
+            return Err(Refused::Outside);
+        }
+        // within a scan, by its rate
+        let along = |p: &Point| {
+            let dt = time - p.time;
+            Value {
+                phase: p.phase - TAU * self.freq * dt * p.rate,
+                delay: p.delay + dt * p.rate,
+                sigma_phase: p.sigma_phase.hypot(TAU * self.freq * dt * p.sigma_rate),
+                sigma_delay: p.sigma_delay.hypot(dt * p.sigma_rate),
+            }
+        };
+        // the last solution at or before the time
+        let k = self.points.partition_point(|p| p.time <= time);
+        if k == 0 {
+            return Ok(along(first));
+        }
+        if k == self.points.len() {
+            return Ok(along(last));
+        }
+        let (a, b) = (&self.points[k - 1], &self.points[k]);
+        if self.gaps[k - 1].link != Link::Connected {
+            return if time <= a.stop + EDGE {
+                Ok(along(a))
+            } else if time >= b.start - EDGE {
+                Ok(along(b))
+            } else {
+                Err(Refused::Unconnected)
+            };
+        }
+        let x = (time - a.time) / (b.time - a.time);
+        let mix = |a: f64, b: f64| (1.0 - x) * a + x * b;
+        Ok(Value {
+            phase: mix(a.phase, b.phase),
+            delay: mix(a.delay, b.delay),
+            sigma_phase: ((1.0 - x) * a.sigma_phase).hypot(x * b.sigma_phase),
+            sigma_delay: ((1.0 - x) * a.sigma_delay).hypot(x * b.sigma_delay),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NU: f64 = 8.4e9;
+
+    /// The station of the tests: a clock 25 ns late that runs at `rate` and drifts.
+    fn delay(t: f64, rate: f64) -> f64 {
+        25e-9 + rate * t + 1e-17 * t * t
+    }
+
+    /// Solutions of 60 s scans every `cycle` seconds, with wrapped phases and the errors given.
+    fn scans(n: usize, cycle: f64, rate: f64, sigma_phase: f64, sigma_rate: f64) -> Vec<Point> {
+        (0..n)
+            .map(|k| {
+                let time = 30.0 + cycle * k as f64;
+                Point {
+                    time,
+                    start: time - 30.0,
+                    stop: time + 30.0,
+                    phase: (-TAU * NU * delay(time, rate) + PI).rem_euclid(TAU) - PI,
+                    delay: delay(time, rate),
+                    rate: rate + 2e-17 * time,
+                    sigma_phase,
+                    sigma_delay: 1e-11,
+                    sigma_rate,
+                }
+            })
+            .collect()
+    }
+
+    fn wrap(x: f64) -> f64 {
+        (x + PI).rem_euclid(TAU) - PI
+    }
+
+    /// A clock that turns the phase 2.5 times between scans is followed through its turns, and the
+    /// phase is right between the scans and at a frequency away from the reference one.
+    #[test]
+    fn rates_carry_the_phase_across_the_turns() {
+        // 1e-12 s/s at 8.4 GHz: 8.4 mHz, 2.5 turns in 300 s
+        let series = Series::connect(NU, scans(8, 300.0, 1e-12, 0.02, 1e-14), &ConnectOptions::default());
+        assert_eq!((series.count(Link::Connected), series.gaps.len()), (7, 7));
+        assert!(series.gaps.iter().all(|g| g.turns == -3.0 || g.turns == -2.0), "{:?}", series.gaps);
+        // the rate error over 300 s: pi nu dt sqrt(2) sigma = 0.11 rad; the drift leaves 1e-17 dt^2 / 4 of a delay
+        assert!(series.gaps.iter().all(|g| (g.sigma - 0.115).abs() < 0.005 && g.remainder.abs() < 0.02));
+        for (time, freq) in [(30.0, NU), (100.0, NU), (615.0, NU + 8e6), (1234.5, NU - 8e6), (2130.0, NU + 3e6)] {
+            let (phase, sigma) = series.at(time, freq).unwrap();
+            // linear between the scans: the drift is off by at most 1e-17 (150 s)^2 = 0.2 ps
+            assert!(wrap(phase + TAU * freq * delay(time, 1e-12)).abs() < 0.015, "{time} {freq}: {phase}");
+            assert!((0.01..0.03).contains(&sigma));
+        }
+        // applied at the reference frequency, the phase of a line 8 MHz away is off by 2 pi 8e6 x 25 ns
+        let (center, edge) = (series.at(615.0, NU).unwrap().0, series.at(615.0, NU + 8e6).unwrap().0);
+        assert!((wrap(center - edge) - wrap(TAU * 8e6 * delay(615.0, 1e-12))).abs() < 1e-3);
+        assert!(wrap(center - edge).abs() > 1.0);
+        // in the outer halves of the first and the last scan the rate of the scan is followed
+        for time in [0.0, 10.0, 2140.0, 2160.0] {
+            let (phase, _) = series.at(time, NU).unwrap();
+            assert!(wrap(phase + TAU * NU * delay(time, 1e-12)).abs() < 1e-3, "{time}");
+        }
+        assert_eq!(series.at(-1.0, NU), Err(Refused::Outside));
+        assert_eq!(series.at(2161.0, NU), Err(Refused::Outside));
+        assert_eq!(Series::connect(NU, Vec::new(), &ConnectOptions::default()).at(0.0, NU), Err(Refused::Outside));
+    }
+
+    /// The same rate error over a cycle twelve times longer does not single out a number of turns:
+    /// the gap is refused, and so is every time in it that is in neither scan.
+    #[test]
+    fn a_cycle_too_long_for_the_rate_error_is_refused() {
+        let opt = ConnectOptions::default();
+        let short = Series::connect(NU, scans(4, 300.0, 1e-12, 0.02, 1e-14), &opt);
+        assert_eq!(short.count(Link::NotUnique), 0);
+        let long = Series::connect(NU, scans(4, 3600.0, 1e-12, 0.02, 1e-14), &opt);
+        // pi nu dt sqrt(2) sigma = 1.34 rad: three of them are more than half a turn
+        assert_eq!(long.count(Link::NotUnique), 3);
+        assert!(long.gaps.iter().all(|g| (g.sigma - 1.34).abs() < 0.01));
+        assert_eq!(long.at(1800.0, NU), Err(Refused::Unconnected));
+        // the calibrator's own scans keep their solutions
+        for time in [45.0, 3600.0, 3659.0] {
+            let (phase, _) = long.at(time, NU).unwrap();
+            assert!(wrap(phase + TAU * NU * delay(time, 1e-12)).abs() < 1e-3, "{time}");
+        }
+        // asked for one sigma only, the gap is taken
+        let bold = Series::connect(NU, scans(4, 3600.0, 1e-12, 0.02, 1e-14), &ConnectOptions { sigmas: 1.0, ..opt });
+        assert_eq!(bold.count(Link::Connected), 3);
+    }
+
+    /// A phase that is a third of a turn from where the rates put it is a jump, not a wrap.
+    #[test]
+    fn a_slip_between_scans_is_a_jump() {
+        let mut points = scans(6, 300.0, 1e-13, 0.02, 1e-15);
+        for p in &mut points[3..] {
+            p.phase = wrap(p.phase + TAU / 3.0);
+        }
+        let series = Series::connect(NU, points, &ConnectOptions::default());
+        let links: Vec<Link> = series.gaps.iter().map(|g| g.link).collect();
+        assert_eq!(links, [Link::Connected, Link::Connected, Link::Jump, Link::Connected, Link::Connected]);
+        assert!((series.gaps[2].remainder - TAU / 3.0).abs() < 0.01);
+        assert_eq!(series.at(800.0, NU), Err(Refused::Unconnected));
+        assert!(series.at(500.0, NU).is_ok() && series.at(1100.0, NU).is_ok());
+        // allowed half a turn, it is taken as it is
+        let mut points = scans(6, 300.0, 1e-13, 0.02, 1e-15);
+        points[3..].iter_mut().for_each(|p| p.phase = wrap(p.phase + TAU / 3.0));
+        let lenient = Series::connect(NU, points, &ConnectOptions { max_jump: PI, ..Default::default() });
+        assert_eq!(lenient.count(Link::Connected), 5);
+    }
+}

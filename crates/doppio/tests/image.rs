@@ -61,15 +61,17 @@ fn as_uvfits(vis: &VisSet) -> Uvfits {
         inttim: Vec::new(),
         source: Vec::new(),
         sources: Vec::new(),
+        calibrator: None,
         data: Vec::new(),
     };
     for i in 0..vis.len() {
         uv.time.push(day.shift(vis.time[i]));
         uv.baseline.push((i32::from(vis.baseline[i].0), i32::from(vis.baseline[i].1)));
-        uv.uvw.push([-vis.u[i] / FREQ, -vis.v[i] / FREQ, -vis.w[i] / FREQ]);
+        // as AIPS writes it: the baseline as it is, the visibility conjugated
+        uv.uvw.push([vis.u[i] / FREQ, vis.v[i] / FREQ, vis.w[i] / FREQ]);
         uv.inttim.push(30.0);
         uv.source.push(0);
-        let cell = [vis.vis[i].re as f32, vis.vis[i].im as f32, (vis.weight[i] / 2.0) as f32];
+        let cell = [vis.vis[i].re as f32, -vis.vis[i].im as f32, (vis.weight[i] / 2.0) as f32];
         uv.data.extend([cell, cell]);
     }
     uv
@@ -334,13 +336,14 @@ fn fits_idi_to_an_image() {
         let other = i % 10 == 9;
         table.source.push(if other { 1 } else { 2 });
         table.inttim.push(30.0);
-        let uvw = [-vis.u[i] / FREQ, -vis.v[i] / FREQ, -vis.w[i] / FREQ];
+        // station 1 minus station 2 in seconds, as a FITS-IDI file has it
+        let uvw = [vis.u[i] / FREQ, vis.v[i] / FREQ, vis.w[i] / FREQ];
         table.uvw.push(uvw);
         table.weight.extend([1.0, 1.0]);
         for band in 0..2 {
             // the second band is 100 MHz up: the source's phase scales with the frequency
             let center = FREQ + 100e6 * f64::from(band);
-            let phase = std::f64::consts::TAU * center * (uvw[0] * truth[0] + uvw[1] * truth[1]);
+            let phase = -std::f64::consts::TAU * center * (uvw[0] * truth[0] + uvw[1] * truth[1]);
             let (sin, cos) = phase.sin_cos();
             let cell = if other { [9.0, 9.0] } else { [(1.5 * cos) as f32, (1.5 * sin) as f32] };
             table.data.extend([cell; 8]);
