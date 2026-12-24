@@ -12,6 +12,7 @@
 //! | [`connect`] | phase connection across scans with a wrapped Kalman filter |
 //! | [`antenna`] | station phase, delay and rate of a scan from all its baselines |
 //! | [`transfer`] | station solutions connected across scans and carried to other times and frequencies |
+//! | [`whole`] | the turns of a station's phase decided from the whole run where two scans do not decide them |
 //! | [`solve`] | phase-referenced position offset per epoch: least squares, dirty image, ambiguities |
 //! | [`num`] | least squares, Chebyshev series, unwrapping, percentiles |
 //!
@@ -35,5 +36,6 @@ pub mod sfxc_lag;
 pub mod solve;
 pub mod tone;
 pub mod transfer;
+pub mod whole;
 
 pub use fit::{FitOptions, Peak, RateSearch, ScanFit, Spectra, fit_scan};

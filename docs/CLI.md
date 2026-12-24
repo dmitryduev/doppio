@@ -1523,6 +1523,27 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   Phases with no relation to the predictions miss by 104 deg rms: from 8 gaps on, misses that
   large get `THAT IS WHAT RANDOM PHASES GIVE` and a warning. The rates then carry nothing from
   one scan to the next, and no `--connect-sigma` makes them.
+* **Connection over the whole run.** A rate error that is half a turn over the cycle leaves two
+  scans undecided, and ten such scans still say how the phase ran. Where gaps are left open,
+  the scans of a station and band (five or more) are fitted together: the phase follows a rate
+  that wanders as a random walk, plus a scatter per scan beyond its error; the phases, the
+  rates and the changes of delay of all scans are the data, and the gaps that two scans
+  bridged, and the jumps they found, stay as they are. Every number of turns per open gap
+  (and a jump, where the phase misses by 2 sigma or more) is followed through the run; the
+  search is complete or says that it is not. The stiffness is not known, so it is not assumed:
+  a grid of both figures (rate wander of 0.5 to 128 deg of phase per cycle, scatter of 0 to
+  128 deg) is tried, and those within a likelihood ratio of e^3 of the best are allowed. A gap
+  is bridged when every allowed stiffness gives it the same turns and the next best turns are
+  worse by a chi-square of `4 x --connect-sigma^2` (36: the two differ by 6 sigma) under each
+  of them. Otherwise it stays open, and the output says what would close it: a prediction to
+  51 deg decides a gap at that level, and the cycle, the scan length or the bandwidth that
+  brings it are given, or that none of them does. A bridged gap whose phase misses by more
+  than `--max-jump`, seen from the side of the run that predicts it better, is a jump. Phases
+  with no relation from scan to scan are found as a scatter of 64 deg or more: nothing is
+  bridged, and the misses stay `WHAT RANDOM PHASES GIVE`. The `connection` line counts what
+  the run bridged apart from what two scans did; `"connection"."whole_run"` in `--json` and
+  `whole_run` per gap in `solutions.json` have the figures. `--no-connect-run` decides every
+  gap from its two scans alone.
 * **Transfer.** Each visibility of the target and of the check source is corrected with the
   station solutions at its own time (phase and delay on the line between the two solutions
   around it) and at the frequency of each channel: the phase at the middle of the band, turned by

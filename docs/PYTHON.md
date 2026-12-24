@@ -672,7 +672,11 @@ run.calibration_error("target")      # (east, north) [mas]: add in quadrature to
 `run.position()` raises `doppio.MissingError` for a source whose fitted flux is below 5 of its
 errors: not detected, no position. `run.summary["connection"]` has `miss_rms_deg` over all gaps
 and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
-`run.alignment["on_calibrator"]` says when the coherence checks nothing.
+`run.alignment["on_calibrator"]` says when the coherence checks nothing. Gaps that two scans
+leave open are decided from all scans of the station together ([how](CLI.md#phaseref)):
+`run.summary["connection"]["whole_run"]` has `tried`, `bridged`, `jumps`, the stiffness found
+and, where gaps stay open, `to_bridge_the_rest`; it is `None` when two scans bridged every gap.
+`connect_run=False` is `--no-connect-run`.
 
 Linear feeds ([how](CLI.md#phaseref)): with `combine="hands"` or `"all"` and all four products in
 the file, the products of linear stations are made into circular hands first. `run.feeds` says

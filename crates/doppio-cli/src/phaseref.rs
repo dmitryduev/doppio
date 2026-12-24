@@ -62,9 +62,12 @@ In every scan of the calibrator (or every --solint seconds of it) the phase, del
 each station against the reference station are fitted to all baselines at once, each band on
 its own; a station that is not detected has no solution there, not a guessed one. The solutions
 are then joined in time: the rates measured in two neighboring scans say how many turns the phase
-made between them. A gap where that is not certain (the prediction is uncertain by a good part
-of a turn, or misses by more than --max-jump) is not bridged, and the visibilities in it are
-left out and counted. The target and the check source are corrected with the solutions
+made between them. Where two scans do not settle that (the prediction is uncertain by a good
+part of a turn), all scans of the station are fitted together with a phase that changes smoothly,
+and a gap is bridged only where one number of turns stands clear of every other, however stiff
+the run allows the phase to be (--no-connect-run leaves it out). A gap that stays open, or one
+across which the phase jumps by more than --max-jump, is not bridged, and the visibilities in it
+are left out and counted. The target and the check source are corrected with the solutions
 interpolated to the time of each visibility and evaluated at the frequency of each channel:
 the phase at the middle of the band, turned by 2 pi delay (nu - nu_mid). Then the channels of a
 band are averaged. The target is never calibrated on itself.
@@ -172,6 +175,9 @@ pub struct Phaseref {
     /// Largest miss of the predicted phase across a gap [deg]; more is a phase jump
     #[arg(long, default_value_t = 90.0, value_name = "DEG", value_parser = crate::products::positive)]
     max_jump: f64,
+    /// Decide every gap from its two scans alone, not from the whole run where they leave it open
+    #[arg(long)]
+    no_connect_run: bool,
     /// Directory for the calibrated visibilities, NAME.uvf per source, and solutions.json
     #[arg(short, long, value_name = "DIR")]
     output: Option<PathBuf>,
@@ -386,11 +392,26 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
         (0, 0) => String::new(),
         (n, j) => format!("; NOT BRIDGED: {n} where the number of turns is not certain, {j} phase jumps"),
     };
+    // (by two scans, or by those and the whole run)
+    let how = match connection.by_run {
+        0 => "with the rates".to_string(),
+        n => format!("({} by the rates of two scans, {n} by the whole run)", connection.connected - n),
+    };
     writeln!(
         out,
-        "connection    {} of {} gaps between solutions bridged with the rates{refused}",
+        "connection    {} of {} gaps between solutions bridged {how}{refused}",
         connection.connected, connection.gaps
     )?;
+    if let Some(run) = result.whole_run() {
+        // (the counts are in the line above)
+        match run.too_few == run.series {
+            true => writeln!(out, "              {}", run.summary())?,
+            false => writeln!(out, "              the whole run takes {}", run.rule())?,
+        }
+        if let Some(rest) = run.rest() {
+            writeln!(out, "              {rest}")?;
+        }
+    }
     if let Some((rms, ratio, gaps)) = result.misses() {
         writeln!(
             out,
@@ -511,7 +532,12 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         scan_gap: args.scan_gap,
         target_channels: args.target_channels,
         limit: args.detection.unwrap_or(Options::new("", "").limit),
-        connect: ConnectOptions { sigmas: args.connect_sigma, max_jump: args.max_jump.to_radians() },
+        connect: ConnectOptions {
+            sigmas: args.connect_sigma,
+            max_jump: args.max_jump.to_radians(),
+            whole: !args.no_connect_run,
+            ..Default::default()
+        },
         combine: args.combine,
         align: args.align.clone(),
         feed_rotation: match (args.feed_rotation, args.no_feed_rotation) {

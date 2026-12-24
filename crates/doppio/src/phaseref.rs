@@ -51,6 +51,7 @@ use doppio_core::{Epoch, Error, Result, Utc};
 use doppio_fringe::antenna::{self, Outcome, SolveOptions, Why};
 use doppio_fringe::fit::DETECTION_LIMIT;
 use doppio_fringe::transfer::{Link, Point, Refused, Series};
+use doppio_fringe::whole::{FEWEST, Whole};
 use doppio_image::synth::{Array, Nodded, Nodding, Pointing, StationErrors};
 use doppio_image::{Complex, VisSet};
 use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
@@ -71,6 +72,7 @@ use crate::image::{
 
 pub use crate::align::Combine;
 pub use doppio_fringe::transfer::ConnectOptions;
+pub use doppio_fringe::whole::{Needed, Stiffness};
 
 /// What to calibrate, and how.
 #[derive(Clone, Debug)]
@@ -707,6 +709,143 @@ pub struct Connection {
     pub connected: usize,
     pub not_unique: usize,
     pub jumps: usize,
+    /// Of `connected` and of `jumps`: those that two scans left open and the whole run decided.
+    pub by_run: usize,
+    pub jumps_by_run: usize,
+}
+
+/// What the whole run made of the gaps that two scans left open ([`doppio_fringe::whole`]), over
+/// all stations and bands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WholeRun {
+    /// Gaps that two scans left open, and of those: bridged, found to be jumps.
+    pub tried: usize,
+    pub bridged: usize,
+    pub jumps: usize,
+    /// Stations and bands (or fits of bands) with such gaps, and of those the ones with too few
+    /// scans for the run to be asked ([`doppio_fringe::whole::FEWEST`]).
+    pub series: usize,
+    pub too_few: usize,
+    /// The stiffness that was found, the median over the others: what the wandering of the rate
+    /// adds to a phase predicted over one cycle, and the scatter of the phases from scan to
+    /// scan beyond their errors [rad]; and the cycle [s].
+    pub walk: f64,
+    pub scatter: f64,
+    pub cycle: f64,
+    /// The chi-square by which the next best turns have to be worse.
+    pub margin: f64,
+    /// What would decide the gaps that stay open, where there are any: the most that any station
+    /// and band asks.
+    pub needed: Option<Needed>,
+}
+
+/// An angle [rad] in degrees, with a decimal below 10 and none of what is zero.
+fn degrees(x: f64) -> String {
+    let d = x.to_degrees();
+    if d == 0.0 {
+        "0".to_string()
+    } else if d < 10.0 {
+        format!("{d:.1}")
+    } else {
+        format!("{d:.0}")
+    }
+}
+
+impl WholeRun {
+    /// What the run did, in a sentence.
+    pub fn summary(&self) -> String {
+        if self.too_few == self.series {
+            return format!(
+                "the whole run is not asked about the {} gaps that two scans leave open: fewer than {FEWEST} scans",
+                self.tried
+            );
+        }
+        let jumps = match self.jumps {
+            0 => String::new(),
+            n => format!(" and finds {n} phase jumps"),
+        };
+        format!(
+            "the whole run bridges {} of the {} gaps that two scans leave open{jumps}: {}",
+            self.bridged,
+            self.tried,
+            self.rule()
+        )
+    }
+
+    /// What the run takes, and the stiffness it found.
+    pub fn rule(&self) -> String {
+        format!(
+            "the turns that are unique by a chi-square of {:.0} against the next best, for every stiffness of the \
+             phase that the run allows (found: over a cycle of {:.0} s the rates wander by {} deg of phase, and \
+             the phases scatter by {} deg beyond their errors)",
+            self.margin,
+            self.cycle,
+            degrees(self.walk),
+            degrees(self.scatter)
+        )
+    }
+
+    /// What would bridge the gaps that stay open, in a sentence; `None` where none does.
+    pub fn rest(&self) -> Option<String> {
+        let needed = self.needed.filter(|_| self.bridged + self.jumps < self.tried)?;
+        let ways: Vec<String> = [
+            needed.cycle.map(|c| format!("a cycle of {c:.0} s or less (now {:.0} s)", needed.cycle_now)),
+            needed.scan.map(|s| format!("scans of {s:.0} s or more (now {:.0} s)", needed.scan_now)),
+            needed.bandwidth.map(|b| format!("{b:.1} times the bandwidth")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let of = if needed.two_scans { "two scans" } else { "the run" };
+        let decides = format!(
+            "a phase predicted by {of} to {:.0} deg decides a gap, and it is predicted to {:.0} deg",
+            needed.sigma.to_degrees(),
+            needed.sigma_now.to_degrees()
+        );
+        Some(if ways.is_empty() {
+            format!(
+                "to bridge the rest: {decides}; neither a shorter cycle, nor longer scans, nor up to 64 times the \
+                 bandwidth brings that with phases that scatter by {:.0} deg from scan to scan whatever the rates \
+                 say. If that scatter is the atmosphere it falls with the cycle, which this run cannot show",
+                self.scatter.to_degrees()
+            )
+        } else {
+            format!("to bridge the rest, any one of: {}; {decides}", ways.join(", or "))
+        })
+    }
+
+    /// For the report.
+    fn json(&self) -> serde_json::Value {
+        let rest = self.needed.map(|n| {
+            json!({
+                "is": "each by itself, with the rest as it is: none where it does not do it",
+                "cycle_s": n.cycle,
+                "cycle_now_s": n.cycle_now,
+                "scan_s": n.scan,
+                "scan_now_s": n.scan_now,
+                "bandwidth_factor": n.bandwidth,
+                "prediction_sigma_deg": n.sigma.to_degrees(),
+                "prediction_sigma_now_deg": n.sigma_now.to_degrees(),
+                "of": if n.two_scans { "two scans by themselves" } else { "a long run of such scans" },
+            })
+        });
+        json!({
+            "is": "what the whole run made of the gaps that two scans left open: the turns of all of them decided \
+                   together where they are unique by min_chi2 against the next best ones, for every stiffness of \
+                   the phase that the run allows",
+            "tried": self.tried,
+            "bridged": self.bridged,
+            "jumps": self.jumps,
+            "stations_and_bands": self.series,
+            "with_too_few_scans": self.too_few,
+            "fewest_scans": FEWEST,
+            "min_chi2": self.margin,
+            "cycle_s": self.cycle,
+            "walk_deg_per_cycle": self.walk.to_degrees(),
+            "scatter_deg": self.scatter.to_degrees(),
+            "to_bridge_the_rest": rest,
+        })
+    }
 }
 
 /// What phase referencing made of a file.
@@ -1582,7 +1721,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         }
     }
     let series: Vec<Series> = points
-        .into_iter()
+        .into_par_iter()
         .enumerate()
         .map(|(k, points)| Series::connect(reference_frequency[k % n_group], points, &opt.connect))
         .collect();
@@ -1841,6 +1980,10 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         feeds: made,
     };
     result.remarks(groups.iter().any(Group::gapped), &count);
+    if let Some(run) = result.whole_run() {
+        result.notes.push(run.summary());
+        result.notes.extend(run.rest());
+    }
     if let Some((rms, ratio, gaps)) = result.misses() {
         if result.misses_are_random() {
             result.warnings.push(format!(
@@ -1949,8 +2092,57 @@ impl PhaseRef {
             c.connected += series.count(Link::Connected);
             c.not_unique += series.count(Link::NotUnique);
             c.jumps += series.count(Link::Jump);
+            c.by_run += series.by_run().0;
+            c.jumps_by_run += series.by_run().1;
         }
         c
+    }
+
+    /// What the whole run made of the gaps that two scans left open; `None` where it was not
+    /// asked or two scans left none open.
+    pub fn whole_run(&self) -> Option<WholeRun> {
+        let n_band = self.groups.len();
+        let others = self.series.iter().enumerate().filter(|(k, _)| k / n_band != self.reference);
+        let asked: Vec<&Whole> = others.filter_map(|(_, s)| s.whole.as_ref()).filter(|w| w.tried > 0).collect();
+        if asked.is_empty() {
+            return None;
+        }
+        let median = |mut values: Vec<f64>| {
+            values.sort_by(f64::total_cmp);
+            values.get(values.len() / 2).copied().unwrap_or(0.0)
+        };
+        let fitted: Vec<&&Whole> = asked.iter().filter(|w| w.why.is_none()).collect();
+        // the most that any of them asks: the shortest cycle, the longest scan, the widest band;
+        // none where one of them is not decided by any
+        let needs: Vec<Needed> = asked.iter().filter_map(|w| w.needed).collect();
+        let most = |of: fn(&Needed) -> Option<f64>, least: bool| -> Option<f64> {
+            let all: Option<Vec<f64>> = needs.iter().map(of).collect();
+            all.map(|v| {
+                v.into_iter().fold(if least { f64::INFINITY } else { 0.0 }, if least { f64::min } else { f64::max })
+            })
+        };
+        let needed = needs.first().map(|first| Needed {
+            cycle: most(|n| n.cycle, true),
+            cycle_now: median(needs.iter().map(|n| n.cycle_now).collect()),
+            scan: most(|n| n.scan, false),
+            scan_now: median(needs.iter().map(|n| n.scan_now).collect()),
+            bandwidth: most(|n| n.bandwidth, false),
+            sigma: first.sigma,
+            sigma_now: needs.iter().map(|n| n.sigma_now).fold(0.0, f64::max),
+            two_scans: needs.iter().all(|n| n.two_scans),
+        });
+        Some(WholeRun {
+            tried: asked.iter().map(|w| w.tried).sum(),
+            bridged: asked.iter().map(|w| w.bridged).sum(),
+            jumps: asked.iter().map(|w| w.jumps).sum(),
+            series: asked.len(),
+            too_few: asked.len() - fitted.len(),
+            walk: median(fitted.iter().map(|w| w.stiffness.walk).collect()),
+            scatter: median(fitted.iter().map(|w| w.stiffness.scatter).collect()),
+            cycle: median(asked.iter().map(|w| w.cycle).collect()),
+            margin: asked[0].margin,
+            needed,
+        })
     }
 
     /// How far the phases miss what the rates predict across the gaps between solutions, bridged
@@ -2062,8 +2254,8 @@ impl PhaseRef {
         };
         let mut gaps = Vec::new();
         for (k, series) in self.series.iter().enumerate().filter(|(k, _)| k / n_band != self.reference) {
-            for (gap, pair) in series.gaps.iter().zip(series.points.windows(2)) {
-                gaps.push(json!({
+            for (g, (gap, pair)) in series.gaps.iter().zip(series.points.windows(2)).enumerate() {
+                let mut row = json!({
                     "station": self.stations[k / n_band],
                     "band": band(k % n_band),
                     "from": self.stamp(pair[0].time),
@@ -2077,7 +2269,13 @@ impl PhaseRef {
                     "turns": gap.turns,
                     "remainder_deg": gap.remainder.to_degrees(),
                     "prediction_sigma_deg": gap.sigma.to_degrees(),
-                }));
+                });
+                // a gap that its two scans left open: what the whole run made of it (the link above),
+                // and by how much the next best turns are worse
+                if let Some(decided) = series.whole.as_ref().and_then(|w| w.gaps[g]) {
+                    row["whole_run"] = json!({"min_chi2": decided.margin});
+                }
+                gaps.push(row);
             }
         }
         let interval = |(k, i): (usize, &Interval)| json!({"interval": k, "start": self.stamp(i.start), "stop": self.stamp(i.stop), "seconds": [i.start, i.stop]});
@@ -2205,6 +2403,7 @@ impl PhaseRef {
                 "miss_gaps": self.misses().map(|m| m.2),
                 "miss_is_random": self.misses_are_random(),
                 "miss_rms_of_random_phases_deg": RANDOM_MISS.to_degrees(),
+                "whole_run": self.whole_run().map(|w| w.json()),
             },
             "sources": self.sources.iter().map(source).collect::<Vec<_>>(),
             "notes": self.notes,

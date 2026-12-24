@@ -411,28 +411,32 @@ weak.fits: 2355 visibilities of 4 bands x 32 channels in RR and LL, 3 stations, 
 $ doppio phaseref weak.fits --calibrator CAL --target TARGET --check CHECK
 solutions     reference AA; 11 intervals (one per scan) x 4 bands: 44 station solutions, 44 not detected, 0 without data
               --combine bands, hands or all fits the bands and hands of a station together: more is detected, and the rates say more
-connection    0 of 40 gaps between solutions bridged with the rates; NOT BRIDGED: 40 where the number of turns is not certain, 0 phase jumps
+connection    40 of 40 gaps between solutions bridged (0 by the rates of two scans, 40 by the whole run)
+              the whole run takes the turns that are unique by a chi-square of 36 against the next best, for every stiffness of the phase that the run allows ...
               the phases miss the predictions by 76.3 deg rms, 1.0 times the errors of the fits (40 gaps, bridged or not)
-error: no visibility of TARGET could be calibrated
+visibilities  1060 calibrated in 5 scans, 2120 left out: 0 in gaps that are not bridged, 0 outside the calibrator scans, 2120 of stations without solutions
+offset north  -12.836 mas  +- 0.441 (Fisher), 0.492 (bootstrap), 0.184 (calibration)
+fit           0.3239 +- 0.0131 Jy, reduced chi2 0.984, 5 scans; AMBIGUOUS: another lobe fits nearly as well
 $ doppio phaseref weak.fits --calibrator CAL --target TARGET --check CHECK --combine all
 data          FITS-IDI, RR and LL, 3 stations, 4 bands of 32 channels, 8.4000 to 8.5280 GHz
 alignment     on BRIGHT (chosen), 2 scans: 3 of 3 stations aligned; median error 1.00 deg
 solutions     reference AA; 11 intervals (one per scan) x 1 fit of all 4 bands, RR and LL together: 22 station solutions, 0 not detected, 0 without data
               median errors: phase 3.67 deg, delay 0.276 ns, rate 0.0696 ps/s
 coherence     together over one by one: BB 1.00, CC 1.01
-connection    14 of 20 gaps between solutions bridged with the rates; NOT BRIDGED: 6 where the number of turns is not certain, 0 phase jumps
+connection    20 of 20 gaps between solutions bridged (14 by the rates of two scans, 6 by the whole run)
+              the whole run takes the turns that are unique by a chi-square of 36 against the next best, for every stiffness of the phase that the run allows (found: over a cycle of 300 s the rates wander by 0.5 deg of phase, and the phases scatter by 2.0 deg beyond their errors)
               the phases miss the predictions by 45.8 deg rms, 1.0 times the errors of the fits (20 gaps, bridged or not)
 
 target        TARGET  10h00m00.0000000s 31d30'00.000000" (J2000)
-visibilities  1908 calibrated in 5 scans, 1272 left out: 1272 in gaps that are not bridged, 0 outside the calibrator scans, 0 of stations without solutions
-offset east   +0.813 mas  +- 0.036 (Fisher), 1.534 (bootstrap), 0.029 (calibration)
-offset north  -0.482 mas  +- 0.052 (Fisher), 0.296 (bootstrap), 0.024 (calibration)
-fit           0.3076 +- 0.0070 Jy, reduced chi2 1.008, 5 scans; AMBIGUOUS: another lobe fits nearly as well
+visibilities  3180 calibrated in 5 scans, 0 left out
+offset east   +0.801 mas  +- 0.028 (Fisher), 0.015 (bootstrap), 0.020 (calibration)
+offset north  -0.502 mas  +- 0.046 (Fisher), 0.036 (bootstrap), 0.022 (calibration)
+fit           0.3037 +- 0.0054 Jy, reduced chi2 0.991, 5 scans
 
 check         CHECK  10h04m00.0000000s 29d00'00.000000" (J2000)
-offset east   -0.014 mas  +- 0.011 (Fisher), 0.110 (bootstrap), 0.028 (calibration)
-offset north  +0.003 mas  +- 0.016 (Fisher), 0.022 (bootstrap), 0.023 (calibration)
-verdict       from its phase center: -0.1 sigma east, +0.1 sigma north; the errors cover it
+offset east   -0.0150 mas  +- 0.0087 (Fisher), 0.0230 (bootstrap), 0.0199 (calibration)
+offset north  +0.004 mas  +- 0.014 (Fisher), 0.019 (bootstrap), 0.023 (calibration)
+verdict       from its phase center: -0.5 sigma east, +0.1 sigma north; the errors cover it
 note: the rotation of the feeds is taken out, by mount: altaz AA BB, equatorial CC; a mount that the file has wrong can be named
 note: bands and hands are aligned on BRIGHT (chosen: its alignment has the smallest errors over the stations, bands and hands): its scans of 01:00:01 to 01:02:58, 01:54:31 to 01:57:28. ...
 ```
@@ -441,13 +445,14 @@ note: bands and hands are aligned on BRIGHT (chosen: its alignment has the small
 equatorial, observe 4 bands of 32 MHz at 8.4 GHz in RR and LL for an hour. The calibrator has
 60 s every 300 s at a signal to noise, per band and hand, of 9 on one baseline and 3.6 on the
 other two; a bright source is observed for 3 minutes at the start and at the end. The target is
-0.3 Jy, 0.8 mas east and 0.5 mas south of its phase center. Run on 2026-12-23, 0.09 s; some
-lines cut.)
+0.3 Jy, 0.8 mas east and 0.5 mas south of its phase center. Run on 2026-12-24, 0.10 and 0.08 s;
+some lines cut.)
 
-![Simulated run on a weak calibrator: the detection of the weak station per scan with each band and hand alone and with all together, the error of a station phase against the number of bands and hands in one fit, and the share of gaps between calibrator scans that are bridged](verification/combine.png)
+![Simulated run on a weak calibrator: the detection of the weak station per scan with each band and hand alone and with all together, the error of a station phase against the number of bands and hands in one fit, and the share of gaps between calibrator scans that are bridged by two scans and by the whole run](verification/combine.png)
 
-Each band by itself, the third station is never found and no gap between two calibrator scans
-can be bridged: nothing is calibrated. `--combine all` fits one phase, one delay across the
+Each band by itself, the third station is never found, and the rates of the second are too
+uncertain for two scans to say how many turns lie between them: the target has one baseline
+of three, and its position is on a wrong lobe and marked ambiguous. `--combine all` fits one phase, one delay across the
 whole 128 MHz and one rate per station from the 4 bands and 2 hands at once. Three things make
 that possible. The feeds of a station turn against the sky as it tracks, which shifts RR and LL
 in opposite directions and differently on every source: that is taken out by the mount of each
@@ -456,8 +461,8 @@ measured on the bright source (found by itself here; `--align` names one) and ta
 delay across separated bands has ambiguities, which the delay inside each band settles or the
 station has no solution. Then the errors fall as the square root of what is joined (middle: 6.2
 deg in one band and hand, 2.1 deg in all eight, a gain of 2.9), the weak station is found in
-every scan, and all gaps of the stronger station and 4 of 10 of the weak one are bridged. The
-`coherence` line is the check: the amplitude of everything together over the sum of the parts,
+every scan, and two scans bridge all gaps of the stronger station and 4 of 10 of the weak
+one. The `coherence` line is the check: the amplitude of everything together over the sum of the parts,
 1.00 when the alignment is right, and a warning below 0.90. It is a check because the alignment
 comes from another source: aligned on the calibrator itself (`--align CAL`) it is 1 by
 construction, and the line says so.
@@ -473,13 +478,18 @@ under `connection` says how far the phases miss what the rates predict, bridged 
 104 deg rms they are random, the rates carry nothing across the cycle, and no setting helps. A
 target whose fitted flux is below 5 of its errors is `NOT DETECTED` and gets no position.
 
-Two things the output says and means. The weak station's other six gaps stay open, because a
-60 s scan at this signal does not give a rate good enough to count turns over 300 s: what is in
-them is left out, not guessed. And an hour with three stations does not single out one lobe for
-the 0.3 Jy target: the fit says `AMBIGUOUS`, and the bootstrap error shows it. The third error,
-`calibration`, is the noise of the solutions and of the alignment carried to the position; here
-it is as large as the Fisher error, and over 120 simulated runs the positions scatter by the
-two together (0.94 to 1.09 of them).
+The weak station's other six gaps are open to two scans: 60 s at this signal do not give a
+rate good enough to count turns over 300 s. They are decided from the whole run. All eleven
+scans of a station are fitted with a phase that changes smoothly, how smoothly being found
+from the scans themselves, and a gap is bridged only where one number of turns stands clear
+of every other (a chi-square of 36) however stiff the run allows the phase to be. Here that
+is all six: the target keeps 3180 visibilities for 1908, and its position, `AMBIGUOUS` with a
+bootstrap error of 1.5 mas on the gaps of two scans alone (`--no-connect-run`), is single to
+0.03 mas. Where the run does not decide, the gaps stay open and the output says which cycle,
+scan length or bandwidth would close them. The third error, `calibration`, is the noise of
+the solutions and of the alignment carried to the position; here it is as large as the Fisher
+error, and over 120 simulated runs the positions scatter by the two together (0.91 to 1.02 of
+them).
 
 On the EVN's EG069F, where the calibrator is strong, `--combine all` puts both sources between
 the positions of the two hands per band, with an error a third smaller for the target, and has

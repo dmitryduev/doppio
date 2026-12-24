@@ -12,6 +12,10 @@
 //! [`ConnectOptions::max_jump`], which the rates do not explain (a phase slip, or an atmosphere
 //! faster than the cycle). Nothing is interpolated across a refused gap.
 //!
+//! A gap that two scans leave open is then put to the whole run ([`crate::whole`]): all the scans
+//! of the station together know its rate far better than two, and the turns of all open gaps are
+//! decided together where they are unique. What two scans decided stays as it is.
+//!
 //! Transfer. Inside a connected gap the phase at the reference frequency and the delay go linearly
 //! from one solution to the next; inside a scan next to a refused gap, and in the outer halves of
 //! the first and the last scan, they follow the rate of that scan. At another frequency of the band
@@ -19,6 +23,8 @@
 //! a narrow line need not sit at the reference frequency.
 
 use std::f64::consts::{PI, TAU};
+
+use crate::whole::{self, Given, Stiffness, Whole};
 
 /// One solution of a station: [`crate::antenna::Station`] with the extent of its scan.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -45,11 +51,18 @@ pub struct ConnectOptions {
     pub sigmas: f64,
     /// The most the measured phase may differ from the predicted one [rad].
     pub max_jump: f64,
+    /// Gaps that two scans leave open are decided from the whole run where it decides them
+    /// ([`crate::whole`]): the turns that are unique by a chi-square of `4 sigmas^2` against the
+    /// next best ones, for every stiffness the run allows.
+    pub whole: bool,
+    /// The stiffness of the phase over the run, where it is stated; estimated from the run where
+    /// it is not.
+    pub stiffness: Option<Stiffness>,
 }
 
 impl Default for ConnectOptions {
     fn default() -> ConnectOptions {
-        ConnectOptions { sigmas: 3.0, max_jump: PI / 2.0 }
+        ConnectOptions { sigmas: 3.0, max_jump: PI / 2.0, whole: true, stiffness: None }
     }
 }
 
@@ -70,7 +83,8 @@ pub struct Gap {
     /// Whole turns between the two phases as they were measured, each within half a turn of zero:
     /// what the connection adds to the second.
     pub turns: f64,
-    /// Measured minus predicted phase of the second solution [rad], within `-pi..pi`.
+    /// Measured minus predicted phase of the second solution [rad], within `-pi..pi`: what the
+    /// two scans say, also where the whole run decided the gap (with turns of its own).
     pub remainder: f64,
     /// One-sigma error of the prediction [rad].
     pub sigma: f64,
@@ -103,6 +117,9 @@ pub struct Series {
     pub points: Vec<Point>,
     /// `gaps[k]` stands between `points[k]` and `points[k + 1]`.
     pub gaps: Vec<Gap>,
+    /// What the whole run made of the gaps that two scans left open; `None` where it was not
+    /// asked ([`ConnectOptions::whole`]).
+    pub whole: Option<Whole>,
 }
 
 /// Times are compared to this [s]: the last integration of a scan is in the scan.
@@ -112,6 +129,8 @@ impl Series {
     /// Order the solutions in time and connect their phases.
     pub fn connect(freq: f64, mut points: Vec<Point>, opt: &ConnectOptions) -> Series {
         points.sort_by(|a, b| a.time.total_cmp(&b.time));
+        // (the phases as they were measured, for the whole run)
+        let measured = if opt.whole { points.clone() } else { Vec::new() };
         let mut gaps = Vec::with_capacity(points.len().saturating_sub(1));
         // the turns the phase of the solution before has been moved by
         let mut carried = 0.0;
@@ -134,7 +153,38 @@ impl Series {
             carried = if link == Link::Connected { turns } else { 0.0 };
             points[k].phase += TAU * carried;
         }
-        Series { freq, points, gaps }
+        let mut series = Series { freq, points, gaps, whole: None };
+        if opt.whole {
+            series.decide(&measured, opt);
+        }
+        series
+    }
+
+    /// Put the gaps that two scans left open to the whole run, and take what it decides.
+    fn decide(&mut self, measured: &[Point], opt: &ConnectOptions) {
+        let given = |gap: &Gap| match gap.link {
+            Link::Connected => Given::Turns(gap.turns),
+            Link::Jump => Given::Jump,
+            Link::NotUnique => Given::Open,
+        };
+        let given: Vec<Given> = self.gaps.iter().map(given).collect();
+        let whole = whole::decide(self.freq, measured, &given, opt);
+        if whole.bridged + whole.jumps > 0 {
+            let mut carried = 0.0;
+            for (k, gap) in self.gaps.iter_mut().enumerate() {
+                if let Some(decided) = whole.gaps[k].filter(|d| d.link != Link::NotUnique) {
+                    (gap.link, gap.turns) = (decided.link, decided.turns);
+                }
+                carried = if gap.link == Link::Connected { carried + gap.turns } else { 0.0 };
+                self.points[k + 1].phase = measured[k + 1].phase + TAU * carried;
+            }
+        }
+        self.whole = Some(whole);
+    }
+
+    /// How many gaps the whole run bridged, and how many it found to be jumps.
+    pub fn by_run(&self) -> (usize, usize) {
+        self.whole.as_ref().map_or((0, 0), |w| (w.bridged, w.jumps))
     }
 
     /// How many gaps are of this kind.
