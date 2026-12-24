@@ -87,7 +87,7 @@ pub fn allowed(scans: usize) -> f64 {
 /// Keep the same margin against competing turns everywhere, including a whole turn per
 /// cycle (the exact alias of a regular grid).
 fn likelihood_range(points: &[Point], cycle: f64, rates: f64, given: &[Given]) -> f64 {
-    let regular = points.len() >= 8
+    let regular = points.len() >= SHORT
         && rates == 1.0
         && given.iter().all(|g| *g == Given::Open)
         && points.windows(2).all(|p| ((p[1].time - p[0].time) / cycle - 1.0).abs() <= 0.01);
@@ -108,6 +108,9 @@ const JUMP_FROM: f64 = 2.0;
 
 /// The fewest scans of a station for which the run is asked.
 pub const FEWEST: usize = 5;
+
+/// Below eight scans a single best estimate of wander is especially uncertain.
+const SHORT: usize = 8;
 
 /// The most assignments followed at one time; with more, nothing is decided with that stiffness,
 /// and this many of the best go on for what the best one costs.
@@ -216,6 +219,9 @@ pub struct Whole {
     pub gaps: Vec<Option<Decided>>,
     /// The most likely stiffness, and the cycle it is stated for [s].
     pub stiffness: Stiffness,
+    /// Stiffness used to estimate interpolation uncertainty. A short run that
+    /// detects wander uses the mean variance over the allowed stiffness grid.
+    pub interpolation: Stiffness,
     pub cycle: f64,
     /// What the errors of the rates were multiplied by: the factor that the run makes most
     /// likely, 1 where they are as the fits state them.
@@ -633,6 +639,7 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         jumps: 0,
         gaps: given.iter().map(open).collect(),
         stiffness: stiffness.unwrap_or(Stiffness { walk: 0.0, scatter: 0.0 }),
+        interpolation: stiffness.unwrap_or(Stiffness { walk: 0.0, scatter: 0.0 }),
         cycle,
         rates: 1.0,
         reopened: 0,
@@ -810,6 +817,18 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     // every stiffness the data allow
     let allow = likelihood_range(points, cycle, rates, given);
     let within: Vec<&(Stiffness, Found)> = found.iter().filter(|(_, f)| f.cost <= best.cost + 2.0 * allow).collect();
+    // A few scans can agree on a turn yet disagree strongly about the path in between.
+    // Give each allowed grid point the same weight for the interpolation variance in
+    // that case. Keep a solution on the noise boundary at its fitted value.
+    let wander = likely.walk > WALKS[0].to_radians() || likely.scatter > 0.0;
+    whole.interpolation = if n < SHORT && wander && !within.is_empty() {
+        let rms = |of: fn(Stiffness) -> f64| {
+            (within.iter().map(|(s, _)| of(*s).powi(2)).sum::<f64>() / within.len() as f64).sqrt()
+        };
+        Stiffness { walk: rms(|s| s.walk), scatter: rms(|s| s.scatter) }
+    } else {
+        likely
+    };
     let allowed: Vec<&Found> = within.iter().map(|(_, f)| f).collect();
     for g in (0..given.len()).filter(|g| given[*g] == Given::Open) {
         let mut least_margin = f64::INFINITY;
@@ -1504,6 +1523,7 @@ mod tests {
         assert!(run.gaps[g].is_some());
         run.rates = 3.0;
         run.stiffness = Stiffness { walk: 0.0, scatter: 0.0 };
+        run.interpolation = run.stiffness;
         let point = series.points[g];
         let expected = 0.05 * (2500.0 * (point.stop - point.start) * 5.0 / 6.0 * 8.0 / 4.0).sqrt();
         assert!((series.between(g, 0.5).to_degrees() - expected).abs() < 1e-9);

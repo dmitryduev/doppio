@@ -377,6 +377,40 @@ fn a_cycle_too_long_for_the_rate_error_is_refused() {
     assert!(large[0] > small[0] && large[1] > small[1]);
 }
 
+/// Three alternations of long and short gaps can constrain the turn count without
+/// constraining the interpolation. Include uncertainty in the inferred stiffness.
+#[test]
+fn a_short_wet_run_does_not_take_the_best_stiffness_as_known() {
+    use doppio::doppio_fringe::transfer::Link;
+
+    let mut plan = Nodding { cycles: 3, ..plan() };
+    plan.sources[1].dwell = 2400.0;
+    let mut run = array().nod(&plan);
+    let duration = run.time.last().unwrap() + 200.0;
+    let wander = Walk::new(STATIONS.len(), duration, 15.0, 3e-12 / 60.0, 106);
+    run.corrupt(&StationErrors { wander: Some(wander), ..clocks() });
+    run.add_noise(0.5, 6);
+    let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+    let mut larger = 0;
+    for series in &result.series {
+        let whole = series.whole.as_ref().unwrap();
+        for (k, gap) in series.gaps.iter().enumerate() {
+            if gap.link != Link::Connected || whole.gaps[k].is_none() {
+                continue;
+            }
+            let length = series.points[k + 1].time - series.points[k].time;
+            if length > 2400. && whole.rates == 1.0 {
+                let walk = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
+                let best = (walk / 2.).hypot(whole.stiffness.scatter / 2f64.sqrt());
+                let uncertainty = series.between(k, 0.5);
+                assert!(uncertainty >= best - 1e-12);
+                larger += usize::from(uncertainty > 1.5 * best);
+            }
+        }
+    }
+    assert!(larger > 0);
+}
+
 /// A calibrator weak enough that two scans rarely decide the gap between them (its rates predict
 /// the phase 220 s on to 50 deg), over 40 realizations of the noise. Two scans bridge a third
 /// of the gaps and the target keeps a third of its visibilities; the whole run bridges all of

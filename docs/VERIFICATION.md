@@ -829,9 +829,14 @@ implementation. The following checks use the review simulators in
   error was 18.3 deg rms, 3.70 times the original uncertainty and 0.72 times the revised
   one. The excess rate variance is also interpreted as a possible random walk of phase.
   At 3 ps, 959 of 1152 connected across 24 runs and the rms was 0.97 times the estimate.
-  **Three cycles are less reliable** at 3 ps. Only 132 of 576 connected, with a 7.2 deg
-  rms miss, 2.50 times the estimate. A very short run cannot identify a quiet atmosphere
-  reliably. Check a second source before relying on these uncertainties.
+  **Three cycles are less reliable.** At 3 ps only 132 of 576 connected, with a 7.2 deg
+  rms miss. Including the spread of plausible stiffnesses reduced the rms standardized
+  error from 2.50 to 1.47. On held-out seeds starting at 2000, 180 further runs at 3 ps
+  gave 829 of 4320 connected, 0.88 times the stated error. Forty runs with clocks alone
+  gave 960 of 960 at 0.74, and 90 runs at 5 ps gave 48 of 2160 at 1.43. None of the
+  connected gaps had a wrong turn. Report these as conditional checks. A handful of
+  surviving gaps cannot establish coverage. Check a second source before relying on
+  these uncertainties.
 
 **EG069F**, whose calibrator needs none of this, as a test that joining changes nothing it
 should not. Aligned on NRAO512 (chosen by the run: one scan of 4 minutes, median error

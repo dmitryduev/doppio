@@ -1622,7 +1622,9 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   gap that the run bridged, the phase uncertainty includes what the run found the phase
   to do between scans. Excess rate variance can signal a phase random walk during the
   scan and sets a floor on that uncertainty. The fitted position counts the excursion
-  once per station, fit group and gap, shared by every affected visibility. Very short
+  once per station, fit group and gap, shared by every affected visibility. With fewer
+  than eight scans and evidence for wander or scatter, the estimate also covers the
+  average interpolation variance over the stiffnesses allowed by the data. Very short
   runs can still underestimate the error. Phases
   with no relation from scan to scan are found as a scatter of 64 deg or more: nothing is
   bridged, and the misses stay `WHAT RANDOM PHASES GIVE`. The `connection` line counts what

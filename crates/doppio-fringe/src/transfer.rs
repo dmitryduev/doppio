@@ -252,7 +252,7 @@ impl Series {
             return 0.0;
         };
         let length = self.points[gap + 1].time - self.points[gap].time;
-        let mut walk = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
+        let mut walk = whole.interpolation.walk * (length / whole.cycle).powf(1.5);
         if whole.rates > 1.0 && !whole.stated {
             let diffusion = |p: &Point| {
                 (5.0 / 6.0)
@@ -265,8 +265,10 @@ impl Series {
                 walk = walk.max((length * mean).sqrt());
             }
         }
-        let scatter = whole.stiffness.scatter;
-        (walk * walk * x * (1.0 - x) + scatter * scatter * ((1.0 - x).powi(2) + x * x)).max(0.0).sqrt()
+        let variance =
+            |walk: f64, scatter: f64| walk * walk * x * (1.0 - x) + scatter * scatter * ((1.0 - x).powi(2) + x * x);
+        let fitted = whole.stiffness.walk * (length / whole.cycle).powf(1.5);
+        variance(walk, whole.interpolation.scatter).max(variance(fitted, whole.stiffness.scatter)).max(0.0).sqrt()
     }
 
     /// How many gaps the whole run bridged, and how many it found to be jumps.
