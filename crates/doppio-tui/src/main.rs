@@ -24,6 +24,44 @@ use doppio_tui::settings::Settings;
 use doppio_tui::{export, theme, ui};
 use tachyonfx::Effect;
 
+#[derive(clap::Args)]
+#[command(next_help_heading = "Imaging")]
+struct Imaging {
+    /// Inspect a calibrated UVFITS or FITS-IDI field and fit a point to the original visibilities
+    #[arg(long, value_name="FILE", conflicts_with_all=["vex","demo","proposals"])]
+    image: Option<PathBuf>,
+    /// Source of a multi-source file
+    #[arg(long, requires = "image")]
+    source: Option<String>,
+    /// Pixels per side [default: 256]
+    #[arg(long, requires = "image")]
+    npix: Option<usize>,
+    /// Pixel size in milliarcseconds
+    #[arg(long, requires = "image", value_name = "MAS")]
+    cell: Option<f64>,
+    /// Show a restored map, residual and model in addition to the original dirty image
+    #[arg(long, requires = "image", value_parser = ["clean", "rml"])]
+    deconvolve: Option<String>,
+    /// Maximum number of updates
+    #[arg(long, requires = "deconvolve")]
+    iterations: Option<usize>,
+    /// CLEAN stopping level in Jy/beam
+    #[arg(long, requires = "deconvolve")]
+    threshold: Option<f64>,
+    /// RML sparsity penalty in Jy
+    #[arg(long, requires = "deconvolve")]
+    regularization: Option<f64>,
+    /// RML smoothness penalty
+    #[arg(long, requires = "deconvolve")]
+    smoothness: Option<f64>,
+    /// Phase self-calibrate the map (loses absolute registration)
+    #[arg(long, requires = "deconvolve")]
+    self_cal: bool,
+    /// Transform processor [default: cpu]
+    #[arg(long, requires = "image", value_parser = ["cpu", "cuda"])]
+    backend: Option<String>,
+}
+
 /// crema: the terminal UI of doppio (VLBI delays, Doppler and pointings for PRIDE).
 #[derive(Parser)]
 #[command(
@@ -37,6 +75,7 @@ Examples:
   crema --proposals plans.json             the candidate plans of an agent, and the decision back to it
   crema --settings                         the settings in force (~/.doppio/crema.toml, then the command line)
   crema juic27060.vex --craft juice --near-field 'JUIC*'    a planned observation, on the nine screens
+  crema --image source.uvf --deconvolve clean --cell 0.1    inspect a map and a visibility-domain fit
   crema --demo                             the built-in synthetic scene (badged DEMO)
   crema gr035.vix --spacecraft mex --near-field 'M36*,MEXFLYBY' --uplink ramp.mex
   crema em081c.vex --spacecraft vex --near-field 'V0*,V1*' --offline
@@ -51,6 +90,9 @@ struct Cli {
     /// VEX file of the experiment; without one crema opens explore mode: the spacecraft library and
     /// the station catalog, with positions at the clock time
     vex: Option<PathBuf>,
+    #[command(flatten)]
+    imaging: Imaging,
+
     /// The built-in synthetic scene (badged DEMO) on the nine experiment screens
     #[arg(long, conflicts_with = "vex")]
     demo: bool,
@@ -404,7 +446,10 @@ fn explore_frame(cli: &Cli) -> Result<()> {
 
 /// Writes the frame of `app` where the command line wants it.
 fn emit(cli: &Cli, app: &App) -> Result<()> {
-    let mut buf = export::frame(app, cli.size.0, cli.size.1);
+    emit_buffer(cli, export::frame(app, cli.size.0, cli.size.1))
+}
+
+fn emit_buffer(cli: &Cli, mut buf: ratatui::buffer::Buffer) -> Result<()> {
     if cli.no_truecolor {
         theme::downgrade(&mut buf);
     }
@@ -605,6 +650,69 @@ fn print_settings(cli: &Cli, path: Option<PathBuf>, found: bool) {
     println!("# crema settings: {from}\n# CREMA_SETTINGS=<file> names another file\n\n{}", cli.set.to_toml());
 }
 
+fn inspect(cli: &Cli, path: &std::path::Path) -> Result<()> {
+    use doppio::doppio_image::MAS;
+    use doppio::image::{ImageOptions, ReconstructionRequest, Selection};
+    let args = &cli.imaging;
+    if cli.snapshot.as_deref().or(cli.screen.as_deref()).is_some_and(|name| name != "image") {
+        bail!("use --snapshot image or --screen image with --image");
+    }
+    let selection = Selection { source: args.source.clone(), ..Default::default() };
+    let opt = ImageOptions { n: args.npix.unwrap_or(256), cell: args.cell.map(|c| c * MAS), ..Default::default() }
+        .with_backend(args.backend.as_deref().unwrap_or("cpu"))?;
+    let request = ReconstructionRequest {
+        deconvolve: args.deconvolve.as_deref(),
+        iterations: args.iterations,
+        threshold: args.threshold,
+        regularization: args.regularization,
+        smoothness: args.smoothness,
+        self_cal: args.self_cal,
+    };
+    let headless = cli.snapshot.is_some() || cli.export_svg.is_some();
+    if !headless {
+        if !stdout().is_terminal() {
+            bail!("use --snapshot image or --export-svg FILE outside a terminal");
+        }
+        eprintln!("Imaging calibrated visibilities and fitting the source…");
+    }
+    let mut view = doppio_tui::image::View::open(path, &selection, &opt, request)?;
+    view.arrange(cli.mode.unwrap_or(0), cli.zoom.unwrap_or(0), cli.help_overlay);
+    for key in &cli.keys {
+        if !view.key(*key) {
+            return Ok(());
+        }
+    }
+    if headless {
+        let area = ratatui::layout::Rect::new(0, 0, cli.size.0, cli.size.1);
+        let mut buf = ratatui::buffer::Buffer::empty(area);
+        view.render(&mut buf, area);
+        return emit_buffer(cli, buf);
+    }
+    let color =
+        !cli.no_truecolor && std::env::var("COLORTERM").is_ok_and(|v| v.contains("truecolor") || v.contains("24bit"));
+    let mut terminal = ratatui::init();
+    let result = (|| -> Result<()> {
+        loop {
+            terminal.draw(|f| {
+                let area = f.area();
+                view.render(f.buffer_mut(), area);
+                if !color {
+                    theme::downgrade(f.buffer_mut());
+                }
+            })?;
+            if let Event::Key(key) = event::read()?
+                && key.kind != event::KeyEventKind::Release
+                && ((key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c'))
+                    || !view.key(key.code))
+            {
+                return Ok(());
+            }
+        }
+    })();
+    ratatui::restore();
+    result
+}
+
 fn main() -> ExitCode {
     let mut cli = Cli::parse();
     match cli.settle() {
@@ -618,15 +726,19 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     }
-    let result = match cli.snapshot.is_some() || cli.export_svg.is_some() {
-        true => frame(&cli).map_err(|e| {
-            // what to do about it, as the interface would say on its boot screen
-            match cli.options().and_then(|opts| real::hint(&e, &opts)) {
-                Some(hint) => e.context(format!("hint: {hint}")),
-                None => e,
-            }
-        }),
-        false => interactive(&cli),
+    let result = if let Some(path) = cli.imaging.image.as_deref() {
+        inspect(&cli, path)
+    } else {
+        match cli.snapshot.is_some() || cli.export_svg.is_some() {
+            true => frame(&cli).map_err(|e| {
+                // what to do about it, as the interface would say on its boot screen
+                match cli.options().and_then(|opts| real::hint(&e, &opts)) {
+                    Some(hint) => e.context(format!("hint: {hint}")),
+                    None => e,
+                }
+            }),
+            false => interactive(&cli),
+        }
     };
     let Err(e) = result else { return ExitCode::SUCCESS };
     // the cause first, a hint (the outermost context) last

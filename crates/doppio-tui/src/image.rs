@@ -1,0 +1,371 @@
+//! Inspection of a calibrated field. The point fit always uses the input
+//! visibilities, even when the image uses a model or phase self-calibration.
+use std::path::Path;
+
+use crossterm::event::KeyCode;
+use doppio::doppio_image::{DirtyImage, ImageOptions, MAS, PositionFit};
+use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
+use doppio::image::{self, FitOptions, ReconstructionRequest, Selection, VisInfo};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Color, Style};
+use ratatui::widgets::{Block, Widget};
+
+use crate::draw::{fit, heatmap, panel, put, put_centered};
+use crate::theme::{self, BG, CARAMEL, CREMA, FOAM, GOOD, HOT, PANEL, SIGNAL, SIGNAL_DIM};
+
+pub struct View {
+    info: VisInfo,
+    samples: usize,
+    image: DirtyImage,
+    original: Option<Vec<f64>>,
+    position: Option<PositionFit>,
+    warnings: Vec<String>,
+    selected: usize,
+    cursor: [usize; 2],
+    zoom: usize,
+    linear: bool,
+    notes: bool,
+}
+
+struct Plane<'a> {
+    title: &'static str,
+    unit: &'static str,
+    data: &'a [f64],
+}
+
+impl View {
+    pub fn open(
+        path: &Path,
+        selection: &Selection,
+        options: &ImageOptions,
+        request: ReconstructionRequest<'_>,
+    ) -> anyhow::Result<Self> {
+        let (vis, info) = image::read_visibilities(path, selection)?;
+        let (image, _) = image::make_image(&vis, Some(&info), options, request)?;
+        let (position, original, mut warnings) = match image::locate(&vis, options, &FitOptions::default()) {
+            Ok((dirty, position)) => {
+                let warnings = image::position_warnings(Some(&info), &position);
+                (Some(position), image.reconstruction.is_some().then_some(dirty.image), warnings)
+            }
+            Err(e) => {
+                let mut warnings = info.warnings.clone();
+                warnings.push(format!("Position unavailable. {e}"));
+                let original =
+                    if image.reconstruction.is_some() { Some(image::dirty_image(&vis, options)?.image) } else { None };
+                (None, original, warnings)
+            }
+        };
+        if request.self_cal {
+            warnings.insert(0, image::SELF_CAL_WARNING.into());
+        }
+        let cursor = [image.n / 2; 2];
+        Ok(Self {
+            info,
+            samples: vis.len(),
+            image,
+            original,
+            position,
+            warnings,
+            selected: 0,
+            cursor,
+            zoom: 0,
+            linear: false,
+            notes: false,
+        })
+    }
+
+    fn planes(&self) -> Vec<Plane<'_>> {
+        let mut out = Vec::with_capacity(5);
+        if let Some(sky) = &self.image.reconstruction {
+            out.extend([
+                Plane { title: "RESTORED", unit: "Jy/beam", data: &self.image.image },
+                Plane { title: "RESIDUAL", unit: "Jy/beam", data: &sky.residual },
+                Plane { title: "MODEL", unit: "Jy/pixel", data: &sky.model },
+            ]);
+        }
+        out.push(Plane {
+            title: "DIRTY",
+            unit: "Jy/beam",
+            data: self.original.as_deref().unwrap_or(&self.image.image),
+        });
+        out.push(Plane { title: "DIRTY BEAM", unit: "relative", data: &self.image.beam });
+        out
+    }
+
+    pub fn arrange(&mut self, mode: usize, zoom: usize, notes: bool) {
+        self.selected = mode % self.planes().len();
+        self.zoom = zoom.min((self.image.n / 8).ilog2() as usize);
+        self.notes = notes;
+    }
+
+    /// Returns false to leave the screen.
+    pub fn key(&mut self, key: KeyCode) -> bool {
+        let n = self.image.n;
+        let count = self.planes().len();
+        let max_zoom = (n / 8).ilog2() as usize;
+        match key {
+            KeyCode::Char('q') | KeyCode::Esc => return false,
+            KeyCode::Tab | KeyCode::Char('v') => self.selected = (self.selected + 1) % count,
+            KeyCode::Char(c @ '1'..='5') if (c as usize - '1' as usize) < count => {
+                self.selected = c as usize - '1' as usize
+            }
+            KeyCode::Left => self.cursor[0] = self.cursor[0].saturating_sub(1),
+            KeyCode::Right => self.cursor[0] = (self.cursor[0] + 1).min(n - 1),
+            KeyCode::Up => self.cursor[1] = (self.cursor[1] + 1).min(n - 1),
+            KeyCode::Down => self.cursor[1] = self.cursor[1].saturating_sub(1),
+            KeyCode::Char('z') => self.zoom = (self.zoom + 1) % (max_zoom + 1),
+            KeyCode::Char('+' | '=') => self.zoom = (self.zoom + 1).min(max_zoom),
+            KeyCode::Char('-') => self.zoom = self.zoom.saturating_sub(1),
+            KeyCode::Char('l') => self.linear = !self.linear,
+            KeyCode::Char('?') => self.notes = !self.notes,
+            KeyCode::Char('p') => {
+                let plane = &self.planes()[self.selected];
+                let i = plane
+                    .data
+                    .iter()
+                    .enumerate()
+                    .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
+                    .map_or(0, |(i, _)| i);
+                self.cursor = [i % n, i / n];
+            }
+            KeyCode::Char('r') => {
+                self.cursor = [n / 2; 2];
+                self.zoom = 0;
+                self.linear = false;
+            }
+            _ => {}
+        }
+        true
+    }
+
+    pub fn render(&self, buf: &mut Buffer, area: Rect) {
+        Block::default().style(Style::new().bg(BG)).render(area, buf);
+        let (w, h) = (area.width, area.height);
+        if w < 64 || h < 18 {
+            put(buf, area, 0, 0, "Image view needs 64 x 18", theme::strong());
+            return;
+        }
+        let title = format!(
+            "  CREMA   /   IMAGE      {}    ·    {}    ·    {:.3}–{:.3} GHz    ·    {} antennas    ·    {} vis    ·    {} scans",
+            safe(&self.info.source),
+            self.info.format,
+            self.info.frequency[0] * 1e-9,
+            self.info.frequency[1] * 1e-9,
+            self.info.antennas.len(),
+            self.samples,
+            self.info.scans
+        );
+        put(buf, area, 0, 0, &title, theme::strong().bg(PANEL));
+        let planes = self.planes();
+        let selected = &planes[self.selected];
+        let mut col = 1;
+        for (i, p) in planes.iter().enumerate() {
+            let style = if i == self.selected { theme::strong().fg(BG).bg(CREMA) } else { theme::muted() };
+            col += put(buf, area, col, 2, &format!(" {} {} ", i + 1, p.title), style) as i32 + 1;
+        }
+        let side = (h - 9).min((w - 36) / 2);
+        let left = Rect::new(area.x + 1, area.y + 4, side * 2 + 2, side + 2);
+        let field = (self.image.n >> self.zoom) as f64 * self.image.cell / MAS;
+        let label = format!(" {} · {:.2} mas · {}x ", selected.title, field, 1 << self.zoom);
+        let canvas = panel(buf, left, label);
+        let stretch = if self.linear { 0. } else { 500. };
+        self.map(buf, canvas, selected, stretch);
+        let right = Rect::new(left.right() + 1, area.y + 4, area.right() - left.right() - 2, h - 7);
+        self.details(buf, right);
+        let [x, y] = self.cursor;
+        let (l, m) = self.image.offset(x as f64, y as f64);
+        let sample = selected.data[y * self.image.n + x];
+        let readout =
+            format!(" E {:+.3}   N {:+.3} mas    {:+.6} {} ", l / MAS + 0., m / MAS + 0., sample, selected.unit);
+        if side >= 36 {
+            let bar = Rect::new(area.x + side * 2 - 23, area.y + side + 6, 22, 1);
+            heatmap(buf, bar, |x, _, width, _| signal(2. * x as f64 / (width - 1) as f64 - 1.));
+            put(buf, area, i32::from(side * 2) - 25, i32::from(side + 6), "−", theme::fg(SIGNAL));
+            put(buf, area, i32::from(side * 2), i32::from(side + 6), "+", theme::fg(CREMA));
+        }
+        put(buf, area, 1, i32::from(side + 6), &readout, theme::fg(SIGNAL));
+        let status =
+            if self.warnings.is_empty() { "".to_owned() } else { format!("   {} warnings", self.warnings.len()) };
+        let keys =
+            format!(" TAB plane   arrows pan   +/- zoom   p peak   l scale   r reset   ? notes{status}   q quit");
+        put(buf, area, 1, i32::from(h) - 1, &keys, theme::fg(CREMA).bg(PANEL));
+    }
+
+    fn map(&self, buf: &mut Buffer, area: Rect, plane: &Plane<'_>, stretch: f64) {
+        let n = self.image.n;
+        let span = n >> self.zoom;
+        let peak = plane.data.iter().map(|v| v.abs()).fold(f64::MIN_POSITIVE, f64::max);
+        let [cx, cy] = self.cursor;
+        heatmap(buf, area, |px, py, nx, ny| {
+            // Each screen pixel gets the strongest signed sample in its bin.
+            // Index y from the bottom to preserve north up on screen.
+            let range = |pixel: usize, size: usize, center: usize| {
+                let begin = pixel * span / size;
+                let end = ((pixel + 1) * span / size).max(begin + 1);
+                let index = |p: usize| (p + center).saturating_sub(span / 2).min(n);
+                index(begin)..index(end)
+            };
+            let mut value: f64 = 0.;
+            for y in range(ny - 1 - py, ny, cy) {
+                for x in range(px, nx, cx) {
+                    let f = plane.data[y * n + x];
+                    if f.abs() > value.abs() {
+                        value = f;
+                    }
+                }
+            }
+            let ratio = value / peak;
+            signal(if stretch == 0. { ratio } else { (ratio * stretch).asinh() / stretch.asinh() })
+        });
+        if area.width >= 58 {
+            let x = area.x + area.width / 2;
+            buf[(x, area.y - 1)].set_char('▼').set_fg(SIGNAL);
+            buf[(x, area.bottom())].set_char('▲').set_fg(SIGNAL);
+        }
+        buf[(area.x - 1, area.y + area.height / 2)].set_char('▶').set_fg(SIGNAL);
+        buf[(area.right(), area.y + area.height / 2)].set_char('◀').set_fg(SIGNAL);
+        put(buf, area, 1, 0, "← E   N ↑", theme::fg(FOAM).bg(BG));
+        let scale = if self.linear { "linear" } else { "asinh" };
+        put(buf, area, i32::from(area.width) - 7, 0, scale, theme::fg(CREMA).bg(BG));
+    }
+
+    fn details(&self, buf: &mut Buffer, area: Rect) {
+        if self.notes {
+            let a = panel(buf, area, " Notes · ? to close ");
+            let mut text = String::from(
+                "The cyan edge markers locate the sample. Arrows move it one pixel. Press p for the strongest absolute signal and r to reset. Colors show the strongest signal per bin. Positive samples are gold and negative samples blue.\n\nThe point fit uses the original visibility phases. Its statistical errors omit reference coordinates, structure and propagation effects.\n",
+            );
+            for warning in &self.warnings {
+                text.push_str(&format!("\n{}\n", safe(warning)));
+            }
+            ratatui::widgets::Paragraph::new(text)
+                .wrap(ratatui::widgets::Wrap { trim: true })
+                .style(theme::text())
+                .render(a, buf);
+            return;
+        }
+        let map = &self.image;
+        let first_height = if area.height >= 27 { 11 } else { 5 };
+        let a = panel(buf, Rect { height: first_height, ..area }, " Map · Stokes I ");
+        let row = |buf: &mut Buffer, a: Rect, y: i32, label: &str, value: String, color: Color| {
+            put(buf, a, 1, y, label, theme::muted());
+            put(buf, a, 13, y, &value, theme::fg(color));
+        };
+        row(buf, a, 0, "Peak", format!("{:.5} Jy/beam", map.peak.value), FOAM);
+        row(buf, a, 1, "Image rms", format!("{:.4} mJy/beam", map.rms * 1e3), CREMA);
+        row(buf, a, 2, "Cell", format!("{:.4} mas   {}² px", map.cell / MAS, map.n), FOAM);
+        if let Some(b) = map.restoring {
+            row(
+                buf,
+                a,
+                3,
+                "Beam",
+                format!("{:.3} × {:.3} mas   PA {:+.1}°", b.major / MAS, b.minor / MAS, b.pa.to_degrees()),
+                FOAM,
+            );
+        }
+        row(buf, a, 4, "Weighting", format!("{}    {}", map.weighting, map.method), FOAM);
+        if let Some(sky) = &map.reconstruction {
+            row(
+                buf,
+                a,
+                5,
+                "Method",
+                format!(
+                    "{}   {} steps   {}",
+                    sky.algorithm.name().to_uppercase(),
+                    sky.iterations,
+                    if sky.converged { "converged" } else { "at cap" }
+                ),
+                if sky.converged { GOOD } else { CREMA },
+            );
+            row(buf, a, 6, "Model", format!("{:.5} Jy", sky.model.iter().sum::<f64>()), FOAM);
+            row(buf, a, 7, "Residual", format!("{:.4} mJy/beam rms", sky.residual_rms * 1e3), FOAM);
+            if !sky.phases.is_empty() {
+                row(buf, a, 8, "Self-cal", "Registration lost".into(), HOT);
+            }
+        }
+        if a.width >= 66 && a.height >= 9 {
+            let psf = Rect::new(a.right() - 18, a.y, 16, 8);
+            heatmap(buf, psf, |x, y, _, _| {
+                let sample = |i: usize| if map.n >= 16 { map.n / 2 + i - 8 } else { i * map.n / 16 };
+                theme::beam(map.beam[sample(15 - y) * map.n + sample(x)])
+            });
+            put_centered(buf, a, i32::from(a.width) - 10, 8, "PSF · core", theme::fg(CREMA));
+        }
+        let avail = area.height - first_height;
+        let fit_height = avail.min(14);
+        let fit_area = Rect::new(area.x, area.y + first_height, area.width, fit_height);
+        let a = panel(buf, fit_area, " Point fit · original visibilities ");
+        if let Some(p) = &self.position {
+            let (ra, dec) = image::sky_position(self.info.ra, self.info.dec, p.offset[0], p.offset[1]);
+            row(buf, a, 0, "East", format!("{:+.6} mas", p.offset[0] / MAS), SIGNAL);
+            row(buf, a, 1, "North", format!("{:+.6} mas", p.offset[1] / MAS), SIGNAL);
+            let pair = |s: [f64; 2]| format!("{:.5}   {:.5} mas", s[0] / MAS, s[1] / MAS);
+            row(buf, a, 2, "Fisher σ", pair(p.fisher.sigma), FOAM);
+            row(buf, a, 3, "Bootstrap", p.bootstrap.map_or("unavailable".into(), |b| pair(b.sigma)), FOAM);
+            row(buf, a, 4, "Flux", format!("{:.5} Jy    χ²/dof {:.3}", p.flux, p.chi2_reduced), FOAM);
+            row(buf, a, 5, "RA", format_ra_vex(ra, 7), FOAM);
+            row(buf, a, 6, "Dec", format_dec_vex(dec, 6), FOAM);
+            row(buf, a, 7, "Frame", safe(&self.info.frame), FOAM);
+            let (y, m, d) = self.info.epoch.ymd();
+            row(buf, a, 8, "UTC", format!("{y:04}-{m:02}-{d:02}"), FOAM);
+            if let Some(search) = &p.lobes {
+                let (text, color) =
+                    if search.ambiguous { ("Ambiguous position", HOT) } else { ("No competing lobe", GOOD) };
+                row(buf, a, 9, "Search", text.into(), color);
+            }
+            put(buf, a, 1, 10, "Statistical errors only · east, north", theme::label());
+            if !self.warnings.is_empty() {
+                put(buf, a, 1, 11, &fit(&safe(&self.warnings[0]), a.width.saturating_sub(2) as usize), theme::fg(HOT));
+            }
+        } else {
+            put(buf, a, 1, 0, "Position unavailable · ? for notes", theme::fg(HOT));
+        }
+        let remain = avail - fit_height;
+        if remain >= 6 {
+            let third = Rect::new(area.x, fit_area.bottom(), area.width, remain);
+            let a = panel(buf, third, " Intensity slice · east ← ");
+            let width = a.width as usize;
+            let y = self.cursor[1];
+            let plane = &self.planes()[self.selected];
+            let slice = &plane.data[y * map.n..(y + 1) * map.n];
+            let top = slice.iter().copied().fold(0., f64::max);
+            let bottom = slice.iter().copied().fold(0., f64::min);
+            let range = (top - bottom).max(f64::MIN_POSITIVE);
+            let mut line = crate::draw::Braille::new(Rect { height: a.height - 1, ..a });
+            let (w, h) = line.size();
+            let point =
+                |i: usize| (i as f64 * (w - 1.) / (map.n - 1) as f64, (1. - (slice[i] - bottom) / range) * (h - 1.));
+            for i in 1..map.n {
+                let (x0, y0) = point(i - 1);
+                let (x1, y1) = point(i);
+                line.line(x0, y0, x1, y1, CREMA, 1, 1);
+            }
+            line.render(buf);
+            let marker = self.cursor[0] * (width - 1) / (map.n - 1);
+            put(buf, a, marker as i32, 0, "▼", theme::fg(SIGNAL));
+            put_centered(
+                buf,
+                a,
+                width as i32 / 2,
+                i32::from(a.height) - 1,
+                &format!("{:.4} to {:.4} {}", bottom, top, plane.unit),
+                theme::fg(FOAM).bg(PANEL),
+            );
+        }
+    }
+}
+
+fn safe(text: &str) -> String {
+    text.chars().map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { ' ' }).collect()
+}
+
+fn signal(value: f64) -> Color {
+    if value < 0. {
+        theme::ramp(&[BG, SIGNAL_DIM, SIGNAL], -value)
+    } else {
+        theme::ramp(&[BG, Color::Rgb(71, 34, 32), Color::Rgb(143, 58, 35), CARAMEL, CREMA, FOAM], value)
+    }
+}
