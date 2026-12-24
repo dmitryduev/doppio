@@ -79,6 +79,7 @@
 #![allow(rustdoc::broken_intra_doc_links)]
 
 pub mod align;
+pub mod astrometry;
 pub mod config;
 pub mod correlate;
 pub mod feed;

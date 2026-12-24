@@ -22,7 +22,7 @@ VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --uv
 ```
 🐍 Found CPython 3.13 at /Users/.../doppio/.venv/bin/python
 🔗 Found pyo3 bindings with abi3-py3.11 support
-📖 Found type stub file at doppio.pyi
+🍹 Building a mixed python/rust project
 📦 Built wheel for abi3 Python ≥ 3.11 to .../vlbi-0.1.0-cp311-abi3-macosx_11_0_arm64.whl
 🛠 Installed vlbi-0.1.0
 ```
@@ -32,7 +32,7 @@ workspace already optimizes); the installed package is
 
 ```
 site-packages/doppio/__init__.py      from .doppio import *
-site-packages/doppio/__init__.pyi     the stub (crates/doppio-py/doppio.pyi)
+site-packages/doppio/__init__.pyi     the stub (crates/doppio-py/doppio/__init__.pyi)
 site-packages/doppio/py.typed
 site-packages/doppio/doppio.abi3.so
 ```
@@ -888,7 +888,7 @@ ssssssss................ssss                                             [100%]
   parsing, `read_del` on a real table against a decode that does not go through doppio
   (`tools/oracle/io_del.py`), the missing-data error, every epoch form (through the message of a refused time span,
   which quotes the epochs as doppio understood them), and the stub: every class, attribute and
-  function of `doppio.pyi` must exist in the module and vice versa, with the same parameter names.
+  function of `doppio/__init__.pyi` must exist in the module and vice versa, with the same parameter names.
 * `tests/test_data.py` (with `DOPPIO_DATA`):
   * `test_bit_for_bit_against_rust`: `examples/reference.rs` is a Rust program without any Python
     in it. It builds a context, computes a near-field delay, a far-field delay, a uvw, a
@@ -985,3 +985,5 @@ the wrong type) were the only ones reported. mypy is not part of the test suite.
   on a planned schedule, write the VEX file and give it to a `Context` (or to `doppio delay`).
 * `calibrators` reads the catalog on every call (21 ms): fine for the tens of calls a search
   along a track makes, not for a loop over thousands of pointings.
+
+For the carrier as reference and a weak continuum source, see [inverse phase referencing](INVERSE.md).
