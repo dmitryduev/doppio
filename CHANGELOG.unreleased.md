@@ -166,3 +166,5 @@
 - The position fit ends where a step no longer changes any parameter: on data almost without
   noise (single precision apart) it ran out of iterations and reported no minimum. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/70)
 - A configuration that sets `[stations] catalog` beside a legacy id that sets it too is refused with a message that names the key as the file wrote it, not always `catalogue`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/69)
+- Reject nonfinite model and station inputs, repeated gravitating bodies, negative plasma densities
+  and ambiguous spacecraft names before computing observables.
