@@ -363,14 +363,8 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
         (&args.model_output, "model"),
         (&args.residual_output, "residual"),
     ];
-    // Preflight all planes before writing any, including aliases of the input.
-    let mut paths = vec![&args.common.file];
-    for path in outputs.iter().filter_map(|(path, _)| path.as_ref()) {
-        if paths.iter().any(|p| *p == path || same_file::is_same_file(p, path).unwrap_or(false)) {
-            return Err(usage(format!("give each FITS input and output a different path: {}", path.display())));
-        }
-        paths.push(path);
-    }
+    image::check_image_outputs(&args.common.file, outputs.iter().filter_map(|(path, _)| path.as_deref()))
+        .map_err(mistake)?;
     for (path, plane) in outputs {
         if let Some(path) = path {
             let fits = match plane {

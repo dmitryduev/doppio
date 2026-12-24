@@ -216,10 +216,34 @@ def test_image_backend():
     assert implicit.summary == explicit.summary
 
 
-def test_rml_reports_iteration_cap_and_smoothing_bias():
+def test_rml_reports_iteration_cap_and_smoothing_bias(tmp_path):
     image = doppio.image(SYNTH, npix=32, deconvolve="rml", iterations=1, regularization=0.01, smoothness=0.1)
     report = image.summary["reconstruction"]
     assert not report["converged"]
     assert report["rml"]["projected_gradient"] > report["rml"]["tolerance"]
     assert any("did not converge" in s for s in image.summary["warnings"])
     assert any("halo" in s for s in image.summary["warnings"])
+    destination = tmp_path / "restored.fits"
+    image.write_fits(destination)
+    header = destination.read_bytes()
+    history = b"".join(header[i + 8 : i + 80] for i in range(0, len(header), 80) if header[i : i + 8] == b"HISTORY ")
+    for warning in image.summary["warnings"]:
+        assert warning.encode("ascii") in history
+
+
+def test_image_outputs_protect_input_and_other_planes(tmp_path, monkeypatch):
+    source = tmp_path / "cal.uvf"
+    source.write_bytes(SYNTH.read_bytes())
+    alias = tmp_path / "alias.uvf"
+    alias.hardlink_to(source)
+    monkeypatch.chdir(tmp_path)
+    image = doppio.image("cal.uvf", npix=32)
+    monkeypatch.chdir(tmp_path.parent)
+    with pytest.raises(ValueError, match="different"):
+        image.write_fits(alias)
+    assert source.read_bytes() == SYNTH.read_bytes()
+    output = tmp_path / "shared.fits"
+    (tmp_path / "sub").mkdir()
+    with pytest.raises(ValueError, match="different"):
+        doppio.image(source, npix=32, output=output, beam_output=tmp_path / "sub" / ".." / output.name)
+    assert not output.exists()

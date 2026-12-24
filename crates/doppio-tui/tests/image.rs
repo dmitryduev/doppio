@@ -1,13 +1,17 @@
 use std::process::Command;
 
 fn snapshot(args: &[&str]) -> String {
+    snapshot_at("160x48", args)
+}
+
+fn snapshot_at(size: &str, args: &[&str]) -> String {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../doppio-py/tests/fixtures/synth.uvf");
     let out = Command::new(env!("CARGO_BIN_EXE_crema"))
         .env("CREMA_SETTINGS", "/dev/null")
         .env("DOPPIO_OFFLINE", "1")
         .arg("--image")
         .arg(fixture)
-        .args(["--snapshot", "image", "--npix", "64", "--cell", "0.05", "--size", "160x48"])
+        .args(["--snapshot", "image", "--npix", "64", "--cell", "0.05", "--size", size])
         .args(args)
         .output()
         .unwrap();
@@ -64,4 +68,40 @@ fn exported_view_matches_the_rendered_fit_and_does_not_leak_the_input_path() {
     let model: Vec<_> = view["planes"]["MODEL"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
     assert_eq!(model[30 * 64 + 28], model.iter().copied().fold(0., f64::max));
     assert!((model.iter().sum::<f64>() - 1.5).abs() < 0.02);
+}
+
+#[test]
+fn narrow_view_keeps_both_coordinates_and_cursor_visible() {
+    let text = snapshot_at("68x38", &["--deconvolve", "clean"]);
+    assert!(text.contains("│ Dec "));
+    assert!(text.contains("E +0.000"));
+    assert!(text.contains("q quit"));
+}
+
+#[cfg(unix)]
+#[test]
+fn image_snapshots_are_private_and_never_overwrite() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../doppio-py/tests/fixtures/synth.uvf");
+    for flag in ["--export-view", "--export-svg"] {
+        let path = std::env::temp_dir().join(format!("doppio-private-{}{flag}", std::process::id()));
+        let output = || {
+            Command::new(env!("CARGO_BIN_EXE_crema"))
+                .env("CREMA_SETTINGS", "/dev/null")
+                .env("DOPPIO_OFFLINE", "1")
+                .arg("--image")
+                .arg(&fixture)
+                .args(["--npix", "32", flag])
+                .arg(&path)
+                .output()
+                .unwrap()
+        };
+        let first = output();
+        assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        let second = output();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(mode & 0o777, 0o600, "{flag}");
+        assert!(!second.status.success());
+    }
 }
