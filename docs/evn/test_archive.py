@@ -205,6 +205,11 @@ class TestArchive(unittest.TestCase):
                         self.assertEqual(fit["scan"], "SAMPLE")
                         self.assertAlmostEqual((t - fit["mjd"]) * 86400, fit["sec"], places=5)
                         self.assertTrue(all(np.isfinite(fit[k]) for k in ("delay", "phase", "snr")))
+                        # A strong spectral line leaves the group delay ambiguous.
+                        # The lag SNR can exceed seven even when detection is low.
+                        self.assertLess(fit["detection"], 7)
+                        self.assertTrue(fit["flagged"])
+                        self.assertIsNone(fit["phase_connected"])
 
     @unittest.skipUnless(os.environ.get("EVN_CACHE"), "no EVN_CACHE for the real observation")
     def test_jive_rows(self):
