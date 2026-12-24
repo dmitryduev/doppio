@@ -2,6 +2,8 @@
 
 ## Added
 
+- Fit residual zenith wet delays, ionospheric terms and sky position jointly in `doppio.nuisance`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/93)
+
 - Use a tracked carrier to measure a weak continuum source and its inverse position in `doppio.astrometry`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/92)
 
 - Inspect raw X-Y phase, native frequency and feed geometry per measurement. Keep simultaneous pointings separate. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/91)
