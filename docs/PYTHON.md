@@ -683,7 +683,9 @@ the file, the products of linear stations are made into circular hands first. `r
 which stations (`feeds={"AA": "linear"}` names them; else the file, else the cross hands), on
 which source the phase between X and Y was measured and what it is per station, band and scan
 (`xy`); it is `None` for circular feeds. `ValueError` where it cannot be done: no cross products,
-a phase that nothing determines, a bright source polarized by more than 0.25.
+a phase that nothing determines, a dead feed, cross hands above 0.25 after the conversion (a
+bright source polarized by that much, or a phase that changed), and kinds that the four products
+do not tell: the message gives the `feeds` to choose from, and nothing is chosen for you.
 
 `combine="bands"`, `"hands"` or `"all"`, `align="3C84"`, `feed_rotation=False` (or `True` for one
 hand), `mounts={"YS": "nasmyth-right"}` and `feeds={"AA": "linear"}` are `--combine`, `--align`,

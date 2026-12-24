@@ -958,6 +958,16 @@ pub const CROSS_LIMIT: f64 = 0.25;
 /// How the refusal of hands that are not those of circular feeds begins.
 const NOT_CIRCULAR: &str = "the feeds do not look circular";
 
+/// How the refusal, or the warning, begins where the cross hands would be as empty with linear
+/// feeds as with circular ones.
+const NOT_TOLD: &str = "the cross hands do not tell circular feeds from linear ones";
+
+/// Linear feeds under the labels of circular ones change nothing where the feeds of two stations
+/// stay this close to parallel on every source of the run (the cosine of the angle between
+/// them, 14 deg): the parallel products hold that much of the source. Below, the run is refused
+/// where the cross hands do not tell which the feeds are.
+pub const LINEAR_SAME: f64 = 0.97;
+
 /// A baseline says how strong its cross hands are in a band of a scan where RR and LL are both
 /// detected at this: a cross hand at [`CROSS_LIMIT`] of them is then a detection.
 pub const CROSS_DETECTION: f64 = 25.0;
@@ -968,7 +978,7 @@ pub struct CrossHands {
     pub source: String,
     /// For every station with a measurement: the median over its baselines, bands and scans of
     /// the amplitude of RL and LR over that of RR and LL; how many measurements that is of; and
-    /// whether more than half of them are above [`CROSS_LIMIT`].
+    /// whether half of them or more are above [`CROSS_LIMIT`] in one of its scans.
     pub stations: Vec<Option<(f64, usize, bool)>>,
 }
 
@@ -983,19 +993,28 @@ pub fn calibrate(data: &Data, opt: &Options) -> Result<PhaseRef> {
              combine hands (every band by itself) or all",
         ));
     }
+    // a refusal of the hands as labeled says why they were not taken for linear feeds either
+    let with = |first: Error, why: String| match first {
+        Error::OutOfRange { what, detail } if detail.contains(NOT_CIRCULAR) => {
+            Error::OutOfRange { what, detail: format!("{detail}. {why}") }
+        }
+        other => other,
+    };
     if data.hands.len() == 2 && linear::stated(data, opt) {
         return match linear::prepare(data, opt)? {
-            Some((converted, feeds)) => calibrate_as(&converted, opt, Some(feeds)),
-            None => calibrate_as(data, opt, None),
+            Ok(made) => calibrate_as(&made.0, opt, Some(made.1)),
+            Err(why) => calibrate_as(data, opt, None)
+                .map_err(|first| with(first, format!("They were not taken for linear feeds: {why}"))),
         };
     }
     match calibrate_as(data, opt, None) {
         // what fails with the products as they are labeled may be linear feeds under those labels
         Err(first) if !data.cross.is_empty() && first.to_string().contains(NOT_CIRCULAR) => {
-            // (where that cannot be done either, the first reason is the one to give)
+            // (where that cannot be done either, both reasons are given)
             match linear::prepare(data, opt) {
-                Ok(Some((converted, feeds))) => calibrate_as(&converted, opt, Some(feeds)),
-                Ok(None) | Err(_) => Err(first),
+                Ok(Ok(made)) => calibrate_as(&made.0, opt, Some(made.1)),
+                Ok(Err(why)) => Err(with(first, format!("They were not taken for linear feeds: {why}"))),
+                Err(second) => Err(with(first, format!("Taken for linear feeds, they fail too: {second}"))),
             }
         }
         other => other,
@@ -1094,7 +1113,31 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
     // of its first, on the source of the row
     // (one product of linear feeds is not a hand: nothing turns it, and it is left as it is)
     let linear_product = data.hands.iter().any(|code| (-8..=-5).contains(code));
-    let rotate = opt.feed_rotation.unwrap_or(opt.combine != Combine::None && !linear_product);
+    // (nor is a product that the file labels as one of circular hands at stations whose feeds its
+    // antenna table says are linear, where the four are not made into circular hands)
+    let said_linear: Vec<&str> = if made.is_none() && !linear_product && data.hands.len() != 2 {
+        let kind = |no: &i32, name: &str| {
+            let named = opt.feeds.iter().find(|f| f.0.eq_ignore_ascii_case(name)).map(|f| f.1);
+            named.or_else(|| data.feeds.iter().find(|f| f.0 == *no).map(|f| f.1))
+        };
+        let linear = |(no, name): &(&i32, &String)| kind(no, name) == Some(Kind::Linear);
+        numbers.iter().zip(&stations).filter(linear).map(|(_, name)| name.as_str()).collect()
+    } else {
+        Vec::new()
+    };
+    let as_it_is = (!said_linear.is_empty()).then(|| {
+        format!(
+            "the antenna table says the feeds of {} are linear (POLTYA) and the product is labeled {}: it is read \
+             as it is, a product of linear feeds, which holds a source by the cosine of the angle between the \
+             feeds of the two stations, with its sign, and the rest is in the other products. The rotation of \
+             circular feeds is not taken out of it. The four products are made into the total intensity where \
+             the hands are fitted together (combine hands or all); --feeds names the stations whose feeds are \
+             circular",
+            said_linear.join(", "),
+            data.hands.iter().map(|code| Polarization::Product(*code).name()).collect::<Vec<_>>().join(", ")
+        )
+    });
+    let rotate = opt.feed_rotation.unwrap_or(opt.combine != Combine::None && !linear_product && said_linear.is_empty());
     // why not, where the feed angles cannot be computed
     let without = if opt.combine.hands() {
         "RR and LL are not fitted together without it"
@@ -1150,7 +1193,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         let feeds: Vec<Feed>;
         (signs, feeds, mounts) = feeds_of().map_err(mistake)?;
         turn = (0..data.rows()).into_par_iter().map(|row| turned(&feeds, row, data.source[row])).collect();
-    } else if let Ok((_, feeds, _)) = feeds_of() {
+    } else if let Some((_, feeds, _)) = feeds_of().ok().filter(|_| said_linear.is_empty()) {
         // left in: how far the feeds turn between the calibrator and each of the other sources
         for (_, s) in &wanted[1..] {
             let rows: Vec<usize> = (0..data.rows()).filter(|r| data.source[*r] == s.id).collect();
@@ -1385,6 +1428,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
     let mut notes = data.notes.clone();
     notes.extend(made.iter().flat_map(|f| f.notes.iter().cloned()));
     let mut alignment: Option<Alignment> = None;
+    let considered = candidates.clone();
     if aligning {
         // the reference station is one that the bright source has
         let mut order: Vec<usize> = (0..ns).collect();
@@ -1415,6 +1459,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
     // RR and LL are one signal in two copies for circular feeds alone: the cross hands say
     // whether the feeds are, on the source the hands are aligned on
     let mut cross_hands: Option<CrossHands> = None;
+    let mut not_told: Option<String> = None;
     if let (true, Some(a)) = (opt.combine.hands(), &alignment) {
         if data.cross.is_empty() {
             notes.push(
@@ -1423,8 +1468,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     .into(),
             );
         } else {
-            let on = candidates.iter().find(|s| s.name == a.source).copied().unwrap_or(&calibrator);
-            let scans = scans_of(on.id);
+            let aligned_on = candidates.iter().find(|s| s.name == a.source).copied().unwrap_or(&calibrator);
             // one product (RR, LL, RL, LR) of one band in a scan, as it is in the file
             let product = |rows: &[usize], band: usize, which: usize| -> antenna::Scan {
                 let group = &single[band];
@@ -1452,49 +1496,88 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                 }
                 antenna::Scan { stations: ns, freq: group.freq.clone(), baselines: baselines.into_values().collect() }
             };
-            let jobs: Vec<(usize, usize)> = (0..scans.len()).flat_map(|k| (0..n_band).map(move |b| (k, b))).collect();
-            let ratios: Vec<Vec<((usize, usize), f64)>> = jobs
-                .par_iter()
-                .map(|&(k, band)| {
-                    let products: Vec<antenna::Scan> = (0..4).map(|which| product(&scans[k], band, which)).collect();
-                    let mut ratios = Vec::new();
-                    for (at, b) in products[0].baselines.iter().enumerate() {
-                        let peak = |which: usize| {
-                            let of = products[which].baselines.get(at).filter(|other| other.stations == b.stations)?;
-                            antenna::peak(of, &products[which].freq, opt.limit).ok().flatten()
-                        };
-                        let (Some(rr), Some(ll)) = (peak(0), peak(1)) else { continue };
-                        if rr.detection.min(ll.detection) < CROSS_DETECTION {
-                            continue;
+            // (the scan, the baseline, its time, the ratio)
+            type Sample = (usize, (usize, usize), f64, f64);
+            let samples = |scans: &[Vec<usize>]| -> Vec<Vec<Sample>> {
+                let jobs: Vec<(usize, usize)> =
+                    (0..scans.len()).flat_map(|k| (0..n_band).map(move |b| (k, b))).collect();
+                jobs.par_iter()
+                    .map(|&(k, band)| {
+                        let products: Vec<antenna::Scan> =
+                            (0..4).map(|which| product(&scans[k], band, which)).collect();
+                        let mut ratios = Vec::new();
+                        for (at, b) in products[0].baselines.iter().enumerate() {
+                            let peak = |which: usize| {
+                                let of =
+                                    products[which].baselines.get(at).filter(|other| other.stations == b.stations)?;
+                                antenna::peak(of, &products[which].freq, opt.limit).ok().flatten()
+                            };
+                            let (rr, ll) = (peak(0), peak(1));
+                            let crosses: Vec<antenna::Peak> = [peak(2), peak(3)].into_iter().flatten().collect();
+                            let time = b.time.iter().sum::<f64>() / b.time.len().max(1) as f64;
+                            match (&rr, &ll) {
+                                (Some(rr), Some(ll)) if rr.detection.min(ll.detection) >= CROSS_DETECTION => {
+                                    // a cross hand that is not detected is nothing
+                                    let cross: Vec<f64> =
+                                        crosses.iter().map(|p| if p.detected { p.amplitude } else { 0.0 }).collect();
+                                    if !cross.is_empty() {
+                                        let ratio = cross.iter().sum::<f64>() / cross.len() as f64 * 2.0
+                                            / (rr.amplitude + ll.amplitude);
+                                        ratios.push((k, b.stations, time, ratio));
+                                    }
+                                }
+                                // a cross hand that is that strong where a parallel hand is not: feeds
+                                // that are crossed, or one that is dead, and no circular feeds
+                                _ if crosses.iter().any(|p| p.detected && p.detection >= CROSS_DETECTION) => {
+                                    let cross = crosses.iter().filter(|p| p.detected).map(|p| p.amplitude).sum::<f64>()
+                                        / crosses.len() as f64;
+                                    let parallel: f64 =
+                                        [&rr, &ll].into_iter().map(|p| p.as_ref().map_or(0.0, |p| p.amplitude)).sum();
+                                    ratios.push((k, b.stations, time, cross * 2.0 / parallel));
+                                }
+                                _ => {}
+                            }
                         }
-                        // a cross hand that is not detected is nothing
-                        let cross: Vec<f64> = [peak(2), peak(3)]
-                            .iter()
-                            .flatten()
-                            .map(|p| if p.detected { p.amplitude } else { 0.0 })
-                            .collect();
-                        if !cross.is_empty() {
-                            let ratio =
-                                cross.iter().sum::<f64>() / cross.len() as f64 * 2.0 / (rr.amplitude + ll.amplitude);
-                            ratios.push((b.stations, ratio));
-                        }
+                        ratios
+                    })
+                    .collect()
+            };
+            // on the source of the alignment; where that one says nothing (crossed linear feeds
+            // leave it no parallel hands to align on), on another source that was there to align on
+            let (mut on, mut scans) = (aligned_on, scans_of(aligned_on.id));
+            let mut ratios = samples(&scans);
+            if ratios.iter().all(|r| r.is_empty()) {
+                for other in considered.iter().filter(|s| s.id != aligned_on.id) {
+                    let of = scans_of(other.id);
+                    let found = samples(&of);
+                    if found.iter().any(|r| !r.is_empty()) {
+                        (on, scans, ratios) = (other, of, found);
+                        break;
                     }
-                    ratios
-                })
-                .collect();
+                }
+            }
             let of_station = |s: usize| -> Vec<f64> {
                 let mut of: Vec<f64> =
-                    ratios.iter().flatten().filter(|(pair, _)| pair.0 == s || pair.1 == s).map(|r| r.1).collect();
+                    ratios.iter().flatten().filter(|(_, pair, ..)| pair.0 == s || pair.1 == s).map(|r| r.3).collect();
                 of.sort_by(f64::total_cmp);
                 of
             };
+            // a station is over the limit where half of its baselines and bands or more are, in
+            // any one of its scans: feeds that are parallel in one scan are not in the next
+            let over = |s: usize, ratio: &dyn Fn(&Sample) -> f64| -> bool {
+                (0..scans.len()).any(|k| {
+                    let of = ratios.iter().flatten().filter(|r| r.0 == k && (r.1.0 == s || r.1.1 == s));
+                    let (above, all) =
+                        of.fold((0, 0), |(above, all), r| (above + usize::from(ratio(r) > CROSS_LIMIT), all + 1));
+                    above > 0 && 2 * above >= all
+                })
+            };
             let found = CrossHands {
-                source: a.source.clone(),
+                source: on.name.clone(),
                 stations: (0..ns)
                     .map(|s| {
                         let of = of_station(s);
-                        let above = of.iter().filter(|r| **r > CROSS_LIMIT).count();
-                        (!of.is_empty()).then(|| (of[of.len() / 2], of.len(), 2 * above > of.len()))
+                        (!of.is_empty()).then(|| (of[of.len() / 2], of.len(), over(s, &|r| r.3)))
                     })
                     .collect(),
             };
@@ -1509,48 +1592,128 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     None => format!(
                         "{NOT_CIRCULAR}: on {} the cross hands (RL, LR) are this fraction of the \
                          parallel hands (RR, LL), the median over the baselines of a station: {}; above the limit \
-                         of {CROSS_LIMIT} on most of its baselines: {above}. Circular feeds leave a few percent on a \
-                         source that is not polarized. Linear feeds are made into circular hands where their cross \
-                         hands allow it (--feeds names the kind of a station), and these do not: that is what a \
-                         polarized source leaves, or feeds that leak, or mounts other than those taken (--mount). \
-                         Hands that are not one signal in two copies are not fitted together: --combine bands fits \
-                         the bands of one hand",
-                        a.source,
+                         of {CROSS_LIMIT} on half or more of its baselines in a scan: {above}. Circular feeds leave \
+                         a few percent on a source that is not polarized. Linear feeds under these labels are made \
+                         into circular hands where their cross hands say what they are (--feeds names the kind of a \
+                         station); why that was not done is said at the end. Hands that are not one signal in two \
+                         copies are not fitted together: --combine bands fits the bands of one hand",
+                        on.name,
                         shown(&|_| true).join(", "),
                     ),
                     Some(feeds) => format!(
                         "{NOT_CIRCULAR} after the products of the linear ones ({}) were made into \
                          circular hands: on {} the cross hands (RL, LR) are still this fraction of the parallel \
                          hands (RR, LL), the median over the baselines of a station: {}; above the limit of \
-                         {CROSS_LIMIT} on most of its baselines: {above}. That is what a source polarized by that \
-                         much leaves, or feeds of another kind than was taken (--feeds), or mounts other than those \
+                         {CROSS_LIMIT} on half or more of its baselines in a scan: {above}. That is what a source \
+                         polarized by that much leaves, or a phase between X and Y that changed since the scan that \
+                         measured it, or feeds of another kind than was taken (--feeds), or mounts other than those \
                          taken (--mount), or feeds that are turned in their dish by an angle that is not a quarter \
                          turn; --align names another source",
                         feeds.linear().iter().map(|s| stations[*s].as_str()).collect::<Vec<_>>().join(", "),
-                        a.source,
+                        on.name,
                         shown(&|_| true).join(", "),
                     ),
                 };
                 return Err(Error::out_of_range("RR and LL fitted together", detail));
             }
+            // cross hands that are empty are those of circular feeds, and of linear feeds that are
+            // parallel: where linear feeds on the mounts of the stations would have passed as well,
+            // the labels are all there is, and they are not taken where the result hangs on them
+            let named = |s: usize| opt.feeds.iter().any(|f| f.0.eq_ignore_ascii_case(&stations[s]));
+            let measured = ratios.iter().any(|r| !r.is_empty());
+            if let (None, true, true, Ok(angles)) =
+                (&made, measured, (0..ns).any(|s| !named(s)), linear::Angles::of(data, opt))
+            {
+                let apart = |r: &Sample| angles.between(r.1.0, r.1.1, on, r.2);
+                let linear = |r: &Sample| match (named(r.1.0), named(r.1.1)) {
+                    (true, true) => 0.0,
+                    (false, false) => apart(r).tan().abs(),
+                    _ => 1.0,
+                };
+                if !(0..ns).any(|s| over(s, &linear)) {
+                    // how far from parallel linear feeds would be on the sources of the run, with
+                    // the sign that each baseline has on the source of the alignment
+                    let sign = |pair: (usize, usize)| {
+                        let on = ratios.iter().flatten().find(|r| r.1 == pair);
+                        on.map_or(1.0, |r| apart(r).cos().signum())
+                    };
+                    let step = (data.rows() / 20_000).max(1);
+                    let mut least = (1.0f64, String::new());
+                    for row in (0..data.rows()).step_by(step) {
+                        let Some((_, source)) = wanted.iter().find(|(_, s)| s.id == data.source[row]) else {
+                            continue;
+                        };
+                        let (a, b) = pair(row);
+                        if named(a) || named(b) {
+                            continue;
+                        }
+                        let held = angles.between(a, b, source, data.time[row]).cos() * sign((a, b));
+                        if held < least.0 {
+                            least = (held, format!("{}-{} on {}", stations[a], stations[b], source.name));
+                        }
+                    }
+                    let widest = ratios
+                        .iter()
+                        .flatten()
+                        .filter(|r| !named(r.1.0) && !named(r.1.1))
+                        .map(|r| apart(r).tan().atan().abs().to_degrees())
+                        .fold(0.0, f64::max);
+                    let all: Vec<String> =
+                        (0..ns).filter(|s| !named(*s)).map(|s| format!("{}=circular", stations[s])).collect();
+                    let same = format!(
+                        "{NOT_TOLD}: on {} linear feeds on the mounts of these stations would be within {widest:.0} \
+                         deg of parallel on the baselines that count, and leave as little in the cross hands (RL, \
+                         LR) as circular feeds do",
+                        on.name
+                    );
+                    if least.0 < LINEAR_SAME {
+                        return Err(Error::out_of_range(
+                            "RR and LL fitted together",
+                            format!(
+                                "{same}. Were the feeds linear, RR and LL would be XX and YY, which hold a source by \
+                                 the cosine of the angle between the feeds of the two stations: {:.2} at the least \
+                                 on the sources of this run ({}), so that amplitudes and positions would be wrong. \
+                                 The labels of the file are not taken for it: --feeds names the kind of every \
+                                 station (--feeds {} where they are circular), and a bright source at other feed \
+                                 angles tells (--align)",
+                                least.0,
+                                least.1,
+                                all.join(",")
+                            ),
+                        ));
+                    }
+                    not_told = Some(format!(
+                        "{same}. The feeds are taken as circular, as the file labels them. Were they linear, RR and \
+                         LL would be XX and YY, which hold a source by the cosine of the angle between the feeds of \
+                         the two stations: {:.3} at the least on the sources of this run ({}), so the result is \
+                         the same within that either way; --feeds names the kinds",
+                        least.0,
+                        if least.1.is_empty() {
+                            "no baseline between two stations that are not named"
+                        } else {
+                            &least.1
+                        }
+                    ));
+                }
+            }
             notes.push(match shown(&|_| true) {
                 all if all.is_empty() => format!(
                     "whether the feeds are circular could not be told from the cross hands: no baseline of {} is \
                      detected at {CROSS_DETECTION} in RR and in LL of a band; it is taken from the labels",
-                    a.source
+                    on.name
                 ),
                 all if made.is_some() => format!(
                     "after the linear feeds were made into circular hands the cross hands (RL, LR) on {} are this \
                      fraction of the parallel hands, the median over the baselines of a station: {} (what the \
                      polarization of the source and the leakage of the feeds leave; refused above {CROSS_LIMIT})",
-                    a.source,
+                    on.name,
                     all.join(", ")
                 ),
                 all => format!(
                     "the feeds look circular: on {} the cross hands (RL, LR) are this fraction of the parallel hands, \
                      the median over the baselines of a station: {} (above {CROSS_LIMIT} they are taken for linear \
                      feeds under circular labels)",
-                    a.source,
+                    on.name,
                     all.join(", ")
                 ),
             });
@@ -1985,6 +2148,8 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
             .iter()
             .cloned()
             .chain(made.iter().flat_map(|f| f.warnings.iter().cloned()))
+            .chain(not_told)
+            .chain(as_it_is)
             .chain(left_in)
             .collect(),
         feeds: made,

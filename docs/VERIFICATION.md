@@ -684,6 +684,22 @@ of its own, and clocks tens of ns off.
   source polarized by 35 % (0.35 in the cross hands after the conversion, limit 0.25); a
   circular station named linear (its baselines contradict each other). Circular feeds with
   10 % leakage: 0.09, and nothing changes.
+- **The kinds of the feeds are found or asked, not guessed** (`tests/linear.rs`, each a run
+  that was wrong or refused before). One scan of the bright source: three linear stations on
+  alt-azimuth mounts were taken as two circular and one linear (check amplitude 0.78 to 0.88),
+  now found (0.995 to 1.036); an array that was refused though naming it worked is found; two
+  X-Y mounts whose feeds stay parallel passed as circular and are refused. A linear and two
+  circular stations against the reverse, and a feed 30 deg off its mount among linear ones:
+  refused with both sets to choose from, right when named; with a second scan the first is
+  told by the phases between X and Y staying put. A dead Y feed: refused, the station named.
+  A phase between X and Y that goes a quarter turn where one of two scans measures none:
+  refused (it was 0.80 of the amplitude without a word). A bright source polarized by 20 %:
+  three linear stations are found (they passed as circular); a linear and two circular ones
+  are asked (the wrong ones were taken).
+- **What leakage costs.** Twelve runs, three linear stations on six sets of mounts, a tenth of
+  each feed in the other: three refused (no phase to 0.2 rad); in the nine others the worst
+  phase between X and Y is 11 deg off in the median, 17 deg at the most, the least amplitude
+  0.966, and seven carry the warning for what is left in the cross hands.
 - **Misses and a target that is not there.** Each scan of the calibrator at a phase of its own:
   the misses are 105 deg rms (random: 104) and the run says that no setting bridges them; the
   design case has 76 deg per band and 46 deg together, at 1.0 of the errors, and is not called

@@ -19,10 +19,14 @@
 //! What it takes:
 //!
 //! * the kind of every station's feeds: as named ([`Options::feeds`]); as the file says where it
-//!   says linear (Stokes codes XX to YX, or `POLTYA` of X or Y); else from the cross hands. A file
-//!   that labels its products RR to LR is believed only as far as its cross hands go: where they
-//!   are above [`CROSS_LIMIT`] of the parallel hands the kinds are those that leave the least in
-//!   the cross hands after the conversion;
+//!   says linear (Stokes codes XX to YX, or `POLTYA` of X or Y); else from the four products. A
+//!   file that labels its products RR to LR is believed only as far as its cross hands go: where
+//!   they are above [`CROSS_LIMIT`] of the parallel hands the kinds are those that leave the
+//!   least in the cross hands after the conversion, on the fringes that are detected
+//!   ([`STRONG`]). Kinds that the products do not tell are not chosen: where a set of other kinds
+//!   fits about as well ([`ABOUT_AS_WELL`]) the run is refused and asks for them, since on one
+//!   scan a linear and a circular station change places, parallel linear feeds look circular and
+//!   linear feeds 45 deg apart look like one of each;
 //! * the phase and the delay between X and Y of every linear station in every band, measured on
 //!   a bright source in each of its scans ([`Feeds::xy`]). In a product (conjugate of the first
 //!   station times the second) the Y feed of the second station adds `+d_2` and that of the first
@@ -45,9 +49,11 @@
 //! whose phase between X and Y is not determined in any band (no baseline of the scan has feeds
 //! between `asin` [`XY_PART`] and `acos` [`XY_PART`] of each other or goes to a circular station,
 //! so that sums and differences are all there is and every phase could be half a turn off at
-//! once; or the source is too weak; or the baselines contradict each other); and cross hands that
-//! are still above [`CROSS_LIMIT`] of the parallel hands after the conversion, which is what a
-//! source polarized by that much, feeds of another kind or mounts other than those taken leave.
+//! once; or the source is too weak; or the baselines contradict each other); a station with a
+//! dead feed; and cross hands that are still above [`CROSS_LIMIT`] of the parallel hands in any
+//! scan of a station after the conversion, which is what a source polarized by that much, a
+//! phase between X and Y that changed since it was measured, feeds of another kind or mounts
+//! other than those taken leave.
 //!
 //! What is tolerated, and why the limit is where it is. A source polarized by the fraction `m`
 //! leaves `m` in the cross hands after the conversion. It leaves the products of two linear
@@ -57,11 +63,18 @@
 //! each hand of that station, by opposite amounts in the two: the two are taken as one measurement,
 //! in which nothing is left of it (with one hand flagged it stays, and shows as a change between
 //! the scans). A phase between X and Y that is off by `e` leaves `cos(e / 2)` of the amplitude of
-//! that station: 0.5 % less at [`XY_SIGMA`], beyond which a scan is not used. Leakage is another
-//! matter, since what leaks has the phase of the other feed: a product with the part `a` of the
-//! flux is moved by up to the leakage over `a`. Feeds that leak a tenth each (0.14 in the cross
-//! hands afterwards) move the phases by up to 17 deg in the simulated runs of `tests/linear.rs` and
-//! the amplitudes by up to 3.3 %.
+//! that station: 0.5 % less at [`XY_SIGMA`], beyond which a scan is not used.
+//!
+//! What is not modeled. Leakage: what leaks has the phase of the other feed, and a leakage `D`
+//! in each feed moves a product with the share `a` of the flux by up to about `asin(2 D / a)`,
+//! which for a tenth is 16 deg where the feeds are 45 deg apart and 53 deg at `a` = [`XY_PART`].
+//! In the simulated runs of `tests/linear.rs` a tenth per feed moves the worst phase of a run by
+//! 11 deg in the median and 17 deg at the most; arrays with products near the limit lose more.
+//! Stations left with [`LEFT_OVER`] of the parallel hands or more in the cross hands after the
+//! conversion are named in a warning. X and Y feeds of unequal gains: the amplitude is theirs
+//! (0.8 costs a tenth), and a ratio of a half is refused by the limit on the cross hands. A feed
+//! at a fixed angle that is not a quarter turn can turn the sign of a product, and the phase
+//! between X and Y with it by half a turn.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -85,6 +98,31 @@ pub const XY_PART: f64 = 0.25;
 /// The phase between X and Y of a station in a band is determined where its error is below this
 /// [rad]: 0.2 rad costs 0.5 % of the amplitude.
 pub const XY_SIGMA: f64 = 0.2;
+
+/// A baseline in a band of a scan says what the feeds are where two of its products are
+/// detected to this [rad], 20 times their noise: a cross hand of [`CROSS_LIMIT`] of that is seen
+/// then, and one that is not seen is not there. A scan of noise says nothing either way.
+pub const STRONG: f64 = 0.05;
+
+/// Two sets of feeds fit the four products about as well where what one leaves is within this
+/// factor of what the other leaves, plus this much of the parallel hands: which of the two the
+/// feeds are is then not told, and it is asked ([`Options::feeds`]). In 2300 simulated runs of
+/// three and four stations a wrong set left less than the right one in 14, by a factor of 1.27
+/// at the most.
+pub const ABOUT_AS_WELL: (f64, f64) = (1.5, 0.01);
+
+/// Cross hands of this fraction of the parallel hands or more at a linear station after the
+/// conversion are a warning: feeds that leak that much move the phase between X and Y.
+pub const LEFT_OVER: f64 = 0.1;
+
+/// A feed is taken to be dead where no product with it is detected and this many with the other
+/// feed of its station are.
+const DEAD_FEED: usize = 4;
+
+/// Up to this many sets of feeds every one is tried (eight stations with three states each);
+/// beyond, one station at a time is changed from every station linear and from every station
+/// circular.
+const EVERY_SET: f64 = 6561.0;
 
 /// How the kind of a station's feeds is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,6 +231,12 @@ fn expected(quad: &Quad, states: &[u8]) -> Jones {
         feed::response(kind_of(states[station]), chi + turn)
     };
     feed::products(&of(quad.stations.0, quad.chi.0), &feed::UNPOLARIZED, &of(quad.stations.1, quad.chi.1))
+}
+
+/// Whether two products of the quad are detected to [`STRONG`].
+fn strong(quad: &Quad) -> bool {
+    let good = |p: usize, q: usize| quad.solved[p][q] && quad.sigma_phase[p][q] <= STRONG;
+    [(0, 0), (0, 1), (1, 0), (1, 1)].into_iter().filter(|(p, q)| good(*p, *q)).count() >= 2
 }
 
 /// One thing a quad says of the phases between X and Y: `first` times that of its first station
@@ -489,6 +533,57 @@ fn cross_left(
     (if parallel > 0.0 { (cross / parallel).sqrt() } else { f64::INFINITY }, used)
 }
 
+/// [`cross_left`] with every quad converted with the phases that were measured on its own scan:
+/// what the feeds of `states` leave in the cross hands whatever the phases do between scans. A
+/// quad of a linear station that its scan does not measure is left out.
+fn cross_left_each(
+    quads: &[Quad],
+    states: &[u8],
+    measured: &BTreeMap<(usize, usize, usize, usize), Measured>,
+) -> (f64, usize) {
+    let (mut cross, mut parallel, mut used) = (0.0, 0.0, 0usize);
+    for quad in quads {
+        let of = |station: usize| match states[station] {
+            0 => Some(matrix(Kind::Circular, 0.0)),
+            _ => measured.get(&(quad.source, quad.scan, quad.band, station)).map(|m| matrix(Kind::Linear, m.phase)),
+        };
+        let (Some(first), Some(second)) = (of(quad.stations.0), of(quad.stations.1)) else { continue };
+        let made = converted(&first, &quad.fringe, &second);
+        cross += made[0][1].norm_sqr() + made[1][0].norm_sqr();
+        parallel += made[0][0].norm_sqr() + made[1][1].norm_sqr();
+        used += 1;
+    }
+    (if parallel > 0.0 { (cross / parallel).sqrt() } else { f64::INFINITY }, used)
+}
+
+/// What the conversion leaves in the cross hands of the quads, per station and scan
+/// (`(source, scan, station)`), and how many quads that is of: every quad converted with the
+/// phase that `phase` gives for a linear station in its band at its time, as the conversion
+/// has it. A quad of a station without one is left out.
+fn cross_left_own(
+    quads: &[Quad],
+    states: &[u8],
+    phase: &dyn Fn(usize, &Quad) -> Option<f64>,
+) -> BTreeMap<(usize, usize, usize), (f64, usize)> {
+    let mut powers: BTreeMap<(usize, usize, usize), (f64, f64, usize)> = BTreeMap::new();
+    for quad in quads {
+        let of = |station: usize| match states[station] {
+            0 => Some(matrix(Kind::Circular, 0.0)),
+            _ => phase(station, quad).map(|phase| matrix(Kind::Linear, phase)),
+        };
+        let (Some(first), Some(second)) = (of(quad.stations.0), of(quad.stations.1)) else { continue };
+        let made = converted(&first, &quad.fringe, &second);
+        for station in [quad.stations.0, quad.stations.1] {
+            let at = powers.entry((quad.source, quad.scan, station)).or_insert((0.0, 0.0, 0));
+            at.0 += made[0][1].norm_sqr() + made[1][0].norm_sqr();
+            at.1 += made[0][0].norm_sqr() + made[1][1].norm_sqr();
+            at.2 += 1;
+        }
+    }
+    let ratio = |cross: f64, parallel: f64| if parallel > 0.0 { (cross / parallel).sqrt() } else { f64::INFINITY };
+    powers.into_iter().map(|(key, (cross, parallel, used))| (key, (ratio(cross, parallel), used))).collect()
+}
+
 /// The feed of every station by its mount, and the mounts by name.
 type ByMount = (Vec<Feed>, Vec<(String, Mount)>);
 
@@ -548,48 +643,80 @@ impl Array {
     }
 }
 
-/// Every combination of one state per station from `allowed`, or, where those are more than a
-/// few hundred, a search that changes one station at a time.
+/// The feed angles of the stations by their mounts: what linear feeds would show on a source.
+pub(crate) struct Angles {
+    feeds: Vec<Feed>,
+    sky: Sky,
+}
+
+impl Angles {
+    /// Of the stations of `data`, in the order of their numbers; or why not.
+    pub(crate) fn of(data: &Data, opt: &Options) -> std::result::Result<Angles, String> {
+        let array = Array::of(data);
+        let (feeds, _) = array.feeds(data, &opt.mounts, "what linear feeds would show there is not known")?;
+        let (first, last) =
+            data.time.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| (a.min(*t), b.max(*t)));
+        Ok(Angles { feeds, sky: Sky::new(data.day0, (first + last) / 2.0) })
+    }
+
+    /// The angle of the feed of station `b` from that of station `a` on a source at a time [rad].
+    pub(crate) fn between(&self, a: usize, b: usize, source: &Source, time: f64) -> f64 {
+        let toward = self.sky.toward(source.ra, source.dec, time);
+        self.feeds[b].angle(toward) - self.feeds[a].angle(toward)
+    }
+}
+
+/// Every combination of one state per station from `allowed`, or, where those are more than
+/// [`EVERY_SET`], a search that changes one station at a time: from every station linear where
+/// it may be, and from every station circular where it may be (the two ends that a set of
+/// stations and the set of all the others are reached from).
 fn search(allowed: &[Vec<u8>], merit: &(dyn Fn(&[u8]) -> f64 + Sync)) -> Vec<(States, f64)> {
     let combinations: f64 = allowed.iter().map(|a| a.len() as f64).product();
-    if combinations <= 729.0 {
+    if combinations <= EVERY_SET {
         let mut all: Vec<States> = vec![Vec::new()];
         for options in allowed {
             all = all.iter().flat_map(|head| options.iter().map(move |o| [head.as_slice(), &[*o]].concat())).collect();
         }
         return all.into_par_iter().map(|states| (merit(&states), states)).map(|(m, s)| (s, m)).collect();
     }
-    // linear wherever it may be, then one station at a time
-    let mut states: States = allowed.iter().map(|a| *a.iter().find(|s| **s == 1).unwrap_or(&a[0])).collect();
-    let mut tried = vec![(states.clone(), merit(&states))];
-    for _ in 0..4 {
-        let before = states.clone();
-        for station in 0..allowed.len() {
-            for &option in &allowed[station] {
-                if option == states[station] {
-                    continue;
-                }
-                let mut other = states.clone();
-                other[station] = option;
-                let value = merit(&other);
-                tried.push((other.clone(), value));
-                let best = tried.iter().map(|t| t.1).fold(f64::INFINITY, f64::min);
-                if value <= best {
-                    states = other;
+    let mut tried: Vec<(States, f64)> = Vec::new();
+    for from in [1u8, 0] {
+        let mut states: States = allowed.iter().map(|a| *a.iter().find(|s| **s == from).unwrap_or(&a[0])).collect();
+        let mut least = merit(&states);
+        tried.push((states.clone(), least));
+        for _ in 0..4 {
+            let before = states.clone();
+            for station in 0..allowed.len() {
+                for &option in &allowed[station] {
+                    if option == states[station] {
+                        continue;
+                    }
+                    let mut other = states.clone();
+                    other[station] = option;
+                    let value = merit(&other);
+                    tried.push((other.clone(), value));
+                    if value <= least {
+                        (states, least) = (other, value);
+                    }
                 }
             }
-        }
-        if states == before {
-            break;
+            if states == before {
+                break;
+            }
         }
     }
     tried
 }
 
+/// The data made of linear feeds, or why they were not taken for linear feeds (a sentence).
+pub(crate) type Prepared = std::result::Result<Box<(Data, Feeds)>, String>;
+
 /// The data of a file with linear feeds as data of circular hands, and what was found on the
-/// way. `None` where no station has linear feeds: none is named or said by the file to have
-/// them, and the cross hands, where the file has them, do not show any.
-pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)>> {
+/// way; or why not, where no station is taken to have linear feeds: none is named or said by
+/// the file to have them, and the cross hands, where the file has them, do not show any. An
+/// error where the feeds are linear and are not converted, or where the four products do not
+/// tell what the feeds are.
+pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Prepared> {
     let path = Path::new(&data.input.path);
     let mistake = |detail: String| Error::out_of_range("linear feeds", detail);
     let array = Array::of(data);
@@ -611,7 +738,7 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
     let any_linear = stated.iter().flatten().any(|s| s.0 == Kind::Linear);
     if data.hands.len() != 2 || data.cross.is_empty() {
         if !any_linear {
-            return Ok(None);
+            return Ok(Err("the data hold no cross products beside the parallel ones".into()));
         }
         let linear: Vec<&str> = (0..ns)
             .filter(|s| stated[*s].is_some_and(|x| x.0 == Kind::Linear))
@@ -642,13 +769,13 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
     };
     if candidates.is_empty() {
         // (a source that is not there, or the target: the calibration says which)
-        return Ok(None);
+        return Ok(Err("there is no source to look at: the one named to align on is the target, or not there".into()));
     }
 
     let without = "the four products of linear feeds are not put together without it";
     let (feeds, _) = match array.feeds(data, &opt.mounts, without) {
         Ok(feeds) => feeds,
-        Err(_) if !any_linear => return Ok(None),
+        Err(why) if !any_linear => return Ok(Err(why)),
         Err(why) => return Err(mistake(why)),
     };
     let (first, last) = data.time.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| (a.min(*t), b.max(*t)));
@@ -746,10 +873,17 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
         })
         .collect();
 
-    // which stations may be what: as stated; else circular unless the cross hands of most of
-    // its baselines are above the limit
+    // what says something of the kinds of the feeds: the fringes in which two products are well
+    // detected. A weak source has most of its fringes without a cross hand that is seen, and
+    // that is not a cross hand that is not there
+    let decisive: Vec<Quad> = quads.iter().filter(|q| strong(q)).cloned().collect();
+    let listed = |list: &[&Source]| -> String {
+        let names: Vec<&str> = list.iter().map(|s| s.name.as_str()).collect();
+        if names.len() > 6 { format!("{} sources", names.len()) } else { names.join(", ") }
+    };
+    // how many of them every station has, and in how many the cross hands are above the limit
     let mut above = vec![(0usize, 0usize); ns];
-    for quad in &quads {
+    for quad in &decisive {
         // (parallel hands that are not detected beside cross hands that are: above any limit)
         let ratio = (quad.fringe[0][1].norm() + quad.fringe[1][0].norm())
             / (quad.fringe[0][0].norm() + quad.fringe[1][1].norm());
@@ -757,46 +891,209 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
             above[station] = (above[station].0 + usize::from(ratio > CROSS_LIMIT), above[station].1 + 1);
         }
     }
-    // (in a small array every station that is not stated is asked once one looks linear: a
-    // station with few baselines above the limit may still be one)
-    let looks = |s: usize| 2 * above[s].0 > above[s].1;
-    let any = (0..ns).any(|s| stated[s].is_none() && looks(s));
+    if stated.iter().all(|s| s.is_some_and(|x| x.0 == Kind::Circular)) {
+        return Ok(Err("every station is named as one with circular feeds (--feeds)".into()));
+    }
+    if decisive.is_empty() && !any_linear {
+        return Ok(Err(format!(
+            "no fringe says what the feeds are: it takes a baseline in a band of a scan of {} in which two products \
+             are detected to {STRONG} rad of phase",
+            listed(&candidates)
+        )));
+    }
+    // a feed that is detected in no product: half of a linear station is not made into circular
+    // hands, and whether the station is linear is not told by the half that is left
+    let mut detected = vec![[0usize; 2]; ns];
+    for quad in &quads {
+        for (p, q) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            if quad.solved[p][q] {
+                detected[quad.stations.0][p] += 1;
+                detected[quad.stations.1][q] += 1;
+            }
+        }
+    }
+    let dead = |s: usize| (0..2).find(|f| detected[s][*f] == 0 && detected[s][1 - *f] >= DEAD_FEED);
+    if let Some((s, feed)) = (0..ns)
+        .filter(|s| !stated[*s].is_some_and(|x| x.0 == Kind::Circular))
+        .find_map(|s| dead(s).map(|feed| (s, feed)))
+    {
+        let which = ["first (X, or R as the file labels it)", "second (Y, or L as the file labels it)"][feed];
+        let name = &array.names[s];
+        return Err(mistake(format!(
+            "{name} has no product with its {which} feed detected on {}, and {} with its other feed: {}. A station \
+             with one feed has one product per baseline, and it is not fitted with the two hands of the others: \
+             --combine bands fits the bands of one product (or the station is left out of the file)",
+            listed(&candidates),
+            detected[s][1 - feed],
+            match stated[s] {
+                Some(_) => "it is said to have linear feeds, and one linear feed is not made into a circular hand, \
+                            which takes both"
+                    .to_string(),
+                None => format!(
+                    "whether its feeds are linear is not told by one of them, and one linear feed is not made into \
+                     a circular hand, which takes both. If they are circular, --feeds says so ({name}=circular)"
+                ),
+            }
+        )));
+    }
+    // which stations may be what: as stated; every other station that a fringe says something
+    // of may be anything, since a station whose feeds are parallel to those of the others shows
+    // nothing in its cross hands and may still be linear
     let allowed: Vec<Vec<u8>> = (0..ns)
         .map(|s| match stated[s] {
             Some((Kind::Circular, _)) => vec![0],
             Some((Kind::Linear, _)) => vec![1, 2],
-            None if looks(s) || (any && ns <= 6) => vec![0, 1, 2],
+            None if above[s].1 > 0 => vec![0, 1, 2],
             None => vec![0],
         })
         .collect();
-    if allowed.iter().all(|a| a == &[0]) {
-        return Ok(None);
-    }
-    let merit = |states: &[u8]| {
-        let measured = measure(&quads, states);
-        let (left, used) = cross_left(&quads, states, &measured);
-        // a linear station that nothing measures is not a way to leave nothing in the cross hands
-        let unmeasured = (0..ns).any(|s| states[s] != 0 && above[s].1 > 0 && !measured.keys().any(|key| key.3 == s));
-        if used == 0 || unmeasured { f64::INFINITY } else { left.hypot(pattern_left(&quads, states)) }
+    let measured_all = |states: &[u8], measured: &BTreeMap<(usize, usize, usize, usize), Measured>| {
+        (0..ns).all(|s| states[s] == 0 || above[s].1 == 0 || measured.keys().any(|key| key.3 == s))
     };
+    // what a set of feeds leaves: in the cross hands once the products are converted with its
+    // phases, and in the pattern of the amplitudes. A set whose phases are not measured leaves
+    // what the amplitudes say alone: it is no way to convert, and it is a way for the feeds to be
+    let merit = |states: &[u8]| {
+        let measured = measure(&decisive, states);
+        // each scan with its own phases: they may move between two scans. What the mean phase
+        // of a station leaves counts a little besides, so that of two sets of feeds that leave
+        // as little the one whose phases stay where they are is taken
+        let (left, used) = cross_left_each(&decisive, states, &measured);
+        let steady = cross_left(&decisive, states, &measured).0;
+        let pattern = pattern_left(&decisive, states);
+        if used == 0 || !left.is_finite() {
+            pattern
+        } else {
+            left.hypot(pattern) + 0.1 * if steady.is_finite() { steady } else { 1.0 }
+        }
+    };
+    let convertible = |states: &[u8]| measured_all(states, &measure(&decisive, states));
     let tried = search(&allowed, &merit);
-    let as_labeled = cross_left(&quads, &vec![0; ns], &BTreeMap::new()).0;
-    let left_with = |states: &[u8]| cross_left(&quads, states, &measure(&quads, states)).0;
+    let as_labeled = cross_left(&decisive, &vec![0; ns], &BTreeMap::new()).0;
     let Some(best) = tried.iter().min_by(|a, b| a.1.total_cmp(&b.1)).filter(|t| t.1.is_finite()) else {
         if !any_linear {
-            return Ok(None);
+            return Ok(Err(format!("no fringe of {} says what the feeds are", listed(&candidates))));
         }
         return Err(undetermined(&array, &stated, &candidates, None));
     };
+    let kinds = |states: &[u8]| states.iter().map(|s| kind_of(*s)).collect::<Vec<_>>();
+    let said = |states: &[u8]| -> String {
+        let of = |kind: Kind| -> Vec<&str> {
+            (0..ns).filter(|s| kind_of(states[*s]) == kind).map(|s| array.names[s].as_str()).collect()
+        };
+        match (of(Kind::Linear), of(Kind::Circular)) {
+            (linear, _) if linear.is_empty() => "circular feeds at every station".to_string(),
+            (linear, circular) if circular.is_empty() => format!("linear feeds at {}", linear.join(", ")),
+            (linear, circular) => {
+                format!("linear feeds at {} and circular at {}", linear.join(", "), circular.join(", "))
+            }
+        }
+    };
+    // the sets of other kinds that fit about as well, the best of each
+    let near = |t: &&(States, f64)| t.1 <= ABOUT_AS_WELL.0 * best.1 + ABOUT_AS_WELL.1;
+    let mut rivals: Vec<&(States, f64)> = Vec::new();
+    let mut others: Vec<&(States, f64)> = tried.iter().filter(near).filter(|t| kinds(&t.0) != kinds(&best.0)).collect();
+    others.sort_by(|a, b| a.1.total_cmp(&b.1));
+    for other in others {
+        if !rivals.iter().any(|r| kinds(&r.0) == kinds(&other.0)) {
+            rivals.push(other);
+        }
+    }
+    // two sets that fit every scan about as well may differ in what they ask of the phases
+    // between X and Y from one scan to the next: a linear and a circular station that change
+    // places have them turn by twice the angle between their feeds. Where one set leaves clearly
+    // less with one phase per station and band for all scans, that set is taken, and said
+    let steady = |states: &[u8]| {
+        let measured = measure(&decisive, states);
+        let (left, used) = cross_left(&decisive, states, &measured);
+        let pattern = pattern_left(&decisive, states);
+        if used == 0 || !left.is_finite() { pattern } else { left.hypot(pattern) }
+    };
+    let mut by_steadiness: Option<String> = None;
+    let (best, rivals) = if rivals.is_empty() {
+        (best, rivals)
+    } else {
+        let all: Vec<(&(States, f64), f64)> = tried.iter().filter(near).map(|t| (t, steady(&t.0))).collect();
+        let first = all.iter().min_by(|a, b| a.1.total_cmp(&b.1)).map_or((best, f64::INFINITY), |x| *x);
+        let other =
+            all.iter().filter(|x| kinds(&x.0.0) != kinds(&first.0.0)).min_by(|a, b| a.1.total_cmp(&b.1)).copied();
+        match other {
+            Some(other) if other.1 > ABOUT_AS_WELL.0 * first.1 + ABOUT_AS_WELL.1 => {
+                by_steadiness = Some(format!(
+                    "the kinds of the feeds ({}) are told by the phases between X and Y staying where they are from \
+                     one scan to the next: {} fit every scan by itself about as well ({:.2} of the parallel hands \
+                     left, against {:.2}), and with one phase per station and band for all scans they leave {:.2} \
+                     against {:.2}. A phase that did change between the scans would undo that: --feeds names the \
+                     kinds",
+                    said(&first.0.0),
+                    said(&other.0.0),
+                    other.0.1,
+                    first.0.1,
+                    other.1,
+                    first.1
+                ));
+                (first.0, Vec::new())
+            }
+            _ => (best, rivals),
+        }
+    };
+    if best.0.iter().all(|s| *s == 0) {
+        let rival = tried.iter().filter(|t| t.1.is_finite() && t.0.iter().any(|s| *s != 0));
+        let rival = rival.min_by(|a, b| a.1.total_cmp(&b.1)).map_or_else(
+            || "no set of linear feeds is there to try".to_string(),
+            |t| format!("the best set with linear feeds ({}) leaves {:.2}", said(&t.0), t.1),
+        );
+        return Ok(Err(format!(
+            "circular feeds at every station fit the four products best: what they leave in the cross hands and in \
+             the pattern of the amplitudes over the feed angles is {:.2} of the parallel hands, and {rival} (on {}, \
+             {} fringes)",
+            best.1,
+            listed(&candidates),
+            decisive.len()
+        )));
+    }
+    // sets of other kinds that fit about as well: the kinds are not told, and they are asked
+    let not_told = || {
+        let named = |states: &[u8]| -> String {
+            let each: Vec<String> = (0..ns)
+                .filter(|s| stated[*s].is_none())
+                .map(|s| format!("{}={}", array.names[s], if states[s] == 0 { "circular" } else { "linear" }))
+                .collect();
+            format!("--feeds {}", each.join(","))
+        };
+        let more = rivals.len().saturating_sub(2);
+        let list: Vec<String> =
+            rivals.iter().take(2).map(|r| format!("{} ({:.2}; {})", said(&r.0), r.1, named(&r.0))).collect();
+        mistake(format!(
+            "the four products do not tell what the feeds are: on {} ({} fringes) {} leave {:.2} of the parallel \
+             hands in the cross hands and in the pattern of the amplitudes over the feed angles ({}), and about as \
+             little is left by {}{}. On one scan a linear and a circular station change places, linear feeds that \
+             are parallel look like circular ones, and linear feeds half a quarter turn apart look like one linear \
+             and one circular station. The kinds are not chosen for you: name them (--feeds), or give a bright \
+             source at more feed angles",
+            listed(&candidates),
+            decisive.len(),
+            said(&best.0),
+            best.1,
+            named(&best.0),
+            list.join(", and by "),
+            if more > 0 { format!(" (and by {more} more sets)") } else { String::new() }
+        ))
+    };
+    if !convertible(&best.0) {
+        // (a set that is no way to convert: the amplitudes fit it, and nothing measures its phases)
+        return Err(if rivals.is_empty() {
+            undetermined(&array, &stated, &candidates, Some(&best.0))
+        } else {
+            not_told()
+        });
+    }
     // among those of the same kinds that leave about as little, the one with the fewest feeds
     // turned: on one source at one time a quarter turn is not always told
-    let kinds = |states: &[u8]| states.iter().map(|s| kind_of(*s)).collect::<Vec<_>>();
     let turns = |states: &[u8]| states.iter().filter(|s| **s == 2).count();
-    let close = tried.iter().filter(|t| kinds(&t.0) == kinds(&best.0) && t.1 <= 1.2 * best.1 + 0.01);
+    let close =
+        tried.iter().filter(|t| kinds(&t.0) == kinds(&best.0) && t.1 <= 1.2 * best.1 + 0.01 && convertible(&t.0));
     let (states, _) = close.min_by(|a, b| (turns(&a.0), a.1).partial_cmp(&(turns(&b.0), b.1)).unwrap()).unwrap();
-    if states.iter().all(|s| *s == 0) {
-        return Ok(None);
-    }
     // feeds turned at every linear station are the feeds as they are with other names: what
     // counts is which are turned against the first
     let turned = |of: &[u8]| -> Vec<bool> {
@@ -819,6 +1116,10 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
             which.join(" and ")
         )
     });
+    // (where nothing fits, that is said further on rather than that two sets fit alike)
+    if !rivals.is_empty() && best.1 <= CROSS_LIMIT {
+        return Err(not_told());
+    }
     let measured = measure(&quads, states);
 
     // the source the phases are taken from: the one that is worth the most to the linear stations
@@ -888,6 +1189,126 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
         }
     }
 
+    // what the conversion leaves is held to the limit of circular feeds, in every scan of every
+    // station that says something: a source polarized by more, a phase between X and Y that
+    // changed since the scan that measured it, feeds that are not what their mount says
+    let table = |station: usize, quad: &Quad| xy.at(station, 0, quad.band, quad.time).map(|at| at[0]);
+    let own = cross_left_own(&decisive, states, &table);
+    let left = {
+        let (cross, parallel) = decisive.iter().fold((0.0, 0.0), |(cross, parallel), quad| {
+            let of = |station: usize| match states[station] {
+                0 => Some(matrix(Kind::Circular, 0.0)),
+                _ => table(station, quad).map(|phase| matrix(Kind::Linear, phase)),
+            };
+            match (of(quad.stations.0), of(quad.stations.1)) {
+                (Some(first), Some(second)) => {
+                    let made = converted(&first, &quad.fringe, &second);
+                    (
+                        cross + made[0][1].norm_sqr() + made[1][0].norm_sqr(),
+                        parallel + made[0][0].norm_sqr() + made[1][1].norm_sqr(),
+                    )
+                }
+                _ => (cross, parallel),
+            }
+        });
+        if parallel > 0.0 { (cross / parallel).sqrt() } else { f64::INFINITY }
+    };
+    let day = doppio_core::Epoch::<doppio_core::Utc>::new(data.day0, 0.0);
+    let clock = |t: f64| {
+        let stamp = day.shift(t).to_string();
+        stamp.split('T').nth(1).map_or_else(String::new, |x| x.chars().take(8).collect())
+    };
+    let scan_of = |c: usize, k: usize| {
+        let rows = &scans[c][k];
+        format!("{} of {} to {}", candidates[c].name, clock(data.time[rows[0]]), clock(data.time[rows[rows.len() - 1]]))
+    };
+    let over: Vec<String> = own
+        .iter()
+        .filter(|(key, (ratio, _))| *ratio > CROSS_LIMIT && states[key.2] != 0)
+        .map(|(key, (ratio, _))| format!("{} {ratio:.2} in the scan on {}", array.names[key.2], scan_of(key.0, key.1)))
+        .collect();
+    if !over.is_empty() {
+        let more = over.len().saturating_sub(4);
+        return Err(mistake(format!(
+            "with {} the cross hands are still above {CROSS_LIMIT} of the parallel hands once the products are made \
+             into circular hands with the phases between X and Y measured on {}: {}{} (over the baselines of the \
+             station in the fringes with two products detected to {STRONG} rad; {as_labeled:.2} over all of them as \
+             labeled, {left:.2} after). That is what a phase between X and Y that changed since the scan that \
+             measured it leaves (a scan in which the feeds of a station are parallel or crossed to the others \
+             measures none, and has the phase of the other scans), or a source polarized by that much, or feeds of \
+             another kind than was taken (--feeds), or mounts other than those taken (--mount), or X and Y feeds \
+             whose gains differ by much, or feeds turned in their dish by an angle that is not a quarter turn; \
+             --align names another source",
+            said(states),
+            xy.source,
+            over.iter().take(4).cloned().collect::<Vec<_>>().join(", "),
+            if more > 0 { format!(" (and {more} more)") } else { String::new() }
+        )));
+    }
+    if !rivals.is_empty() {
+        return Err(not_told());
+    }
+    // what is left below the limit and well above the noise is said: leakage is not told from
+    // polarization here, and leakage costs
+    let mut most: BTreeMap<usize, f64> = BTreeMap::new();
+    for (key, (ratio, _)) in own.iter().filter(|(key, (ratio, _))| states[key.2] != 0 && *ratio >= LEFT_OVER) {
+        let at = most.entry(key.2).or_insert(0.0);
+        *at = at.max(*ratio);
+    }
+    let leftover = (!most.is_empty()).then(|| {
+        let list: Vec<String> = most.iter().map(|(s, ratio)| format!("{} {ratio:.2}", array.names[*s])).collect();
+        format!(
+            "once the products are made into circular hands the cross hands are still this fraction of the \
+             parallel hands in a scan: {}. A source polarized by that much leaves it and costs nothing below \
+             {CROSS_LIMIT}. Feeds that leak that much leave it too, and leakage is not taken out: it moves the \
+             phase between X and Y by up to the leakage over the share of the flux in the weakest product used \
+             ({XY_PART} at the least), tens of degrees for a tenth, and the amplitudes with it. X and Y feeds \
+             of unequal gains leave it as well, and the amplitude is theirs",
+            list.join(", ")
+        )
+    });
+    // a scan of that source that says something of a station and does not measure its phase:
+    // said, since a change there goes unseen
+    let chosen = candidates.iter().position(|c| c.name == xy.source).unwrap_or(0);
+    let mut unseen_in: BTreeMap<Vec<usize>, Vec<usize>> = BTreeMap::new();
+    for station in (0..ns).filter(|s| states[*s] != 0) {
+        let scans_with: std::collections::BTreeSet<usize> = decisive
+            .iter()
+            .filter(|q| q.source == chosen && (q.stations.0 == station || q.stations.1 == station))
+            .map(|q| q.scan)
+            .collect();
+        let has = |k: &usize| {
+            measured
+                .iter()
+                .any(|(key, m)| key.0 == chosen && key.1 == *k && key.3 == station && m.sigma_phase <= XY_SIGMA)
+        };
+        let without: Vec<usize> = scans_with.iter().filter(|k| !has(k)).copied().collect();
+        if !without.is_empty() && without.len() < scans_with.len() {
+            unseen_in.entry(without).or_default().push(station);
+        }
+    }
+    let unseen: Vec<String> = unseen_in
+        .iter()
+        .map(|(without, of)| {
+            let names: Vec<&str> = of.iter().map(|s| array.names[*s].as_str()).collect();
+            let list: Vec<String> = without.iter().map(|k| scan_of(chosen, *k)).collect();
+            let after: Vec<String> = of
+                .iter()
+                .flat_map(|s| without.iter().filter_map(|k| own.get(&(chosen, *k, *s)).map(|x| format!("{:.2}", x.0))))
+                .collect();
+            format!(
+                "the phase between X and Y of {} is not measured in the scan{} on {}: the feeds are parallel or \
+                 crossed to those of the other linear stations there, or a product is not detected. The phase of \
+                 the other scans is taken there, a change in between goes unseen, and what is left in the cross \
+                 hands of those scans with it is {} of the parallel hands",
+                names.join(", "),
+                if list.len() == 1 { "" } else { "s" },
+                list.join(", "),
+                after.join(", ")
+            )
+        })
+        .collect();
+
     let stations: Vec<StationFeeds> = (0..ns)
         .map(|s| StationFeeds {
             kind: kind_of(states[s]),
@@ -907,14 +1328,17 @@ pub(crate) fn prepare(data: &Data, opt: &Options) -> Result<Option<(Data, Feeds)
         chosen: opt.align.is_none(),
         xy,
         cross_as_labeled: as_labeled,
-        cross_converted: left_with(states),
+        cross_converted: left,
         undetermined: undetermined_bands,
         notes: Vec::new(),
         warnings: Vec::new(),
     };
+    found.warnings.extend(by_steadiness);
     found.warnings.extend(untold);
+    found.warnings.extend(unseen);
+    found.warnings.extend(leftover);
     found.remarks(data, &array);
-    Ok(Some((converted, found)))
+    Ok(Ok(Box::new((converted, found))))
 }
 
 /// Whether a station has any visibility in the data.
