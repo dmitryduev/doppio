@@ -105,11 +105,11 @@
   polarized by that much). A `feeds` line and note, `feeds` in `--json`, `PhaseRef.feeds`. On
   simulated runs with 10 % leakage and a 4 % polarized bright source the amplitude is held
   within 3.3 % at every feed angle, where one labeled hand holds its cosine. Files of circular
-  feeds are untouched. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/PRNUM)
+  feeds are untouched. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/72)
 - `doppio_io::idi::Idi::feeds` (`POLTYA`, `POLTYB` of the `ANTENNA` table, read and written);
   `doppio_fringe::antenna::fringe` (the fringe of one baseline); `doppio::feed::Kind` and the
   response of a feed as a matrix; `doppio::phaseref::Hands` simulates linear feeds, leakage per
-  feed and polarized sources. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/PRNUM)
+  feed and polarized sources. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/72)
 - `doppio phaseref` always says how far the phases miss what the rates predict, over every gap
   with solutions on both sides, bridged or not, and when the misses are what random phases
   give (104 deg rms; `miss_is_random` in `--json`): the rates then carry nothing between scans
