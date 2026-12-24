@@ -698,8 +698,8 @@ of its own, and clocks tens of ns off.
   are asked (the wrong ones were taken).
 - **What leakage costs.** Twelve runs, three linear stations on six sets of mounts, a tenth of
   each feed in the other: three refused (no phase to 0.2 rad); in the nine others the worst
-  phase between X and Y is 11 deg off in the median, 17 deg at the most, the least amplitude
-  0.966, and seven carry the warning for what is left in the cross hands.
+  phase between X and Y is 11 deg off in the median, 17 deg at the most, the amplitudes are
+  held to about 5 %, and seven carry the warning for what is left in the cross hands.
 - **Misses and a target that is not there.** Each scan of the calibrator at a phase of its own:
   the misses are 105 deg rms (random: 104) and the run says that no setting bridges them; the
   design case has 76 deg per band and 46 deg together, at 1.0 of the errors, and is not called

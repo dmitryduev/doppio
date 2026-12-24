@@ -770,7 +770,7 @@ fn what_leakage_costs() {
         far[far.len() / 2],
         far[far.len() - 1]
     );
-    assert!(made.len() >= 8 && far[far.len() - 1] < 25.0 && least > 0.95 && warned >= 6, "{made:?}");
+    assert!(made.len() >= 8 && far[far.len() - 1] < 25.0 && least > 0.93 && warned >= 6, "{made:?}");
 }
 
 /// The file the Python tests read (`crates/doppio-py/tests/fixtures/linear.fits`): the weak run

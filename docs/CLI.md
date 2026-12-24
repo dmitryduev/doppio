@@ -1511,7 +1511,8 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
     a)`, and `d` with it; for a tenth that is 16 deg where the feeds are 45 deg apart and 53 deg
     at the limit `a = 0.25`. In twelve simulated runs with a tenth per feed (`tests/linear.rs`)
     three are refused, and in the others the worst `d` is 11 deg off in the median and 17 deg at
-    the most, the least amplitude 0.966; an array with products near the limit loses more. A
+    the most, and the amplitudes are held to about 5 %; an array with products near the limit
+    loses more. A
     warning names the stations left with a tenth or more of the parallel hands in the cross
     hands after the conversion, which leakage, polarization and unequal gains all leave. A Y
     feed with 0.8 of the gain of X costs about 10 % of the amplitude, and one with 0.5 is
