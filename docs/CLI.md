@@ -1545,11 +1545,16 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
       the measurements show a change and do not say which it is, the error has what the two
       differ by at that time, and what is then known no better than 0.35 rad is left out.
     - Where a band has only one or two precise scans in a stretch, a check across bands
-      compares the weak scans with those precise ones. This check is skipped when all
-      bands have already confirmed a common drift. A discrepancy in one scan or over
-      the stretch can reveal a missed or misplaced step. A warning identifies the station and interval, and only times measured
-      directly to 0.1 rad or better are used there. An isolated weak measurement nearly
-      half a turn off is dropped. When two bands show this, the scan is left out.
+      compares the weak scans with those precise ones. A discrepancy in one scan or over
+      the stretch can reveal a missed or misplaced step. A warning identifies the
+      station and interval. Only times measured directly to 0.1 rad or better are
+      used there. An isolated weak measurement nearly half a turn off is dropped.
+      When two bands show this, the scan is left out.
+      A band that follows a drift measured in another is checked scan by scan
+      against that path and its own level. Where all bands follow a common drift,
+      this replaces the comparison with the line between precise scans. If two
+      bands each differ by more than 0.5 rad and 4.5/√2 times their error, the
+      affected scan is left out. The other scans can still use the drift.
     - The delay between X and Y is the mean of the scans between two steps that show one.
       Where none does, a tone away from the middle of its band and the scans at the middle
       give it: they are apart by the delay times their distance in frequency (to a turn of
