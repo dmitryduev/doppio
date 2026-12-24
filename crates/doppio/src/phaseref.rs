@@ -51,7 +51,7 @@ use doppio_core::{Epoch, Error, Result, Utc};
 use doppio_fringe::antenna::{self, Outcome, SolveOptions, Why};
 use doppio_fringe::fit::DETECTION_LIMIT;
 use doppio_fringe::transfer::{Link, Point, Refused, Series};
-use doppio_fringe::whole::{FEWEST, Whole};
+use doppio_fringe::whole::{FEWEST, PairTarget, Whole};
 use doppio_image::synth::{Array, Nodded, Nodding, Pointing, StationErrors};
 use doppio_image::{Complex, VisSet};
 use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
@@ -819,9 +819,31 @@ impl WholeRun {
         )
     }
 
-    /// The least that could bridge the gaps that stay open, in a sentence; `None` where none are.
+    /// The floor for deciding a gap and a planning estimate for a typical pair.
     pub fn rest(&self) -> Option<String> {
         let needed = self.needed.filter(|_| self.bridged + self.jumps < self.tried)?;
+        // Round towards a more conservative setting so a rerun at the printed number
+        // meets the criterion too.
+        let target = needed.pair_target;
+        let estimates: Vec<String> = [
+            target.cycle.map(|c| format!("a cycle of at most {:.0} s", c.floor())),
+            target.scan.map(|s| format!("scans of at least {:.0} s", s.ceil())),
+            target.bandwidth.map(|b| format!("at least {:.1} times the bandwidth", (b * 10.0).ceil() / 10.0)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let plan = if target.bandwidth == Some(1.0) {
+            "Typical pairs already meet the 80% target under the Gaussian model. Inspect the individual gaps"
+                .to_string()
+        } else if estimates.is_empty() {
+            "No single change within a cycle or up to 64 times the bandwidth reaches the 80% pair target".to_string()
+        } else {
+            format!(
+                "For 80% of typical pairs under the Gaussian model, try {}. Allow time for the target and slews",
+                estimates.join(", or ")
+            )
+        };
         let ways: Vec<String> = [
             needed.cycle.map(|c| format!("a cycle of {c:.0} s or less (now {:.0} s)", needed.cycle_now)),
             needed.scan.map(|s| format!("scans of {s:.0} s or more (now {:.0} s)", needed.scan_now)),
@@ -848,18 +870,16 @@ impl WholeRun {
                 needed.sigma_now.to_degrees()
             )
         };
-        if !needed.two_scans && needed.sigma_now <= needed.sigma {
-            return Some(format!(
+        let floor = if !needed.two_scans && needed.sigma_now <= needed.sigma {
+            format!(
                 "the rest is not open for the errors of the scans alone: a long run of such scans tells a turn \
                  across a gap to {:.0} deg with the stiffest phase that this run allows, and {:.0} deg can decide \
                  one. What leaves a gap open then is a run too short to fix the rate, looser phases that the run \
-                 allows as well, or a phase that may have jumped: more scans tell, and so does a shorter cycle, by \
-                 how much the run cannot say",
+                 allows as well, or a phase that may have jumped",
                 needed.sigma_now.to_degrees(),
                 needed.sigma.to_degrees()
-            ));
-        }
-        Some(if ways.is_empty() {
+            )
+        } else if ways.is_empty() {
             format!(
                 "to bridge the rest: {decides}; neither a shorter cycle, nor longer scans, nor up to 64 times the \
                  bandwidth brings that with phases that scatter by {:.0} deg from scan to scan whatever the rates \
@@ -869,7 +889,8 @@ impl WholeRun {
         } else {
             let any = if needed.two_scans { "any one of" } else { "at least one of" };
             format!("to bridge the rest, {any}: {}; {decides}", ways.join(", or "))
-        })
+        };
+        Some(format!("{floor}. {plan}"))
     }
 
     /// For the report.
@@ -886,6 +907,14 @@ impl WholeRun {
                 "prediction_sigma_deg": n.sigma.to_degrees(),
                 "prediction_sigma_now_deg": n.sigma_now.to_degrees(),
                 "of": if n.two_scans { "two scans by themselves" } else { "a long run of such scans" },
+                "pair_target": {
+                    "is": "one change at a time for typical pairs under Gaussian noise, with the fitted rate errors, \
+                           phase scatter and wander where measured. Allow time for the target and slews",
+                    "fraction": 0.8,
+                    "cycle_s": n.pair_target.cycle,
+                    "scan_s": n.pair_target.scan,
+                    "bandwidth_factor": n.pair_target.bandwidth,
+                },
             })
         });
         json!({
@@ -2440,6 +2469,11 @@ impl PhaseRef {
             sigma: first.sigma,
             sigma_now: needs.iter().map(|n| n.sigma_now).fold(0.0, f64::max),
             two_scans: needs.iter().all(|n| n.two_scans),
+            pair_target: PairTarget {
+                cycle: most(|n| n.pair_target.cycle, true).filter(|c| needs.iter().all(|n| c.floor() > n.scan_now)),
+                scan: most(|n| n.pair_target.scan, false).filter(|s| needs.iter().all(|n| s.ceil() < n.cycle_now)),
+                bandwidth: most(|n| n.pair_target.bandwidth, false),
+            },
         });
         let most_rates = fitted.iter().map(|w| w.rates).fold(1.0, f64::max);
         Some(WholeRun {

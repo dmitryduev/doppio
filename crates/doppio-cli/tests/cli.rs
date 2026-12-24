@@ -743,6 +743,7 @@ fn phaseref_fits_bands_and_hands_together() {
          NOT BRIDGED: 7 where the number of turns is not certain, 0 phase jumps",
         "the rates miss by 1 to 1.5 times their errors, which are taken that much larger)",
         "              the rest is not open for the errors of the scans alone: ",
+        "80%",
         "              the whole run takes the turns that are unique by a chi-square of 36 against the next best, \
          for every stiffness of the phase that the run allows (found: over a cycle of 300 s the rates wander by ",
     ] {
@@ -750,6 +751,7 @@ fn phaseref_fits_bands_and_hands_together() {
     }
     let report = json(&expect(0, &cat(&[&["--json", "phaseref", file, "-q"], &sources])).out);
     let run = &report["connection"]["whole_run"];
+    assert_eq!(run["to_bridge_the_rest"]["pair_target"]["fraction"], 0.8);
     assert_eq!((&run["tried"], &run["bridged"], &run["min_chi2"]), (&35.into(), &28.into(), &36.0.into()));
     assert_eq!((&run["rate_error_factor"]["median"], &run["rate_error_factor"]["most"]), (&1.0.into(), &1.5.into()));
     assert!(

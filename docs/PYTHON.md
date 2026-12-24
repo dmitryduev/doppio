@@ -676,8 +676,11 @@ and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
 leave open are decided from all scans of the station together ([how](CLI.md#phaseref)):
 `run.summary["connection"]["whole_run"]` has `tried`, `bridged`, `jumps`, the stiffness found,
 `rate_error_factor` (what the run takes the errors of the rates for: 1 as the fits state them)
-and, where gaps stay open, `to_bridge_the_rest` (the least that could); it is `None` when two
-scans bridged every gap.
+and, where gaps stay open, `to_bridge_the_rest`. Its top-level settings are lower bounds.
+For an observing plan, `to_bridge_the_rest["pair_target"]` gives the `cycle_s`, `scan_s`
+or `bandwidth_factor` estimated to connect 80% of typical scan pairs under the fitted
+Gaussian model. Each changes one setting alone. `None` marks an unavailable option.
+The whole-run report itself is `None` when no pair needs reconsideration.
 `connect_run=False` is `--no-connect-run`.
 
 Linear feeds ([how](CLI.md#phaseref)): with `combine="hands"` or `"all"` and all four products in

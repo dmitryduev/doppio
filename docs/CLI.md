@@ -1583,7 +1583,17 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   it the run bridges none or next to none, and with it not all (a phase that misses what is
   predicted, a short run and the looser phases that the run allows ask for more). Or it says
   that none of the three does, or that the errors are not what leaves the gap open (a run too
-  short, stiffnesses that disagree, a possible jump). A bridged gap whose
+  short, stiffnesses that disagree, a possible jump).
+
+  For planning, use the separate **80% pair target** (`to_bridge_the_rest.pair_target`
+  in the whole-run JSON). It estimates a cycle, scan length or bandwidth multiplier
+  for typical pairs, changing one setting at a time. The model reserves 1.282 extra
+  standard deviations for the central 80% of Gaussian prediction residuals and also
+  respects `--max-jump`. It includes the fitted rate errors, phase scatter and wander
+  where measured. A scan's rate error scales with its duration to the power −1.5,
+  its phase error with the inverse square root. Both scale with the inverse square
+  root of bandwidth. Allow time for slews and target scans. Jumps, changing weather
+  and unequal sensitivities can lower the observed fraction. A bridged gap whose
   phase misses by more than `--max-jump`, seen from the side of the run that predicts it
   better, is a jump, and one that misses by `--connect-sigma` of the errors of that prediction
   stays open.

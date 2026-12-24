@@ -149,6 +149,19 @@ pub enum Why {
     TooFew,
 }
 
+/// Separate changes that should let a typical pair pass 80% of the time under the fitted
+/// Gaussian model. Each assumes the other settings stay fixed. A missing value means the
+/// corresponding change alone cannot reach the target within the available range.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PairTarget {
+    /// Longest cycle [s], at least one scan.
+    pub cycle: Option<f64>,
+    /// Shortest scan [s], at most one cycle.
+    pub scan: Option<f64>,
+    /// Factor on bandwidth, up to 64.
+    pub bandwidth: Option<f64>,
+}
+
 /// What could decide the gaps that stay open, each by itself with the rest as it is. For a run
 /// it is the least: short of it the run bridges none or next to none, and with it not all (a
 /// phase that misses what is predicted, a run too short to fix the rate, and the looser
@@ -174,6 +187,8 @@ pub struct Needed {
     /// of a gap in the middle of a long run of such scans with the stiffest phase that the run
     /// allows.
     pub two_scans: bool,
+    /// A separate planning estimate with room for the measured noise and wander.
+    pub pair_target: PairTarget,
 }
 
 /// What the whole run made of the gaps of one station that two scans left open.
@@ -639,7 +654,7 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     // (`stiffnesses`: every one that the run allows, each with its factor on the errors of the
     // rates. What the stiffest of them needs is the least that any run needs whose phase is one
     // of them; the looser ones need more, and which of them the phase is the run does not say.)
-    let needed = |stiffnesses: &[(Stiffness, f64)], two_scans: bool| -> Needed {
+    let needed = |stiffnesses: &[(Stiffness, f64)], two_scans: bool, likely: Stiffness, rates: f64| -> Needed {
         let of = |cycle: f64, errors: [f64; 3]| match two_scans {
             true => (2.0 * errors[0].powi(2) + (cycle * errors[1]).powi(2) / 2.0).sqrt(),
             false => stiffnesses
@@ -650,42 +665,56 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         // two scans decide where the miss and `sigmas` of the error stay within half a turn: a
         // miss of one error, then. The run: the largest error with which a turn can be told at
         // all, where the next best turns are behind by the margin
-        let sigma = if two_scans { PI / (opt.sigmas + 1.0) } else { deciding_sigma(margin) };
+        let sigma = if two_scans { (PI / (opt.sigmas + 1.0)).min(opt.max_jump) } else { deciding_sigma(margin) };
         let sigma_now = of(cycle, errors);
-        if !two_scans && sigma_now <= sigma {
-            // a long run of such scans would decide: what leaves these gaps open is not the
-            // error of the prediction, and no cycle, scan or bandwidth is the answer
-            return Needed {
-                cycle: None,
-                cycle_now: cycle,
-                scan: None,
-                scan_now: scan,
-                bandwidth: None,
-                sigma,
-                sigma_now,
-                two_scans,
-            };
-        }
         // a scan `x` times as long: the phase and the delay by its root, the rate by its power
         // 1.5; a band `x` times as wide: the phase and the rate by its root, the delay by 1.5
         let longer = |x: f64| [errors[0] / x.sqrt(), errors[1] / x.powf(1.5), errors[2] / x.sqrt()];
         let wider = |x: f64| [errors[0] / x.sqrt(), errors[1] / x.sqrt(), errors[2] / x.powf(1.5)];
         // (the shortest cycle is one scan after the other; the longest scan fills the cycle)
         let shortest = scan.min(cycle);
+        let settings = |accept: &dyn Fn(f64, [f64; 3]) -> bool| {
+            if !scan.is_finite() || !cycle.is_finite() || scan <= 0.0 || cycle < scan {
+                return PairTarget::default();
+            }
+            if accept(cycle, errors) {
+                return PairTarget { cycle: Some(cycle), scan: Some(scan), bandwidth: Some(1.0) };
+            }
+            PairTarget {
+                cycle: least(-cycle, -shortest, &|x| accept(-x, errors)).map(|x| -x),
+                scan: least(1.0, cycle / scan, &|x| accept(cycle, longer(x))).map(|x| x * scan),
+                bandwidth: least(1.0, 64.0, &|x| accept(cycle, wider(x))),
+            }
+        };
+        let floor =
+            if !two_scans && sigma_now <= sigma { PairTarget::default() } else { settings(&|c, e| of(c, e) <= sigma) };
+        // Central 80% of a normal residual. The mean of the endpoint rates leaves a phase
+        // variance q c^3 / 12 for a rate random walk. Include that and independent scatter
+        // at both ends even in the uncertainty term of the pair test. This is deliberately
+        // conservative and needs no assumption about turns elsewhere in a long run.
+        const Z80: f64 = 1.281_551_565_544_600_4;
+        let limit = (PI / (opt.sigmas + Z80)).min(opt.max_jump / Z80);
+        let pair_target = settings(&|c, e| {
+            let variance = 2.0 * (e[0].powi(2) + likely.scatter.powi(2))
+                + (c * rates * e[1]).powi(2) / 2.0
+                + density(likely.walk) * c.powi(3) / 12.0;
+            variance.sqrt() <= limit
+        });
         Needed {
-            cycle: least(-cycle, -shortest, &|x| of(-x, errors) <= sigma).map(|x| -x),
+            cycle: floor.cycle,
             cycle_now: cycle,
-            scan: least(1.0, (cycle / scan).max(1.0), &|x| of(cycle, longer(x)) <= sigma).map(|x| x * scan),
+            scan: floor.scan,
             scan_now: scan,
-            bandwidth: least(1.0, 64.0, &|x| of(cycle, wider(x)) <= sigma),
+            bandwidth: floor.bandwidth,
             sigma,
             sigma_now,
             two_scans,
+            pair_target,
         }
     };
     if points.len() < FEWEST {
         whole.why = Some(Why::TooFew);
-        whole.needed = Some(needed(&[(whole.stiffness, 1.0)], true));
+        whole.needed = Some(needed(&[], true, whole.stiffness, 1.0));
         return whole;
     }
     let run = |stiffness: Stiffness, rates: f64| Run {
@@ -791,7 +820,7 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     }
     if whole.bridged + whole.jumps < tried {
         let loosest: Vec<(Stiffness, f64)> = within.iter().map(|(s, _)| (*s, rates)).collect();
-        whole.needed = Some(needed(&loosest, false));
+        whole.needed = Some(needed(&loosest, false, likely, rates));
     }
     whole
 }
@@ -1495,5 +1524,35 @@ mod tests {
         assert!(needed.cycle.is_some_and(|c| (60.0..CYCLE).contains(&c)), "{:?}", needed.cycle);
         assert!(needed.scan.is_some_and(|s| (60.0..CYCLE).contains(&s)), "{:?}", needed.scan);
         assert!(needed.bandwidth.is_some_and(|b| (1.0..64.0).contains(&b)), "{:?}", needed.bandwidth);
+        assert!(needed.pair_target.cycle.unwrap() < needed.cycle.unwrap());
+        assert!(needed.pair_target.scan.unwrap() > needed.scan.unwrap());
+        assert!(needed.pair_target.bandwidth.unwrap() > needed.bandwidth.unwrap());
+    }
+
+    /// Reobserve at the proposed scan length with fresh noise. The cycle and bandwidth
+    /// alternatives would overlap scans and exceed the bandwidth range respectively.
+    #[test]
+    fn the_pair_target_leaves_room_for_the_noise_and_walk() {
+        let station = Wanderer { walk: 40f64.to_radians(), over: 600.0, scatter: 0.0, phase: 15f64.to_radians() };
+        let options = ConnectOptions {
+            stiffness: Some(Stiffness { walk: station.walk, scatter: station.scatter }),
+            ..Default::default()
+        };
+        let (points, _) = station.run(24, 600.0, 60.0, 1.0, &mut Rng(44));
+        let before = Series::connect(NU, points, &options);
+        let target = before.whole.unwrap().needed.unwrap().pair_target;
+        assert!(target.cycle.is_none() && target.bandwidth.is_none(), "{target:?}");
+        let scan = target.scan.unwrap();
+        assert!((60.0..600.0).contains(&scan));
+        let (mut connected, mut wrong) = (0, 0);
+        for seed in 0..100 {
+            let (points, turns) = station.run(24, 600.0, scan, 1.0, &mut Rng(80_000 + seed));
+            let after = Series::connect(NU, points, &options);
+            let (good, bad) = score(&after, &turns);
+            connected += good;
+            wrong += bad;
+        }
+        println!("at {scan:.1} s, {connected} of 2300 bridged, {wrong} wrong");
+        assert!(connected >= 1840 && wrong == 0);
     }
 }
