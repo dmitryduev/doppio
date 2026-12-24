@@ -355,6 +355,14 @@ def _local_fit(track, data, seed, delay_sigma_ns):
     return q[:2], cov[:2, :2] + extra, delay, flux, snr, np.count_nonzero(keep.any(axis=1))
 
 
+def _separation(first, second):
+    """Great-circle angle in radians, including across the RA seam and at the poles."""
+    a, d = first
+    b, e = second
+    h = np.sin((d - e) / 2)**2 + np.cos(d) * np.cos(e) * np.sin((a - b) / 2)**2
+    return 2 * np.arcsin(np.sqrt(np.clip(h, 0., 1.)))
+
+
 def inverse(track, calibrator, *, delay_sigma_ns, initial_mas=(0., 0.), check=None, carrier_direction=None):
     """Infer the spacecraft offset from an unresolved calibrator and a known fringe lobe.
 
@@ -368,8 +376,8 @@ def inverse(track, calibrator, *, delay_sigma_ns, initial_mas=(0., 0.), check=No
     if seed.shape != (2,) or not np.isfinite(seed).all():
         raise ValueError("initial_mas must be a finite east, north pair")
     if check is not None and (
-        np.array_equal(check.direction, calibrator.direction)
-        or (carrier_direction is not None and np.array_equal(check.direction, carrier_direction))
+        _separation(check.direction, calibrator.direction) < 1.e-14
+        or (carrier_direction is not None and _separation(check.direction, carrier_direction) < 1.e-14)
     ):
         raise ValueError("the check source needs a direction distinct from the calibrator and carrier")
     pos, cov, delay, flux, snr, rows = _local_fit(track, calibrator, seed, delay_sigma_ns)
@@ -378,10 +386,7 @@ def inverse(track, calibrator, *, delay_sigma_ns, initial_mas=(0., 0.), check=No
         check_mas = _local_fit(track, check, seed, delay_sigma_ns)[0] - pos
     sep = np.nan
     if carrier_direction is not None:
-        a, d = carrier_direction
-        b, e = calibrator.direction
-        sep = np.rad2deg(2 * np.arcsin(np.sqrt(np.clip(
-            np.sin((d - e)/2)**2 + np.cos(d)*np.cos(e)*np.sin((a-b)/2)**2, 0., 1.))))
+        sep = np.rad2deg(_separation(carrier_direction, calibrator.direction))
     return InversePosition(-pos, cov, delay, float(flux), float(snr), int(rows), check_mas, sep,
                            "Includes thermal and shared reference noise. Excludes differential troposphere, "
                            "ionosphere, interpolation error, orbit, structure and catalog errors. "

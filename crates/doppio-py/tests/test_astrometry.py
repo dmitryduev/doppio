@@ -66,6 +66,12 @@ def test_unconnected_rows_are_flagged_and_check_is_independent():
         inverse(track, cal, delay_sigma_ns=2., check=cal)
     with pytest.raises(ValueError, match="distinct"):
         inverse(track, cal, delay_sigma_ns=2., check=replace(cal, vis=cal.vis.copy()))
+    wrapped = (cal.direction[0] + 2 * np.pi, cal.direction[1])
+    with pytest.raises(ValueError, match="distinct"):
+        inverse(track, cal, delay_sigma_ns=2., check=replace(cal, direction=wrapped))
+    with pytest.raises(ValueError, match="distinct"):
+        inverse(track, cal, delay_sigma_ns=2., check=replace(cal, direction=(1., np.pi / 2)),
+                carrier_direction=(0., np.pi / 2))
     other = replace(run(23)[1], direction=(1.01, .5))
     with pytest.raises(ValueError, match="distinct"):
         inverse(track, cal, delay_sigma_ns=2., check=other, carrier_direction=other.direction)
