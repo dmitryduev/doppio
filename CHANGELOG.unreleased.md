@@ -2,6 +2,8 @@
 
 ## Added
 
+- Preserve simultaneous FITS-IDI pointings and reject incompatible polarization or frequency tables. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/98)
+
 - `doppio image FILE` and `doppio position FILE` (Python: `doppio.image`, `doppio.position`):
   calibrated visibilities (UVFITS of one source, or FITS-IDI) to a dirty image, its beam and the
   position of a compact source. The position is a point source or circular Gaussian fitted to the
