@@ -93,6 +93,54 @@ impl View {
         out
     }
 
+    /// A bounded snapshot of visible data only. The assistant never needs
+    /// a path to the observation, write access or access to a running UI.
+    pub fn export_view(&self, path: &Path) -> anyhow::Result<()> {
+        use serde_json::json;
+        use std::io::Write;
+        let map = &self.image;
+        anyhow::ensure!(map.n <= 512, "--export-view supports up to 512 pixels per side");
+        let mut stats = json!({
+            "peak":map.peak.value, "rms":map.rms, "algorithm":"dirty",
+            "beam":map.restoring.map(|b|[b.major/MAS,b.minor/MAS,b.pa.to_degrees()]),
+        });
+        if let Some(sky) = &map.reconstruction {
+            stats["algorithm"] = json!(sky.algorithm.name());
+            stats["iterations"] = json!(sky.iterations);
+            stats["converged"] = json!(sky.converged);
+            stats["self_cal"] = json!(!sky.phases.is_empty());
+            stats["model_flux"] = json!(sky.model.iter().sum::<f64>());
+            stats["residual_rms"] = json!(sky.residual_rms);
+        }
+        let position = self.position.as_ref().map(|p| {
+            let (ra, dec) = image::sky_position(self.info.ra, self.info.dec, p.offset[0], p.offset[1]);
+            json!({
+                "ra":format_ra_vex(ra,7),"dec":format_dec_vex(dec,6),"frame":safe(&self.info.frame),
+                "east_mas":p.offset[0]/MAS,"north_mas":p.offset[1]/MAS,
+                "fisher_mas":p.fisher.sigma.map(|v|v/MAS),
+                "bootstrap_mas":p.bootstrap.map(|b|b.sigma.map(|v|v/MAS)),
+                "flux":p.flux,"chi2_reduced":p.chi2_reduced,
+                "ambiguous":p.lobes.as_ref().is_some_and(|s|s.ambiguous)
+            })
+        });
+        let mut summary = json!({
+            "schema":"doppio.image.v1","source":safe(&self.info.source),
+            "epoch":self.info.epoch.to_string(),"npix":map.n,"cell_mas":map.cell/MAS,
+            "visibilities":self.samples,"scans":self.info.scans,"antennas":self.info.antennas.len(),
+            "frequency_ghz":0.5e-9*(self.info.frequency[0]+self.info.frequency[1]),
+            "map":stats, "fit":position,"warnings":self.warnings,"planes":{}
+        });
+        for plane in self.planes() {
+            let pixels: Vec<_> = plane.data.iter().map(|&v| v as f32).collect();
+            anyhow::ensure!(pixels.iter().all(|v| v.is_finite()), "image plane exceeds the single precision range");
+            summary["planes"][plane.title] = json!(pixels);
+        }
+        let mut out = std::io::BufWriter::new(std::fs::File::create_new(path)?);
+        serde_json::to_writer(&mut out, &summary)?;
+        out.flush()?;
+        Ok(())
+    }
+
     pub fn arrange(&mut self, mode: usize, zoom: usize, notes: bool) {
         self.selected = mode % self.planes().len();
         self.zoom = zoom.min((self.image.n / 8).ilog2() as usize);

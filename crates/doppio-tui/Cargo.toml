@@ -24,13 +24,13 @@ colorous.workspace = true
 crossterm.workspace = true
 ratatui.workspace = true
 serde.workspace = true        # the settings file
+serde_json.workspace = true
 tachyonfx.workspace = true
 toml.workspace = true
 tui-big-text.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
-serde_json.workspace = true   # tests/papers.rs re-reads docs/verification/*.json
 
 [lints]
 workspace = true

@@ -33,6 +33,7 @@ crema --image 2200+420.u.2019_06_13.uvf --cell 0.1 --deconvolve clean --threshol
 crema --image calibrated.FITS --source J2202+4216 --deconvolve rml
 ```
 
+Use `--export-view field.json` for the same maps and fit in an [MCP App or local browser](../../docs/IMAGE_VIEWER.md).
 Open a calibrated UVFITS file or a FITS-IDI field locally. The default is a
 256 × 256 dirty Stokes I map. For a [restored map](../../docs/DECONVOLUTION.md)
 use CLEAN or RML. The point fit uses the original visibilities even when
