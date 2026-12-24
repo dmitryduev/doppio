@@ -707,7 +707,7 @@ of its own, and clocks tens of ns off.
   the calibrator keeps 0.997 (the run was refused before). A tone that is an ellipse of axial
   ratio 2, taken as R: it is off by up to 39 deg, by another amount at each station, and
   changes as the feeds turn; the level and its rate per station are taken out and the
-  calibrator keeps 0.990 in four runs, against 0.79 with the tone as the hand gives it. The
+  calibrator keeps 0.987 in four runs, against 0.79 with the tone as the hand gives it. The
   target under three names, one per pointing: all three are the tone, the step inside a scan
   of the second name is found within that scan, and the calibrator keeps 0.998; without a
   word of a tone the two other names are not measured as unpolarized sources.
