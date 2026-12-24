@@ -2,6 +2,8 @@
 
 ## Added
 
+- Export the same maps to a read-only MCP App or an offline HTML viewer. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/97)
+
 - Inspect maps, PSFs, cuts and fitted positions in the terminal with `crema --image FILE`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/96)
 
 - Optionally grid visibilities and reconstruct images on NVIDIA GPUs with `--backend cuda`. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/88)
