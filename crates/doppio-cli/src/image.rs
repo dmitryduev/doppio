@@ -137,7 +137,7 @@ pub struct Image {
     /// RML sparsity penalty [Jy, default: 1% of the dirty peak magnitude]
     #[arg(long, requires = "deconvolve", value_name = "JY")]
     regularization: Option<f64>,
-    /// RML quadratic penalty for neighboring pixels [default: 0.001]
+    /// RML quadratic penalty for neighboring pixels [default: 0 for compact sources]
     #[arg(long, requires = "deconvolve", value_name = "FACTOR")]
     smoothness: Option<f64>,
     /// Solve one antenna phase per scan and image again (loses the absolute astrometric reference)
@@ -416,6 +416,11 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
                     "RML objective {:.6e} to {:.6e}, sparsity {:.6e} Jy, smoothness {:.6e}",
                     r.initial_objective, r.objective, r.regularization, r.smoothness
                 )?;
+                writeln!(
+                    out,
+                    "optimality    projected gradient {:.3e}, tolerance {:.3e}",
+                    r.projected_gradient, r.tolerance
+                )?;
             }
             writeln!(
                 out,
@@ -435,8 +440,8 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
     out.flush()?;
     if !global.quiet {
         info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
-        if args.self_cal {
-            eprintln!("warning: {}", image::SELF_CAL_WARNING);
+        for warning in image::reconstruction_warnings(&dirty) {
+            eprintln!("warning: {warning}");
         }
         for path in outputs.iter().filter_map(|(path, _)| path.as_ref()) {
             eprintln!("wrote {}", path.display());

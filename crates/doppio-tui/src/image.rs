@@ -56,9 +56,7 @@ impl View {
                 (None, original, warnings)
             }
         };
-        if request.self_cal {
-            warnings.insert(0, image::SELF_CAL_WARNING.into());
-        }
+        warnings.splice(..0, image::reconstruction_warnings(&image).into_iter().map(str::to_owned));
         let cursor = [image.n / 2; 2];
         Ok(Self {
             info,

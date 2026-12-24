@@ -42,7 +42,7 @@ pub struct ReconstructionOptions {
     pub self_cal: bool,
     /// RML sparsity penalty in Jy. Default 1% of the magnitude of the dirty peak.
     pub regularization: Option<f64>,
-    /// RML total squared variation coefficient. Default 0.001.
+    /// RML total squared variation coefficient. Default zero for compact sources.
     pub smoothness: Option<f64>,
 }
 
