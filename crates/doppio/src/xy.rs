@@ -557,11 +557,11 @@ impl Track {
     /// each scan across bands and over the stretch. The per-scan test catches a short
     /// excursion that would disappear among many well measured scans.
     fn inconsistent_scans(&self, station: usize, stretch: usize) -> bool {
-        // A common drift accepted by most bands has already passed a check
+        // A common drift accepted by every band has already passed a check
         // against their measurements. In that case it can follow a real drift
         // even with a single bright scan on this side of a step.
         if self.bands > 1
-            && self.carried.iter().filter(|c| c.station == station && c.stretch == stretch).count() >= self.bands / 2
+            && self.carried.iter().filter(|c| c.station == station && c.stretch == stretch).count() == self.bands - 1
         {
             return false;
         }
@@ -584,14 +584,17 @@ impl Track {
             for p in weak {
                 let z2 = drift_residual(p, a, b, angle);
                 let r2 = z2 * p.sigma.powi(2);
-                residuals.push((p.span, z2, r2));
+                // A single scan can trigger the veto only if two bands are
+                // individually more than one error beyond the minimum step.
+                let large = z2 > 4.0 && r2 > (XY_STEP + p.sigma).powi(2);
+                residuals.push((p.span, z2, r2, large));
             }
         }
         // One noisy scan can be far off. Require evidence in more than one
         // measurement and a change comparable to the steps we seek.
         let n = residuals.len().saturating_sub(1) as f64;
         let (mut chi2, mut peak, mut scatter) = (0.0, 0.0_f64, 0.0);
-        for &(_, z2, r2) in &residuals {
+        for &(_, z2, r2, _) in &residuals {
             chi2 += z2;
             peak = peak.max(z2);
             scatter += r2;
@@ -601,15 +604,15 @@ impl Track {
         {
             return true;
         }
-        residuals.sort_by(|((a, _), _, _), ((b, _), _, _)| a.total_cmp(b));
+        residuals.sort_by(|((a, _), ..), ((b, _), ..)| a.total_cmp(b));
         let (mut end, mut excess, mut large) = (f64::NEG_INFINITY, 0.0, 0);
-        for ((from, to), z2, r2) in residuals {
+        for ((from, to), z2, _, significant) in residuals {
             if from > end {
                 excess = 0.0;
                 large = 0;
             }
             excess += z2 - 1.0;
-            large += usize::from(z2 > 4.0 && r2 > XY_STEP.powi(2));
+            large += usize::from(significant);
             end = end.max(to);
             if large >= 2 && excess > WEAK_STEP_SIGMAS.powi(2) {
                 return true;
@@ -1413,6 +1416,12 @@ mod tests {
     #[test]
     fn the_weak_scans_test_a_stretch_across_bands() {
         let band = |off| vec![point(0.0, 0.0, 0.01), point(300.0, off, 0.3), point(600.0, 0.0, 0.01)];
+        // Two precise measurements can disagree significantly with a constant
+        // yet fall within one error of the minimum step. Keep their stretch.
+        let mut marginal = band(0.57);
+        marginal[1].sigma = 0.15;
+        let close = Track::new(1, 2, vec![], vec![marginal.clone(), marginal]);
+        assert!(close.inconsistent.is_empty());
         let one = Track::new(1, 1, vec![], vec![band(1.1)]);
         assert!(one.at(0, 0, 300.0).is_ok());
         let track = Track::new(1, 2, vec![], vec![band(1.1), band(-1.1)]);
