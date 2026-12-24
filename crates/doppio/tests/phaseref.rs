@@ -431,7 +431,9 @@ fn the_whole_run_gives_the_target_its_visibilities_back() {
 /// that is in how far the phases miss their predictions across the gaps. With clocks alone the
 /// misses are what the errors say; under a troposphere that wanders they are many times that, and
 /// where they reach a third of a turn in the rule's three sigma the run says that the turns are
-/// not safe.
+/// not safe. There the whole run, asked for the gaps that two scans left open, finds the rates
+/// off by many times their errors as well, says so, and opens the gaps again that two scans
+/// bridged on the word of those errors.
 #[test]
 fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
     let mut calm = array().nod(&plan());
@@ -461,7 +463,16 @@ fn the_misses_across_the_gaps_show_what_the_fits_do_not_know() {
         );
         assert!(ratio > 3.0, "{ratio}");
         assert_eq!(result.warnings.iter().any(|w| w.contains("miss what the rates predict")), warned, "{rms}");
-        assert_eq!(result.report()["warnings"].as_array().unwrap().len(), usize::from(warned));
+        let rates = "the rates of the calibrator's scans miss by more than their errors allow";
+        assert_eq!(result.warnings.iter().any(|w| w.contains(rates) && w.contains("were opened again")), warned);
+        assert_eq!(
+            result.report()["warnings"].as_array().unwrap().len(),
+            2 * usize::from(warned),
+            "{:?}",
+            result.warnings
+        );
+        let whole = result.whole_run();
+        assert_eq!(whole.is_some_and(|w| w.rates_are_beyond_their_errors() && w.reopened > 0), warned, "{whole:?}");
     }
 }
 

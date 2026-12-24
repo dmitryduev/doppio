@@ -674,8 +674,10 @@ errors: not detected, no position. `run.summary["connection"]` has `miss_rms_deg
 and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
 `run.alignment["on_calibrator"]` says when the coherence checks nothing. Gaps that two scans
 leave open are decided from all scans of the station together ([how](CLI.md#phaseref)):
-`run.summary["connection"]["whole_run"]` has `tried`, `bridged`, `jumps`, the stiffness found
-and, where gaps stay open, `to_bridge_the_rest`; it is `None` when two scans bridged every gap.
+`run.summary["connection"]["whole_run"]` has `tried`, `bridged`, `jumps`, the stiffness found,
+`rate_error_factor` (what the run takes the errors of the rates for: 1 as the fits state them)
+and, where gaps stay open, `to_bridge_the_rest` (the least that could); it is `None` when two
+scans bridged every gap.
 `connect_run=False` is `--no-connect-run`.
 
 Linear feeds ([how](CLI.md#phaseref)): with `combine="hands"` or `"all"` and all four products in
