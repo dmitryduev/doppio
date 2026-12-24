@@ -150,6 +150,7 @@
 
 ## Fixed
 
+- Read FITS-IDI files whose empty primary array has a zero-length axis after an Astropy round trip. (@dmitryduev in https://github.com/dmitryduev/doppio/pull/90)
 - FITS-IDI files as the JIVE correlator writes them are read: weights as the third component of
   the data without a `WEIGHT` column, the reference date with the array table, a primary header
   with `GROUPS = T` and no axes (it was taken for UVFITS). `doppio fringe`, `image`, `position`

@@ -79,12 +79,15 @@ pub fn equinox_of(frame: &str) -> Option<f64> {
 }
 
 /// Is this FITS file in the random-groups format? Reads the primary header. `GROUPS = T` alone
-/// does not say so: the primary header of a FITS-IDI file has it too, with no axes and no groups.
+/// does not say so: the primary header of a FITS-IDI file can have it too, with no groups and sometimes one empty axis.
 pub fn is_uvfits<R: Read + Seek>(r: &mut R) -> Result<bool> {
     r.seek(SeekFrom::Start(0))?;
     let primary = Header::read(&mut BufReader::new(r))?.ok_or_else(|| bad("the file is empty"))?;
     let axes = primary.get("NAXIS").and_then(|n| n.trim().parse::<usize>().ok()).unwrap_or(0);
-    Ok(primary.get("SIMPLE") == Some("T") && primary.get("GROUPS") == Some("T") && axes > 0)
+    Ok(primary.get("SIMPLE") == Some("T")
+        && primary.get("GROUPS") == Some("T")
+        && axes > 0
+        && primary.get("GCOUNT").and_then(|n| n.trim().parse::<usize>().ok()) != Some(0))
 }
 
 impl Uvfits {
@@ -697,6 +700,25 @@ mod tests {
         assert_eq!(read.uvw[3][0], 2.0 * uv.uvw[3][0]);
         assert_eq!(read.inttim, vec![0.0; 6]);
         assert!(read.time.iter().zip(&uv.time).all(|(a, b)| a.since(*b).abs() < 1e-9), "{:?}", read.time[0]);
+    }
+
+    #[test]
+    fn empty_primary_groups_are_not_uvfits() {
+        // An IDI file round-tripped through Astropy can have one zero-length axis.
+        let mut primary = vec![];
+        put_header(
+            &mut primary,
+            &[
+                ("SIMPLE".into(), "T".into()),
+                ("BITPIX".into(), "8".into()),
+                ("NAXIS".into(), "1".into()),
+                ("NAXIS1".into(), "0".into()),
+                ("GROUPS".into(), "T".into()),
+                ("GCOUNT".into(), "0".into()),
+                ("PCOUNT".into(), "0".into()),
+            ],
+        );
+        assert!(!is_uvfits(&mut Cursor::new(primary)).unwrap());
     }
 
     #[test]
