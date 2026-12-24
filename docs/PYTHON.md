@@ -769,10 +769,11 @@ back on, one by one, to re-derive the residuals of the 2012/2016 papers.
 `doppio.config(cfg, legacy=True)` switches on all of them in table order (pypride's behavior; of
 the exclusive choices it ends on 14 C04 and DE405, which must be in the data store).
 
-An id sets the switches it stands for when the configuration is loaded, and `legacy.enable` keeps
-the ids in the order they were applied. A key that the configuration itself sets is never
-overridden by an id: the two contradict each other, and that is an error naming both, in a mapping
-as in a file. To change one switch of a legacy configuration, drop its id as well:
+An id sets its switches when the configuration is loaded. `legacy.enable` keeps
+the ids in the order they were applied. A conflict between a key and an id in the
+same mapping or file is an error naming both. The optional `legacy=True` argument
+then applies the full registry to a valid configuration. To change one switch of
+a legacy configuration, drop its id as well.
 
 ```python
 >>> import tomllib

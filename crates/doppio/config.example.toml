@@ -57,15 +57,15 @@ troposphere = "vmf3"     # vmf3 (site product, TU Wien's grid for stations it la
 ionosphere = "code"      # code | igs (LEGACY ionex-igs) | off
 iono_mapping = "single-layer"   # single-layer | modified (CODE's mapping)
 solar_plasma = "off"     # off | leblanc | inverse-square
-plasma_density_1au = 5e6 # electrons/m^3 at 1 au for inverse-square
+plasma_density_1au = 5e6 # electrons/m^3 at 1 au for inverse-square, finite and nonnegative
 legacy_pierce_point = false          # LEGACY iono-pierce-point
 legacy_no_map_rotation = false       # LEGACY iono-no-map-rotation
 legacy_group_sign_for_phase = false  # LEGACY iono-group-sign-for-phase (SFXC tables then default to the group sign)
 
 [model]
-gamma = 1.0              # PPN gamma
-light_time_tol = 1e-13   # s
-bodies = [10, 1, 2, 399, 301, 4, 5, 6, 7, 8, 9]  # NAIF ids of the gravitating bodies
+gamma = 1.0              # finite PPN gamma
+light_time_tol = 1e-13   # s, finite and positive
+bodies = [10, 1, 2, 399, 301, 4, 5, 6, 7, 8, 9]  # NAIF ids of the gravitating bodies, each used once
 clock = "tt"             # tt | proper-j2 (station frequency standards; Doppler only)
 far_field = "total"      # total (consensus + the terms it omits, <= 0.1 ps) | consensus (IERS eq. 11.9)
 legacy_double_shapiro = false          # LEGACY double-shapiro

@@ -1863,12 +1863,19 @@ recorded configuration leave `[data]` out: where the store is (`--data-dir`, `--
 change what is computed, so the same job has the same hash on every machine. A file may give any
 subset of the keys; an unknown key is an error that names the valid ones.
 
+Check a job file offline with `doppio config show --config job.toml --offline --json`.
+Invalid settings give exit code 2 and a diagnostic on stderr. Station positions and
+velocities, PPN `gamma`, `light_time_tol` and `plasma_density_1au` must be finite.
+The tolerance must be positive. Plasma density must be zero or greater.
+List each NAIF id in `[model] bodies` only once to avoid counting its gravity twice.
+Spacecraft names must be unique even when compared without regard to case.
+
 Legacy ids and keys. An id of `[legacy] enable` sets the switches it stands for when the
 configuration is loaded, and the list keeps the ids in the order they were applied (of mutually
 exclusive ids, such as `ephemeris-de421` and `ephemeris-de405`, the last one wins; `--legacy` ids
-come after those of the file). A key that the file itself sets is never overridden by an id: the
-two contradict each other, and the file is refused. To change one switch of a legacy dump, drop
-its id as well:
+come after those of the file). A conflict between an explicit key and an id in the same
+file is an error. Explicit `--legacy` options on the command line override the loaded
+settings. To change one switch of a legacy dump, drop its id as well.
 
 ```
 $ doppio config show --legacy all --quiet | sed 's/legacy_double_shapiro = true/legacy_double_shapiro = false/' > $OUT/edited.toml; doppio config show --config $OUT/edited.toml
