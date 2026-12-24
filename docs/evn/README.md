@@ -49,9 +49,23 @@ The [series report](rm012c-series.json) covers FITS UV rows 910–959. Integrati
 
 The [synthetic VEX window](rm012c-window.vex) groups the five times and four station codes for the CLI. JIVE's link to observing logs did not provide the original schedule for this observation. The synthetic file uses approximate station positions and the archived sub-band. Its five-second window and scan label exist only for this check. Do not use it to reconstruct delays, clocks or recording modes.
 
-The CLI processed five spectra on each of six baselines with no skipped scans or out-of-window samples. Default flagging rejected one UR–T6 fit at 09:18:50.496768 UTC. The automated check verifies the exported complex phases at the peak, all 30 timestamps, scan membership and finite fit outputs when `DOPPIO_BIN` is set. With only `EVN_SERIES_CACHE` set it tests the decoded series and exports without invoking the executable.
+The CLI processed five spectra on each of six baselines with no skipped scans or
+out-of-window samples. **All 30 group-delay fits were flagged** with the current
+defaults. The broadband `detection` statistic ranged from 0.99 to 1.40 against
+a threshold of 7. The separate `snr` field ranged from 3.12 to 13.53. Every
+`phase_connected` was null. Running with `--detection 0 --rate-search never`
+reproduces the older result of a single flagged fit. Use that setting only
+to compare with the historical run.
 
-Treat the fringe run as a data ingestion and processing test. The single strong carrier supplies too little independent frequency coverage for reliable group delay. Its lag response is broad, so noise can move the selected maximum substantially. In this run the fitted delays ranged from roughly −699 to +1,838 microseconds. The fitter refers phase to channel zero using its first delay estimate. Compare carrier phases directly at the peak in the exported spectra and use a broadband calibrator for delay validation.
+The automated check verifies the exported complex phases at the peak. With
+`DOPPIO_BIN` set it also checks all 30 timestamps, scan membership, finite
+fit outputs, detection and phase flags.
+
+A single strong carrier provides little independent frequency coverage.
+Its lag response is broad enough for noise to move the maximum. In this
+run fitted delays ranged from −699 to +1,838 microseconds. Compare carrier
+phases directly at the spectral peak and use a broadband calibrator to
+validate delay. See the [fringe guide](../CLI.md#fringe).
 
 ## Search and coverage
 
