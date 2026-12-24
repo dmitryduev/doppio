@@ -231,7 +231,7 @@ pub struct Track {
     /// Station and stretch pairs where the weak scans contradict the bright scans.
     /// Keep direct measurements there but do not interpolate across the disagreement.
     pub inconsistent: Vec<(usize, usize)>,
-    /// Isolated weak scans an apparent half turn from both neighbours.
+    /// Scans at odds with both neighbours or with a well measured drift, one entry per band.
     pub outliers: Vec<(usize, f64, f64)>,
 }
 
@@ -557,9 +557,9 @@ impl Track {
     /// each scan across bands and over the stretch. The per-scan test catches a short
     /// excursion that would disappear among many well measured scans.
     fn inconsistent_scans(&self, station: usize, stretch: usize) -> bool {
-        // A common drift accepted by every band has already passed a check
-        // against their measurements. In that case it can follow a real drift
-        // even with a single bright scan on this side of a step.
+        // With a common measured drift, carry checks each scan against that
+        // path. It can follow a real drift even with a single bright scan on
+        // this side of a step, where the endpoint check below would fail.
         if self.bands > 1
             && self.carried.iter().filter(|c| c.station == station && c.stretch == stretch).count() == self.bands - 1
         {
@@ -701,7 +701,7 @@ impl Track {
     }
 
     /// The bands of a station that follow its best band in a stretch.
-    fn carry(&self, station: usize, stretch: usize) -> Vec<Carried> {
+    fn carry(&mut self, station: usize, stretch: usize) -> Vec<Carried> {
         let inside = |p: &&Point| self.stretch(station, p.time) == Some(stretch);
         // how well a band is followed in time: by how many good measurements it has
         let good = |band: usize| self.of(station, band).iter().filter(inside).filter(|p| p.sigma <= XY_SURE).count();
@@ -713,14 +713,15 @@ impl Track {
                 && counts[from] as f64 >= CARRY * counts[*b].max(1) as f64
         };
         let mut out = Vec::new();
+        let mut outliers = Vec::new();
         for band in (0..self.bands).filter(follows) {
             // the measurements of the band against the path of the other, at the middle of the band
-            let mut rows: Vec<(f64, f64, f64)> = Vec::new();
+            let mut rows = Vec::new();
             for p in self.of(station, band).iter().filter(inside) {
                 let (Ok(path), delay) = (self.own(station, from, p.time), self.delay(station, band, p.time).0) else {
                     continue;
                 };
-                rows.push((p.phase + TAU * p.offset * delay, path.phase, p.sigma.hypot(path.sigma)));
+                rows.push((p.phase + TAU * p.offset * delay, path.phase, p.sigma.hypot(path.sigma), p));
             }
             if rows.is_empty() {
                 continue;
@@ -742,16 +743,20 @@ impl Track {
                 continue;
             }
             let scale = if rows.len() > 1 { (chi2 / spare).max(1.0) } else { 1.0 };
-            out.push(Carried {
-                station,
-                band,
-                from,
-                stretch,
-                level,
-                sigma: (scale / w).sqrt(),
-                measurements: rows.len(),
-            });
+            let sigma = (scale / w).sqrt();
+            // One excursion can disappear in a good fit over a long stretch.
+            // Compare each scan with the actual path plus this band's level.
+            // Two bands must each supply half the required squared significance
+            // for Track::at to leave out the scan. Other times remain usable.
+            for &(phase, path, error, p) in &rows {
+                let off = wrap(phase - path - level).abs();
+                if p.offset == 0.0 && off > XY_STEP && off * 2.0_f64.sqrt() > WEAK_STEP_SIGMAS * error.hypot(sigma) {
+                    outliers.push((station, p.span.0, p.span.1));
+                }
+            }
+            out.push(Carried { station, band, from, stretch, level, sigma, measurements: rows.len() });
         }
+        self.outliers.extend(outliers);
         out
     }
 
@@ -1460,5 +1465,30 @@ mod tests {
         assert!(track.steps.is_empty() && track.inconsistent.is_empty());
         assert!(matches!(track.at(0, 0, 600.0), Err(Why::Poor { .. })));
         assert!(track.at(0, 0, 900.0).unwrap().phase.abs() < 0.1);
+    }
+
+    #[test]
+    fn a_common_drift_cannot_hide_a_disagreement_in_one_scan() {
+        let phase = |t: f64| 0.0002 * t;
+        let tone = (0..=200)
+            .map(|i| {
+                let t = f64::from(i) * 30.0;
+                Point { offset: 4e6, ..point(t, phase(t), 0.007) }
+            })
+            .collect();
+        let band = |offset: f64| {
+            (0..=20)
+                .map(|i| {
+                    let t = f64::from(i) * 300.0;
+                    let excursion = if i == 10 { offset } else { 0.0 };
+                    point(t, phase(t) + excursion, if i == 0 || i == 20 { 0.02 } else { 0.22 })
+                })
+                .collect()
+        };
+        // Either band alone accepts the drift in a fit over the whole stretch.
+        let track = Track::new(1, 5, vec![], vec![tone, band(1.1), band(1.1), band(0.0), band(0.0)]);
+        assert_eq!(track.carried.len(), 4);
+        assert!(matches!(track.at(0, 1, 3000.0), Err(Why::Poor { .. })));
+        assert!(track.at(0, 1, 3300.0).is_ok());
     }
 }
