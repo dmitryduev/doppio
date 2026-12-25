@@ -29,8 +29,20 @@ def sample():
         "scans": 12,
         "frequency_ghz": 8.4,
         "map": {"peak": 1.5, "rms": 0.1, "beam": [1.5, 0.9, 20.0], "algorithm": "dirty"},
-        "fit": None,
-        "warnings": ["no position fit"],
+        "relative_to": {"name": "<b>J1000+30", "ra": "10h00m00.0s", "dec": "30d00'00.0\"", "frame": "J2000"},
+        "fit": {
+            "ra": "10h00m00.1s",
+            "dec": "32d00'00.0\"",
+            "frame": "J2000",
+            "east_mas": 0.5,
+            "north_mas": -0.25,
+            "fisher_mas": [0.01, 0.02],
+            "bootstrap_mas": None,
+            "flux": 1.0,
+            "chi2_reduced": 1.1,
+            "ambiguous": True,
+        },
+        "warnings": ["the position is ambiguous"],
         "planes": {"DIRTY": list(range(64)), "DIRTY BEAM": [1.0] * 64},
     }
 
@@ -52,6 +64,20 @@ class Viewer(unittest.TestCase):
         self.assertEqual(struct.unpack("<64f", base64.b64decode(planes["DIRTY"]))[32], 32)
         self.path.write_text("modified")
         self.assertEqual(info["source"], "Synthetic")
+
+    def test_a_position_names_its_reference_or_says_there_is_none(self):
+        self.write(sample())
+        named = image_view.load(self.path)[0]["relative_to"]
+        self.assertEqual(named, "calibrator <b>J1000+30, taken to be at 10h00m00.0s 30d00'00.0\" (J2000)")
+        old = sample()
+        del old["relative_to"]  # a snapshot from before the field
+        for data in (old, {**sample(), "relative_to": None}):
+            self.write(data)
+            self.assertEqual(image_view.load(self.path)[0]["relative_to"], "reference not recorded")
+        for wrong in ("J1000+30", {"name": "J1000+30"}, {**sample()["relative_to"], "name": 7}):
+            with self.subTest(wrong=wrong), self.assertRaises((ValueError, TypeError, KeyError)):
+                self.write({**sample(), "relative_to": wrong})
+                image_view.load(self.path)
 
     def test_script_injection_and_overwrite(self):
         data = sample()
@@ -114,6 +140,7 @@ class Viewer(unittest.TestCase):
                     result = await session.call_tool(tool.name, {})
                     self.assertFalse(result.isError)
                     self.assertEqual(result.structuredContent["source"], "Synthetic")
+                    self.assertIn("calibrator <b>J1000+30", result.content[0].text)
                     self.assertNotIn("planes", result.structuredContent)
                     self.assertEqual(set(result.meta["planes"]), {"DIRTY", "DIRTY BEAM"})
 

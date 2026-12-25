@@ -109,8 +109,10 @@ function render(info,encoded) {
         row("field","Residual rms",fmt(1000*map.residual_rms,3)+" mJy/beam");
         row("field","Iterations",map.iterations+(map.converged?" · converged":" · at cap"));
     } else row("field","Image rms",fmt(1000*map.rms,3)+" mJy/beam");
+    const relative=()=>row("fit","Relative to",info.relative_to||"reference not recorded");
     if(fit){
         row("fit","East · north",signed(fit.east_mas,5)+"  "+signed(fit.north_mas,5)+" mas",true);
+        relative();
         const pair=v=>v.map(x=>fmt(x,5)).join("   ")+" mas";
         row("fit","Fisher σ",pair(fit.fisher_mas));
         row("fit","Bootstrap σ",fit.bootstrap_mas?pair(fit.bootstrap_mas):"Unavailable");
@@ -118,7 +120,10 @@ function render(info,encoded) {
         row("fit","Dec",fit.dec);
         row("fit","Flux · χ²/dof",fmt(fit.flux,4)+" Jy  ·  "+fmt(fit.chi2_reduced,2));
         row("fit","Lobes",fit.ambiguous?"Ambiguous position":"No competing lobe");
-    } else row("fit","Position","Unavailable");
+    } else {
+        row("fit","Position","Unavailable");
+        relative();
+    }
     for(const warning of info.warnings){
         const line=document.createElement("p"); line.className="notice"; line.textContent=warning; $("warnings").append(line);
     }
@@ -223,7 +228,7 @@ else if(window.parent!==window){
         }else if(observer && msg.method==="ui/notifications/tool-input"){
             hide("Waiting for the selected field…");
         }else if(observer && msg.method==="ui/notifications/tool-cancelled"){
-            hide("Image request cancelled.");
+            hide("Image request canceled.");
         }else if(observer && msg.method==="ui/notifications/tool-result"){
             try{
                 if(msg.params.isError)throw Error("Tool failed");
