@@ -406,17 +406,18 @@ relative to the calibrator's assumed coordinates, which every output names.
 On a real observation, the EVN's public EG069F at 5 GHz, the same command puts the 0.3 mJy
 star AM Her 45.93 mas west and 28.38 mas north of where the file was correlated, 0.1 and 0.4 mas
 from the published position, within its error of 0.3 to 0.5 mas; the check source at 1.5 deg
-is 0.3 and 0.5 mas off, several of its errors, which is what a check source is there to show
+is 0.3 mas east and 0.5 mas south of its published position, 4 to 7 of its errors, so the output
+says not to rely on the formal errors of the star. That is what a check source is there to show
 ([the numbers](VERIFICATION.md#a-public-observation-eg069f)). More:
 [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing),
 [predicted against measured bias](VERIFICATION.md#phase-referencing).
 
-![doppio phaseref in a terminal on EG069F with --combine all: AM Her 45.70 mas west and 28.47 mas north of its phase center, marked DO NOT TRUST because the check source is flagged MORE THAN 3 SIGMA](shots/phaseref-eg069f.svg)
+![doppio phaseref in a terminal on EG069F with --combine all: AM Her 45.70 mas west and 28.47 mas north of its phase center, marked DO NOT TRUST because the check source is 7.1 sigma from its published position](shots/phaseref-eg069f.svg)
 
 *EG069F with all bands and both hands [in one fit](#a-calibrator-too-weak-for-one-band) (2026-12-25), so the
-numbers differ a little from those above: AM Her 45.70 mas west and 28.47 mas north. `MORE THAN 3 SIGMA`
-and the `DO NOT TRUST` on the target that follows from it are expected here: the check source was correlated
-about 12 mas east and 14 mas south of its published position, and the run finds that.*
+numbers differ a little from those above: AM Her 45.70 mas west and 28.47 mas north. The file has the check
+source 19 mas from its published position, which `--check-position` gives: what is left is 0.6 mas, and the
+`DO NOT TRUST` is for that.*
 
 ## A calibrator too weak for one band
 

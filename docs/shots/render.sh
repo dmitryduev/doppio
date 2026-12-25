@@ -50,9 +50,9 @@ if [ -n "$eg069f" ]; then
     ln -s "$eg069f" eg069f.IDI
     shot phaseref-eg069f --size 124x50 --wrap \
         --title '$ doppio phaseref eg069f.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 \' \
-        --title '      --combine all --mount YS=nasmyth-right -q' \
+        --title '      --check-position 18:09:15.0691825 +50:07:28.20155 --combine all --mount YS=nasmyth-right -q' \
         -- doppio phaseref eg069f.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 \
-        --combine all --mount YS=nasmyth-right -q
+        --check-position 18:09:15.0691825 +50:07:28.20155 --combine all --mount YS=nasmyth-right -q
 fi
 
 if [ -n "$bllac" ]; then

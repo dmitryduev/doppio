@@ -672,7 +672,11 @@ errors (not detected, no position), and in a run of fewer than five calibrator s
 lobe is not certain: the cases where the command prints `position NONE`. Where the command prints
 `NOT CHECKED` or `DO NOT TRUST` there is a `UserWarning`, the same text in `fit.warnings`, and the
 fields of its JSON in `fit.summary`: `turns_not_checked` (the warning or `None`), `do_not_trust` and
-`do_not_trust_because`. For the target the check source is fitted too. `run.write` and
+`do_not_trust_because`. For the target the check source is fitted too. Where the file has it at the
+wrong place, `check_position=("18:09:15.06918", "+50:07:28.2016")` (J2000, right ascension in hours)
+says where it is, and its miss is counted from there, as with
+[`--check-position`](CLI.md#phaseref); `run.position("check").summary` then has `offset_in_sigma` and
+`offset_from_known_position`. `run.write` and
 `run.write_solutions` record it in the files, as [`-o`](CLI.md#phaseref) does. `doppio.position` on
 such a file has it in its `warnings`, as `doppio position` prints it. `run.summary["connection"]` has `miss_rms_deg` over all gaps
 and `miss_is_random` (104 deg rms: the rates carry nothing between scans);

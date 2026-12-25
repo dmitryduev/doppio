@@ -118,8 +118,8 @@ stronger of two controls. [Replay it from the original IQ](docs/DSLWP.md).*
 ![doppio phaseref in a terminal: the star AM Her located against a calibrator in the EVN experiment EG069F](docs/shots/phaseref-eg069f.svg)
 
 *[Phase referencing](docs/USE-CASES.md#reference-a-target-to-its-calibrator) on the EVN's public EG069F: the 0.3 mJy star AM Her, placed
-against a calibrator 0.56 deg away. The check source was correlated about 19 mas off its position, so the
-output says not to trust the target until that is accounted for.*
+against a calibrator 0.56 deg away. The check source lands 0.6 mas from its published position, several of its
+errors, so the output says the formal errors are too small.*
 
 ![BL Lac in the image viewer, with a restored map, beam and a cut through the jet](docs/benchmarks/crema-image.png)
 

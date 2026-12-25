@@ -2,6 +2,7 @@
 
 ## Added
 
+- `doppio phaseref --check-position RA DEC` (`check_position=` in Python) counts the verdict of the check source, and the trust in the target, from its known position instead of the one in the file.
 - Known limits in the docs for X-Y tracking, the atmosphere fit, MultiView and inverse referencing.
 
 ## Changed
