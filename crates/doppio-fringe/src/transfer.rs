@@ -18,9 +18,16 @@
 //! sees rates scatter more than the fits predict. A gap that two scans would not have bridged
 //! with those errors is put to the run as well, even if the pairs left no gaps open.
 //!
+//! With fewer than [`whole::FEWEST`] scans there is no run to ask, and nothing in the phases tells
+//! a wrong turn. The errors of the rates hold the noise of the scans alone, while a phase that
+//! walks (the atmosphere) tilts every scan. So a gap of such a run is bridged only where the
+//! prediction also survives a walk of [`WANDER`] ([`Gap::wander`]), or the stiffness that is
+//! stated; else it is [`Link::NotUnique`].
+//!
 //! Transfer. Inside a connected gap the phase at the reference frequency and the delay go linearly
 //! from one solution to the next (in a gap that the whole run bridged the error of that phase
-//! grows with the gap, by what the run found the phase to do between scans: [`Series::between`]); inside a scan next to a refused gap, and in the outer halves of
+//! grows with the gap, by what the run found the phase to do between scans, and in a run of fewer than
+//! [`whole::FEWEST`] scans by a walk: [`Series::between`]); inside a scan next to a refused gap, and in the outer halves of
 //! the first and the last scan, they follow the rate of that scan. At another frequency of the band
 //! the phase is `psi(t) - 2 pi (nu - nu_ref) tau(t)`: a nanosecond is 36 degrees over 100 MHz, and
 //! a narrow line need not sit at the reference frequency.
@@ -63,6 +70,120 @@ pub struct ConnectOptions {
     pub stiffness: Option<Stiffness>,
 }
 
+/// The walk of the phase between two stations that a run too short to show it is taken to have:
+/// the variance of the delay per second [s^2/s], for 30 ps in the square root of an hour at each
+/// of the two. The rate over a scan of a minute then wanders by 1e-13, what a wet troposphere does.
+pub const WANDER: f64 = 2.0 * 30e-12 * 30e-12 / 3600.0;
+
+/// The variance of the rate fitted to a phase that walks by `diffusion` [s^2/s] over a scan of
+/// `length` seconds: a line through a random walk has the slope variance `6 D / (5 T)`.
+fn tilt(diffusion: f64, length: f64) -> f64 {
+    1.2 * diffusion / length
+}
+
+/// The walk to allow for in a run too short to be asked: [`WANDER`], or more where its rates
+/// differ from scan to scan by more than two errors of that.
+fn bound(points: &[Point]) -> f64 {
+    let (mut sum, mut n) = (0.0, 0);
+    for pair in points.windows(2) {
+        let scale: f64 = pair.iter().map(|p| tilt(1.0, p.stop - p.start)).sum();
+        let seen = (pair[1].rate - pair[0].rate).powi(2) / scale;
+        if seen.is_finite() {
+            sum += seen;
+            n += 1;
+        }
+    }
+    WANDER.max(sum / f64::from(n.max(1)) / 4.0)
+}
+
+/// What a run too short to be asked is allowed for.
+pub(crate) fn unseen(points: &[Point], stiffness: Option<Stiffness>) -> Unseen {
+    match stiffness {
+        Some(s) => Unseen::Stated(s, whole::median(points.windows(2).map(|p| p[1].time - p[0].time).collect())),
+        None => Unseen::Walk(bound(points)),
+    }
+}
+
+impl Unseen {
+    /// What the phase does beyond the errors of the fits, as an error [rad] of the phase that the
+    /// rates of two scans of these lengths predict `gap` seconds on.
+    ///
+    /// The mean of two rates that are off by the tilt of their scans is off over the gap by
+    /// `gap / 2` times both. What the phase walks between the scans adds nothing to that: it goes
+    /// with the half of each scan that is next to the gap, which has tilted the rate already.
+    pub(crate) fn allowance(&self, freq: f64, gap: f64, scans: [f64; 2]) -> f64 {
+        match *self {
+            Unseen::Walk(diffusion) => PI * freq * gap * scans.map(|t| tilt(diffusion, t)).iter().sum::<f64>().sqrt(),
+            // (the rate walks: the mean of its ends leaves a quarter of the variance of a prediction)
+            Unseen::Stated(s, cycle) => {
+                (s.walk * s.walk / 4.0 * (gap / cycle).powi(3) + 2.0 * s.scatter * s.scatter).sqrt()
+            }
+        }
+    }
+}
+
+/// The walk of the phase between two stations [s^2/s] that short runs show together: the rates of
+/// the stations of one band (`series`, all against one reference station) differ from scan to
+/// scan by their errors and by the tilt of the scans, and so do the phases from what the rates
+/// predict, where the gap is short enough for [`WANDER`] to keep that within half a turn (bridged
+/// or not: to leave out those that miss by more would make the walk too small). Every station
+/// is taken to walk alike, the reference too, whose share all of them have. The mean of the variance over a flat
+/// distribution of its root from 0 to twice that of [`WANDER`], weighted by the likelihood: with few
+/// rates, or with rates too noisy to say, near [`WANDER`], and never zero.
+pub fn walk(series: &[&Series]) -> f64 {
+    // the changes of rate, and the misses of the phase [s], between two scans: each with the
+    // variance that a unit walk of one station gives it, and per station the value and its variance
+    // by the fits
+    type Pair = ((u64, u64, bool), f64, Vec<(f64, f64)>);
+    let mut pairs: Vec<Pair> = Vec::new();
+    for (s, (pair, gap)) in series.iter().flat_map(|s| s.points.windows(2).zip(&s.gaps).map(move |g| (s, g))) {
+        let (length, turn) = (pair[1].time - pair[0].time, TAU * s.freq);
+        let scale: f64 = pair.iter().map(|p| tilt(0.5, p.stop - p.start)).sum();
+        let rates = (pair[1].rate - pair[0].rate, pair[0].sigma_rate.powi(2) + pair[1].sigma_rate.powi(2));
+        let phases = (gap.remainder / turn, (gap.sigma / turn).powi(2));
+        // (the mean of the two rates is off by half of what their difference is, over the gap)
+        let over = scale * length * length / 4.0;
+        let told = !not_within_half_a_turn(3.0 * turn * (2.0 * WANDER * over).sqrt());
+        for (phase, scale, row) in [(false, scale, rates), (true, over, phases)] {
+            if !(scale.is_finite() && row.0.is_finite() && row.1.is_finite()) || (phase && !told) {
+                continue;
+            }
+            let key = (pair[0].time.to_bits(), pair[1].time.to_bits(), phase);
+            match pairs.iter_mut().find(|p| p.0 == key) {
+                Some(p) => p.2.push(row),
+                None => pairs.push((key, scale, vec![row])),
+            }
+        }
+    }
+    // -2 ln of the likelihood: every station has its own share and that of the reference
+    let cost = |diffusion: f64| -> f64 {
+        let of = |(_, scale, rows): &Pair| {
+            let share = diffusion * scale;
+            let [one, all, square, log] = rows.iter().fold([0.0; 4], |[one, all, square, log], (d, v)| {
+                let own = v + share;
+                [one + 1.0 / own, all + d / own, square + d * d / own, log + own.ln()]
+            });
+            let common = 1.0 + share * one;
+            log + common.ln() + square - share * all * all / common
+        };
+        pairs.iter().map(of).sum()
+    };
+    const STEPS: usize = 200;
+    let steps: Vec<(f64, f64)> = (0..STEPS)
+        .map(|k| {
+            let diffusion = WANDER * (2.0 * (k as f64 + 0.5) / STEPS as f64).powi(2);
+            (diffusion, cost(diffusion))
+        })
+        .collect();
+    let least = steps.iter().map(|s| s.1).fold(f64::INFINITY, f64::min);
+    let (sum, norm) = steps.iter().fold((0.0, 0.0), |(sum, norm), (diffusion, cost)| {
+        let weight = (-(cost - least) / 2.0).exp();
+        (sum + weight * diffusion, norm + weight)
+    });
+    let mean = sum / norm;
+    if mean.is_finite() { mean } else { WANDER }
+}
+
 impl Default for ConnectOptions {
     fn default() -> ConnectOptions {
         ConnectOptions { sigmas: 3.0, max_jump: PI / 2.0, whole: true, stiffness: None }
@@ -89,8 +210,12 @@ pub struct Gap {
     /// Measured minus predicted phase of the second solution [rad], within `-pi..pi`: what the
     /// two scans say, also where the whole run decided the gap (with turns of its own).
     pub remainder: f64,
-    /// One-sigma error of the prediction [rad].
+    /// One-sigma error of the prediction [rad], from the errors of the fits.
     pub sigma: f64,
+    /// What a run of fewer than [`whole::FEWEST`] scans allows for on top of `sigma` [rad]: a walk
+    /// of [`WANDER`] (or more, where the rates show more), or the stiffness that is stated.
+    /// Zero in a longer run, which finds out by itself.
+    pub wander: f64,
 }
 
 /// Why there is no phase at a time.
@@ -123,6 +248,19 @@ pub struct Series {
     /// What the whole run made of the gaps that two scans left open; `None` where it was not
     /// asked ([`ConnectOptions::whole`]).
     pub whole: Option<Whole>,
+    /// What the phase is taken to do inside the gaps of a run of fewer than [`whole::FEWEST`]
+    /// scans; `None` for a longer run, which finds out by itself.
+    pub short: Option<Unseen>,
+}
+
+/// What the phase does between scans that are too few to show it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Unseen {
+    /// It walks with this variance of the delay per second [s^2/s]: what the gaps were allowed
+    /// ([`Series::connect`]), or what [`walk`] finds over several stations.
+    Walk(f64),
+    /// The stiffness that was stated, and the cycle [s] it is for.
+    Stated(Stiffness, f64),
 }
 
 /// Times are compared to this [s]: the last integration of a scan is in the scan.
@@ -141,6 +279,7 @@ impl Series {
         // (the phases as they were measured, for the whole run)
         let measured = if opt.whole { points.clone() } else { Vec::new() };
         let mut gaps = Vec::with_capacity(points.len().saturating_sub(1));
+        let short = (points.len() < whole::FEWEST).then(|| unseen(&points, opt.stiffness));
         // the turns the phase of the solution before has been moved by
         let mut carried = 0.0;
         for k in 1..points.len() {
@@ -151,19 +290,20 @@ impl Series {
             let remainder = b.phase + TAU * turns - predicted;
             let rates = PI * freq * gap * a.sigma_rate.hypot(b.sigma_rate);
             let sigma = a.sigma_phase.hypot(b.sigma_phase).hypot(rates);
+            let wander = short.map_or(0.0, |s| s.allowance(freq, gap, [a.stop - a.start, b.stop - b.start]));
             // (numbers that are not numbers decide nothing)
-            let link = if not_within_half_a_turn(remainder.abs() + opt.sigmas * sigma) {
+            let link = if not_within_half_a_turn(remainder.abs() + opt.sigmas * sigma.hypot(wander)) {
                 Link::NotUnique
             } else if remainder.abs() > opt.max_jump {
                 Link::Jump
             } else {
                 Link::Connected
             };
-            gaps.push(Gap { link, turns: turns - carried, remainder, sigma });
+            gaps.push(Gap { link, turns: turns - carried, remainder, sigma, wander });
             carried = if link == Link::Connected { turns } else { 0.0 };
             points[k].phase += TAU * carried;
         }
-        let mut series = Series { freq, points, gaps, whole: None };
+        let mut series = Series { freq, points, gaps, whole: None, short };
         if opt.whole {
             series.decide(&measured, opt);
         }
@@ -246,12 +386,24 @@ impl Series {
     /// Excess rate noise in the fitted model may also be a phase random walk during a scan.
     /// A line fitted over T seconds then has slope variance 6 D / (5 T) at phase diffusion D.
     /// Use that interpretation as a floor for the excursion, without adding the same process
-    /// twice. An explicit stiffness opts out of that estimate. Zero for a pair-only gap.
+    /// twice. An explicit stiffness opts out of that estimate.
+    /// In a run of fewer than [`whole::FEWEST`] scans the phase does what [`Series::short`] says:
+    /// a walk that is pinned at both scans is off the line by the variance `D L x (1 - x)`. Zero for a pair-only gap of a longer run.
     pub fn between(&self, gap: usize, x: f64) -> f64 {
+        let length = self.points[gap + 1].time - self.points[gap].time;
+        if let Some(short) = self.short {
+            let variance = match short {
+                Unseen::Walk(diffusion) => (TAU * self.freq).powi(2) * diffusion * length * x * (1.0 - x),
+                Unseen::Stated(s, cycle) => {
+                    s.walk * s.walk * (length / cycle).powi(3) * x * (1.0 - x)
+                        + s.scatter * s.scatter * ((1.0 - x).powi(2) + x * x)
+                }
+            };
+            return variance.max(0.0).sqrt();
+        }
         let Some(whole) = self.whole.as_ref().filter(|w| w.gaps.get(gap).is_some_and(Option::is_some)) else {
             return 0.0;
         };
-        let length = self.points[gap + 1].time - self.points[gap].time;
         let mut walk = whole.interpolation.walk * (length / whole.cycle).powf(1.5);
         if whole.rates > 1.0 && !whole.stated {
             let diffusion = |p: &Point| {
@@ -430,10 +582,12 @@ mod tests {
     }
 
     /// The same rate error over a cycle twelve times longer does not single out a number of turns:
-    /// the gap is refused, and so is every time in it that is in neither scan.
+    /// the gap is refused, and so is every time in it that is in neither scan. (The phase is stated
+    /// not to wander: the errors of the fits are all there is.)
     #[test]
     fn a_cycle_too_long_for_the_rate_error_is_refused() {
-        let opt = ConnectOptions::default();
+        let still = Stiffness { walk: 0.0, scatter: 0.0 };
+        let opt = ConnectOptions { stiffness: Some(still), ..Default::default() };
         let short = Series::connect(NU, scans(4, 300.0, 1e-12, 0.02, 1e-14), &opt);
         assert_eq!(short.count(Link::NotUnique), 0);
         let long = Series::connect(NU, scans(4, 3600.0, 1e-12, 0.02, 1e-14), &opt);

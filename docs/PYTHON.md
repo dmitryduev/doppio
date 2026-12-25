@@ -668,7 +668,13 @@ run.calibration_error("target")      # (east, north) [mas]: add in quadrature to
 ```
 
 `run.position()` raises `doppio.MissingError` for a source whose fitted flux is below 5 of its
-errors: not detected, no position. `run.summary["connection"]` has `miss_rms_deg` over all gaps
+errors (not detected, no position), and in a run of fewer than five calibrator scans for one whose
+lobe is not certain: the cases where the command prints `position NONE`. Where the command prints
+`NOT CHECKED` or `DO NOT TRUST` there is a `UserWarning`, the same text in `fit.warnings`, and the
+fields of its JSON in `fit.summary`: `turns_not_checked` (the warning or `None`), `do_not_trust` and
+`do_not_trust_because`. For the target the check source is fitted too. `run.write` and
+`run.write_solutions` record it in the files, as [`-o`](CLI.md#phaseref) does. `doppio.position` on
+such a file does not read it; `doppio position` does. `run.summary["connection"]` has `miss_rms_deg` over all gaps
 and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
 `run.alignment["on_calibrator"]` says when the coherence checks nothing. Gaps that two scans
 leave open are decided from all scans of the station together ([how](CLI.md#phaseref)):

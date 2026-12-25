@@ -9,7 +9,7 @@ use doppio::doppio_io::uvfits;
 use doppio::feed::{Hand, Kind, Mount};
 use doppio::image::{self as pipeline, FitOptions, ImageOptions, ImageProvenance, Model, Polarization};
 use doppio::outputs::check_outputs;
-use doppio::phaseref::{self as calibration, Calibrated, Combine, ConnectOptions, Options};
+use doppio::phaseref::{self as calibration, Calibrated, Combine, ConnectOptions, Options, Role, Trust};
 use numpy::{Complex64, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -27,6 +27,13 @@ pub struct PhaseRef {
 }
 
 impl PhaseRef {
+    /// What speaks against the position of each source, for the files: as `doppio phaseref -o` fits
+    /// them with its default options.
+    fn trusts(&self) -> PyResult<Vec<Trust>> {
+        let positions = self.result.locate_all(&ImageOptions::default(), &FitOptions::default()).map_err(err)?;
+        Ok(self.result.trusts(&positions))
+    }
+
     /// Refuse to write over a file that was read.
     fn check_output(&self, path: &Path) -> PyResult<()> {
         check_outputs("output", self.inputs.iter().map(PathBuf::as_path), [path]).map_err(err)
@@ -149,7 +156,12 @@ impl PhaseRef {
     /// its phase center, relative to the calibrator as assumed (`summary["relative_to"]`).
     /// Statistical errors only: what differs between the calibrator and the source is not in
     /// them, and the check source shows how large that is. A source whose fitted flux is below 5
-    /// of its errors is not detected and has no position: `MissingError`.
+    /// of its errors is not detected and has no position: `MissingError`. So has one whose lobe is
+    /// not certain, in a run of fewer than five calibrator scans. As in the JSON of
+    /// `doppio phaseref`, `summary` has `turns_not_checked` (the warning, or `None`) and for the
+    /// target `do_not_trust` and `do_not_trust_because` (the check source, fitted too, is not where
+    /// it should be, or the reduced chi-square is far above 1); each is also a `UserWarning` and in
+    /// `warnings`.
     #[pyo3(signature = (source="target", *, npix=512, cell_mas=None, model="point", bootstrap=200, seed=1, lobes=5))]
     #[allow(clippy::too_many_arguments)]
     fn position(
@@ -176,13 +188,36 @@ impl PhaseRef {
             lobes,
             ..Default::default()
         };
-        let (dirty, fit) = py.detach(|| pipeline::locate(&found.vis, &opt, &fit_options)).map_err(err)?;
-        // a source that is not there has no position: the fit of noise gives one all the same
-        if let Some(reason) = calibration::not_detected(&fit) {
+        let result = &self.result;
+        if found.vis.is_empty() {
+            let reason = "no visibilities are calibrated";
             return Err(crate::MissingError::new_err(format!("{}: {reason}", found.info.source)));
         }
+        let (dirty, fit) = py.detach(|| pipeline::locate(&found.vis, &opt, &fit_options)).map_err(err)?;
+        // no position: the fit of noise, or of a lobe that is not certain, gives one all the same
+        if let Some(reason) = py.detach(|| result.withheld(found, &fit, &opt)) {
+            return Err(crate::MissingError::new_err(format!("{}: {reason}", found.info.source)));
+        }
+        // the check source is a point, as the command fits it
+        let point = FitOptions { model: Model::Point, ..fit_options };
+        let check = result.source(Role::Check).filter(|_| found.role == Role::Target);
+        let check = py.detach(|| check.map(|check| result.locate(check, &opt, &point)).transpose()).map_err(err)?;
+        let located = Ok((dirty, fit));
+        let trust = match found.role {
+            Role::Calibrator => Trust::default(),
+            _ => result.trust(found, &located, check.as_ref()),
+        };
+        let (dirty, fit) = located.map_err(PyValueError::new_err)?;
         let provenance = ImageProvenance::new(Some(&found.info), format!("{:?} {fit_options:?}", self.result.options));
-        let report = pipeline::position_report(Some(&found.info), &found.vis, &dirty, &fit, &provenance);
+        let mut report = pipeline::position_report(Some(&found.info), &found.vis, &dirty, &fit, &provenance);
+        trust.add_to(&mut report, found.role);
+        for warning in trust.distrust(&found.info.source).into_iter().chain(trust.unchecked) {
+            let category = py.get_type::<pyo3::exceptions::PyUserWarning>();
+            PyErr::warn(py, &category, &std::ffi::CString::new(warning.as_str()).unwrap_or_default(), 1)?;
+            if let Some(list) = report["warnings"].as_array_mut() {
+                list.push(serde_json::json!(warning));
+            }
+        }
         Ok(Position { fit, report })
     }
     /// The dirty image of a calibrated source, as `image()` gives it for a file.
@@ -200,7 +235,8 @@ impl PhaseRef {
         Ok(Image { dirty, info: Some(info), also, provenance, report })
     }
     /// Write the calibrated visibilities of a source as a UVFITS file of one source, which
-    /// `position()`, `image()` and other packages read. It names the calibrator in its header.
+    /// `position()`, `image()` and other packages read. It names the calibrator in its header (`PHSREF`) and says what speaks
+    /// against a position fitted to it (`PHSREFST`, the reason in `PHSREF01`, ...).
     #[pyo3(signature = (path, source="target"))]
     fn write(&self, py: Python, path: PathBuf, source: &str) -> PyResult<()> {
         let found = self.find(source)?;
@@ -209,13 +245,18 @@ impl PhaseRef {
         }
         let antennas = self.result.antennas();
         self.check_output(&path)?;
-        py.detach(|| std::fs::write(&path, uvfits::write(&found.uvfits(&antennas))))?;
+        let trusts = py.detach(|| self.trusts())?;
+        let trust = self.result.sources.iter().zip(&trusts).find(|(s, _)| std::ptr::eq(*s, found)).map(|(_, t)| t);
+        let file = uvfits::Uvfits { standing: trust.and_then(Trust::standing), ..found.uvfits(&antennas) };
+        py.detach(|| std::fs::write(&path, uvfits::write(&file)))?;
         Ok(())
     }
-    /// Write the table of solutions and gaps as JSON.
+    /// Write the table of solutions and gaps as JSON, with what speaks against the positions
+    /// (`positions`: `status` and `reason` per source).
     fn write_solutions(&self, py: Python, path: PathBuf) -> PyResult<()> {
         self.check_output(&path)?;
-        py.detach(|| std::fs::write(&path, format!("{}\n", self.result.solutions_json())))?;
+        let trusts = py.detach(|| self.trusts())?;
+        py.detach(|| std::fs::write(&path, format!("{}\n", self.result.solutions_file(&trusts))))?;
         Ok(())
     }
     fn __repr__(&self) -> String {

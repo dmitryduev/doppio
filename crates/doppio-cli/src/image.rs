@@ -9,10 +9,13 @@ use clap::{Args, ValueEnum};
 use doppio::doppio_core::Error;
 use doppio::doppio_image::{DirtyImage, ImageOptions, MAS, VisSet};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
+use doppio::doppio_io::uvfits::Standing;
 use doppio::image::{
     self, FitOptions, ImageProvenance, LobeSearch, Method, Model, Plane, Polarization, Precision, Selection, VisInfo,
     Weighting,
 };
+
+use serde_json::{Value, json};
 
 use crate::output::{self, Progress};
 use crate::{Global, usage};
@@ -477,10 +480,16 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
         let _progress = Progress::start(global.quiet, format!("fitting {} visibilities", vis.len()));
         image::locate(&vis, &opt, &fit_options).map_err(mistake)?
     };
+    // what `doppio phaseref` said against a position when it wrote the file
+    let standing = Standing::read(&mut std::fs::File::open(&args.common.file)?)?;
+    let against = standing.as_ref().map(Standing::warning);
     let provenance = ImageProvenance::new(Some(&info), format!("{opt:?} {fit_options:?}"));
     let mut out = output::stdout();
     if global.json {
-        writeln!(out, "{}", image::position_report(Some(&info), &vis, &dirty, &fit, &provenance))?;
+        let mut report = image::position_report(Some(&info), &vis, &dirty, &fit, &provenance);
+        report["phase_referencing"] =
+            standing.as_ref().map_or(Value::Null, |s| json!({"status": s.status.to_lowercase(), "reason": s.reason}));
+        writeln!(out, "{report}")?;
     } else {
         describe(&mut out, &vis, &info, &dirty)?;
         let model = match fit.model {
@@ -491,6 +500,9 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
             },
         };
         writeln!(out, "model         {model}")?;
+        if let Some(warning) = &against {
+            writeln!(out, "WARNING       {warning}")?;
+        }
         let boot = fit.bootstrap.as_ref();
         for (k, axis) in ["east ", "north"].iter().enumerate() {
             let sigma = fit.fisher.sigma[k] / MAS;

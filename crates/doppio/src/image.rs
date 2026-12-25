@@ -342,6 +342,8 @@ pub fn read_visibilities(path: impl AsRef<Path>, select: &Selection) -> Result<(
     let mut calibrator = None;
     if is_uvfits(&mut file).map_err(named)? {
         let uv = Uvfits::read(&mut file).map_err(named)?;
+        // what `doppio phaseref` said against a position when it wrote the file
+        warnings.extend(uv.standing.as_ref().map(|standing| standing.warning()));
         let chosen = uvfits_source(&uv, select.source.as_deref(), path)?;
         let picked = products(&uv.stokes, select.polarization, path)?;
         let bands = bands_of(&select.bands, uv.bands.len(), path)?;

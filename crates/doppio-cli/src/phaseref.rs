@@ -12,8 +12,8 @@ use doppio::doppio_image::{ImageOptions, MAS};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::doppio_io::uvfits;
 use doppio::feed::{Hand, Kind, Mount};
-use doppio::image::{self, FitOptions, ImageProvenance, Polarization, PositionFit};
-use doppio::phaseref::{self, Calibrated, Combine, ConnectOptions, Options, PhaseRef, Role};
+use doppio::image::{self, FitOptions, ImageProvenance, Polarization};
+use doppio::phaseref::{self, Calibrated, Combine, ConnectOptions, Located, Options, PhaseRef, Role};
 use serde_json::{Value, json};
 
 use crate::image::{decimals, mistake, polarization};
@@ -231,36 +231,6 @@ fn file_name(source: &str) -> String {
     format!("{}.uvf", source.chars().map(safe).collect::<String>())
 }
 
-/// How far the check source is from where it is known to be, in units of its errors.
-fn in_sigmas(fit: &PositionFit, source: &Calibrated) -> [f64; 2] {
-    let total = total(fit, source);
-    [0, 1].map(|k| fit.offset[k] / total[k])
-}
-
-/// The errors of an offset [rad], east and north: the larger of the Fisher and the bootstrap
-/// error, with what the noise of the calibration adds.
-fn total(fit: &PositionFit, source: &Calibrated) -> [f64; 2] {
-    let calibration = source.calibration_error().unwrap_or([0.0; 2]);
-    [0, 1].map(|k| {
-        let own = fit.bootstrap.as_ref().map_or(fit.fisher.sigma[k], |b| b.sigma[k].max(fit.fisher.sigma[k]));
-        own.hypot(calibration[k])
-    })
-}
-
-/// The position of one calibrated source, or why there is none.
-type Located = Result<(image::DirtyImage, PositionFit), String>;
-
-fn located(source: &Calibrated, image_options: &ImageOptions, fit_options: &FitOptions) -> anyhow::Result<Located> {
-    if source.vis.is_empty() {
-        return Ok(Err("no visibilities are calibrated".to_string()));
-    }
-    match image::locate(&source.vis, image_options, fit_options) {
-        Ok(found) => Ok(Ok(found)),
-        Err(e @ doppio::doppio_core::Error::OutOfRange { .. }) => Err(mistake(e)),
-        Err(e) => Ok(Err(e.to_string())),
-    }
-}
-
 fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
     let ghz = |f: f64| f / 1e9;
     let (first, last) = (&result.bands[0], &result.bands[result.bands.len() - 1]);
@@ -476,7 +446,13 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
     Ok(())
 }
 
-fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Located>) -> std::io::Result<()> {
+fn source_lines(
+    out: &mut impl Write,
+    source: &Calibrated,
+    position: Option<&Located>,
+    doubts: &[String],
+    unchecked: Option<&str>,
+) -> std::io::Result<()> {
     let left = &source.left_out;
     writeln!(out)?;
     writeln!(
@@ -512,12 +488,23 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
     }
     let boot = fit.bootstrap.as_ref();
     let calibration = source.calibration_error();
+    if !doubts.is_empty() {
+        writeln!(out, "DO NOT TRUST  this position: {}", doubts.join("; "))?;
+    }
+    if let Some(unchecked) = unchecked {
+        writeln!(out, "NOT CHECKED   {unchecked}")?;
+    }
     for (k, axis) in ["east ", "north"].iter().enumerate() {
         let sigma = fit.fisher.sigma[k] / MAS;
         let d = decimals(sigma);
         let boot = boot.map_or(String::new(), |b| format!(", {:.d$} (bootstrap)", b.sigma[k] / MAS));
         let calibration = calibration.map_or(String::new(), |c| format!(", {:.d$} (calibration)", c[k] / MAS));
-        writeln!(out, "offset {axis}  {:+.d$} mas  +- {sigma:.d$} (Fisher){boot}{calibration}", fit.offset[k] / MAS)?;
+        // (errors that do not cover what is wrong are not put beside the offset as if they did)
+        let errors = match doubts.is_empty() {
+            true => format!("+- {sigma:.d$} (Fisher){boot}{calibration}"),
+            false => format!("formal errors, too small: {sigma:.d$} (Fisher){boot}{calibration}"),
+        };
+        writeln!(out, "offset {axis}  {:+.d$} mas  {errors}", fit.offset[k] / MAS)?;
     }
     let (ra, dec) = image::sky_position(source.info.ra, source.info.dec, fit.offset[0], fit.offset[1]);
     writeln!(
@@ -530,7 +517,7 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
         Some(search) if search.ambiguous => "; AMBIGUOUS: another lobe fits nearly as well",
         _ => "",
     };
-    if fit.flux.abs() >= 1e-3 {
+    if phaseref::in_jy(fit) {
         writeln!(
             out,
             "fit           {:.4} +- {:.4} Jy, reduced chi2 {:.3}, {} scans{ambiguous}",
@@ -546,7 +533,7 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
     }
     match source.role {
         Role::Check => {
-            let [east, north] = in_sigmas(fit, source);
+            let [east, north] = source.in_sigmas(fit);
             let verdict = if east.abs().max(north.abs()) > 3.0 {
                 "MORE THAN 3 SIGMA: its coordinates are off by this, or the errors do not cover what the \
                  calibrator leaves in"
@@ -645,8 +632,20 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
     for source in &result.sources {
         let wanted = !args.no_position && source.role != Role::Calibrator;
         let _progress = Progress::start(global.quiet || !wanted, format!("fitting {}", source.info.source));
-        positions.push(if wanted { Some(located(source, &image_options, &fit_options)?) } else { None });
+        positions.push(if wanted {
+            Some(result.locate(source, &image_options, &fit_options).map_err(mistake)?)
+        } else {
+            None
+        });
     }
+
+    let trusts = result.trusts(&positions);
+    let distrust = trusts.iter().find_map(|trust| trust.distrust(&result.options.target));
+    // the files say what speaks against a position fitted to them, also where none is asked for here
+    let in_files = match args.no_position && (args.output.is_some() || args.solutions.is_some()) {
+        true => result.trusts(&result.locate_all(&image_options, &fit_options).map_err(mistake)?),
+        false => trusts.clone(),
+    };
 
     // the files; checked again, as the file may spell a source in another case than asked for
     check_outputs(global, args, result.sources.iter().filter(|s| !s.vis.is_empty()).map(|s| s.info.source.as_str()))?;
@@ -654,13 +653,14 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
     let write = |path: &PathBuf, bytes: Vec<u8>| {
         std::fs::write(path, bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", path.display()))
     };
-    let table = || format!("{}\n", result.solutions_json()).into_bytes();
+    let table = || format!("{}\n", result.solutions_file(&in_files)).into_bytes();
     if let Some(dir) = &args.output {
         std::fs::create_dir_all(dir).map_err(|e| anyhow::anyhow!("cannot create {}: {e}", dir.display()))?;
         let antennas = result.antennas();
-        for source in result.sources.iter().filter(|s| !s.vis.is_empty()) {
+        for (source, trust) in result.sources.iter().zip(&in_files).filter(|(s, _)| !s.vis.is_empty()) {
             let path = dir.join(file_name(&source.info.source));
-            write(&path, uvfits::write(&source.uvfits(&antennas)))?;
+            let file = uvfits::Uvfits { standing: trust.standing(), ..source.uvfits(&antennas) };
+            write(&path, uvfits::write(&file))?;
             written.push((source.info.source.clone(), path));
         }
         let path = dir.join("solutions.json");
@@ -701,24 +701,28 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
                     for key in ["input", "provenance", "systematics"] {
                         position.as_object_mut().map(|fields| fields.remove(key));
                     }
-                    let all = total(fit, source);
+                    let all = source.total_error(fit);
                     position["errors_with_calibration_mas"] = json!({ "east": all[0] / MAS, "north": all[1] / MAS });
                     if source.role == Role::Check {
-                        let [east, north] = in_sigmas(fit, source);
+                        let [east, north] = source.in_sigmas(fit);
                         position["offset_in_sigma"] = json!({ "east": east, "north": north });
                     }
+                    trusts[i].add_to(&mut position, source.role);
                     entry["position"] = position;
                 }
             }
+        }
+        if let (Some(warning), Some(warnings)) = (&distrust, report["warnings"].as_array_mut()) {
+            warnings.push(json!(warning));
         }
         let solutions = written.iter().rev().find(|w| w.0 == "solutions");
         report["solutions"]["output"] = solutions.map_or(Value::Null, |w| json!(w.1));
         writeln!(out, "{report}")?;
     } else {
         describe(&mut out, &result)?;
-        for (source, position) in result.sources.iter().zip(&positions) {
+        for ((source, position), trust) in result.sources.iter().zip(&positions).zip(&trusts) {
             if source.role != Role::Calibrator {
-                source_lines(&mut out, source, position.as_ref())?;
+                source_lines(&mut out, source, position.as_ref(), &trust.doubts, trust.unchecked.as_deref())?;
             }
         }
         if !args.no_position {
@@ -741,6 +745,14 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
                 "              differs between the calibrator and a source (troposphere, ionosphere) is not in them;"
             )?;
             writeln!(out, "              the check source shows its size.")?;
+            if distrust.is_some() {
+                writeln!(
+                    out,
+                    "DO NOT TRUST  the position of {} above: its errors are formal, and this run shows errors well \
+                     beyond them",
+                    result.options.target
+                )?;
+            }
         }
     }
     out.flush()?;
@@ -750,6 +762,7 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         for source in &result.sources {
             source.info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
         }
+        distrust.iter().for_each(|warning| eprintln!("warning: {warning}"));
         for (i, position) in positions.iter().enumerate() {
             if let Some(Ok((_, fit))) =
                 position.as_ref().filter(|p| !p.as_ref().is_ok_and(|p| phaseref::not_detected(&p.1).is_some()))

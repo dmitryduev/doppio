@@ -201,3 +201,32 @@ fn a_position_names_its_calibrator_or_says_that_none_is_recorded() {
         assert_eq!(saved["relative_to"]["name"].as_str(), calibrator);
     }
 }
+
+/// What `doppio phaseref` wrote into the header against a position, in cards made by hand.
+#[test]
+fn what_phaseref_said_against_a_position_is_a_caveat() {
+    for (status, shown) in [
+        ("WITHHELD", "2 warnings, w to read: NO POSITION from phaseref, ambiguous position"),
+        ("DISTRUST", "2 warnings, w to read: DO NOT TRUST the position, ambiguous position"),
+        ("UNCHECKED", "2 warnings, w to read: turns not checked, ambiguous position"),
+    ] {
+        let path = ambiguous_field(&format!("standing-{status}"), Some("J1000+30"));
+        let mut bytes = std::fs::read(&path).unwrap();
+        for (old, new) in [
+            ("TELESCOP=", format!("PHSREFST= '{status}'")),
+            ("BUNIT   =", "PHSREF01= 'the lobe''s place'".to_string()),
+            ("EXTEND  =", "PHSREF02= 'is not known'".to_string()),
+        ] {
+            let at = bytes.chunks(80).position(|card| card.starts_with(old.as_bytes())).unwrap() * 80;
+            bytes[at..at + 80].copy_from_slice(format!("{new:<80}").as_bytes());
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let view = path.with_extension("json");
+        let text = crema(&path, &["--snapshot", "image", "--size", "120x40", "--export-view", view.to_str().unwrap()]);
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&view).unwrap()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&view).unwrap();
+        assert!(text.contains(shown), "{shown:?} missing from\n{text}");
+        assert!(saved["warnings"][0].as_str().unwrap().ends_with(": the lobe's place is not known"), "{saved}");
+    }
+}

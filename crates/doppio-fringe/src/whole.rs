@@ -64,7 +64,7 @@
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 
-use crate::transfer::{ConnectOptions, Link, Point};
+use crate::transfer::{self, ConnectOptions, Link, Point};
 
 /// A stiffness is one the data allow where its log-likelihood is within this of the largest: 95 %
 /// for the two numbers of a stiffness.
@@ -106,7 +106,8 @@ pub const JUMP_COST: f64 = 16.0;
 /// A jump is tried where a phase misses its prediction by this many of its errors or more.
 const JUMP_FROM: f64 = 2.0;
 
-/// The fewest scans of a station for which the run is asked.
+/// The fewest scans of a station for which the run is asked. With fewer nothing checks the turns,
+/// and two scans bridge a gap only with room for a phase that walks ([`crate::transfer::WANDER`]).
 pub const FEWEST: usize = 5;
 
 /// Below eight scans a single best estimate of wander is especially uncertain.
@@ -554,7 +555,7 @@ impl Run<'_> {
     }
 }
 
-fn median(mut values: Vec<f64>) -> f64 {
+pub(crate) fn median(mut values: Vec<f64>) -> f64 {
     values.sort_by(f64::total_cmp);
     values.get(values.len() / 2).copied().unwrap_or(0.0)
 }
@@ -676,8 +677,13 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     // rates. What the stiffest of them needs is the least that any run needs whose phase is one
     // of them; the looser ones need more, and which of them the phase is the run does not say.)
     let needed = |stiffnesses: &[(Stiffness, f64)], two_scans: bool, likely: Stiffness, rates: f64| -> Needed {
-        let of = |cycle: f64, errors: [f64; 3]| match two_scans {
-            true => (2.0 * errors[0].powi(2) + (cycle * errors[1]).powi(2) / 2.0).sqrt(),
+        // what two scans of a short run allow for beyond their errors, with scans of this length
+        let unseen = two_scans.then(|| transfer::unseen(points, stiffness));
+        let allowance = |cycle: f64, scan: f64| unseen.map_or(0.0, |u| u.allowance(freq, cycle, [scan, scan]));
+        let of = |cycle: f64, errors: [f64; 3], scan: f64| match two_scans {
+            true => {
+                (2.0 * errors[0].powi(2) + (cycle * errors[1]).powi(2) / 2.0 + allowance(cycle, scan).powi(2)).sqrt()
+            }
             false => stiffnesses
                 .iter()
                 .map(|(s, rates)| steady(cycle, [errors[0], rates * errors[1], errors[2]], density(s.walk), s.scatter))
@@ -687,28 +693,31 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         // miss of one error, then. The run: the largest error with which a turn can be told at
         // all, where the next best turns are behind by the margin
         let sigma = if two_scans { (PI / (opt.sigmas + 1.0)).min(opt.max_jump) } else { deciding_sigma(margin) };
-        let sigma_now = of(cycle, errors);
+        let sigma_now = of(cycle, errors, scan);
         // a scan `x` times as long: the phase and the delay by its root, the rate by its power
         // 1.5; a band `x` times as wide: the phase and the rate by its root, the delay by 1.5
         let longer = |x: f64| [errors[0] / x.sqrt(), errors[1] / x.powf(1.5), errors[2] / x.sqrt()];
         let wider = |x: f64| [errors[0] / x.sqrt(), errors[1] / x.sqrt(), errors[2] / x.powf(1.5)];
         // (the shortest cycle is one scan after the other; the longest scan fills the cycle)
         let shortest = scan.min(cycle);
-        let settings = |accept: &dyn Fn(f64, [f64; 3]) -> bool| {
+        let settings = |accept: &dyn Fn(f64, [f64; 3], f64) -> bool| {
             if !scan.is_finite() || !cycle.is_finite() || scan <= 0.0 || cycle < scan {
                 return PairTarget::default();
             }
-            if accept(cycle, errors) {
+            if accept(cycle, errors, scan) {
                 return PairTarget { cycle: Some(cycle), scan: Some(scan), bandwidth: Some(1.0) };
             }
             PairTarget {
-                cycle: least(-cycle, -shortest, &|x| accept(-x, errors)).map(|x| -x),
-                scan: least(1.0, cycle / scan, &|x| accept(cycle, longer(x))).map(|x| x * scan),
-                bandwidth: least(1.0, 64.0, &|x| accept(cycle, wider(x))),
+                cycle: least(-cycle, -shortest, &|x| accept(-x, errors, scan)).map(|x| -x),
+                scan: least(1.0, cycle / scan, &|x| accept(cycle, longer(x), x * scan)).map(|x| x * scan),
+                bandwidth: least(1.0, 64.0, &|x| accept(cycle, wider(x), scan)),
             }
         };
-        let floor =
-            if !two_scans && sigma_now <= sigma { PairTarget::default() } else { settings(&|c, e| of(c, e) <= sigma) };
+        let floor = if !two_scans && sigma_now <= sigma {
+            PairTarget::default()
+        } else {
+            settings(&|c, e, t| of(c, e, t) <= sigma)
+        };
         // Central 80% of a normal residual. Averaging the endpoint rates leaves variance
         // q c^3 / 12 from rate wander. The pre-fit check also sees the change of rate:
         // its variance q c over half a cycle contributes q c^3 / 4. Budget the larger
@@ -716,10 +725,11 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
         // make this term vanish. A fast wander can require a shorter cycle.
         const Z80: f64 = 1.281_551_565_544_600_4;
         let limit = (PI / (opt.sigmas + Z80)).min(opt.max_jump / Z80);
-        let pair_target = settings(&|c, e| {
+        let pair_target = settings(&|c, e, t| {
             let variance = 2.0 * (e[0].powi(2) + likely.scatter.powi(2))
                 + (c * rates * e[1]).powi(2) / 2.0
-                + density(likely.walk) * c.powi(3) / 4.0;
+                + density(likely.walk) * c.powi(3) / 4.0
+                + allowance(c, t).powi(2);
             variance.sqrt() <= limit
         });
         Needed {
@@ -736,7 +746,7 @@ pub fn decide(freq: f64, points: &[Point], given: &[Given], opt: &ConnectOptions
     };
     if points.len() < FEWEST {
         whole.why = Some(Why::TooFew);
-        whole.needed = Some(needed(&[], true, whole.stiffness, 1.0));
+        whole.needed = Some(needed(&[], true, Stiffness { walk: 0.0, scatter: 0.0 }, 1.0));
         return whole;
     }
     let run = |stiffness: Stiffness, rates: f64| Run {
@@ -1585,7 +1595,8 @@ mod tests {
     fn what_is_needed_is_said() {
         let clock = Clock { rate: 2.1e-12, amplitude: 0.0, period: 1.0 };
         let (points, _) = measured(4, CYCLE, clock, WEAK, &mut Rng(7));
-        let series = Series::connect(NU, points, &ConnectOptions::default());
+        let still = ConnectOptions { stiffness: Some(Stiffness { walk: 0.0, scatter: 0.0 }), ..Default::default() };
+        let series = Series::connect(NU, points.clone(), &still);
         let whole = series.whole.as_ref().unwrap();
         assert_eq!((whole.why, whole.bridged), (Some(Why::TooFew), 0));
         let needed = whole.needed.unwrap();
@@ -1601,6 +1612,10 @@ mod tests {
         assert!(needed.pair_target.cycle.unwrap() < needed.cycle.unwrap());
         assert!(needed.pair_target.scan.unwrap() > needed.scan.unwrap());
         assert!(needed.pair_target.bandwidth.unwrap() > needed.bandwidth.unwrap());
+        // with room for a phase that walks no bandwidth helps, and the cycle has to be shorter
+        let walks = Series::connect(NU, points, &ConnectOptions::default()).whole.unwrap().needed.unwrap();
+        assert!(walks.bandwidth.is_none() && walks.cycle.unwrap() < needed.cycle.unwrap(), "{walks:?}");
+        assert!(walks.scan.unwrap() > needed.scan.unwrap() && walks.sigma_now > needed.sigma_now);
     }
 
     /// Reobserve at the proposed scan length with fresh noise. The cycle and bandwidth

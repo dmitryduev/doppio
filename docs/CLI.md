@@ -1750,6 +1750,25 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   the run bridged apart from what two scans did; `"connection"."whole_run"` in `--json` and
   `whole_run` per gap in `solutions.json` have the figures. `--no-connect-run` decides every
   gap from its two scans alone.
+* **Fewer than five calibrator scans.** Nothing in so few scans shows a wrong number of turns,
+  and the errors of the rates hold only the noise of the scans. An atmosphere that moves the
+  phase also tilts every scan, which the fit takes for a rate. So two scans bridge a gap of such a
+  run only if the turns stay certain with a phase that walks by 30 ps in the square root of an
+  hour at each station (a rate that wanders by 1e-13 from one minute to the next, as under a wet
+  troposphere), or by more where the rates of the scans show more. That adds
+  `2 pi nu gap sqrt(0.6 D / scan)` to the error of the prediction, with `D` = 5e-25 s^2/s for the two
+  stations (`wander_allowed_deg` per gap in `solutions.json`). At 8.4 GHz with scans of a minute,
+  gaps up to about 220 s can be bridged. The usual ways to bridge more are a shorter cycle,
+  longer calibrator scans or a fifth scan. `--connect-sigma` sets how sure it has to be.
+  A position from such a run has a `NOT CHECKED` line, a warning, and `position.turns_not_checked`
+  and `connection.unchecked` in the JSON: its turns rest on the few scans and were not checked.
+  The error inside every bridged gap (`calibration`) holds a walk pinned at the two scans. Its
+  size comes from how much the rates of all stations change from scan to scan and how far the
+  phases miss their predictions, and is near the 30 ps where they do not say. One or two scans of a target also have lobes that differ by
+  little: 300 such walks, with noise, are tried on the visibilities, and if more than 0.5 % of them put the
+  source in another lobe there is no position (`position NONE: the lobe is not certain`, exit
+  code 1). A gap that two scans bridge in a run of five scans or more has the errors of the fits
+  alone, as `calibration` counts them.
 * **Transfer.** Each visibility of the target and of the check source is corrected with the
   station solutions at its own time (phase and delay on the line between the two solutions
   around it) and at the frequency of each channel: the phase at the middle of the band, turned by
@@ -1784,8 +1803,9 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   one station:
 
   ```
-  target        offset east   +0.7885 mas  +- 0.0026 (Fisher), 0.0074 (bootstrap)
-                offset north  -0.4923 mas  +- 0.0068 (Fisher), 0.0099 (bootstrap)
+  target        DO NOT TRUST  this position: the check source CHECK is 4.6 sigma from where it should be ...
+                offset east   +0.7885 mas  formal errors, too small: 0.0026 (Fisher), 0.0074 (bootstrap)
+                offset north  -0.4923 mas  formal errors, too small: 0.0068 (Fisher), 0.0099 (bootstrap)
   check         offset east   +0.0735 mas  +- 0.0030 (Fisher), 0.0182 (bootstrap)
                 offset north  +0.0852 mas  +- 0.0076 (Fisher), 0.0186 (bootstrap)
   verdict       from its phase center: +4.0 sigma east, +4.6 sigma north; MORE THAN 3 SIGMA: ...
@@ -1793,6 +1813,20 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
 
   [What geometry predicts for it](VERIFICATION.md#phase-referencing) agrees with these numbers.
   Fitting such station errors as parameters is the next stage; nothing here does.
+* **When not to trust it.** If the check source is more than 3 sigma from its place, or the
+  reduced chi-square of the target is above 3 (in a file calibrated in Jy, whose weights are
+  variances), the target has a `DO NOT TRUST` line with the reason above its offsets and again at
+  the end. Its errors are then called formal and are not written as `+-`. The JSON has
+  `position.do_not_trust` and `do_not_trust_because`, and a warning. The offsets are still given and
+  the exit code stays 0: the calibration did run, and the files are good for finding out why.
+* **The files say it too.** Where the position was withheld, is not to be trusted or was not checked,
+  the UVFITS file of the source has `PHSREFST` (`WITHHELD`, `DISTRUST` or `UNCHECKED`, the gravest)
+  and the reason in `PHSREF01`, `PHSREF02`, ..., lines to be joined by spaces. `solutions.json` has
+  `positions` with `status` and `reason` per source (`null` where nothing speaks against it). With
+  `--no-position` the positions are fitted for the files alone. [`position`](#position) on such a
+  file prints a `WARNING` line above the offsets, has `phase_referencing` (`status`, `reason`) and
+  the warning in its JSON, and ends with exit code 0; `crema --image` counts it among the caveats.
+  `doppio image` does not say it. A source without calibrated visibilities has no file.
 * **Output.** `-o DIR` writes one UVFITS file per source (`NAME.uvf`: the calibrator, the target,
   the check source) for `image`, `position` and other packages, and `solutions.json`;
   `--solutions FILE` writes the table alone: per interval, band and station `status` (`solved`,
@@ -1818,8 +1852,8 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   and its `bands` listed. `--no-position` calibrates only. A file that is not calibrated in
   amplitude has its fit in the units of the file, and a reduced chi-square of its weights.
 * **Exit codes.** 0 also when gaps were refused, as long as the target has calibrated
-  visibilities and a position; 1 when it has none or is not detected (the report is printed
-  first); 3 for a source
+  visibilities and a position, also one marked `DO NOT TRUST` or `NOT CHECKED`; 1 when it has
+  none or is not detected (the report is printed first); 3 for a source
   or station the file does not have; 2 for a file that is not multi-source.
 
 ## data
