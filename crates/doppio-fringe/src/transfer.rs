@@ -124,24 +124,35 @@ impl Unseen {
 
 /// The walk of the phase between two stations [s^2/s] that short runs show together: the rates of
 /// the stations of one band (`series`, all against one reference station) differ from scan to
-/// scan by their errors and by the tilt of the scans. Every station is taken to walk alike,
-/// the reference too, whose share all of them have. The mean of the variance over a flat
+/// scan by their errors and by the tilt of the scans, and so do the phases from what the rates
+/// predict, where the gap is short enough for [`WANDER`] to keep that within half a turn (bridged
+/// or not: to leave out those that miss by more would make the walk too small). Every station
+/// is taken to walk alike, the reference too, whose share all of them have. The mean of the variance over a flat
 /// distribution of its root from 0 to twice that of [`WANDER`], weighted by the likelihood: with few
 /// rates, or with rates too noisy to say, near [`WANDER`], and never zero.
 pub fn walk(series: &[&Series]) -> f64 {
-    // the pairs of scans, each with (change of rate, its variance by the fits) per station
-    type Pair = ((u64, u64), f64, Vec<(f64, f64)>);
+    // the changes of rate, and the misses of the phase [s], between two scans: each with the
+    // variance that a unit walk of one station gives it, and per station the value and its variance
+    // by the fits
+    type Pair = ((u64, u64, bool), f64, Vec<(f64, f64)>);
     let mut pairs: Vec<Pair> = Vec::new();
-    for pair in series.iter().flat_map(|s| s.points.windows(2)) {
-        let key = (pair[0].time.to_bits(), pair[1].time.to_bits());
+    for (s, (pair, gap)) in series.iter().flat_map(|s| s.points.windows(2).zip(&s.gaps).map(move |g| (s, g))) {
+        let (length, turn) = (pair[1].time - pair[0].time, TAU * s.freq);
         let scale: f64 = pair.iter().map(|p| tilt(0.5, p.stop - p.start)).sum();
-        let row = (pair[1].rate - pair[0].rate, pair[0].sigma_rate.powi(2) + pair[1].sigma_rate.powi(2));
-        if !(scale.is_finite() && row.0.is_finite() && row.1.is_finite()) {
-            continue;
-        }
-        match pairs.iter_mut().find(|p| p.0 == key) {
-            Some(p) => p.2.push(row),
-            None => pairs.push((key, scale, vec![row])),
+        let rates = (pair[1].rate - pair[0].rate, pair[0].sigma_rate.powi(2) + pair[1].sigma_rate.powi(2));
+        let phases = (gap.remainder / turn, (gap.sigma / turn).powi(2));
+        // (the mean of the two rates is off by half of what their difference is, over the gap)
+        let over = scale * length * length / 4.0;
+        let told = !not_within_half_a_turn(3.0 * turn * (2.0 * WANDER * over).sqrt());
+        for (phase, scale, row) in [(false, scale, rates), (true, over, phases)] {
+            if !(scale.is_finite() && row.0.is_finite() && row.1.is_finite()) || (phase && !told) {
+                continue;
+            }
+            let key = (pair[0].time.to_bits(), pair[1].time.to_bits(), phase);
+            match pairs.iter_mut().find(|p| p.0 == key) {
+                Some(p) => p.2.push(row),
+                None => pairs.push((key, scale, vec![row])),
+            }
         }
     }
     // -2 ln of the likelihood: every station has its own share and that of the reference

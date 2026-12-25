@@ -1763,8 +1763,8 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   A position from such a run has a `NOT CHECKED` line, a warning, and `position.turns_not_checked`
   and `connection.unchecked` in the JSON: its turns rest on the few scans and were not checked.
   The error inside every bridged gap (`calibration`) holds a walk pinned at the two scans. Its
-  size comes from how much the rates of all stations change from scan to scan, and is near the
-  30 ps where they do not say. One or two scans of a target also have lobes that differ by
+  size comes from how much the rates of all stations change from scan to scan and how far the
+  phases miss their predictions, and is near the 30 ps where they do not say. One or two scans of a target also have lobes that differ by
   little: 300 such walks are tried on the visibilities, and if more than 0.5 % of them put the
   source in another lobe there is no position (`position NONE: the lobe is not certain`, exit
   code 1). A gap that two scans bridge in a run of five scans or more has the errors of the fits
