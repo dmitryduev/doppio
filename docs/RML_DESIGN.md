@@ -34,8 +34,11 @@ variation it gives a simple differentiable term, at the cost of smoothing
 sharp edges. Positivity excludes signed polarization images.
 
 `lambda` is in Jy and shrinks the recovered flux. `gamma` is dimensionless.
-Start at 1% of the dirty peak magnitude and zero, respectively. These are
-starting values. Tune on held-out visibilities and inspect residuals. The
+By default `lambda` is the height that noise alone exceeds in 0.1% of maps, or
+1% of the dirty peak if that is larger, and `gamma` is zero. A pixel stays empty
+while its gradient is below `lambda`, so noise alone gives an empty model. With
+the default `lambda` the pixels found are then fitted again at `lambda = 0`,
+which removes the shrinkage. Tune on held-out visibilities and inspect residuals. The
 weights, pixel scale, source morphology and SNR affect the choice. There is
 no claim of super-resolution or calibrated pixel errors.
 

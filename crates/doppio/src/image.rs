@@ -678,10 +678,12 @@ pub const SELF_CAL_WARNING: &str =
     "phase self-calibration can shift the image origin. Use the original phase-referenced visibilities for astrometry.";
 
 /// Distinguish an unfinished fit from a strong prior. The smoothness cost
-/// of one isolated interior pixel with flux S is 2 gamma S².
-pub fn reconstruction_warnings(image: &DirtyImage) -> Vec<&'static str> {
+/// of one isolated interior pixel with flux S is 2 gamma S². The warnings the reconstruction
+/// came with (no detection, fitted noise, an update cap, self-calibration skipped) come first.
+pub fn reconstruction_warnings(image: &DirtyImage) -> Vec<&str> {
     let mut warnings = Vec::new();
     if let Some(sky) = &image.reconstruction {
+        warnings.extend(sky.warnings.iter().map(String::as_str));
         if !sky.phases.is_empty() {
             warnings.push(SELF_CAL_WARNING);
         }
@@ -724,6 +726,7 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
             "algorithm":sky.algorithm.name(),
             "iterations":sky.iterations,
             "converged":sky.converged,
+            "significant":sky.significant,
             "threshold_jy_per_beam":sky.threshold,
             "model_flux_jy":sky.model.iter().sum::<f64>(),
             "residual_rms_jy_per_beam":sky.residual_rms,
@@ -733,7 +736,7 @@ pub fn image_report(info: Option<&VisInfo>, vis: &VisSet, image: &DirtyImage, pr
         });
         if let Some(r) = sky.rml {
             report["reconstruction"]["rml"] = json!({
-                "regularization_jy":r.regularization, "smoothness":r.smoothness,
+                "regularization_jy":r.regularization, "refit_iterations":r.refit, "smoothness":r.smoothness,
                 "initial_objective":r.initial_objective, "objective":r.objective,
                 "coordinate_steps":r.coordinate_steps, "projected_gradient":r.projected_gradient, "tolerance":r.tolerance
             });

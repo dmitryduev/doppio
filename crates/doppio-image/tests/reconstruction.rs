@@ -1,4 +1,4 @@
-use doppio_image::synth::{Coverage, observe};
+use doppio_image::synth::{Coverage, add_noise, observe};
 use doppio_image::{Complex, ImageOptions, Method, ReconstructionOptions, Weighting, dirty_image, reconstruct};
 
 #[test]
@@ -51,4 +51,23 @@ fn clean_respects_the_requested_cutoff_and_rejects_bad_options() {
     cfg.threshold = None;
     cfg.iterations = 0;
     assert!(reconstruct(&vis, &opt, &cfg).is_err());
+}
+
+/// Weights that are not 1/sigma^2 in Jy: the level is that of the scatter of the data, both where
+/// the weights would hide a source and where they would make one of noise.
+#[test]
+fn wrong_weights_are_found_and_said() {
+    let opt = ImageOptions { n: 64, ..Default::default() };
+    let mut vis = observe(&Coverage { scans: 12, ..Default::default() }, 40);
+    vis.add_point(0.01, 0., 0.);
+    add_noise(&mut vis, 0.01, 41);
+    vis.weight.fill(1.);
+    let sky = reconstruct(&vis, &opt, &Default::default()).unwrap().reconstruction.unwrap();
+    assert!(sky.significant && (sky.model.iter().sum::<f64>() - 0.01).abs() < 0.0015);
+    assert!(sky.warnings.iter().any(|w| w.contains("not 1/sigma^2")), "{:?}", sky.warnings);
+    vis.vis.fill(Complex::default());
+    add_noise(&mut vis, 1., 42);
+    vis.weight.fill(100.);
+    let sky = reconstruct(&vis, &opt, &Default::default()).unwrap().reconstruction.unwrap();
+    assert!(!sky.significant && sky.model.iter().all(|f| *f == 0.));
 }

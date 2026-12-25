@@ -1,4 +1,4 @@
-use doppio_image::synth::{Coverage, observe};
+use doppio_image::synth::{Coverage, add_noise, observe};
 use doppio_image::{Complex, ImageOptions, Method, ReconstructionOptions, reconstruct};
 
 #[test]
@@ -40,7 +40,38 @@ fn selfcal_needs_a_model_and_a_closed_array() {
     vis.add_point(1., 0., 0.);
     let opt = ImageOptions { n: 32, ..Default::default() };
     let cfg = ReconstructionOptions { self_cal: true, threshold: Some(2.), ..Default::default() };
-    assert!(reconstruct(&vis, &opt, &cfg).is_err());
+    // the threshold leaves no model: the image of the original phases, and the reason
+    let skipped = reconstruct(&vis, &opt, &cfg).unwrap().reconstruction.unwrap();
+    assert!(skipped.phases.is_empty());
+    assert!(skipped.warnings[0].starts_with("Phase self-calibration was skipped"), "{:?}", skipped.warnings);
     vis.baseline.fill((1, 2));
     assert!(reconstruct(&vis, &opt, &ReconstructionOptions { threshold: Some(0.1), ..cfg }).is_err());
+}
+
+/// Weak stations are left out, not solved against noise, and three stations are said to be few.
+#[test]
+fn selfcal_says_what_it_did_not_solve() {
+    let cfg = ReconstructionOptions { self_cal: true, threshold: Some(0.3), ..Default::default() };
+    let opt = ImageOptions { n: 32, ..Default::default() };
+    // unit weights are 1 Jy per visibility and component: 1 / sqrt(count) at an antenna and scan
+    let mut vis = observe(&Coverage { antennas: 6, scans: 4, per_scan: 8, ..Default::default() }, 21);
+    vis.add_point(1., 0., 0.);
+    add_noise(&mut vis, 1., 22);
+    // antenna 6 is ten times noisier: 5 baselines of 8 samples give it 0.6, the others 5.7
+    for i in 0..vis.len() {
+        if vis.baseline[i].1 == 6 {
+            vis.weight[i] = 0.01;
+        }
+    }
+    let sky = reconstruct(&vis, &opt, &cfg).unwrap().reconstruction.unwrap();
+    assert_eq!(sky.phases.len(), 5 * 4, "{:?}", sky.warnings);
+    assert!(sky.phases.iter().all(|p| p.antenna != 6));
+    assert!(sky.warnings.iter().any(|w| w.contains("skipped 4 of 24 antenna phases")), "{:?}", sky.warnings);
+
+    let mut three = observe(&Coverage { antennas: 3, scans: 4, ..Default::default() }, 21);
+    three.add_point(1., 0., 0.);
+    add_noise(&mut three, 0.05, 23);
+    let sky = reconstruct(&three, &opt, &cfg).unwrap().reconstruction.unwrap();
+    assert_eq!(sky.phases.len(), 12);
+    assert!(sky.warnings.iter().any(|w| w.contains("one closure phase per scan")), "{:?}", sky.warnings);
 }
