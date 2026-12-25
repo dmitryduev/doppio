@@ -885,7 +885,8 @@ fn a_file_of_phaseref_carries_what_speaks_against_its_position() {
     let nodding = concat!(env!("CARGO_MANIFEST_DIR"), "/../doppio-py/tests/fixtures/nodding.fits");
     let out = scratch("phaseref-standing");
     // (in the last but one the target, 0.9 mas from its phase center, stands in for a check source)
-    let cases: [(&str, &str, &[&str], i32, &str, &str, &str); 5] = [
+    type Case<'a> = (&'a str, &'a str, &'a [&'a str], i32, &'a str, &'a str, &'a str);
+    let cases: [Case; 5] = [
         ("one", short, &["--target-channels", "0:1"], 1, "TARGET", "withheld", "gave NO POSITION"),
         ("two", short, &[], 0, "TARGET", "unchecked", "NOT CHECKED: the number of turns"),
         ("three", short, &["--no-position"], 0, "TARGET", "unchecked", "NOT CHECKED: the number of turns"),

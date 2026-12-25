@@ -38,6 +38,8 @@ def test_calibration(run):
     assert connection.pop("miss_rms_of_random_phases_deg") == pytest.approx(103.92, abs=0.01)
     # (two scans bridge every gap: the whole run is not asked about any)
     assert connection.pop("whole_run") is None
+    # (and with 13 scans the turns were checked)
+    assert connection.pop("unchecked") is None
     solutions = summary["solutions"]
     assert (solutions["weak"], solutions["unsure"], solutions["baselines_left_out"]) == (0, 0, 0)
     assert set(solutions["unsure_why"]) == {"ambiguous", "contradicted", "unsettled", "undetermined", "reference_ambiguous", "untied", "delay_ambiguous"}
@@ -119,7 +121,10 @@ def test_files(run, tmp_path):
     assert again.offset_mas == pytest.approx(run.position().offset_mas, abs=1e-3)
     assert again.summary["relative_to"]["name"] == "CAL"
     assert doppio.image(tmp_path / "check.uvf", npix=64).summary["input"]["source"] == "CHECK"
-    assert json.loads((tmp_path / "solutions.json").read_text()) == run.solutions
+    table = json.loads((tmp_path / "solutions.json").read_text())
+    # the file also says that nothing speaks against the positions
+    assert [(p["source"], p["status"]) for p in table.pop("positions")] == [("TARGET", None), ("CHECK", None)]
+    assert table == run.solutions
 
 
 def test_options_and_mistakes():
