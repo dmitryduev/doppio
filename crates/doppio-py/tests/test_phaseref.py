@@ -330,6 +330,20 @@ def test_a_position_says_what_speaks_against_it(run, tmp_path):
         fit = swapped.position()
     assert fit.summary["do_not_trust"] is True and "check source TARGET" in fit.summary["do_not_trust_because"][0]
     assert fit.summary["turns_not_checked"] is None
+    # the same with its position given (0.8 mas east, 0.5 mas south of 10h, +32 deg): it is there
+    known = ("10:00:00.00006289", "+31:59:59.9995")
+    given = doppio.phaseref(NODDING, calibrator="CAL", target="CHECK", check="TARGET", check_position=known)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert given.position().summary["do_not_trust"] is False
+    check = given.position("check", bootstrap=0).summary
+    assert all(abs(x) < 3 for x in check["offset_in_sigma"].values())
+    assert all(abs(x) < 0.1 for x in check["offset_from_known_position"].values() if isinstance(x, float))
+    assert given.summary["sources"][2]["known_position"]["east_mas"] == pytest.approx(0.8, abs=1e-3)
+    with pytest.raises(ValueError, match="check_position"):
+        doppio.phaseref(NODDING, **names, check_position=("ten", "+31:59:59.9995"))
+    with pytest.raises(ValueError, match="no check source named"):
+        doppio.phaseref(NODDING, calibrator="CAL", target="CHECK", check_position=known)
     # nothing to say: nothing is said
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -337,8 +351,9 @@ def test_a_position_says_what_speaks_against_it(run, tmp_path):
     assert fit.summary["do_not_trust"] is False and fit.summary["turns_not_checked"] is None
 
     # the files carry it
-    for source, status in [(short, "unchecked"), (swapped, "distrust"), (run, None)]:
-        table, file = tmp_path / f"{status}.json", tmp_path / f"{status}.uvf"
+    cases = [(short, "unchecked"), (swapped, "distrust"), (run, None), (given, None)]
+    for k, (source, status) in enumerate(cases):
+        table, file = tmp_path / f"{k}.json", tmp_path / f"{k}.uvf"
         source.write_solutions(table)
         source.write(file)
         rows = json.loads(table.read_text())["positions"]

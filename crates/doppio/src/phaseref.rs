@@ -80,6 +80,10 @@ pub struct Options {
     pub calibrator: String,
     pub target: String,
     pub check: Option<String>,
+    /// Where the check source is known to be, right ascension and declination [rad] in the frame of
+    /// the file, which has to be J2000 where it says; `None`: at the coordinates of the file. What
+    /// the check source says of the errors is counted from here.
+    pub check_position: Option<(f64, f64)>,
     /// Name of the reference station; `None`: the one in the most calibrator visibilities.
     pub reference: Option<String>,
     /// Solution interval [s]: a calibrator scan longer than this is fitted in equal parts no
@@ -140,6 +144,7 @@ impl Options {
             calibrator: calibrator.into(),
             target: target.into(),
             check: None,
+            check_position: None,
             reference: None,
             solint: None,
             polarization: None,
@@ -683,6 +688,9 @@ pub struct Calibrated {
     /// fit to `vis`, which hold the noise of `vis` alone. `None` for the calibrator, whose
     /// position is its phase center by construction, and without visibilities.
     pub position_noise: Option<[f64; 3]>,
+    /// Where the check source is known to be, east and north of its phase center [rad], if that was
+    /// given ([`Options::check_position`]).
+    pub known: Option<[f64; 2]>,
 }
 
 impl Calibrated {
@@ -1091,15 +1099,22 @@ pub fn in_jy(fit: &crate::image::PositionFit) -> bool {
     fit.flux.abs() >= 1e-3
 }
 
+/// How far a check source is from where it is known to be.
+#[derive(Clone, Copy, Debug)]
+pub struct Miss<'a> {
+    pub name: &'a str,
+    /// East and north [rad].
+    pub offset: [f64; 2],
+    /// The same in units of its errors.
+    pub sigmas: [f64; 2],
+    /// Counted from a position that was given ([`Options::check_position`]), not from the file's.
+    pub given: bool,
+}
+
 /// Why the position of a target is not to be trusted, each reason in a phrase; empty where nothing
-/// speaks against it. `check`: the name of the check source, its offset [rad], and that in units
-/// of its errors. The chi-square counts where the weights are variances (`calibrated`: the file
-/// is in Jy, not in correlation coefficients).
-pub fn doubts(
-    fit: &crate::image::PositionFit,
-    calibrated: bool,
-    check: Option<(&str, [f64; 2], [f64; 2])>,
-) -> Vec<String> {
+/// speaks against it. `check`: what the check source says. The chi-square counts where the weights
+/// are variances (`calibrated`: the file is in Jy, not in correlation coefficients).
+pub fn doubts(fit: &crate::image::PositionFit, calibrated: bool, check: Option<Miss>) -> Vec<String> {
     let mut why = Vec::new();
     if calibrated && fit.chi2_reduced > CHI2_LIMIT {
         why.push(format!(
@@ -1107,13 +1122,19 @@ pub fn doubts(
             fit.chi2_reduced
         ));
     }
-    if let Some((name, offset, sigmas)) = check {
+    if let Some(Miss { name, offset, sigmas, given }) = check {
         let most = sigmas[0].abs().max(sigmas[1].abs());
-        if most > CHECK_LIMIT {
+        let apart = offset[0].hypot(offset[1]) / doppio_image::MAS;
+        if most > CHECK_LIMIT && given {
             why.push(format!(
-                "the check source {name} is {most:.1} sigma from where it should be ({:.3} mas): unless its coordinates are \
-                 off by that much, the target can be as far off",
-                offset[0].hypot(offset[1]) / doppio_image::MAS
+                "the check source {name} is {most:.1} sigma from the position given for it ({apart:.3} mas): the target \
+                 can be as far off"
+            ));
+        } else if most > CHECK_LIMIT {
+            why.push(format!(
+                "the check source {name} is {most:.1} sigma from where it should be ({apart:.3} mas): unless its coordinates \
+                 are off by that much, the target can be as far off. If they are known to be, give its position with \
+                 --check-position (in Python check_position)"
             ));
         }
     }
@@ -1296,6 +1317,32 @@ fn calibrate_any(data: &Data, opt: &Options) -> Result<PhaseRef> {
     }
 }
 
+/// Farther than this from its phase center [arcsec] no position of a check source is taken: that
+/// is another source, or hours for degrees.
+const FARTHEST_KNOWN: f64 = 60.0;
+
+/// The offset [rad], east and north, of a known position from the phase center of `source`, in the
+/// tangent plane there: [`crate::image::sky_position`] the other way.
+fn known_offset((ra, dec): (f64, f64), source: &Source) -> std::result::Result<[f64; 2], String> {
+    if let Some(year) = equinox_of(&source.equinox).filter(|year| *year != 2000.0) {
+        return Err(format!("the position of {} is taken as J2000, and the file has equinox {year}", source.name));
+    }
+    let (turn, tilt) = (ra - source.ra, dec - source.dec);
+    let half = 2.0 * (turn / 2.0).sin().powi(2);
+    let offset = [dec.cos() * turn.sin(), tilt.sin() + dec.cos() * source.dec.sin() * half];
+    // (the square of half the chord: right on the far side of the sky too)
+    let chord = (tilt / 2.0).sin().powi(2) + dec.cos() * source.dec.cos() * half / 2.0;
+    let apart = 2.0 * chord.sqrt().min(1.0).asin().to_degrees() * 3600.0;
+    if apart.is_nan() || apart > FARTHEST_KNOWN {
+        return Err(format!(
+            "the position given for {} is {apart:.0} arcsec from its coordinates in the file, more than \
+             {FARTHEST_KNOWN:.0}: right ascension is in hours, declination in degrees",
+            source.name
+        ));
+    }
+    Ok(offset)
+}
+
 /// [`calibrate`] of data whose hands are those of circular feeds: as read, or as made of linear
 /// ones (`made`).
 fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<PhaseRef> {
@@ -1307,6 +1354,11 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
     if let Some(check) = &opt.check {
         wanted.push((Role::Check, source(check)?.clone()));
     }
+    let known = match (opt.check_position, wanted.iter().find(|(role, _)| *role == Role::Check)) {
+        (None, _) => None,
+        (Some(_), None) => return Err(mistake("a position of the check source, and no check source named".into())),
+        (Some(at), Some((_, check))) => Some(known_offset(at, check).map_err(mistake)?),
+    };
     for (k, (role, s)) in wanted.iter().enumerate() {
         if wanted[..k].iter().any(|(_, other)| other.id == s.id) {
             return Err(mistake(format!("{} is named twice: the {} is another source", s.name, role.name())));
@@ -2418,6 +2470,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         };
         sources.push(Calibrated {
             role: *role,
+            known: known.filter(|_| *role == Role::Check),
             vis: set,
             info,
             bands: out_bands,
@@ -2617,10 +2670,27 @@ impl Calibrated {
         })
     }
 
-    /// How far the check source is from where it is known to be, in units of its errors.
+    /// How far the check source is from where it is known to be [rad]: the position that was given,
+    /// or its phase center.
+    pub fn miss(&self, fit: &crate::image::PositionFit) -> [f64; 2] {
+        let known = self.known.unwrap_or([0.0; 2]);
+        [0, 1].map(|k| fit.offset[k] - known[k])
+    }
+
+    /// [`Calibrated::miss`] in units of its errors.
     pub fn in_sigmas(&self, fit: &crate::image::PositionFit) -> [f64; 2] {
-        let total = self.total_error(fit);
-        [0, 1].map(|k| fit.offset[k] / total[k])
+        let (miss, total) = (self.miss(fit), self.total_error(fit));
+        [0, 1].map(|k| miss[k] / total[k])
+    }
+
+    /// The fields that a check source has in the report of its position.
+    pub fn add_miss_to(&self, position: &mut Value, fit: &crate::image::PositionFit) {
+        let ([east, north], miss) = (self.in_sigmas(fit), self.miss(fit));
+        position["offset_in_sigma"] = json!({ "east": east, "north": north });
+        if self.known.is_some() {
+            position["offset_from_known_position"] =
+                json!({ "east_mas": miss[0] / doppio_image::MAS, "north_mas": miss[1] / doppio_image::MAS });
+        }
     }
 
     /// The source as a UVFITS file of one source and one channel per band, which `doppio image`
@@ -2941,7 +3011,11 @@ impl PhaseRef {
             Some(fit) => {
                 let check = self.source(Role::Check).zip(check.and_then(|found| found.as_ref().ok()));
                 let check = check.filter(|(_, (_, fit))| not_detected(fit).is_none());
-                let check = check.map(|(s, (_, fit))| (s.info.source.as_str(), fit.offset, s.in_sigmas(fit)));
+                let check = check.map(|(s, (_, fit))| {
+                    let offset = s.miss(fit);
+                    let (name, sigmas) = (s.info.source.as_str(), s.in_sigmas(fit));
+                    Miss { name, offset, sigmas, given: s.known.is_some() }
+                });
                 doubts(fit, in_jy(fit), check)
             }
             None => Vec::new(),
@@ -3211,7 +3285,7 @@ impl PhaseRef {
         let why = self.unsure();
         let [phase, delay, rate] = self.typical_errors();
         let source = |s: &Calibrated| {
-            json!({
+            let mut entry = json!({
                 "name": s.info.source,
                 "role": s.role.name(),
                 "visibilities": s.vis.len(),
@@ -3230,7 +3304,18 @@ impl PhaseRef {
                            of an offset fitted to the visibilities, in quadrature",
                 })),
                 "warnings": s.info.warnings,
-            })
+            });
+            if let Some([east, north]) = s.known {
+                let (ra, dec) = crate::image::sky_position(s.info.ra, s.info.dec, east, north);
+                entry["known_position"] = json!({
+                    "is": "where the check source is, given by the user: its offset in units of its errors is counted from here",
+                    "ra_deg": ra.to_degrees(),
+                    "dec_deg": dec.to_degrees(),
+                    "east_mas": east / doppio_image::MAS,
+                    "north_mas": north / doppio_image::MAS,
+                });
+            }
+            entry
         };
         json!({
             "input": {

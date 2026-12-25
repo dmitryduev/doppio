@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use doppio::doppio_image::MAS;
 use doppio::doppio_io::uvfits;
+use doppio::doppio_station::source::{parse_dec, parse_ra};
 use doppio::feed::{Hand, Kind, Mount};
 use doppio::image::{self as pipeline, FitOptions, ImageOptions, ImageProvenance, Model, Polarization};
 use doppio::outputs::check_outputs;
@@ -211,6 +212,9 @@ impl PhaseRef {
         let provenance = ImageProvenance::new(Some(&found.info), format!("{:?} {fit_options:?}", self.result.options));
         let mut report = pipeline::position_report(Some(&found.info), &found.vis, &dirty, &fit, &provenance);
         trust.add_to(&mut report, found.role);
+        if found.known.is_some() {
+            found.add_miss_to(&mut report, &fit);
+        }
         for warning in trust.distrust(&found.info.source).into_iter().chain(trust.unchecked) {
             let category = py.get_type::<pyo3::exceptions::PyUserWarning>();
             PyErr::warn(py, &category, &std::ffi::CString::new(warning.as_str()).unwrap_or_default(), 1)?;
@@ -315,11 +319,15 @@ impl PhaseRef {
 /// smoothed over; what has no phase is left out and counted (`PhaseRef.feeds`).
 /// `xy_calibrator=False` leaves out the search of the calibrator's scans with all products
 /// together (scans that are detected product by product are used all the same).
+///
+/// `check_position=("18:09:15.06918", "+50:07:28.2016")`: where the check source is known to be
+/// (J2000, right ascension in hours), where the file has it elsewhere. What it says of the errors
+/// and of the trust in the target is then counted from there.
 #[pyfunction]
 #[pyo3(signature = (file, *, calibrator, target, check=None, reference=None, solint=None, polarization=None,
     bands=None, scan_gap=None, target_channels=None, detection=None, connect_sigma=3.0, max_jump_deg=90.0,
     connect_run=true, combine=None, align=None, feed_rotation=None, mounts=None, feeds=None,
-    target_circular=None, tone_file=None, xy_calibrator=true))]
+    target_circular=None, tone_file=None, xy_calibrator=true, check_position=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn phaseref(
     py: Python,
@@ -345,7 +353,12 @@ pub fn phaseref(
     target_circular: Option<&str>,
     tone_file: Option<PathBuf>,
     xy_calibrator: bool,
+    check_position: Option<(String, String)>,
 ) -> PyResult<PhaseRef> {
+    let check_position = check_position
+        .map(|(ra, dec)| Ok((parse_ra(&ra)?, parse_dec(&dec)?)))
+        .transpose()
+        .map_err(|e: doppio::doppio_core::Error| PyValueError::new_err(format!("check_position: {e}")))?;
     let target_circular = target_circular
         .map(|text| {
             Hand::parse(text).ok_or_else(|| PyValueError::new_err(format!("target_circular {text:?}: \"R\" or \"L\"")))
@@ -414,6 +427,7 @@ pub fn phaseref(
     let defaults = Options::new(calibrator, target);
     let options = Options {
         check,
+        check_position,
         reference,
         solint: solint.map(|s| positive("solint", s)).transpose()?,
         polarization,

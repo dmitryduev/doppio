@@ -289,6 +289,61 @@ fn a_zenith_delay_error_moves_the_sources_by_what_geometry_predicts() {
     }
 }
 
+/// A check source that was correlated 18 mas from its position says that the target is not to be
+/// trusted. With its position given it says what is left: nothing in a run without errors, and what
+/// the troposphere does to it where that is there, as in a run that has it at its phase center.
+#[test]
+fn a_check_source_counts_from_the_position_given_for_it() {
+    let off = [12.0 * MAS, -14.0 * MAS];
+    let run = |offset: [f64; 2], zenith: f64| {
+        let mut plan = plan();
+        plan.sources[2].offset = offset;
+        let mut run = array().nod(&plan);
+        run.corrupt(&StationErrors { zenith_delay: vec![zenith], ..clocks() });
+        run.add_noise(0.1, 7);
+        run
+    };
+    // small angles: at 18 mas the sky is flat to 1e-6 mas
+    let check = &plan().sources[2];
+    let at = |[east, north]: [f64; 2]| (check.ra + east / check.dec.cos(), check.dec + north);
+    let verdict = |run: &Nodded, position: Option<(f64, f64)>| {
+        let result = phaseref::calibrate(&data(run), &Options { check_position: position, ..options() }).unwrap();
+        let (source, fit) = (result.source(Role::Check).unwrap(), fit(&result, Role::Check, 0));
+        let located = result.locate_all(&ImageOptions::default(), &FitOptions { bootstrap: 0, ..Default::default() });
+        let because = result.trusts(&located.unwrap())[1].doubts.join("; ");
+        (source.miss(&fit).map(|x| x / MAS), source.in_sigmas(&fit).map(f64::abs), because)
+    };
+
+    let clean = run(off, 0.0);
+    let (miss, sigmas, because) = verdict(&clean, None);
+    assert!((miss[0] - 12.0).hypot(miss[1] + 14.0) < 0.05 && sigmas[0] > 100.0, "{miss:?} {sigmas:?}");
+    assert!(because.contains("CHECK") && because.contains("--check-position"), "{because}");
+    let (miss, sigmas, because) = verdict(&clean, Some(at(off)));
+    assert!(miss[0].hypot(miss[1]) < 0.05 && sigmas[0].max(sigmas[1]) < 3.0, "{miss:?} {sigmas:?}");
+    assert_eq!(because, "");
+    // a position that is itself 0.3 mas wrong
+    let (miss, _, because) = verdict(&clean, Some(at([off[0] - 0.3 * MAS, off[1]])));
+    assert!((miss[0] - 0.3).hypot(miss[1]) < 0.05 && because.contains("from the position given for it"), "{because}");
+
+    // 6 cm of path too much at Mauna Kea
+    let (there, there_sigmas, _) = verdict(&run([0.0; 2], 200e-12), None);
+    let (miss, sigmas, because) = verdict(&run(off, 200e-12), Some(at(off)));
+    println!("left by the troposphere: {there:?} mas at its phase center, {miss:?} mas from the position given");
+    assert!(there_sigmas[0].max(there_sigmas[1]) > 5.0 && sigmas[0].max(sigmas[1]) > 5.0, "{sigmas:?}");
+    assert!((miss[0] - there[0]).hypot(miss[1] - there[1]) < 0.05, "{miss:?} {there:?}");
+    assert!(because.contains("from the position given for it"), "{because}");
+
+    // a position in degrees for hours, one without a check source, one for a file that is not J2000
+    let fails = |data: &Data, opt: Options| phaseref::calibrate(data, &opt).unwrap_err().to_string();
+    let given = |ra: f64| Options { check_position: Some((ra, check.dec)), ..options() };
+    assert!(fails(&data(&clean), given(check.ra / 15.0)).contains("arcsec from its coordinates in the file"));
+    let alone = Options { check: None, ..given(check.ra) };
+    assert!(fails(&data(&clean), alone).contains("no check source named"));
+    let mut old = data(&clean);
+    old.sources.iter_mut().for_each(|s| s.equinox = "B1950".into());
+    assert!(fails(&old, given(check.ra)).contains("is taken as J2000"));
+}
+
 /// The position is relative to the calibrator's assumed coordinates: a calibrator that is 0.3 mas
 /// east and 0.2 mas north of them moves the target by as much the other way.
 #[test]
