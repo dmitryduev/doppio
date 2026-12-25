@@ -489,9 +489,6 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
         let mut report = image::position_report(Some(&info), &vis, &dirty, &fit, &provenance);
         report["phase_referencing"] =
             standing.as_ref().map_or(Value::Null, |s| json!({"status": s.status.to_lowercase(), "reason": s.reason}));
-        if let (Some(warning), Some(list)) = (&against, report["warnings"].as_array_mut()) {
-            list.insert(0, json!(warning));
-        }
         writeln!(out, "{report}")?;
     } else {
         describe(&mut out, &vis, &info, &dirty)?;
@@ -583,7 +580,6 @@ pub fn run_position(global: &Global, args: &Position) -> anyhow::Result<u8> {
         if args.bootstrap > 0 && fit.replicates + fit.dropped == 0 {
             eprintln!("no bootstrap: it draws scans, and the data have {}", fit.scans);
         }
-        against.iter().for_each(|warning| eprintln!("warning: {warning}"));
         image::position_warnings(Some(&info), &fit).iter().for_each(|warning| eprintln!("warning: {warning}"));
         eprintln!(
             "one-sigma statistical errors; not in them: delay error times the separation from the calibrator, \
