@@ -189,6 +189,10 @@ impl PhaseRef {
             ..Default::default()
         };
         let result = &self.result;
+        if found.vis.is_empty() {
+            let reason = "no visibilities are calibrated";
+            return Err(crate::MissingError::new_err(format!("{}: {reason}", found.info.source)));
+        }
         let (dirty, fit) = py.detach(|| pipeline::locate(&found.vis, &opt, &fit_options)).map_err(err)?;
         // no position: the fit of noise, or of a lobe that is not certain, gives one all the same
         if let Some(reason) = py.detach(|| result.withheld(found, &fit, &opt)) {

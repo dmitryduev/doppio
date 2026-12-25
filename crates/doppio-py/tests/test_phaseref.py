@@ -141,6 +141,8 @@ def test_options_and_mistakes():
     assert none.summary["sources"][1]["left_out"]["unconnected_gap"] == 432 and len(none.visibilities()["vis"]) == 0
     with pytest.raises(ValueError, match="no visibilities are calibrated"):
         none.write("never.uvf")
+    with pytest.raises(doppio.MissingError, match="TARGET: no visibilities are calibrated"):
+        none.position()
     with pytest.raises(doppio.MissingError, match="CAL, TARGET, CHECK"):
         doppio.phaseref(NODDING, calibrator="CAL", target="NOPE")
     with pytest.raises(doppio.MissingError, match="reference station XX"):
