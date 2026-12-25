@@ -2,12 +2,13 @@
 //! visibilities of the target and a check source, the station solutions, and positions relative
 //! to the calibrator, as `doppio phaseref` does it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use doppio::doppio_image::MAS;
 use doppio::doppio_io::uvfits;
 use doppio::feed::{Hand, Kind, Mount};
 use doppio::image::{self as pipeline, FitOptions, ImageOptions, ImageProvenance, Model, Polarization};
+use doppio::outputs::check_outputs;
 use doppio::phaseref::{self as calibration, Calibrated, Combine, ConnectOptions, Options};
 use numpy::{Complex64, PyArray1};
 use pyo3::exceptions::PyValueError;
@@ -21,9 +22,16 @@ use crate::image::{Image, Position, dict};
 #[pyclass(frozen, module = "doppio")]
 pub struct PhaseRef {
     result: calibration::PhaseRef,
+    /// The files that were read, absolute: the input, then the tone file if one was given.
+    inputs: Vec<PathBuf>,
 }
 
 impl PhaseRef {
+    /// Refuse to write over a file that was read.
+    fn check_output(&self, path: &Path) -> PyResult<()> {
+        check_outputs("output", self.inputs.iter().map(PathBuf::as_path), [path]).map_err(err)
+    }
+
     /// A source by its role (`"target"`, `"check"`, `"calibrator"`) or by its name.
     fn find(&self, source: &str) -> PyResult<&Calibrated> {
         let sources = &self.result.sources;
@@ -185,7 +193,11 @@ impl PhaseRef {
         let dirty = py.detach(|| pipeline::dirty_image(&found.vis, &opt)).map_err(err)?;
         let provenance = ImageProvenance::new(Some(&found.info), format!("{:?} {opt:?}", self.result.options));
         let report = pipeline::image_report(Some(&found.info), &found.vis, &dirty, &provenance);
-        Ok(Image { dirty, info: Some(found.info.clone()), provenance, report })
+        // absolute, so that `write_fits` still knows the input after a chdir
+        let mut info = found.info.clone();
+        info.input.path = self.inputs[0].display().to_string();
+        let also = self.inputs[1..].to_vec();
+        Ok(Image { dirty, info: Some(info), also, provenance, report })
     }
     /// Write the calibrated visibilities of a source as a UVFITS file of one source, which
     /// `position()`, `image()` and other packages read. It names the calibrator in its header.
@@ -196,11 +208,13 @@ impl PhaseRef {
             return Err(PyValueError::new_err(format!("{}: no visibilities are calibrated", found.info.source)));
         }
         let antennas = self.result.antennas();
+        self.check_output(&path)?;
         py.detach(|| std::fs::write(&path, uvfits::write(&found.uvfits(&antennas))))?;
         Ok(())
     }
     /// Write the table of solutions and gaps as JSON.
     fn write_solutions(&self, py: Python, path: PathBuf) -> PyResult<()> {
+        self.check_output(&path)?;
         py.detach(|| std::fs::write(&path, format!("{}\n", self.result.solutions_json())))?;
         Ok(())
     }
@@ -382,6 +396,11 @@ pub fn phaseref(
         xy_calibrator,
         ..defaults
     };
+    let inputs = [Some(&file), options.tone_file.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(std::path::absolute)
+        .collect::<std::io::Result<_>>()?;
     let result = py.detach(|| calibration::phaseref(&file, &options)).map_err(err)?;
-    Ok(PhaseRef { result })
+    Ok(PhaseRef { result, inputs })
 }

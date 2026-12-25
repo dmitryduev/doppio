@@ -614,6 +614,82 @@ fn position_of_a_three_station_snapshot_is_flagged() {
     assert!(right["likelihood_ratio"].as_f64().unwrap() > 0.01 && right["bootstrap_share"].is_null(), "{right}");
 }
 
+/// No command writes over a file it reads, by the same path, a symlink or a hard link, and it
+/// refuses before it writes anything.
+#[cfg(unix)]
+#[test]
+fn an_output_that_is_an_input_is_refused() {
+    use std::os::unix::fs::symlink;
+    let out = scratch("guard");
+    let original = std::fs::read(format!("{}/../doppio-py/tests/fixtures/nodding.fits", env!("CARGO_MANIFEST_DIR")));
+    let original = original.unwrap();
+    let input = out.join("nodding.fits");
+    std::fs::write(&input, &original).unwrap();
+    let file = path(&input);
+    let refused = |args: &[&str]| {
+        let run = expect(2, args);
+        assert!(run.err.contains("give the input and each output a different path"), "{}", run.err);
+        assert!(std::fs::read(&input).unwrap() == original, "the input changed: {args:?}");
+    };
+    let phaseref = ["phaseref", file, "--calibrator", "CAL", "--target", "target", "--check", "CHECK"];
+
+    // --solutions: the path itself, a symlink, a hard link, a detour through `..`
+    let (link, hard) = (out.join("link.json"), out.join("hard.json"));
+    symlink(&input, &link).unwrap();
+    std::fs::hard_link(&input, &hard).unwrap();
+    let around = out.join("new/../nodding.fits");
+    for solutions in [&input, &link, &hard, &around] {
+        refused(&cat(&[&phaseref, &["--solutions", path(solutions)]]));
+    }
+    assert!(!out.join("new").exists());
+    // -o: a file in the directory that leads to the input; no other file is written
+    for name in ["TARGET.uvf", "CHECK.uvf", "solutions.json"] {
+        let dir = out.join(format!("to-{name}"));
+        std::fs::create_dir(&dir).unwrap();
+        symlink(&input, dir.join(name)).unwrap();
+        refused(&cat(&[&phaseref, &["-o", path(&dir)]]));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "{name}");
+    }
+    // -o names the input, and the input has the name of a file of -o
+    refused(&cat(&[&phaseref, &["-o", file]]));
+    let inside = out.join("inside");
+    std::fs::create_dir(&inside).unwrap();
+    let named = inside.join("TARGET.uvf");
+    std::fs::write(&named, &original).unwrap();
+    let mut args = phaseref;
+    args[1] = path(&named);
+    expect(2, &cat(&[&args, &["-o", path(&inside)]]));
+    assert!(std::fs::read(&named).unwrap() == original);
+    assert_eq!(std::fs::read_dir(&inside).unwrap().count(), 1);
+    // the configuration file counts as an input
+    refused(&cat(&[&phaseref, &["--config", file, "--solutions", file]]));
+
+    // the other commands that write where they are told
+    for command in ["delay", "doppler", "pointing", "uvw"] {
+        refused(&[command, file, "-o", file]);
+    }
+    let plan = ["plan", "juice", "--network", "EVN", "--from", "2027-03-01", "--to", "2027-03-02"];
+    refused(&cat(&[&plan, &["--config", file, "-o", file]]));
+    refused(&["fringe", file, "-o", file]);
+    refused(&["fringe", file, "--txt", file]);
+    // and a file that `fringe` writes under a name it makes itself, over a spectrum it reads
+    let spectra = out.join("T6Zc.CAL5.sub5");
+    std::fs::create_dir(&spectra).unwrap();
+    let data = format!("{}/../doppio-fringe/tests/data/gr035/noion/T6Zc.CAL5.sub5", env!("CARGO_MANIFEST_DIR"));
+    for name in ["time.npy", "weight.npy", "data.npy"] {
+        std::fs::copy(format!("{data}/{name}"), spectra.join(name)).unwrap();
+    }
+    let read = std::fs::read(spectra.join("data.npy")).unwrap();
+    let dir = out.join("fringes");
+    std::fs::create_dir(&dir).unwrap();
+    symlink(spectra.join("data.npy"), dir.join("T6Zc.CAL5.sub5.phase.txt")).unwrap();
+    let vex = sample("GR035.vix");
+    let run = expect(2, &["fringe", path(&spectra), "--vex", &vex, "--txt", path(&dir)]);
+    assert!(run.err.contains("give the input and each output a different path"), "{}", run.err);
+    assert!(std::fs::read(spectra.join("data.npy")).unwrap() == read);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+}
+
 /// `doppio phaseref` on a FITS-IDI file made here: five stations nod between a calibrator, a
 /// target 0.8 mas east and 0.5 mas south of its phase center, and a check source, with clocks that
 /// are tens of ns off.

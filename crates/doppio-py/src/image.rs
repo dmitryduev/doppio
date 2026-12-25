@@ -9,6 +9,7 @@ use doppio::image::{
     self as pipeline, ArrayScans, DirtyImage, FitOptions, ImageOptions, ImageProvenance, Method, Model, Plane,
     Polarization, PositionFit, Precision, Selection, VisInfo, VisSet, Weighting,
 };
+use doppio::outputs::check_outputs;
 use numpy::{AllowTypeChange, Complex64, PyArray1, PyArray2, PyArrayLike1, PyArrayMethods, PyReadonlyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -25,6 +26,8 @@ pub(crate) fn dict<'py>(py: Python<'py>, report: &serde_json::Value) -> PyResult
 pub struct Image {
     pub(crate) dirty: DirtyImage,
     pub(crate) info: Option<VisInfo>,
+    /// Files that were read besides `info.input`.
+    pub(crate) also: Vec<PathBuf>,
     pub(crate) provenance: ImageProvenance,
     pub(crate) report: serde_json::Value,
 }
@@ -111,6 +114,7 @@ impl Image {
         })?;
         py.detach(|| {
             pipeline::check_image_outputs(std::path::Path::new(&info.input.path), [path.as_path()]).map_err(err)?;
+            check_outputs("image output", self.also.iter().map(PathBuf::as_path), [path.as_path()]).map_err(err)?;
             let fits = match plane {
                 "image" => pipeline::fits(&self.dirty, info, Plane::Image, &self.provenance),
                 "beam" => pipeline::fits(&self.dirty, info, Plane::Beam, &self.provenance),
@@ -405,7 +409,7 @@ pub fn image<'py>(
     if let (Some(info), Some(input)) = (&mut info, input) {
         info.input.path = input.display().to_string();
     }
-    let made = Image { dirty, info, provenance, report };
+    let made = Image { dirty, info, also: Vec::new(), provenance, report };
     for (path, plane) in [(output, "image"), (beam_output, "beam")] {
         if let Some(path) = path {
             made.write_fits(py, path, plane)?;

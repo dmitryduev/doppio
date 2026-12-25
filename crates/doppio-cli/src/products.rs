@@ -105,6 +105,11 @@ fn ratio(text: &str) -> Result<f64, String> {
 }
 
 impl LinkArgs {
+    /// The uplink table, if `--uplink` names one.
+    pub fn table(&self) -> Option<&Path> {
+        self.uplink.as_deref().filter(|text| text.parse::<f64>().is_err()).map(Path::new)
+    }
+
     /// The link, if one was given.
     pub fn link(&self) -> anyhow::Result<Option<DopplerLink>> {
         let link = match (&self.downlink, &self.uplink) {
@@ -439,6 +444,7 @@ pub fn near_field_note(global: &Global, ctx: &Context, exp: &Experiment, plan: &
 }
 
 pub fn delay(global: &Global, args: &Delay) -> anyhow::Result<u8> {
+    global.check_outputs([args.vex.as_path()], args.output.output.as_deref())?;
     let mut exp = read_vex(&args.vex)?;
     let config = global.config()?;
     let plan = args.select.plan(&mut exp, &config, 1.0)?;
@@ -474,6 +480,8 @@ pub fn delay(global: &Global, args: &Delay) -> anyhow::Result<u8> {
 }
 
 pub fn doppler(global: &Global, args: &Doppler) -> anyhow::Result<u8> {
+    let inputs = [Some(args.vex.as_path()), args.link.link.table()];
+    global.check_outputs(inputs.into_iter().flatten(), args.output.output.as_deref())?;
     let Some((link, count)) = args.link.link()? else {
         return Err(usage(
             "say how the signal is generated: --downlink HZ (one-way), --uplink HZ --tx STATION or --uplink TABLE \
@@ -510,6 +518,7 @@ pub fn doppler(global: &Global, args: &Doppler) -> anyhow::Result<u8> {
 }
 
 pub fn pointing(global: &Global, args: &Pointing) -> anyhow::Result<u8> {
+    global.check_outputs([args.vex.as_path()], args.output.output.as_deref())?;
     let mut exp = read_vex(&args.vex)?;
     let config = global.config()?;
     let plan = args.select.plan(&mut exp, &config, 1.0)?;
@@ -531,6 +540,7 @@ pub fn pointing(global: &Global, args: &Pointing) -> anyhow::Result<u8> {
 }
 
 pub fn uvw(global: &Global, args: &Uvw) -> anyhow::Result<u8> {
+    global.check_outputs([args.vex.as_path()], args.output.output.as_deref())?;
     let mut exp = read_vex(&args.vex)?;
     let config = global.config()?;
     let plan = args.select.plan(&mut exp, &config, 1.0)?;
@@ -628,6 +638,13 @@ pub fn sfxc(global: &Global, args: &Sfxc) -> anyhow::Result<u8> {
         }
         None => Vec::new(),
     };
+    // every name of this run, before the first is written
+    let mut names = vec![format!("{}.provenance.json", exp.name)];
+    names.extend(tables.iter().map(|table| format!("{}_{}.del", exp.name, table.station)));
+    let outputs =
+        names.iter().map(|name| doppio::file_in(&args.dir, name)).collect::<doppio::doppio_core::Result<Vec<_>>>()?;
+    let inputs = [Some(args.vex.as_path()), args.link.table()];
+    global.check_outputs(inputs.into_iter().flatten(), outputs.iter().map(PathBuf::as_path))?;
     std::fs::create_dir_all(&args.dir)?;
     let mut rows = Vec::new();
     let mut files = Vec::new();

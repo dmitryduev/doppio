@@ -654,6 +654,9 @@ doppio.position(u=data["u"], v=data["v"], vis=data["vis"], weight=data["weight"]
 run.write("target.uvf"); run.write_solutions("solutions.json")
 ```
 
+`write`, `write_solutions` and the `write_fits` of `run.image()` refuse (`ValueError`) a path that
+is the input or the tone file, also through a link.
+
 A calibrator too weak for one band in one hand ([`--combine`](CLI.md#phaseref)):
 
 ```python

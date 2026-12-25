@@ -34,6 +34,8 @@ length is marked `...`.
   prints every row and every column in SI units as JSON Lines (one object per row); the other
   commands print one JSON document. `-o FILE` writes the complete table as Parquet (zstd) with its
   provenance in the file metadata.
+* **Inputs are not written over.** An output that is the data, VEX, uplink-table or
+  configuration file the command reads, also through a link, is refused (exit code 2).
 * **Configuration**: the defaults, then `--config FILE`, then the command-line options. `doppio
   config show` prints the result.
 * **Environment**: `DOPPIO_DATA` (the store, else `~/.doppio`), `DOPPIO_OFFLINE=1` (`0`, `false` or

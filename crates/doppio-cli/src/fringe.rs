@@ -189,6 +189,17 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
             "two directories of the same name would write the same files: run them into different -o / --txt",
         ));
     }
+    // nothing is written over what is read: the files, those of a spectra directory, the VEX file
+    let mut inputs: Vec<PathBuf> = args.vex.iter().cloned().collect();
+    for dir in &args.dirs {
+        match dir.is_file() {
+            true => inputs.push(dir.clone()),
+            false => inputs.extend(["time.npy", "weight.npy", "data.npy"].map(|name| dir.join(name))),
+        }
+    }
+    for output in [&args.output, &args.txt].into_iter().flatten() {
+        global.check_outputs(inputs.iter().map(PathBuf::as_path), [output.as_path()])?;
+    }
     let exp = args.vex.as_deref().map(read_vex).transpose()?;
     let mut opt = FringeOptions::default();
     if args.frifit.iter().any(|i| i == "all") {
@@ -222,7 +233,7 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
     }
     for dir in &args.dirs {
         if dir.is_file() {
-            run_idi(global, args, dir, &opt, exp.as_ref(), &mut out)?;
+            run_idi(global, args, dir, &inputs, &opt, exp.as_ref(), &mut out)?;
             continue;
         }
         let exp = exp.as_ref().ok_or_else(|| usage(format!("{}: a spectra directory needs --vex", dir.display())))?;
@@ -252,7 +263,7 @@ pub fn run(global: &Global, args: &Fringe) -> anyhow::Result<u8> {
         let b = fringe::fringe_baseline(&spec, exp, &st1, &st2, &source, &opt)
             .map_err(|e| anyhow::Error::new(e).context(dir.display().to_string()))?;
         let stem = dir.file_name().map_or("fringe".into(), |n| n.to_string_lossy().into_owned());
-        report(global, args, &mut out, &b, &stem, &files, &opt, started)?;
+        report(global, args, &inputs, &mut out, &b, &stem, &files, &opt, started)?;
     }
     Ok(0)
 }
@@ -262,6 +273,7 @@ fn run_idi(
     global: &Global,
     args: &Fringe,
     path: &Path,
+    inputs: &[PathBuf],
     opt: &FringeOptions,
     exp: Option<&Experiment>,
     out: &mut impl Write,
@@ -344,7 +356,7 @@ fn run_idi(
             let stem = format!("{stem}.{}{}.{}.sub{band}", g.st1, g.st2, g.source);
             match data.fringe(g.baseline, &g.source, band, &opt) {
                 Ok(b) => {
-                    report(global, args, out, &b, &stem, &files, &opt, started)?;
+                    report(global, args, inputs, out, &b, &stem, &files, &opt, started)?;
                     fitted += 1;
                 }
                 // a source too short on one baseline must not cost the others
@@ -370,6 +382,7 @@ fn run_idi(
 fn report(
     global: &Global,
     args: &Fringe,
+    inputs: &[PathBuf],
     out: &mut impl Write,
     b: &BaselineFringes,
     stem: &str,
@@ -378,6 +391,10 @@ fn report(
     started: Instant,
 ) -> anyhow::Result<()> {
     let table = b.table()?;
+    let parquet = args.output.iter().map(|o| o.join(format!("{stem}.parquet")));
+    let texts = args.txt.iter().flat_map(|t| ["delay", "phase"].map(|kind| t.join(format!("{stem}.{kind}.txt"))));
+    let outputs: Vec<PathBuf> = parquet.chain(texts).collect();
+    global.check_outputs(inputs.iter().map(PathBuf::as_path), outputs.iter().map(PathBuf::as_path))?;
     if let Some(o) = &args.output {
         let prov = fringe::FringeProvenance {
             doppio_version: env!("CARGO_PKG_VERSION").into(),

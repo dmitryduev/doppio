@@ -32,6 +32,7 @@ use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::Path;
 
+use crate::outputs::check_outputs;
 use doppio_core::{Epoch, Error, Result, Utc};
 use doppio_image::{Complex, MAS};
 use doppio_io::idi::{Idi, Source};
@@ -548,31 +549,16 @@ pub fn make_image(
     Ok((image, ImageProvenance::new(info, options)))
 }
 
-/// Preflight a set of image destinations before writing any plane. Existing
-/// aliases include hard links. For new files resolve the parent directory,
-/// which can itself contain symlinks, before comparing the leaf names.
+/// Preflight a set of image destinations before writing any plane: [`check_outputs`], and
+/// the directory of each must exist.
 pub fn check_image_outputs<'a>(input: &Path, outputs: impl IntoIterator<Item = &'a Path>) -> Result<()> {
-    let mut paths = vec![input.to_owned()];
-    for path in outputs {
-        let absolute = std::path::absolute(path)?;
-        let resolved = if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name()) {
-            parent.canonicalize()?.join(name)
-        } else {
-            absolute
-        };
-        for prior in &paths {
-            if *prior == resolved
-                || (prior.is_file() && resolved.is_file() && same_file::is_same_file(prior, &resolved)?)
-            {
-                return Err(Error::out_of_range(
-                    "image output",
-                    format!("give the input and each output a different path: {}", path.display()),
-                ));
-            }
+    let outputs: Vec<&Path> = outputs.into_iter().collect();
+    for path in &outputs {
+        if let Some(parent) = std::path::absolute(path)?.parent() {
+            parent.canonicalize()?;
         }
-        paths.push(resolved);
     }
-    Ok(())
+    check_outputs("image output", [input], outputs)
 }
 
 /// Which plane of a [`DirtyImage`] to write.
