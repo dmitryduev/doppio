@@ -105,3 +105,93 @@ fn image_snapshots_are_private_and_never_overwrite() {
         assert!(!second.status.success());
     }
 }
+
+/// Two equal points 1 mas apart on the coverage of the synthetic field, so that no one position is
+/// right, with the calibrator that a phase-referenced file names in its header (`None`: it names none).
+fn ambiguous_field(name: &str, calibrator: Option<&str>) -> std::path::PathBuf {
+    use doppio::doppio_io::idi::Source;
+    use doppio::doppio_io::uvfits::{self, Uvfits};
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../doppio-py/tests/fixtures/synth.uvf");
+    let mut uv = Uvfits::read(&mut std::fs::File::open(fixture).unwrap()).unwrap();
+    let mas = std::f64::consts::PI / 180.0 / 3.6e6;
+    let (chans, hands) = (uv.n_chan, uv.stokes.len());
+    for (i, cell) in uv.data.iter_mut().enumerate() {
+        let chan = i / hands;
+        let band = chan / chans;
+        let turns =
+            uv.uvw[band / uv.bands.len()][0] * uv.bands[band % uv.bands.len()].channel(chan % chans) * 0.5 * mas;
+        // one point 0.5 mas east and one 0.5 mas west: the imaginary parts cancel
+        (cell[0], cell[1]) = (2.0 * (std::f64::consts::TAU * turns).cos() as f32, 0.0);
+    }
+    uv.calibrator =
+        calibrator.map(|name| Source { id: 0, name: name.into(), ra: 1.0, dec: 0.5, equinox: "J2000".into() });
+    let path = std::env::temp_dir().join(format!("doppio-{name}-{}.uvf", std::process::id()));
+    std::fs::write(&path, uvfits::write(&uv)).unwrap();
+    path
+}
+
+fn crema(path: &std::path::Path, args: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_crema"))
+        .env("CREMA_SETTINGS", "/dev/null")
+        .env("DOPPIO_OFFLINE", "1")
+        .arg("--image")
+        .arg(path)
+        .args(["--npix", "64", "--cell", "0.05"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// Ambiguous, self-calibrated and stopped after three CLEAN steps.
+const DOUBTFUL: [&str; 6] = ["--deconvolve", "clean", "--iterations", "3", "--self-cal", "--snapshot"];
+
+#[test]
+fn no_caveat_of_a_position_is_dropped_in_silence() {
+    let path = ambiguous_field("caveats", Some("J1000+30"));
+    let shot =
+        |size: &str, keys: &str| crema(&path, &[&DOUBTFUL[..], &["image", "--size", size, "--keys", keys]].concat());
+    let sizes = ["64x18", "80x20", "80x24", "100x30", "120x40", "160x48"];
+    let shots = sizes.map(|size| (size, shot(size, "p")));
+    let small = shot("60x17", "p");
+    // read every line of the warnings on the smallest screen, one step at a time
+    let mut read = String::new();
+    for steps in 0..40 {
+        read.push_str(&shot("64x18", &format!("w{}", ",j".repeat(steps))));
+    }
+    std::fs::remove_file(&path).unwrap();
+    for (size, text) in &shots {
+        for phrase in [
+            "Ambiguous position",
+            "Registration lost",
+            "3 steps   at cap",
+            "3 warnings, w to read: ambiguous position, registration lost",
+            "Relative to calibrator J1000+30",
+        ] {
+            assert!(text.contains(phrase), "{phrase:?} missing at {size} from\n{text}");
+        }
+    }
+    assert!(small.contains("needs 64 x 18") && small.contains("3 warnings not shown"), "{small}");
+    for phrase in ["! phase self-calibration", "! CLEAN stopped at its", "! the position is ambiguous", "scroll"] {
+        assert!(read.contains(phrase), "{phrase:?} missing from the warnings");
+    }
+    assert!(read.contains("propagation effects."), "the last line can be reached");
+}
+
+#[test]
+fn a_position_names_its_calibrator_or_says_that_none_is_recorded() {
+    for (name, calibrator, shown) in
+        [("named", Some("J1000+30"), "calibrator J1000+30"), ("unnamed", None, "reference not recorded")]
+    {
+        let path = ambiguous_field(name, calibrator);
+        let view = path.with_extension("json");
+        let text = crema(&path, &["--snapshot", "image", "--size", "80x24", "--export-view", view.to_str().unwrap()]);
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&view).unwrap()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&view).unwrap();
+        assert!(text.contains(&format!("Relative to {shown}")), "{text}");
+        assert!(saved.as_object().unwrap().contains_key("relative_to"));
+        assert_eq!(saved["relative_to"]["name"].as_str(), calibrator);
+    }
+}
