@@ -377,6 +377,126 @@ fn a_cycle_too_long_for_the_rate_error_is_refused() {
     assert!(large[0] > small[0] && large[1] > small[1]);
 }
 
+/// Calibrator, target, calibrator, check source, calibrator, ... with `scans` scans of the
+/// calibrator, whose station delays walk by `wander` ps in the square root of an hour, and those
+/// delays: `[station][second]`. The walk is made here, a step a second, and an integration has
+/// its mean.
+fn short_run(scans: usize, dwell: f64, wander: f64, seed: u64) -> (Nodded, Vec<Vec<f64>>) {
+    let mut plan = plan();
+    plan.sources[1].dwell = dwell;
+    plan.schedule = (0..2 * scans - 1).map(|k| [0, 1, 0, 2][k % 4]).collect();
+    let mut run = array().nod(&plan);
+    let mut state = seed.wrapping_mul(0x5851_F42D_4C95_7F2D) | 1;
+    let mut uniform = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    // the sum of twelve uniform deviates is normal enough
+    let mut normal = || (0..12).map(|_| uniform()).sum::<f64>() - 6.0;
+    for _ in 0..100 {
+        normal();
+    }
+    let seconds = run.time.last().unwrap().ceil() as usize + 10;
+    let clocks = clocks();
+    let delay: Vec<Vec<f64>> = (0..STATIONS.len())
+        .map(|s| {
+            let mut walk = 0.0;
+            let mut at = |t: usize| {
+                walk += wander * 1e-12 / 60.0 * normal();
+                clocks.clock[s] + clocks.clock_rate[s] * t as f64 + walk
+            };
+            (0..seconds).map(&mut at).collect()
+        })
+        .collect();
+    let per = run.freq.len() * run.channels;
+    for row in 0..run.rows() {
+        let (from, to) = ((run.time[row] - 5.0) as usize, (run.time[row] + 5.0) as usize);
+        let mean = |s: u16| delay[s as usize - 1][from..to].iter().sum::<f64>() / (to - from) as f64;
+        let late = mean(run.baseline[row].1) - mean(run.baseline[row].0);
+        for k in 0..per {
+            let freq = run.frequency(k / run.channels, k % run.channels);
+            run.vis[row * per + k] *= Complex::from_polar(1.0, -TAU * freq * late);
+        }
+    }
+    run.add_noise(0.1, seed);
+    (run, delay)
+}
+
+/// With three scans of the calibrator nothing checks the number of turns across a gap. The rates of
+/// a strong calibrator have errors of 4e-15 while a phase that walks by 10 ps in the square root of
+/// an hour tilts a scan by 3e-14: 40 minutes on, that is half a turn, and turns that are
+/// certain by the errors of the fits are wrong in every third run. Such a gap is not bridged,
+/// and one of 140 s is, with the turns of the walk that was put in.
+#[test]
+fn a_run_too_short_to_check_its_turns_is_bridged_only_where_they_are_certain() {
+    use doppio::doppio_fringe::transfer::Link;
+    let mut long = 0;
+    for (dwell, bridged) in [(2400.0, false), (60.0, true)] {
+        for seed in 1..=12 {
+            let (run, delay) = short_run(3, dwell, 10.0, seed);
+            let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+            for (k, series) in result.series.iter().enumerate().filter(|(k, _)| k / 2 != result.reference) {
+                assert_eq!(series.points.len(), 3);
+                for (gap, pair) in series.gaps.iter().zip(series.points.windows(2)) {
+                    let wide = pair[1].time - pair[0].time > 1000.0;
+                    long += usize::from(wide);
+                    assert!(!wide || gap.link == Link::NotUnique, "{gap:?}");
+                    if gap.link != Link::Connected {
+                        continue;
+                    }
+                    let at = |t: f64| {
+                        let second = (t - 3600.0) as usize;
+                        -TAU * series.freq * (delay[k / 2][second] - delay[result.reference][second])
+                    };
+                    let off = (pair[1].phase - pair[0].phase) - (at(pair[1].time) - at(pair[0].time));
+                    assert!(off.abs() < 1.5, "a wrong turn: {off} rad, seed {seed}");
+                }
+            }
+            let target = result.source(Role::Target).unwrap();
+            assert_eq!(target.vis.is_empty(), !bridged);
+            if !bridged {
+                continue;
+            }
+            // what was bridged is said not to be checked, in the report as well
+            let said = "rests on 3 calibrator scans and could not be checked";
+            assert!(result.warnings.iter().any(|w| w.contains(said)), "{:?}", result.warnings);
+            let report = result.report();
+            assert_eq!(report["connection"]["unchecked"]["calibrator_scans"]["most"], 3);
+            assert!(report["warnings"].to_string().contains(said));
+        }
+    }
+    assert_eq!(long, 12 * 8);
+}
+
+/// In a gap that two scans of the calibrator bridge the phase walks, and the error there says
+/// so. Truth: the walk that was put in, whose standard deviation from the line between the scans is
+/// half of what it walks over the gap. On the errors of the fits alone the misses were 10 times
+/// their errors.
+#[test]
+fn the_error_inside_a_gap_of_two_scans_holds_the_walk() {
+    let (wander, mut misses, mut errors) = (15.0, Vec::new(), Vec::new());
+    for seed in 1..=30 {
+        let (run, delay) = short_run(2, 60.0, wander, 100 + seed);
+        let result = phaseref::calibrate(&data(&run), &options()).unwrap();
+        for (k, series) in result.series.iter().enumerate().filter(|(k, _)| k / 2 != result.reference) {
+            let middle = (series.points[0].time + series.points[1].time) / 2.0;
+            let value = series.value(middle).unwrap();
+            let second = (middle - 3600.0) as usize;
+            let truth = -TAU * series.freq * (delay[k / 2][second] - delay[result.reference][second]);
+            misses.push(wrap(value.phase - truth) / value.sigma_phase);
+            errors.push(value.sigma_phase);
+        }
+    }
+    // two stations walk: sqrt(2) times 15 ps in the square root of an hour, over 140 s, halved
+    let expected = TAU * 8.4e9 * wander * 1e-12 * (2.0f64 * 140.0 / 3600.0).sqrt() / 2.0;
+    let (rms, typical) = (moments(&misses).1, moments(&errors).1);
+    println!("misses {rms:.2} times their errors; error {typical:.3} rad, of the walk {expected:.3}");
+    assert!((0.6..1.4).contains(&rms), "{rms}");
+    assert!((0.7..1.6).contains(&(typical / expected)), "{typical} {expected}");
+}
+
 /// Three alternations of long and short gaps can constrain the turn count without
 /// constraining the interpolation. Include uncertainty in the inferred stiffness.
 #[test]

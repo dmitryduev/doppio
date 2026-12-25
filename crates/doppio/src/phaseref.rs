@@ -50,10 +50,10 @@ use std::path::Path;
 use doppio_core::{Epoch, Error, Result, Utc};
 use doppio_fringe::antenna::{self, Outcome, SolveOptions, Why};
 use doppio_fringe::fit::DETECTION_LIMIT;
-use doppio_fringe::transfer::{Link, Point, Refused, Series};
+use doppio_fringe::transfer::{self, Link, Point, Refused, Series, Unseen};
 use doppio_fringe::whole::{FEWEST, PairTarget, Whole};
 use doppio_image::synth::{Array, Nodded, Nodding, Pointing, StationErrors};
-use doppio_image::{Complex, VisSet};
+use doppio_image::{Complex, ImageOptions, VisSet};
 use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
 
 use crate::align::{self, Alignment, Coherence, Group, Residual};
@@ -677,7 +677,8 @@ pub struct Calibrated {
     /// `[east east, east north, north north]` [rad^2] of the offset of a point source, from the
     /// covariances of the calibrator's fits (the stations of a fit share the noise of the
     /// reference station), the errors of the alignment, and phase excursions in gaps bridged by
-    /// the run. Excursions are treated as coherent within a station, fit group and gap:
+    /// the run or in a run too short to be asked. The former are treated as coherent within a
+    /// station, fit group and gap, the latter as walks that are the same in all bands:
     /// linear in the phase errors, which holds while they are small. It adds to the errors of a
     /// fit to `vis`, which hold the noise of `vis` alone. `None` for the calibrator, whose
     /// position is its phase center by construction, and without visibilities.
@@ -759,6 +760,8 @@ pub struct WholeRun {
     pub reopened: usize,
     /// The chi-square by which the next best turns have to be worse.
     pub margin: f64,
+    /// What two scans of a run with too few scans allow for beyond the errors of their fits.
+    pub allowed: &'static str,
     /// What would decide the gaps that stay open, where there are any: the most that any station
     /// and band asks.
     pub needed: Option<Needed>,
@@ -781,8 +784,10 @@ impl WholeRun {
     pub fn summary(&self) -> String {
         if self.too_few == self.series {
             return format!(
-                "the whole run is not asked about the {} gaps that two scans leave open: fewer than {FEWEST} scans",
-                self.tried
+                "the whole run is not asked about the {} gaps that two scans leave open: fewer than {FEWEST} scans, \
+                 too few to check a number of turns. Two scans then bridge a gap only if that is certain with a \
+                 phase that also wanders between them, by {}",
+                self.tried, self.allowed
             );
         }
         let jumps = match self.jumps {
@@ -1018,6 +1023,52 @@ pub struct PhaseRef {
     pub notes: Vec<String>,
     /// What the run cannot vouch for, apart from the warnings of each source.
     pub warnings: Vec<String>,
+}
+
+/// How many sines a walk of the phase inside a gap is made of, for the errors of a position: the
+/// variance of the rest is a tenth, and it averages out over a scan.
+const WAVES: usize = 6;
+
+/// A reduced chi-square of the target above this says that a point with the stated noise does not
+/// describe the visibilities: phases are left in that no error holds.
+pub const CHI2_LIMIT: f64 = 3.0;
+
+/// From this many of its errors from its phase center on the check source speaks against the
+/// position of the target.
+pub const CHECK_LIMIT: f64 = 3.0;
+
+/// How many walks of the phases inside the gaps are tried on a position ([`PhaseRef::other_lobe`]),
+/// and the share of them that may move it to another lobe: beyond it there is no position.
+pub const LOBE_TRIALS: usize = 300;
+pub const LOBE_SHARE: f64 = 0.005;
+
+/// Why the position of a target is not to be trusted, each reason in a phrase; empty where nothing
+/// speaks against it. `check`: the name of the check source, its offset [rad], and that in units
+/// of its errors. The chi-square counts where the weights are variances (`calibrated`: the file
+/// is in Jy, not in correlation coefficients).
+pub fn doubts(
+    fit: &crate::image::PositionFit,
+    calibrated: bool,
+    check: Option<(&str, [f64; 2], [f64; 2])>,
+) -> Vec<String> {
+    let mut why = Vec::new();
+    if calibrated && fit.chi2_reduced > CHI2_LIMIT {
+        why.push(format!(
+            "the reduced chi-square of the fit is {:.1}, not about 1: the calibrated phases are not those of a point",
+            fit.chi2_reduced
+        ));
+    }
+    if let Some((name, offset, sigmas)) = check {
+        let most = sigmas[0].abs().max(sigmas[1].abs());
+        if most > CHECK_LIMIT {
+            why.push(format!(
+                "the check source {name} is {most:.1} sigma from where it should be ({:.3} mas): unless its coordinates are \
+                 off by that much, the target can be as far off",
+                offset[0].hypot(offset[1]) / doppio_image::MAS
+            ));
+        }
+    }
+    why
 }
 
 /// The rms of phases spread evenly over a turn, each within half a turn of zero [rad]: 104 deg.
@@ -2091,11 +2142,33 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
             }
         }
     }
-    let series: Vec<Series> = points
+    let mut series: Vec<Series> = points
         .into_par_iter()
         .enumerate()
         .map(|(k, points)| Series::connect(reference_frequency[k % n_group], points, &opt.connect))
         .collect();
+    // runs too short to show what the phase does inside a gap show it together
+    for group in 0..n_group {
+        let of: Vec<usize> = (0..ns)
+            .filter(|s| *s != reference)
+            .map(|s| s * n_group + group)
+            .filter(|k| matches!(series[*k].short, Some(Unseen::Walk(_))) && series[*k].points.len() > 1)
+            .collect();
+        let found = transfer::walk(&of.iter().map(|k| &series[*k]).collect::<Vec<_>>());
+        for k in of {
+            // (a station whose own rates ask for more than the usual allowance keeps that)
+            let own = match series[k].short {
+                Some(Unseen::Walk(own)) if own > transfer::WANDER => own,
+                _ => 0.0,
+            };
+            series[k].short = Some(Unseen::Walk(found.max(own)));
+        }
+        // (the phase of the reference station is zero by definition: its walk is in the others)
+        let reference = &mut series[reference * n_group + group];
+        if let Some(Unseen::Walk(walk)) = &mut reference.short {
+            *walk = 0.0;
+        }
+    }
     let coherence: Vec<Coherence> =
         (0..ns * n_group).filter_map(|k| align::coherence(k / n_group, k % n_group, &left[k])).collect();
 
@@ -2124,6 +2197,8 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         let mut normal = [0.0; 3];
         let mut response = vec![[0.0; 2]; jobs.len() * ns * KINDS];
         let mut gap_response = vec![[0.0; 2]; jobs.len() * ns];
+        // of a walk in the gaps of runs too short to be asked, per interval, wave and station
+        let mut walk_response = vec![[0.0; 2]; intervals.len() * WAVES * ns];
         let measured: Vec<usize> = alignment.as_ref().map_or_else(Vec::new, |a| {
             a.offsets.iter().scan(0, |total, o| Some(std::mem::replace(total, *total + o.len()))).collect()
         });
@@ -2189,7 +2264,19 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                         // The same station error is in every baseline and channel that uses
                         // this gap. Sum their signed responses before forming the variance.
                         let [(first, _, _), (second, x, _)] = shares;
-                        if first != second {
+                        if let (true, Some(Unseen::Walk(diffusion))) = (first != second, series[q].short) {
+                            // A walk pinned at both scans is a sum of independent sines. The
+                            // delay is the same in all bands, so the bands add up.
+                            let length = series[q].points[second].time - series[q].points[first].time;
+                            let size = sign * TAU * series[q].freq * (2.0 * diffusion * length).sqrt();
+                            for wave in 0..WAVES {
+                                let turn = PI * (wave + 1) as f64;
+                                let excursion = size * (turn * x).sin() / turn;
+                                let at = (jobs[origin[q][first]].0 * WAVES + wave) * ns + station;
+                                walk_response[at][0] += excursion * wu;
+                                walk_response[at][1] += excursion * wv;
+                            }
+                        } else if first != second {
                             let at = origin[q][first] * ns + station;
                             let excursion = sign * series[q].between(first, x);
                             gap_response[at][0] += excursion * wu;
@@ -2308,6 +2395,14 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
                     let offset = moved(g);
                     add(offset, offset, 1.0);
                 }
+                // (half of the variance between two stations is that of the reference, which all share)
+                for stations in walk_response.chunks(ns) {
+                    let sum = stations.iter().fold([0.0; 2], |a, g| [a[0] + g[0], a[1] + g[1]]);
+                    for g in stations.iter().chain([&sum]).filter(|g| **g != [0.0; 2]) {
+                        let offset = moved(*g);
+                        add(offset, offset, 0.5);
+                    }
+                }
                 for (job, covariance) in covariances.iter().enumerate().filter(|(_, c)| !c.is_empty()) {
                     let takes: Vec<(usize, [f64; 2])> = (0..side)
                         .filter(|p| response[job * side + p] != [0.0; 2])
@@ -2407,6 +2502,7 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
             run.rates[1]
         ));
     }
+    result.warnings.extend(result.unchecked_warning());
     // One noisy station can lose a whole turn per cycle while the median still looks good.
     // Give the worst case even with pair-only connection or when all pairs passed.
     let worst = result
@@ -2430,6 +2526,18 @@ fn calibrate_as(data: &Data, opt: &Options, made: Option<Feeds>) -> Result<Phase
         ));
     }
     Ok(result)
+}
+
+/// A normal deviate (a 64-bit mix, and Box and Muller).
+fn normal(state: &mut u64) -> f64 {
+    let mut uniform = || {
+        *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = *state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    };
+    (-2.0 * (1.0 - uniform()).ln()).sqrt() * (TAU * uniform()).cos()
 }
 
 /// Read a file and calibrate it: [`Data::read_with`], then [`calibrate`]. Where bands or hands
@@ -2524,6 +2632,195 @@ impl PhaseRef {
         c
     }
 
+    /// The wander of the phase that a gap has to allow for in a run too short to show it.
+    fn allowed(&self) -> &'static str {
+        match self.options.connect.stiffness {
+            Some(_) => "the stiffness that was stated",
+            None => "30 ps in the square root of an hour at each station",
+        }
+    }
+
+    /// The walk that the errors inside the gaps of short runs are made with, for one station [ps in
+    /// the square root of an hour]: the most over the stations and bands.
+    fn wander_found(&self) -> Option<f64> {
+        let walks = self.series.iter().filter(|s| s.points.len() > 1).filter_map(|s| match s.short {
+            Some(Unseen::Walk(diffusion)) => Some((diffusion / 2.0 * 3600.0).sqrt() * 1e12),
+            _ => None,
+        });
+        walks.reduce(f64::max)
+    }
+
+    /// Gaps that are bridged in runs of fewer than [`FEWEST`] solutions, where nothing in the data
+    /// tells a wrong number of turns, and the fewest and the most solutions of those runs; `None`
+    /// without any.
+    pub fn unchecked(&self) -> Option<(usize, [usize; 2])> {
+        let n_band = self.groups.len();
+        let others = self.series.iter().enumerate().filter(|(k, _)| k / n_band != self.reference);
+        let short = others.filter(|(_, s)| s.short.is_some()).map(|(_, s)| (s.count(Link::Connected), s.points.len()));
+        short.filter(|(gaps, _)| *gaps > 0).fold(None, |all, (gaps, n)| {
+            let (sum, [least, most]) = all.unwrap_or((0, [n, n]));
+            Some((sum + gaps, [least.min(n), most.max(n)]))
+        })
+    }
+
+    /// What [`PhaseRef::unchecked`] means for a position, in a sentence.
+    pub fn unchecked_warning(&self) -> Option<String> {
+        let (gaps, [least, most]) = self.unchecked()?;
+        let scans = if least == most { least.to_string() } else { format!("{least} to {most}") };
+        let connection = self.connection();
+        Some(format!(
+            "the number of turns of the calibrator's phase rests on {scans} calibrator scans and could not be checked \
+             from the data ({gaps} of the {} bridged gaps; it takes {FEWEST} scans). It is right if the phase wanders \
+             by no more than {}. One wrong turn moves the position by a whole fringe lobe",
+            connection.connected,
+            self.allowed()
+        ))
+    }
+
+    /// How often the walk that the phases of a short run are allowed inside its gaps
+    /// ([`Series::short`]) moves the highest point of the image of `source` to another lobe than that
+    /// of `fit`: the share of [`LOBE_TRIALS`] walks, drawn per station and gap and alike in all bands.
+    /// The visibilities of one or two scans have lobes that differ by little, and the errors of
+    /// a position hold for the lobe it is in. `None` where no visibility is in such a gap.
+    pub fn other_lobe(
+        &self,
+        source: &Calibrated,
+        fit: &crate::image::PositionFit,
+        image: &ImageOptions,
+    ) -> Option<f64> {
+        let mut group_of = vec![0; self.bands.len()];
+        self.groups.iter().enumerate().for_each(|(g, bands)| bands.iter().for_each(|b| group_of[*b] = g));
+        // per visibility: the sines of its gap at its time, and which walk of which station with
+        // what size turns it; walks are told apart by station and by the scan that opens the gap
+        let mut walks: Vec<(usize, u64)> = Vec::new();
+        let mut index = |station: usize, scan: f64| {
+            let key = (station, scan.to_bits());
+            walks.iter().position(|w| *w == key).unwrap_or_else(|| {
+                walks.push(key);
+                walks.len() - 1
+            })
+        };
+        let mut turns: Vec<(usize, usize, [f64; WAVES])> = Vec::new();
+        for (row, (time, pair)) in source.vis.time.iter().zip(&source.vis.baseline).enumerate() {
+            let group = group_of[source.vis.band[row] as usize];
+            for (number, sign) in [(pair.0, -1.0), (pair.1, 1.0)] {
+                let Some(station) = self.station_numbers.iter().position(|n| *n == i32::from(number)) else { continue };
+                let series = &self.series[station * self.groups.len() + group];
+                let Some(Unseen::Walk(diffusion)) = series.short.filter(|_| station != self.reference) else {
+                    continue;
+                };
+                let Ok([(first, _, _), (second, x, _)]) = series.shares(*time) else { continue };
+                if first == second || diffusion <= 0.0 {
+                    continue;
+                }
+                let length = series.points[second].time - series.points[first].time;
+                // (half of the variance is the station's, half that of the reference)
+                let size = sign * TAU * series.freq * (diffusion * length).sqrt();
+                let sines = std::array::from_fn(|wave| {
+                    let turn = PI * (wave + 1) as f64;
+                    size * (turn * x).sin() / turn
+                });
+                for walker in [station, self.reference] {
+                    turns.push((row, index(walker, series.points[first].time), sines));
+                }
+            }
+        }
+        if turns.is_empty() {
+            return None;
+        }
+        // the lobes: the maxima of the image that reach half of the highest, each at its place
+        let vis = &source.vis;
+        let natural = ImageOptions { weighting: doppio_image::Weighting::Natural, ..*image };
+        let map = doppio_image::dirty_image(vis, &natural).ok()?;
+        let place = |start: [f64; 2]| {
+            let mut at = start;
+            for _ in 0..5 {
+                let (mut g, mut h) = ([0.0; 2], [0.0; 3]);
+                for k in 0..vis.len() {
+                    let v =
+                        vis.vis[k] * Complex::from_polar(vis.weight[k], TAU * (vis.u[k] * at[0] + vis.v[k] * at[1]));
+                    let (u, v_) = (TAU * vis.u[k], TAU * vis.v[k]);
+                    g = [g[0] - u * v.im, g[1] - v_ * v.im];
+                    h = [h[0] + u * u * v.re, h[1] + u * v_ * v.re, h[2] + v_ * v_ * v.re];
+                }
+                let det = h[0] * h[2] - h[1] * h[1];
+                let step = [(h[2] * g[0] - h[1] * g[1]) / det, (h[0] * g[1] - h[1] * g[0]) / det];
+                if !(det > 0.0 && step[0].hypot(step[1]) < map.cell) {
+                    break;
+                }
+                at = [at[0] + step[0], at[1] + step[1]];
+            }
+            at
+        };
+        let n = map.n;
+        let mut maxima: Vec<(f64, usize, usize)> = (1..n - 1)
+            .flat_map(|y| (1..n - 1).map(move |x| (x, y)))
+            .filter_map(|(x, y)| {
+                let value = map.image[y * n + x];
+                let around = (y - 1..=y + 1).flat_map(|b| (x - 1..=x + 1).map(move |a| (a, b)));
+                let highest = around.into_iter().all(|(a, b)| map.image[b * n + a] <= value);
+                (highest && value >= 0.5 * map.peak.value).then_some((value, x, y))
+            })
+            .collect();
+        maxima.sort_by(|a, b| b.0.total_cmp(&a.0));
+        maxima.truncate(doppio_image::fit::MAX_LOBES);
+        let apart = 0.5 / vis.uv_max();
+        let mut lobes = vec![fit.offset];
+        for found in maxima
+            .into_par_iter()
+            .map(|(_, x, y)| {
+                let (l, m) = map.offset(x as f64, y as f64);
+                place([l, m])
+            })
+            .collect::<Vec<_>>()
+        {
+            if lobes.iter().all(|l| (l[0] - found[0]).hypot(l[1] - found[1]) > apart) {
+                lobes.push(found);
+            }
+        }
+        // each visibility as each lobe adds it up
+        let turned: Vec<Vec<Complex<f64>>> = lobes
+            .par_iter()
+            .map(|at| {
+                let to = |k: usize| Complex::from_polar(vis.weight[k], TAU * (vis.u[k] * at[0] + vis.v[k] * at[1]));
+                (0..vis.len()).map(|k| vis.vis[k] * to(k)).collect()
+            })
+            .collect();
+        let moved = |trial: usize| {
+            let mut state = 0xD1B5_4A32_D192_ED03u64.wrapping_mul(trial as u64 + 1);
+            let sizes: Vec<[f64; WAVES]> = walks.iter().map(|_| std::array::from_fn(|_| normal(&mut state))).collect();
+            let mut phase = vec![0.0; vis.len()];
+            for (row, walk, sines) in &turns {
+                phase[*row] += sines.iter().zip(&sizes[*walk]).map(|(a, b)| a * b).sum::<f64>();
+            }
+            let by: Vec<Complex<f64>> = phase.iter().map(|p| Complex::from_polar(1.0, *p)).collect();
+            let height =
+                |lobe: &Vec<Complex<f64>>| lobe.iter().zip(&by).map(|(v, p)| v.re * p.re - v.im * p.im).sum::<f64>();
+            let first = height(&turned[0]);
+            turned[1..].iter().any(|lobe| height(lobe) > first)
+        };
+        let others = (0..LOBE_TRIALS).into_par_iter().filter(|trial| moved(*trial)).count();
+        Some(others as f64 / LOBE_TRIALS as f64)
+    }
+
+    /// Why a position is not given although one was fitted: [`PhaseRef::other_lobe`] is above
+    /// [`LOBE_SHARE`].
+    pub fn lobe_not_certain(
+        &self,
+        source: &Calibrated,
+        fit: &crate::image::PositionFit,
+        image: &ImageOptions,
+    ) -> Option<String> {
+        let share = self.other_lobe(source, fit, image).filter(|share| *share > LOBE_SHARE)?;
+        Some(format!(
+            "the lobe is not certain: what the phase of the calibrator can do between its scans (as much as {:.0} ps \
+             in the square root of an hour at a station, as far as this few scans show) puts the source in another \
+             lobe in {:.0} % of the cases. More calibrator scans, or closer ones, would tell",
+            self.wander_found().unwrap_or(0.0),
+            (100.0 * share).max(1.0)
+        ))
+    }
+
     /// What the whole run made of the gaps that two scans left open; `None` where it was not
     /// asked or two scans left none open.
     pub fn whole_run(&self) -> Option<WholeRun> {
@@ -2579,6 +2876,7 @@ impl PhaseRef {
             reopened: asked.iter().map(|w| w.reopened).sum(),
             cycle: median(asked.iter().map(|w| w.cycle).collect()),
             margin: asked[0].margin,
+            allowed: self.allowed(),
             needed,
         })
     }
@@ -2716,6 +3014,10 @@ impl PhaseRef {
                     "remainder_deg": gap.remainder.to_degrees(),
                     "prediction_sigma_deg": gap.sigma.to_degrees(),
                 });
+                // what a run too short to be asked allows for on top
+                if series.short.is_some() {
+                    row["wander_allowed_deg"] = json!(gap.wander.to_degrees());
+                }
                 // a gap that its two scans left open: what the whole run made of it (the link above),
                 // and by how much the next best turns are worse
                 if let Some(decided) = series.whole.as_ref().and_then(|w| w.gaps[g]) {
@@ -2851,6 +3153,16 @@ impl PhaseRef {
                 "miss_is_beyond_the_errors": self.misses_are_beyond_the_errors(),
                 "miss_rms_of_random_phases_deg": RANDOM_MISS.to_degrees(),
                 "whole_run": self.whole_run().map(|w| w.json()),
+                "unchecked": self.unchecked().map(|(gaps, [least, most])| json!({
+                    "is": "gaps bridged in runs with too few calibrator scans for the data to show a wrong number \
+                           of turns",
+                    "gaps": gaps,
+                    "calibrator_scans": { "least": least, "most": most },
+                    "fewest_scans_to_check": FEWEST,
+                    "allowed_for": self.allowed(),
+                    "wander_found_ps_per_root_hour": self.wander_found(),
+                    "warning": self.unchecked_warning(),
+                })),
             },
             "sources": self.sources.iter().map(source).collect::<Vec<_>>(),
             "notes": self.notes,
