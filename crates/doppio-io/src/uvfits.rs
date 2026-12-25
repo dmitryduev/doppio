@@ -23,6 +23,72 @@ fn bad(detail: impl Into<String>) -> Error {
     Error::parse("UVFITS", detail)
 }
 
+/// What a phase-referenced run said against the position of the source it wrote: `PHSREFST`, with
+/// the reason in `PHSREF01`, `PHSREF02`, ... (a card holds 68 characters; the lines are joined by
+/// spaces).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Standing {
+    /// [`Standing::WITHHELD`], [`Standing::DISTRUST`] or [`Standing::UNCHECKED`].
+    pub status: String,
+    /// Why, in one line.
+    pub reason: String,
+}
+
+impl Standing {
+    /// The run gave no position.
+    pub const WITHHELD: &'static str = "WITHHELD";
+    /// The run gave a position that is not to be trusted.
+    pub const DISTRUST: &'static str = "DISTRUST";
+    /// The number of turns of the phases could not be checked.
+    pub const UNCHECKED: &'static str = "UNCHECKED";
+
+    /// What to tell whoever fits a position to the file, in a sentence.
+    pub fn warning(&self) -> String {
+        let said = match self.status.as_str() {
+            Standing::WITHHELD => {
+                "the phase referencing of this file gave NO POSITION, and one fitted to it is not to be used"
+            }
+            Standing::DISTRUST => "DO NOT TRUST a position fitted to this file",
+            Standing::UNCHECKED => "the phases of this file were NOT CHECKED",
+            other => return format!("the phase referencing of this file says {other}: {}", self.reason),
+        };
+        format!("{said}: {}", self.reason)
+    }
+
+    /// What the FITS file `r` says, from its first header alone; `None` where it says nothing.
+    pub fn read<R: Read + Seek>(r: &mut R) -> Result<Option<Standing>> {
+        r.seek(SeekFrom::Start(0))?;
+        Ok(Header::read(&mut BufReader::new(r))?.as_ref().and_then(Standing::of))
+    }
+
+    fn of(h: &Header) -> Option<Standing> {
+        let status = h.get("PHSREFST").filter(|s| !s.is_empty())?.to_string();
+        let lines: Vec<&str> = (1..100).map_while(|k| h.get(&format!("PHSREF{k:02}"))).collect();
+        Some(Standing { status, reason: lines.join(" ") })
+    }
+
+    fn cards(&self) -> Vec<(String, String)> {
+        // a header holds printable ASCII, and a quote in a string is doubled
+        let text = |s: &str| s.replace(|c: char| !(' '..='~').contains(&c), "?");
+        let quoted = |s: &str| format!("'{}'", s.replace('\'', "''"));
+        let room = |line: &str| line.len() + line.matches('\'').count() <= 68;
+        let mut lines = vec![String::new()];
+        for word in text(&self.reason).split_whitespace() {
+            let line = lines.last_mut().expect("never empty");
+            let longer = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if room(&longer) {
+                *line = longer;
+            } else {
+                // (no word fills a card; one that did would be cut)
+                lines.push(word.chars().take(34).collect());
+            }
+        }
+        let status = ("PHSREFST".to_string(), quoted(&text(&self.status)));
+        let reason = lines.iter().take(99).enumerate().map(|(k, line)| (format!("PHSREF{:02}", k + 1), quoted(line)));
+        std::iter::once(status).chain(reason).collect()
+    }
+}
+
 /// The visibilities of a UVFITS file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Uvfits {
@@ -58,6 +124,8 @@ pub struct Uvfits {
     /// The calibrator the visibilities are phase-referenced to and the coordinates it was assumed
     /// at, where doppio wrote the file (`PHSREF`, `PHSREFRA`, `PHSREFDE` [deg], `PHSREFEQ`).
     pub calibrator: Option<Source>,
+    /// What the run that wrote the file said against a position fitted to it.
+    pub standing: Option<Standing>,
     /// Real part, imaginary part and weight, row-major `groups x bands x channels x Stokes`.
     pub data: Vec<[f32; 3]>,
 }
@@ -237,6 +305,7 @@ impl Uvfits {
                 }),
                 _ => None,
             },
+            standing: Standing::of(&h),
             stokes,
             n_chan,
             bands: Vec::new(),
@@ -433,6 +502,9 @@ pub fn write(uv: &Uvfits) -> Vec<u8> {
         cards.push(("PHSREFDE".into(), num(c.dec.to_degrees())));
         cards.push(("PHSREFEQ".into(), format!("'{}'", c.equinox)));
     }
+    if let Some(standing) = &uv.standing {
+        cards.extend(standing.cards());
+    }
     let axes = [
         ("COMPLEX", 1.0, 1.0, 1.0),
         ("STOKES", f64::from(uv.stokes.first().copied().unwrap_or(1)), f64::from(step), 1.0),
@@ -549,6 +621,7 @@ mod tests {
             source: vec![0; rows as usize],
             sources: Vec::new(),
             calibrator: None,
+            standing: None,
             data: (0..rows * 3 * 2 * 2).map(|i| [i as f32, -0.5 * i as f32, 1.0 + (i % 5) as f32]).collect(),
         }
     }
@@ -663,6 +736,22 @@ mod tests {
             [equinox_of("J2000"), equinox_of("B1950"), equinox_of("equinox 1975.5"), equinox_of("")],
             [Some(2000.0), Some(1950.0), Some(1975.5), None]
         );
+    }
+
+    /// What a run said against its position comes back whole, over as many cards as it takes, from
+    /// the file and from its header alone.
+    #[test]
+    fn keeps_what_was_said_against_a_position() {
+        let reason = "the lobe is not certain: what the calibrator's phase can do ".repeat(6).trim().to_string();
+        let standing = Standing { status: Standing::WITHHELD.into(), reason };
+        let bytes = write(&Uvfits { standing: Some(standing.clone()), ..sample() });
+        let cards: Vec<&[u8]> = bytes.chunks(80).filter(|c| c.starts_with(b"PHSREF")).collect();
+        assert!(cards.len() > 5 && cards[0].starts_with(b"PHSREFST= 'WITHHELD'"));
+        assert_eq!(Standing::read(&mut Cursor::new(&bytes)).unwrap(), Some(standing.clone()));
+        let read = Uvfits::read(&mut Cursor::new(&bytes)).unwrap();
+        assert_eq!((read.standing, read.data), (Some(standing.clone()), sample().data));
+        assert!(standing.warning().contains("NO POSITION") && standing.warning().ends_with("can do"));
+        assert_eq!(Standing::read(&mut Cursor::new(write(&sample()))).unwrap(), None);
     }
 
     #[test]

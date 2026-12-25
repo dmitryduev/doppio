@@ -59,7 +59,7 @@ use doppio_io::idi::{Antenna, Band, Idi, Source, Visibilities};
 use crate::align::{self, Alignment, Coherence, Group, Residual};
 use crate::feed::{self, Feed, Hand, Kind, Mount, Sky};
 use crate::linear::{self, Feeds};
-use doppio_io::uvfits::{Uvfits, equinox_of, is_uvfits};
+use doppio_io::uvfits::{Standing, Uvfits, equinox_of, is_uvfits};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
@@ -1041,6 +1041,55 @@ pub const CHECK_LIMIT: f64 = 3.0;
 /// and the share of them that may move it to another lobe: beyond it there is no position.
 pub const LOBE_TRIALS: usize = 300;
 pub const LOBE_SHARE: f64 = 0.005;
+
+/// The position of one calibrated source with the image it was found in, or why there is none.
+pub type Located = std::result::Result<(doppio_image::DirtyImage, crate::image::PositionFit), String>;
+
+/// What a run says against the position of one of its sources ([`PhaseRef::trust`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trust {
+    /// Why no position is given.
+    pub withheld: Option<String>,
+    /// Why the position of the target is not to be trusted ([`doubts`]).
+    pub doubts: Vec<String>,
+    /// That the turns of the phases could not be checked ([`PhaseRef::unchecked_warning`]).
+    pub unchecked: Option<String>,
+}
+
+impl Trust {
+    /// The warning of a position of `name` that is not to be trusted.
+    pub fn distrust(&self, name: &str) -> Option<String> {
+        (!self.doubts.is_empty()).then(|| format!("do not trust the position of {name}: {}", self.doubts.join("; ")))
+    }
+
+    /// The gravest of it with all reasons, as a file of the source carries it; `None` where nothing
+    /// speaks against the position.
+    pub fn standing(&self) -> Option<Standing> {
+        let status = match self {
+            Trust { withheld: Some(_), .. } => Standing::WITHHELD,
+            Trust { doubts, .. } if !doubts.is_empty() => Standing::DISTRUST,
+            Trust { unchecked: Some(_), .. } => Standing::UNCHECKED,
+            _ => return None,
+        };
+        let reasons = self.withheld.iter().chain(&self.doubts).chain(&self.unchecked).map(String::as_str);
+        Some(Standing { status: status.to_string(), reason: reasons.collect::<Vec<_>>().join("; ") })
+    }
+
+    /// The fields of it in the report of a position.
+    pub fn add_to(&self, position: &mut Value, role: Role) {
+        if role == Role::Target {
+            position["do_not_trust"] = json!(!self.doubts.is_empty());
+            position["do_not_trust_because"] = json!(self.doubts);
+        }
+        position["turns_not_checked"] = json!(self.unchecked);
+    }
+}
+
+/// Whether the fluxes are in Jy and the weights variances: a correlator's file has correlation
+/// coefficients, and weights that are no variances.
+pub fn in_jy(fit: &crate::image::PositionFit) -> bool {
+    fit.flux.abs() >= 1e-3
+}
 
 /// Why the position of a target is not to be trusted, each reason in a phrase; empty where nothing
 /// speaks against it. `check`: the name of the check source, its offset [rad], and that in units
@@ -2558,6 +2607,22 @@ pub fn phaseref(path: impl AsRef<Path>, opt: &Options) -> Result<PhaseRef> {
 }
 
 impl Calibrated {
+    /// The errors of an offset [rad], east and north: the larger of the Fisher and the bootstrap
+    /// error, with what the noise of the calibration adds.
+    pub fn total_error(&self, fit: &crate::image::PositionFit) -> [f64; 2] {
+        let calibration = self.calibration_error().unwrap_or([0.0; 2]);
+        [0, 1].map(|k| {
+            let own = fit.bootstrap.as_ref().map_or(fit.fisher.sigma[k], |b| b.sigma[k].max(fit.fisher.sigma[k]));
+            own.hypot(calibration[k])
+        })
+    }
+
+    /// How far the check source is from where it is known to be, in units of its errors.
+    pub fn in_sigmas(&self, fit: &crate::image::PositionFit) -> [f64; 2] {
+        let total = self.total_error(fit);
+        [0, 1].map(|k| fit.offset[k] / total[k])
+    }
+
     /// The source as a UVFITS file of one source and one channel per band, which `doppio image`
     /// and `doppio position` read; it names the calibrator ([`Uvfits::calibrator`]). `antennas`:
     /// numbers and names for its antenna table.
@@ -2584,6 +2649,7 @@ impl Calibrated {
             source: Vec::new(),
             sources: Vec::new(),
             calibrator: self.info.calibrator.clone(),
+            standing: None,
             data: Vec::new(),
         };
         let mut last = None;
@@ -2825,6 +2891,88 @@ impl PhaseRef {
             self.wander_found().unwrap_or(0.0),
             (100.0 * share).max(1.0)
         ))
+    }
+
+    /// Why there is no position of `source` although one was fitted: it is not detected, or its lobe
+    /// is not certain. (The calibrator sits at its phase center by construction.)
+    pub fn withheld(
+        &self,
+        source: &Calibrated,
+        fit: &crate::image::PositionFit,
+        image: &ImageOptions,
+    ) -> Option<String> {
+        not_detected(fit).or_else(|| match source.role {
+            Role::Calibrator => None,
+            _ => self.lobe_not_certain(source, fit, image),
+        })
+    }
+
+    /// The position of `source`, or why there is none. A source that is not detected has its fit, for
+    /// [`not_detected`] to tell. An error only for options out of range.
+    pub fn locate(&self, source: &Calibrated, image: &ImageOptions, fit: &crate::image::FitOptions) -> Result<Located> {
+        if source.vis.is_empty() {
+            return Ok(Err("no visibilities are calibrated".to_string()));
+        }
+        match crate::image::locate(&source.vis, image, fit) {
+            Ok(found) if not_detected(&found.1).is_some() => Ok(Ok(found)),
+            Ok(found) => Ok(match self.withheld(source, &found.1, image) {
+                Some(reason) => Err(reason),
+                None => Ok(found),
+            }),
+            Err(e @ Error::OutOfRange { .. }) => Err(e),
+            Err(e) => Ok(Err(e.to_string())),
+        }
+    }
+
+    /// The positions of all sources but the calibrator, in the order of the sources.
+    pub fn locate_all(&self, image: &ImageOptions, fit: &crate::image::FitOptions) -> Result<Vec<Option<Located>>> {
+        let one = |s: &Calibrated| (s.role != Role::Calibrator).then(|| self.locate(s, image, fit)).transpose();
+        self.sources.iter().map(one).collect()
+    }
+
+    /// What speaks against the position `found` of `source`; `check`: that of the check source.
+    pub fn trust(&self, source: &Calibrated, found: &Located, check: Option<&Located>) -> Trust {
+        let unchecked = self.unchecked_warning();
+        let (withheld, fit) = match found {
+            Err(reason) => (Some(reason.clone()), None),
+            Ok((_, fit)) => (not_detected(fit), Some(fit)),
+        };
+        let doubts = match fit.filter(|_| withheld.is_none() && source.role == Role::Target) {
+            Some(fit) => {
+                let check = self.source(Role::Check).zip(check.and_then(|found| found.as_ref().ok()));
+                let check = check.filter(|(_, (_, fit))| not_detected(fit).is_none());
+                let check = check.map(|(s, (_, fit))| (s.info.source.as_str(), fit.offset, s.in_sigmas(fit)));
+                doubts(fit, in_jy(fit), check)
+            }
+            None => Vec::new(),
+        };
+        Trust { withheld, doubts, unchecked }
+    }
+
+    /// [`PhaseRef::trust`] of every source, in their order; nothing for one without a position asked.
+    pub fn trusts(&self, positions: &[Option<Located>]) -> Vec<Trust> {
+        let check = self.sources.iter().position(|s| s.role == Role::Check).and_then(|i| positions[i].as_ref());
+        let of = |(source, found): (&Calibrated, &Option<Located>)| {
+            found.as_ref().map_or_else(Trust::default, |found| self.trust(source, found, check))
+        };
+        self.sources.iter().zip(positions).map(of).collect()
+    }
+
+    /// The solution table as it is written to a file: with what speaks against the positions.
+    pub fn solutions_file(&self, trusts: &[Trust]) -> Value {
+        let mut table = self.solutions_json();
+        let of = |(source, trust): (&Calibrated, &Trust)| {
+            let standing = trust.standing();
+            json!({
+                "source": source.info.source,
+                "role": source.role.name(),
+                "status": standing.as_ref().map(|s| s.status.to_lowercase()),
+                "reason": standing.as_ref().map(|s| s.reason.as_str()),
+            })
+        };
+        let others = self.sources.iter().zip(trusts).filter(|(s, _)| s.role != Role::Calibrator);
+        table["positions"] = others.map(of).collect();
+        table
     }
 
     /// What the whole run made of the gaps that two scans left open; `None` where it was not

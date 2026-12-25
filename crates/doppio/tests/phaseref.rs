@@ -1250,3 +1250,29 @@ fn the_fixture_of_the_python_tests() {
         );
     }
 }
+
+/// The other file the Python tests read (`short.fits`): three scans of the calibrator, too few to
+/// check its turns. With all channels the lobe of the target is certain, with one channel alone it
+/// is not. Written anew with `DOPPIO_WRITE_FIXTURES=1`.
+#[test]
+fn the_short_fixture_of_the_python_tests() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../doppio-py/tests/fixtures/short.fits");
+    if std::env::var_os("DOPPIO_WRITE_FIXTURES").is_some() {
+        let mut plan = Nodding { schedule: vec![0, 1, 0, 2, 0], integration: 20.0, channels: 8, ..Default::default() };
+        plan.sources[0].flux = 5.0;
+        plan.sources[1].dwell = 60.0;
+        plan.sources[1].offset = [0.8 * MAS, -0.5 * MAS];
+        let mut run = array().nod(&plan);
+        run.add_noise(0.1, 1);
+        let (tables, vis) = phaseref::synthetic_idi(&run, &STATIONS, start());
+        std::fs::write(&path, idi::write(&tables, &vis)).unwrap();
+    }
+    let (image, fit) = (ImageOptions::default(), FitOptions::default());
+    for (target_channels, withheld) in [(None, false), (Some((0, 1)), true)] {
+        let result = phaseref::phaseref(&path, &Options { target_channels, ..options() }).unwrap();
+        assert_eq!(result.intervals.len(), 3);
+        let trust = &result.trusts(&result.locate_all(&image, &fit).unwrap())[1];
+        assert_eq!(trust.withheld.is_some(), withheld, "{trust:?}");
+        assert!(trust.unchecked.is_some() && trust.doubts.is_empty(), "{trust:?}");
+    }
+}

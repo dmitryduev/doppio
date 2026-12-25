@@ -12,6 +12,7 @@ import pytest
 import doppio
 
 NODDING = pathlib.Path(__file__).parent / "fixtures" / "nodding.fits"
+SHORT = pathlib.Path(__file__).parent / "fixtures" / "short.fits"
 WEAK = pathlib.Path(__file__).parent / "fixtures" / "weak.fits"
 ABSENT = pathlib.Path(__file__).parent / "fixtures" / "absent.fits"
 LINEAR = pathlib.Path(__file__).parent / "fixtures" / "linear.fits"
@@ -301,3 +302,40 @@ def test_nothing_is_written_over_an_input(tmp_path, monkeypatch):
     run.write(tmp_path / "target.uvf")
     run.write_solutions(tmp_path / "solutions.json")
     assert json.loads((tmp_path / "solutions.json").read_text())["reference_station"] == "MK"
+
+
+def test_a_position_says_what_speaks_against_it(run, tmp_path):
+    names = {"calibrator": "CAL", "target": "TARGET", "check": "CHECK"}
+    # three scans of the calibrator: the position is right, and its turns were not checked
+    short = doppio.phaseref(SHORT, **names)
+    with pytest.warns(UserWarning, match="rests on 3 calibrator scans and could not be checked"):
+        fit = short.position()
+    assert fit.offset_mas == pytest.approx(TRUTH, abs=0.1)
+    assert "rests on 3 calibrator scans" in fit.summary["turns_not_checked"]
+    assert fit.summary["do_not_trust"] is False and fit.summary["do_not_trust_because"] == []
+    assert fit.summary["turns_not_checked"] in fit.warnings
+    # one channel: the noise could put it in another lobe, so there is none
+    with pytest.raises(doppio.MissingError, match="TARGET: the lobe is not certain"):
+        doppio.phaseref(SHORT, **names, target_channels=(0, 1)).position()
+    # the target, 0.9 mas from its phase center, in the place of the check source
+    swapped = doppio.phaseref(NODDING, calibrator="CAL", target="CHECK", check="TARGET")
+    with pytest.warns(UserWarning, match="do not trust the position of CHECK: the check source TARGET is"):
+        fit = swapped.position()
+    assert fit.summary["do_not_trust"] is True and "check source TARGET" in fit.summary["do_not_trust_because"][0]
+    assert fit.summary["turns_not_checked"] is None
+    # nothing to say: nothing is said
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fit = run.position()
+    assert fit.summary["do_not_trust"] is False and fit.summary["turns_not_checked"] is None
+
+    # the files carry it
+    for source, status in [(short, "unchecked"), (swapped, "distrust"), (run, None)]:
+        table, file = tmp_path / f"{status}.json", tmp_path / f"{status}.uvf"
+        source.write_solutions(table)
+        source.write(file)
+        rows = json.loads(table.read_text())["positions"]
+        assert (rows[0]["role"], rows[0]["status"]) == ("target", status)
+        header = file.read_bytes()[:5760].decode("ascii", "replace")
+        assert (f"PHSREFST= '{(status or '').upper()}'" in header) == (status is not None)
+        assert ("PHSREFST" in header) == (status is not None)

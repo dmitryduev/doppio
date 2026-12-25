@@ -415,6 +415,7 @@ fn uvfits_of(vis: &doppio::doppio_image::VisSet, freq: f64) -> Vec<u8> {
         source: vec![0; vis.len()],
         sources: Vec::new(),
         calibrator: None,
+        standing: None,
         data: (0..vis.len()).map(|i| [vis.vis[i].re as f32, vis.vis[i].im as f32, vis.weight[i] as f32]).collect(),
     })
 }
@@ -873,6 +874,56 @@ fn phaseref_says_what_a_short_run_cannot_check() {
     let position = &report["sources"][1]["position"];
     assert_eq!((&position["do_not_trust"], &position["turns_not_checked"]), (&json("true"), &Value::Null));
     assert!(report["warnings"].to_string().contains("do not trust the position of TARGET"), "{}", report["warnings"]);
+}
+
+/// What `doppio phaseref` says against a position goes with the files it writes: `doppio position`
+/// on them says it in the text and the JSON, for a position that was withheld, not to be trusted or
+/// not checked, and nothing where there was nothing to say.
+#[test]
+fn a_file_of_phaseref_carries_what_speaks_against_its_position() {
+    let short = concat!(env!("CARGO_MANIFEST_DIR"), "/../doppio-py/tests/fixtures/short.fits");
+    let nodding = concat!(env!("CARGO_MANIFEST_DIR"), "/../doppio-py/tests/fixtures/nodding.fits");
+    let out = scratch("phaseref-standing");
+    // (in the last but one the target, 0.9 mas from its phase center, stands in for a check source)
+    let cases: [(&str, &str, &[&str], i32, &str, &str, &str); 5] = [
+        ("one", short, &["--target-channels", "0:1"], 1, "TARGET", "withheld", "gave NO POSITION"),
+        ("two", short, &[], 0, "TARGET", "unchecked", "NOT CHECKED: the number of turns"),
+        ("three", short, &["--no-position"], 0, "TARGET", "unchecked", "NOT CHECKED: the number of turns"),
+        (
+            "four",
+            nodding,
+            &["--check", "TARGET"],
+            0,
+            "CHECK",
+            "distrust",
+            "DO NOT TRUST a position fitted to this file",
+        ),
+        ("five", nodding, &["--check", "CHECK"], 0, "TARGET", "", ""),
+    ];
+    for (name, file, more, code, target, status, said) in cases {
+        let dir = out.join(name);
+        let args = ["-q", "phaseref", file, "--calibrator", "CAL", "--target", target, "-o", path(&dir)];
+        expect(code, &cat(&[&args, more]));
+        let table = json(&std::fs::read_to_string(dir.join("solutions.json")).unwrap());
+        let row = &table["positions"][0];
+        assert_eq!((row["source"].as_str(), row["role"].as_str()), (Some(target), Some("target")), "{row}");
+
+        let file = dir.join(format!("{target}.uvf"));
+        let text = expect(0, &["-q", "position", path(&file)]);
+        let report = json(&expect(0, &["--json", "-q", "position", path(&file)]).out);
+        let header = String::from_utf8_lossy(&std::fs::read(&file).unwrap()[..5760]).into_owned();
+        if status.is_empty() {
+            assert!(!text.out.contains("WARNING") && !header.contains("PHSREFST"), "{}", text.out);
+            assert!(report["phase_referencing"].is_null() && row["status"].is_null(), "{row}");
+            continue;
+        }
+        assert!(header.contains(&format!("PHSREFST= '{}'", status.to_uppercase())), "{header}");
+        assert_eq!((row["status"].as_str(), &row["reason"]), (Some(status), &report["phase_referencing"]["reason"]));
+        assert_eq!(report["phase_referencing"]["status"], status);
+        let line = text.out.lines().find(|line| line.starts_with("WARNING")).unwrap();
+        assert!(line.contains(said) && line.contains(row["reason"].as_str().unwrap()), "{line}");
+        assert!(report["warnings"][0].as_str().unwrap().contains(said), "{}", report["warnings"]);
+    }
 }
 
 /// `doppio phaseref --combine` on a calibrator too weak for one band in one hand
