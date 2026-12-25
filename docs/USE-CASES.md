@@ -15,7 +15,7 @@ ln -s raw/n24l2.vix n24l2.vix; ln -s raw/n24l2_cm_no0004.vdif cm.vdif; ln -s raw
 ```
 
 `doppio fx`, `doppio correlate`, `doppio fringe` on FITS-IDI files and DE432s by name arrived in
-0.4.0: `pip install -U vlbi` if `doppio --version` says less.
+0.4.0. Imaging and phase referencing require 0.5.0. Check `doppio --version` first.
 
 | before the observation | with a schedule | with recordings | with correlator output |
 |---|---|---|---|
@@ -340,9 +340,15 @@ chi2          reduced 42.605 with the weights of the file; the Fisher errors are
 ![BL Lac at 15 GHz: the dirty beam, the dirty image, and the image with the fitted point source taken out, which leaves the jet to the south](verification/bllac_dirty.png)
 
 The survey's CLEAN image of the same file has a beam of 1.163 x 0.645 mas at -33.8 deg, a peak of
-1.441 Jy/beam at the phase center and a noise of 0.131 mJy/beam. The image here is the dirty one,
-sidelobes and all: there is no deconvolution yet. The position is fitted to the visibilities, not
-read off the image, and its two errors answer different questions. Fisher assumes a point source in
+1.441 Jy/beam at the phase center and a noise of 0.131 mJy/beam. The image above includes the dirty beam's sidelobes.
+Try [CLEAN or RML](DECONVOLUTION.md#public-data-check) on the same data. On the aligned
+256 × 256 field, CLEAN raises the pixel correlation with the survey map from 0.538 to 0.99924.
+
+```sh
+crema --image 2200+420.u.2019_06_13.uvf --cell 0.1 --deconvolve clean --iterations 1000 --threshold 0.003
+```
+
+The position is fitted to the visibilities. Its two errors answer different questions. Fisher assumes a point source in
 white noise; the scan bootstrap does not, and with a jet in the data (third panel, chi^2 of 43) it
 is twelve times larger: believe it. The offset is counted from the phase center of the data, at
 the mean time of the visibilities; with nine antennas no other lobe of the likelihood comes
@@ -523,14 +529,14 @@ all three stations, its four products labeled as circular ones.
 
 ```
 $ doppio phaseref linear.fits --calibrator CAL --target TARGET --check CHECK --combine all
-feeds         linear at AA, BB, CC: X-Y phase on BRIGHT (chosen), 1 scan, median error 1.88 deg; cross hands 2.52 of the parallel hands before, 0.02 after
+feeds         linear at AA, BB, CC: X-Y phase followed on CAL 19, BRIGHT 12 (measurements); delay first from BRIGHT (chosen); cross hands 2.52 of the parallel hands as labeled, 0.02 after (in 24 fringes with two products or more detected)
 coherence     together over one by one: BB 1.00, CC 1.01
-connection    12 of 20 gaps between solutions bridged with the rates; NOT BRIDGED: 8 where the number of turns is not certain, 0 phase jumps
-fit           0.3118 +- 0.0090 Jy, reduced chi2 0.959, 5 scans; AMBIGUOUS: another lobe fits nearly as well
+connection    20 of 20 gaps between solutions bridged (12 by the rates of two scans, 8 by the whole run)
+fit           0.3014 +- 0.0054 Jy, reduced chi2 1.022, 5 scans; AMBIGUOUS: another lobe fits nearly as well
 ```
 
 The stations were found by their cross hands, whatever the labels say, and the `feeds` line says
-what was done. The target's flux comes back (0.31 Jy for the 0.3 Jy put in), which one labeled
+what was done. The target's flux comes back (0.301 Jy for the 0.3 Jy put in), which one labeled
 product of linear feeds would not give. An hour with three stations still does not single out one
 lobe: the `fit` line says `AMBIGUOUS`, and its offsets are not to be quoted.
 

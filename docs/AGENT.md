@@ -91,9 +91,9 @@ in [what you can do with it](USE-CASES.md).
   (`doppio.MissingError` for exit code 3). [Python guide](PYTHON.md).
 - **Versions.** `doppio fx`, `doppio correlate` and `doppio fringe` on FITS-IDI files arrived in
   0.4.0. If `doppio fx --help` fails, the installed build predates them: `pip install -U vlbi`.
-  `doppio image`, `doppio position` and `doppio phaseref` are newer than 0.4.0 (on main, not yet
-  released): check that `doppio image --help` works. The `tools/` scripts live in the repository,
-  not in the wheel.
+  Imaging, source positions, phase referencing and the three Python workflows below require
+  0.5.0. Check `doppio --version` and `doppio.__version__` separately. Fetch the matching
+  repository for the `tools/` scripts.
 
 ## Plan an observation
 
@@ -333,6 +333,19 @@ prints a beam of 1.1655 x 0.6794 mas and a peak of 1.4648 Jy/beam. The second ha
   status is still 0: check it yourself, and do not quote one lobe as the position.
 - `rms_jy_per_beam` is over the dirty image with its sidelobes; `noise_jy_per_beam` is thermal.
 
+For a restored image, try the [BL Lac recipe](DECONVOLUTION.md#public-data-check).
+Inspect `reconstruction.converged`, the residuals and `warnings`. A small gradient in an RML
+fit cannot guarantee a reliable flux with sparse coverage. Preserve the original calibrated
+data for astrometry. Phase self-calibration loses absolute position.
+
+```sh
+crema --image 2200+420.u.2019_06_13.uvf --cell 0.1 --deconvolve clean \
+  --threshold 0.003 --iterations 1000 --export-view field.json
+python tools/image_view.py field.json --html field.html
+```
+
+Use a fresh output path for each [snapshot](IMAGE_VIEWER.md). Keep local data local.
+
 Detail: [`doppio image`](CLI.md#image), [`doppio position`](CLI.md#position).
 
 ## Reference a target to a calibrator
@@ -346,10 +359,10 @@ doppio phaseref crates/doppio-py/tests/fixtures/linear.fits --calibrator CAL --t
 ```
 
 ```
-feeds         linear at AA, BB, CC: X-Y phase on BRIGHT (chosen), 1 scan, median error 1.88 deg; cross hands 2.52 of the parallel hands before, 0.02 after
+feeds         linear at AA, BB, CC: X-Y phase followed on CAL 19, BRIGHT 12 (measurements); delay first from BRIGHT (chosen); cross hands 2.52 of the parallel hands as labeled, 0.02 after (in 24 fringes with two products or more detected)
 coherence     together over one by one: BB 1.00, CC 1.01
-connection    12 of 20 gaps between solutions bridged with the rates; NOT BRIDGED: 8 where the number of turns is not certain, 0 phase jumps
-verdict       from its phase center: -0.0 sigma east, +0.2 sigma north; the errors cover it
+connection    20 of 20 gaps between solutions bridged (12 by the rates of two scans, 8 by the whole run)
+verdict       from its phase center: -0.3 sigma east, +0.5 sigma north; the errors cover it
 ```
 
 The target of this run is also `AMBIGUOUS`, so its offsets are not a result, whatever the `verdict`
@@ -378,6 +391,21 @@ on the check source says.
   (`calibrator`).
 
 Detail: [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing).
+
+For linear feeds examine `feeds.measurements` alongside `feeds.track`. Use the
+[X-Y diagnostic](XY_DIAGNOSTICS.md) to compare measurements at a common frequency.
+Verify the mount, polarization labels and the origin of any step before using a tone.
+
+### When the calibrator is weak
+
+- When a strong carrier brackets a weak continuum calibrator, try
+  [`python -m doppio.astrometry --help`](INVERSE.md). Confirm the applied model before
+  using `--model-applied`. One channel gives phase and rate. Delay needs independent
+  information. Bound the phase advance over a gap and check alternative position lobes.
+- With external constraints on wet delay and electron content, use
+  [`doppio.nuisance.fit_position`](NUISANCE.md). Report the priors with the result.
+- With calibrators surrounding the target, inspect geometry and closure before accepting
+  [`doppio.multiview.transfer`](MULTIVIEW.md). Check a held-out direction.
 
 ## Monitor a run
 
@@ -457,8 +485,9 @@ Tools, in a shell. Add --json for machine output and -q to silence notes.
   doppio position FILE [--source S]                                               position of a
       compact source, two errors, AMBIGUOUS when lobes compete
   doppio phaseref FILE --calibrator C --target T [--check K]                      target relative
-      to its calibrator (--combine bands|hands|all, --feeds, --mount, --align); newer than 0.4.0,
-      as are image and position
+      to its calibrator (--combine bands|hands|all, --feeds, --mount, --align)
+  crema --image FILE --deconvolve clean                                         inspect a map
+  python -m doppio.astrometry --help                                            inverse referencing
   doppio museum [ID], --legacy ID                                                 pypride's defects
   doppio data ls|fetch|verify                                                     the data store
 In Python: import doppio (Context, delay, doppler, plan, fx). Exit codes: 0 ok, 1 failure, 2 usage,

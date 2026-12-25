@@ -1,11 +1,13 @@
 # doppio from Python
 
-`crates/doppio-py` is the Python package `doppio`: a thin layer over the pipeline crate
-(`crates/doppio`). No number is computed in Python or in the binding layer. The bindings convert
-arguments (configuration, epochs, station and target names), release the GIL while Rust computes,
-and hand the results back as frozen objects, numpy arrays or Arrow tables.
+The `doppio` package wraps the Rust pipeline and includes three NumPy workflows.
+[Inverse phase referencing](INVERSE.md) transfers phases from a carrier to a weak continuum
+source. [Atmosphere fitting](NUISANCE.md) estimates the position with wet delay and electron
+content. [MultiView](MULTIVIEW.md) interpolates from surrounding calibrators. The native
+extension releases the GIL during long calculations and returns frozen objects, NumPy
+arrays or Arrow tables.
 
-Everything below is a transcript of real sessions on the repository's data store (Python 3.13.11,
+The examples include transcripts of real sessions on the repository's data store (Python 3.13.11,
 numpy 2.5.5, pyarrow 26.0.1, polars 2.1.0, maturin 1.16.0, macOS, Apple M4 Max with 16 cores).
 Timings were taken with the dev profile while other builds were loading the machine (load
 average 20 to 35): read them as orders of magnitude. Absolute paths are shortened and long output
@@ -19,23 +21,11 @@ cd crates/doppio-py
 VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --uv
 ```
 
-```
-🐍 Found CPython 3.13 at /Users/.../doppio/.venv/bin/python
-🔗 Found pyo3 bindings with abi3-py3.11 support
-🍹 Building a mixed python/rust project
-📦 Built wheel for abi3 Python ≥ 3.11 to .../vlbi-0.1.0-cp311-abi3-macosx_11_0_arm64.whl
-🛠 Installed vlbi-0.1.0
-```
-
-One abi3 wheel serves Python 3.11 and later. `maturin develop` builds the dev profile (which the
-workspace already optimizes); the installed package is
-
-```
-site-packages/doppio/__init__.py      from .doppio import *
-site-packages/doppio/__init__.pyi     the stub (crates/doppio-py/doppio/__init__.pyi)
-site-packages/doppio/py.typed
-site-packages/doppio/doppio.abi3.so
-```
+The abi3 wheel supports CPython 3.11 and later. Check `doppio.__version__` and
+`doppio.__file__` in the interpreter you use for analysis. The installed package includes
+`__init__.py`, `__init__.pyi`, `py.typed`, the native `doppio` extension and
+`astrometry.py`, `nuisance.py` and `multiview.py`. Building with `maturin develop`
+installs the Python package. See [release packaging](RELEASING.md) for the CLI and TUI.
 
 Data come from the store `$DOPPIO_DATA` (else `~/.doppio`) and are fetched on first use. The
 sessions below ran with
@@ -48,8 +38,6 @@ export DOPPIO_DATA=/path/to/doppio/data DOPPIO_OFFLINE=1
 
 ```python
 >>> import numpy as np, doppio
->>> doppio.__version__
-'0.1.0'
 >>> config = {"spacecraft": [{"name": "mex", "mission": "mex"}]}
 >>> ctx = doppio.Context(config, start="2013-12-28T17:40:00", stop="2013-12-29T18:30:00")
 >>> ctx

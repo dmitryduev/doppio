@@ -23,8 +23,15 @@ DOPPIO_DATA="$tmp/store" DOPPIO_OFFLINE=1 bin/doppio -q data fetch gpt3 > /dev/n
 test -s "$tmp/store/vmf3/gpt3_5.grd"
 bin/python - "$root" "$version" <<'EOF'
 import sys
+from pathlib import Path
 
 import doppio
+from doppio import astrometry, multiview, nuisance
+
+package = Path(doppio.__file__).parent
+assert (package / "py.typed").is_file()
+assert (package / "__init__.pyi").is_file()
+assert all(map(callable, (astrometry.inverse, multiview.transfer, nuisance.fit_position)))
 
 root, version = sys.argv[1:]
 assert doppio.__version__ == version, doppio.__version__
