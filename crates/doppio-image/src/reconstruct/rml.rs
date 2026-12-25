@@ -2,17 +2,22 @@
 //! the choice of likelihood, normalization, priors and references.
 
 use super::{
-    Algorithm, Complex, DirtyImage, Error, ImageOptions, Reconstruction, ReconstructionOptions, Result, Samples,
+    Algorithm, Complex, DirtyImage, Error, ImageOptions, Noise, Reconstruction, ReconstructionOptions, Result, Samples,
     Transform, VisSet, robust_rms,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RmlDiagnostics {
-    /// Linear penalty [Jy] on the total model flux.
+    /// Linear penalty [Jy] on the total model flux: it decides which pixels hold flux.
     pub regularization: f64,
+    /// Updates of the fit without that penalty on the pixels found, included in the iteration
+    /// count. `None` where the penalty was given or nothing was left to fit: the model is then the
+    /// minimum of the penalized objective.
+    pub refit: Option<usize>,
     /// Quadratic penalty on differences between adjacent pixels.
     pub smoothness: f64,
-    /// Starting and final objectives [Jy²], including both priors.
+    /// Starting and final objectives [Jy²], including both priors. After a refit the final one
+    /// is without the linear penalty.
     pub initial_objective: f64,
     pub objective: f64,
     /// Number of initial coordinate updates, included in the iteration count.
@@ -91,11 +96,16 @@ impl Problem<'_> {
         update
     }
 
-    fn relative_gradient(&self, model: &[f64], predicted: &[Complex<f64>], lambda: f64) -> Result<f64> {
+    fn relative_gradient(&self, model: &[f64], predicted: &[Complex<f64>], penalty: &Penalty) -> Result<f64> {
         let gradient = self.gradient(model, predicted)?;
         let norm = model.iter().map(|x| x * x).sum::<f64>().sqrt();
-        let projected =
-            model.iter().zip(gradient).map(|(&x, g)| (x - (x - g - lambda).max(0.)).powi(2)).sum::<f64>().sqrt();
+        let projected = model
+            .iter()
+            .zip(gradient)
+            .enumerate()
+            .map(|(i, (&x, g))| (x - penalty.step(i, x, g, 1.)).powi(2))
+            .sum::<f64>()
+            .sqrt();
         Ok(if norm > 0. { projected / norm } else { projected })
     }
 
@@ -105,44 +115,34 @@ impl Problem<'_> {
     }
 }
 
-pub(super) fn estimate(
-    samples: &Samples,
-    vis: &VisSet,
-    dirty: &DirtyImage,
-    opt: &ImageOptions,
-    cfg: &ReconstructionOptions,
-) -> Result<Reconstruction> {
-    let n = dirty.n;
-    let lambda = cfg.regularization.unwrap_or(0.01 * dirty.peak.value.abs());
-    let gamma = cfg.smoothness.unwrap_or(0.);
-    let problem = Problem { plan: Transform::new(samples, n, opt)?, n, data: &vis.vis, weight: &samples.weight, gamma };
-    let initial_objective = 0.5 * problem.norm(&vis.vis);
-    let mut model = vec![0.; n * n];
-    let mut predicted = vec![Complex::default(); vis.len()];
-    // A dense first step puts positive sidelobes across the field. Without
-    // short spacings this spurious flux can take thousands of iterations to
-    // remove. Resolve bright compact components first, within the same cap.
-    let mut coordinate_steps = 0;
-    for _ in 0..8.min(cfg.iterations - 1) {
-        let gradient = problem.gradient(&model, &predicted)?;
-        let (i, step) = problem.coordinate(&model, &gradient, lambda);
-        if step.abs() <= 1e-12 * dirty.peak.value.abs() {
-            break;
-        }
-        model[i] += step;
-        predicted = problem.plan.forward(&model)?;
-        coordinate_steps += 1;
+/// The linear penalty and the pixels that may hold flux (`None`: all).
+struct Penalty {
+    lambda: f64,
+    support: Option<Vec<bool>>,
+}
+
+impl Penalty {
+    /// The proximal step of pixel `i` from `x` against the gradient `g`.
+    fn step(&self, i: usize, x: f64, g: f64, curvature: f64) -> f64 {
+        if self.support.as_ref().is_some_and(|s| !s[i]) { 0. } else { (x - (g + self.lambda) / curvature).max(0.) }
     }
+}
+
+/// A sky and the visibilities it predicts.
+struct State {
+    model: Vec<f64>,
+    predicted: Vec<Complex<f64>>,
+}
+
+/// Accelerated proximal gradient from `state`, at most `cap` updates; returns how many it took.
+fn minimize(problem: &Problem, state: &mut State, penalty: &Penalty, cap: usize, tolerance: f64) -> Result<usize> {
+    let State { model, predicted } = state;
     // Extrapolate in both domains. Linearity saves a transform per iteration.
     let mut y = model.clone();
     let mut ay = predicted.clone();
     let mut momentum: f64 = 1.;
     let mut curvature: f64 = 1.;
-    let mut iterations = coordinate_steps;
-    let tolerance =
-        if opt.method != crate::Method::Direct && opt.precision == crate::Precision::F32 { 1e-5 } else { 1e-7 };
-
-    for iteration in coordinate_steps + 1..=cfg.iterations {
+    for iteration in 1..=cap {
         let gradient = problem.gradient(&y, &ay)?;
         if gradient.iter().any(|g| !g.is_finite()) {
             return Err(Error::Convergence("nonfinite RML gradient".into()));
@@ -154,11 +154,12 @@ pub(super) fn estimate(
         // ||A d||²_W + gamma ||D d||² <= curvature ||d||². This avoids
         // subtracting nearly equal objective values close to the minimum.
         let (next, change, delta_norm) = loop {
-            let next: Vec<_> = y.iter().zip(&gradient).map(|(x, g)| (x - (g + lambda) / curvature).max(0.)).collect();
+            let next: Vec<_> =
+                y.iter().zip(&gradient).enumerate().map(|(i, (x, g))| penalty.step(i, *x, *g, curvature)).collect();
             let delta: Vec<_> = next.iter().zip(&y).map(|(p, x)| p - x).collect();
             let delta_norm = delta.iter().map(|x| x * x).sum::<f64>();
             let change = problem.plan.forward(&delta)?;
-            let bound = problem.norm(&change) + gamma * variation(n, &delta);
+            let bound = problem.norm(&change) + problem.gamma * variation(problem.n, &delta);
             if !bound.is_finite() || !delta_norm.is_finite() || curvature > 1e16 {
                 return Err(Error::Convergence(
                     "RML backtracking: check visibility units, penalties and weights".into(),
@@ -171,41 +172,135 @@ pub(super) fn estimate(
         };
         // O'Donoghue and Candès gradient restart. Discard momentum when
         // the update points back up the objective.
-        let restart = next.iter().zip(&model).zip(&y).map(|((&x, &old), &y)| (x - old) * (y - x)).sum::<f64>() > 0.;
+        let restart =
+            next.iter().zip(model.iter()).zip(&y).map(|((&x, &old), &y)| (x - old) * (y - x)).sum::<f64>() > 0.;
         if restart {
             momentum = 1.;
         }
         let t = 0.5 * (1. + (1. + 4. * momentum.powi(2)).sqrt());
         let fraction = (momentum - 1.) / t;
         momentum = t;
-        for ((x, old), &new) in y.iter_mut().zip(&mut model).zip(&next) {
+        for ((x, old), &new) in y.iter_mut().zip(model.iter_mut()).zip(&next) {
             *x = new + fraction * (new - *old);
             *old = new;
         }
-        for ((x, old), change) in ay.iter_mut().zip(&mut predicted).zip(change) {
+        for ((x, old), change) in ay.iter_mut().zip(predicted.iter_mut()).zip(change) {
             let new = *x + change;
             *x = new + (new - *old) * fraction;
             *old = new;
         }
-        iterations = iteration;
         if delta_norm * curvature * curvature <= tolerance * tolerance * model.iter().map(|x| x * x).sum::<f64>()
-            && problem.relative_gradient(&model, &predicted, lambda)? <= tolerance
+            && problem.relative_gradient(model, predicted, penalty)? <= tolerance
         {
-            break;
+            return Ok(iteration);
         }
     }
+    Ok(cap)
+}
+
+/// The pixels with flux, without the groups that together hold no more than `least` [Jy]. Pixels
+/// within `reach` of each other are of one group: closer than the beam they are not told apart.
+fn groups(model: &[f64], n: usize, reach: usize, least: f64) -> Vec<bool> {
+    let mut support = vec![false; model.len()];
+    let mut seen = vec![false; model.len()];
+    for start in 0..model.len() {
+        if model[start] <= 0. || seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let mut group = vec![start];
+        let mut at = 0;
+        while at < group.len() {
+            let (x, y) = (group[at] % n, group[at] / n);
+            at += 1;
+            for j in y.saturating_sub(reach)..(y + reach + 1).min(n) {
+                for i in x.saturating_sub(reach)..(x + reach + 1).min(n) {
+                    let k = j * n + i;
+                    if model[k] > 0. && !seen[k] {
+                        seen[k] = true;
+                        group.push(k);
+                    }
+                }
+            }
+        }
+        if group.iter().map(|&k| model[k]).sum::<f64>() > least {
+            group.iter().for_each(|&k| support[k] = true);
+        }
+    }
+    support
+}
+
+pub(super) fn estimate(
+    samples: &Samples,
+    vis: &VisSet,
+    dirty: &DirtyImage,
+    opt: &ImageOptions,
+    cfg: &ReconstructionOptions,
+    noise: &Noise,
+) -> Result<Reconstruction> {
+    let n = dirty.n;
+    // No pixel gains flux while its gradient is below the penalty, so at the detection level the
+    // model of a field of noise is empty.
+    let lambda = cfg.regularization.unwrap_or((0.01 * dirty.peak.value.abs()).max(noise.limit()));
+    let gamma = cfg.smoothness.unwrap_or(0.);
+    let problem = Problem { plan: Transform::new(samples, n, opt)?, n, data: &vis.vis, weight: &samples.weight, gamma };
+    let initial_objective = 0.5 * problem.norm(&vis.vis);
+    let mut state = State { model: vec![0.; n * n], predicted: vec![Complex::default(); vis.len()] };
+    // A dense first step puts positive sidelobes across the field. Without
+    // short spacings this spurious flux can take thousands of iterations to
+    // remove. Resolve bright compact components first, within the same cap.
+    let mut coordinate_steps = 0;
+    for _ in 0..8.min(cfg.iterations - 1) {
+        let gradient = problem.gradient(&state.model, &state.predicted)?;
+        let (i, step) = problem.coordinate(&state.model, &gradient, lambda);
+        if step.abs() <= 1e-12 * dirty.peak.value.abs() {
+            break;
+        }
+        state.model[i] += step;
+        state.predicted = problem.plan.forward(&state.model)?;
+        coordinate_steps += 1;
+    }
+    let tolerance =
+        if opt.method != crate::Method::Direct && opt.precision == crate::Precision::F32 { 1e-5 } else { 1e-7 };
+    let mut penalty = Penalty { lambda, support: None };
+    let mut iterations =
+        coordinate_steps + minimize(&problem, &mut state, &penalty, cfg.iterations - coordinate_steps, tolerance)?;
     // Recompute from the returned model to discard accumulated roundoff.
-    let predicted = problem.plan.forward(&model)?;
-    let objective = problem.loss(&model, &predicted) + lambda * model.iter().sum::<f64>();
+    state.predicted = problem.plan.forward(&state.model)?;
+    let mut projected_gradient = problem.relative_gradient(&state.model, &state.predicted, &penalty)?;
+    // The penalty takes flux from every component. It has done its work once it has named the
+    // pixels: fit them again without it, and drop what then turns out to be no more than noise.
+    let mut refit = None;
+    if cfg.regularization.is_none() && projected_gradient <= tolerance && state.model.iter().any(|f| *f > 0.) {
+        let before = iterations;
+        let reach = dirty.restoring.map_or(1, |b| (b.major / dirty.cell).ceil() as usize);
+        let mut support: Vec<bool> = state.model.iter().map(|f| *f > 0.).collect();
+        loop {
+            penalty = Penalty { lambda: 0., support: Some(support.clone()) };
+            iterations += minimize(&problem, &mut state, &penalty, cfg.iterations - iterations, tolerance)?;
+            let kept = groups(&state.model, n, reach, noise.limit());
+            let dropped = state.model.iter().zip(&kept).any(|(f, keep)| *f > 0. && !keep);
+            if !dropped {
+                break;
+            }
+            state.model.iter_mut().zip(&kept).for_each(|(f, keep)| *f = if *keep { *f } else { 0. });
+            state.predicted = problem.plan.forward(&state.model)?;
+            support.iter_mut().zip(&kept).for_each(|(s, keep)| *s &= keep);
+        }
+        state.predicted = problem.plan.forward(&state.model)?;
+        projected_gradient = problem.relative_gradient(&state.model, &state.predicted, &penalty)?;
+        refit = Some(iterations - before);
+    }
+    let State { model, predicted } = state;
+    let objective = problem.loss(&model, &predicted) + penalty.lambda * model.iter().sum::<f64>();
     if !objective.is_finite() {
         return Err(Error::Convergence("nonfinite RML objective".into()));
     }
     let residual = problem.residual(&predicted)?;
     let residual_rms = robust_rms(&residual);
-    let projected_gradient = problem.relative_gradient(&model, &predicted, lambda)?;
-    let converged = projected_gradient <= tolerance;
     let diagnostics = RmlDiagnostics {
         regularization: lambda,
+        refit,
         smoothness: gamma,
         initial_objective,
         objective,
@@ -219,10 +314,12 @@ pub(super) fn estimate(
         residual,
         residual_rms,
         iterations,
-        converged,
+        converged: projected_gradient <= tolerance,
         threshold: None,
         rml: Some(diagnostics),
         phases: vec![],
+        significant: false,
+        warnings: vec![],
     })
 }
 

@@ -403,3 +403,30 @@ fn the_fixture_of_the_python_tests() {
     assert!((wide.offset[0] - truth[0]).hypot(wide.offset[1] - truth[1]) < 0.01 * MAS);
     assert!(!wide.lobes.unwrap().ambiguous);
 }
+
+/// What a reconstruction could not do is in the report and in the FITS header, not on a terminal
+/// only: self-calibration of noise, a flux that is noise, an iteration cap.
+#[test]
+fn the_doubts_of_a_reconstruction_are_in_every_product() {
+    let scratch = Scratch::new("doubts");
+    let mut noise = observe(&Coverage { per_scan: 2, ..Default::default() }, 51);
+    add_noise(&mut noise, 1.0, 52);
+    let path = scratch.0.join("noise.uvf");
+    std::fs::write(&path, uvfits::write(&as_uvfits(&noise))).unwrap();
+    let (vis, info) = image::read_visibilities(&path, &Selection::default()).unwrap();
+    let opt = ImageOptions { n: 64, ..Default::default() };
+    let request = image::ReconstructionRequest { deconvolve: Some("clean"), ..Default::default() };
+    let rml = image::ReconstructionRequest { deconvolve: Some("rml"), regularization: Some(1e-4), ..request };
+    for (request, message) in [
+        (image::ReconstructionRequest { self_cal: true, ..request }, "self-calibration was skipped"),
+        (request, "No significant emission was found"),
+        (image::ReconstructionRequest { threshold: Some(1e-4), iterations: Some(3), ..request }, "cap of 3 updates"),
+        (image::ReconstructionRequest { iterations: Some(500), ..rml }, "the model has fitted noise"),
+    ] {
+        let (map, provenance) = image::make_image(&vis, Some(&info), &opt, request).unwrap();
+        let report = image::image_report(Some(&info), &vis, &map, &provenance);
+        assert!(report["warnings"].to_string().contains(message), "{message}: {}", report["warnings"]);
+        let fits = image::fits(&map, &info, Plane::Image, &provenance);
+        assert!(fits.history.concat().contains(message), "{message}: {:?}", fits.history);
+    }
+}

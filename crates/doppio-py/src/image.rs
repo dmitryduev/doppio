@@ -399,7 +399,8 @@ pub fn image<'py>(
     let mut report = pipeline::image_report(info.as_ref(), &set, &dirty, &provenance);
     if self_cal {
         let category = py.get_type::<pyo3::exceptions::PyUserWarning>();
-        for warning in [Some(pipeline::SELF_CAL_WARNING), guessed.as_deref()].into_iter().flatten() {
+        // skipped, or done with the loss of registration: the result says which
+        for warning in pipeline::reconstruction_warnings(&dirty).into_iter().chain(guessed.as_deref()) {
             PyErr::warn(py, &category, &std::ffi::CString::new(warning).unwrap_or_default(), 1)?;
         }
         if let (Some(text), Some(list)) = (guessed, report["warnings"].as_array_mut()) {

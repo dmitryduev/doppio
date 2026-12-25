@@ -419,6 +419,23 @@ fn uvfits_of(vis: &doppio::doppio_image::VisSet, freq: f64) -> Vec<u8> {
     })
 }
 
+/// Self-calibration of noise is not done, and the printed result says so also with `-q`.
+#[test]
+fn the_printed_image_carries_its_warnings() {
+    use doppio::doppio_image::synth::{Coverage, add_noise, observe};
+    let mut vis = observe(&Coverage { per_scan: 2, ..Default::default() }, 61);
+    add_noise(&mut vis, 1.0, 62);
+    let dir = scratch("image-noise");
+    let file = dir.join("noise.uvf");
+    std::fs::write(&file, uvfits_of(&vis, 15e9)).unwrap();
+    let run = expect(0, &["image", path(&file), "--npix", "64", "--deconvolve", "clean", "--self-cal", "-q"]);
+    for line in
+        ["(NO SIGNIFICANT EMISSION), 0.00000 Jy", "warning: Phase self-calibration was skipped", "warning: No sig"]
+    {
+        assert!(run.out.contains(line), "{}", run.out);
+    }
+}
+
 /// `doppio image` and `doppio position` on a UVFITS file made here: a 1.5 Jy source 0.2 mas east
 /// and 0.1 mas south of the phase center, ten antennas, noise.
 #[test]

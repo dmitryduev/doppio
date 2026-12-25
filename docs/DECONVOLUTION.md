@@ -41,6 +41,58 @@ longer or adjust the stopping level. For astrometry use [position](CLI.md#positi
 on the phase-referenced visibilities. A restored peak can depend on the grid,
 the algorithm and the beam.
 
+## What counts as a detection
+
+Before a model is made, the highest peak of the dirty image is compared with
+the peak that thermal noise alone reaches somewhere in the field in 0.1% of
+maps. The level follows from the noise the weights predict and from the number
+of independent beams in the field (the expected Euler characteristic of a
+Gaussian field): 5.3 times thermal for 96 × 96 pixels and 5.7 for 256 × 256 on
+ten stations. Without such a peak the result says "No significant emission was
+found", CLEAN and RML at their default settings leave the model empty, and
+`reconstruction.significant` is false. Of 200 maps of pure noise at each of
+32, 96 and 256 pixels, RML gave a model in none and CLEAN in one (at 256).
+
+Weights are taken as 1/sigma² in Jy. Where the scatter between successive
+visibilities of a baseline is more than twice or less than half of what they
+say, that scatter is used and the result says so.
+
+Everything the reconstruction doubts is in `warnings` of the JSON report, in
+the FITS HISTORY and in the printed result: no detection, weights that do not
+fit the data, an update cap, a residual well below thermal (fitted noise),
+model flux where the restored image is not significant, and
+self-calibration that was skipped.
+
+## How much flux the model holds
+
+A 1 Jy point source at a random position within 20 pixels of the center, ten
+stations, 12 scans, the default cell and at most 1,000 updates, 40 noise
+realizations each. Mean model flux in Jy and its scatter from run to run:
+
+| Pixels | Signal-to-noise | CLEAN | RML |
+| ---: | ---: | ---: | ---: |
+| 96 | 10 | 0.61 ± 0.11 | 1.01 ± 0.11 |
+| 96 | 30 | 0.89 ± 0.03 | 1.04 ± 0.03 |
+| 96 | 100 | 1.00 ± 0.01 | 1.04 ± 0.01 |
+| 256 | 10 | 0.60 ± 0.14 | 1.01 ± 0.11 |
+| 256 | 30 | 0.89 ± 0.04 | 1.03 ± 0.03 |
+| 256 | 100 | 1.00 ± 0.02 | 1.04 ± 0.01 |
+
+CLEAN stops at four times the noise, and what is left below that is not in its
+model: at low signal-to-noise its flux is low. RML does not lose this flux.
+It counts a source between pixels high, because positive pixels can only widen
+a point: 4% on average, nothing for a source on a pixel, 6% for one halfway
+between two in both directions, 1% on average with half the default cell.
+Emission that is not detected is in neither model: a Gaussian of 7 pixels FWHM
+at a signal-to-noise ratio of 100 for its total flux gives 0.57 of it with
+CLEAN and 0.85 with RML. For the flux of a compact source use the fit of
+[position](CLI.md#position).
+
+A source just outside the field appears inside it as an alias: a 1 Jy point
+4 pixels beyond the edge gives 0.2 Jy/beam near the edge with either algorithm,
+with nothing in the result to tell it from a source. Image a wider field when
+components gather at the edge.
+
 ## CLEAN
 
 [Högbom CLEAN](https://casa.nrao.edu/Memos/s98book.pdf#page=178) subtracts
@@ -53,7 +105,8 @@ The search covers the whole field. The default cap is 200 updates. Set
 `--threshold` in Jy/beam to stop at a known noise floor. By default the
 cutoff starts at four times the whole-map robust rms and is re-estimated
 from the residual when crossed. Sidelobes and extended emission can bias
-this estimate. A source-free field can also have noise peaks above it.
+this estimate. Reaching the update cap first is a warning in the result: the
+model then lacks flux.
 
 ## Phase-only self-calibration
 
@@ -82,6 +135,36 @@ on incoherent scans and whenever the position relative to a calibrator is
 the measurement. A self-calibrated FITS file retains the input tangent point
 as a coordinate convention and warns in HISTORY about the loss of registration.
 
+Self-calibration makes a source out of noise if it is allowed to, so it runs only
+where the data can carry it:
+
+* The first image needs a [significant peak](#what-counts-as-a-detection) and a
+  model.
+* An antenna is solved in a scan only with a signal-to-noise ratio of 3 there,
+  over all its baselines (a phase error of a third of a radian). The model gives
+  that ratio, raised to the mean squared amplitude of the data where the model
+  lacks flux. For a source of signal-to-noise ratio `R` in the map of `N` equal
+  stations and `K` scans it is `R sqrt(2 / (N K))`. Other baselines keep their
+  phases, and the result says how many phases were not solved.
+* The new peak must not exceed what the visibility amplitudes allow under any
+  station phases, plus what the solved phases gain from noise.
+
+Otherwise the result is the image of the original phases and says "Phase
+self-calibration was skipped" and why. With three stations it runs with a
+warning: one closure phase per scan is all that tests the model.
+
+Of 280 files of pure noise (3 to 10 stations, 1 to 24 scans), each at 64 and
+128 pixels, none gave a source with either algorithm. A 1 Jy source with station
+phases of 0.5 rad rms, 0.77 Jy/beam before, comes back at 0.99 to 1.02
+Jy/beam with CLEAN on 3 to 6 stations and 12 scans at signal-to-noise 30.
+With ten stations and 24 scans at 30 an antenna has 2.7 in a scan and the
+step is skipped.
+
+Start from CLEAN on a sparse array. RML turns uncalibrated phases into positive
+components, and self-calibration then keeps them: at signal-to-noise 100 the
+model of the same source held 1.8 Jy with three stations and 1.4 with six (1.04
+with ten).
+
 ## Regularized maximum likelihood
 
 ```sh
@@ -104,7 +187,12 @@ objective, references, assumptions and tests. For reconstructions the repeated
 transforms use a gridded NUFFT unless you request `--method direct`.
 
 * Raise `--regularization` for fewer faint components, at the cost of reducing
-  the recovered flux. The default is 1% of the absolute dirty peak in Jy.
+  the recovered flux. The default is the [detection level](#what-counts-as-a-detection)
+  or 1% of the absolute dirty peak, whichever is larger. It decides which
+  pixels hold flux. Their flux is then fitted again without this penalty, and
+  groups of pixels below the detection level are dropped. A penalty you give is
+  applied as it is, without the second fit: far below the noise the
+  model fills with positive noise, and the result warns.
 * Keep `--smoothness` at its default of zero for compact sources. Increase
   it to prefer smoother extended emission. On an array without short baselines
   a smooth halo can carry substantial flux while leaving a small residual.

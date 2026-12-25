@@ -166,14 +166,20 @@ fn no_caveat_of_a_position_is_dropped_in_silence() {
             "Ambiguous position",
             "Registration lost",
             "3 steps   at cap",
-            "3 warnings, w to read: ambiguous position, registration lost",
+            "4 warnings, w to read: ambiguous position, registration lost",
             "Relative to calibrator J1000+30",
         ] {
             assert!(text.contains(phrase), "{phrase:?} missing at {size} from\n{text}");
         }
     }
-    assert!(small.contains("needs 64 x 18") && small.contains("3 warnings not shown"), "{small}");
-    for phrase in ["! phase self-calibration", "! CLEAN stopped at its", "! the position is ambiguous", "scroll"] {
+    assert!(small.contains("needs 64 x 18") && small.contains("4 warnings not shown"), "{small}");
+    for phrase in [
+        "! The weights predict",
+        "! phase self-calibration",
+        "! CLEAN stopped at its",
+        "! the position is ambiguous",
+        "scroll",
+    ] {
         assert!(read.contains(phrase), "{phrase:?} missing from the warnings");
     }
     assert!(read.contains("propagation effects."), "the last line can be reached");
