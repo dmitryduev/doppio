@@ -674,7 +674,7 @@ lobe is not certain: the cases where the command prints `position NONE`. Where t
 fields of its JSON in `fit.summary`: `turns_not_checked` (the warning or `None`), `do_not_trust` and
 `do_not_trust_because`. For the target the check source is fitted too. `run.write` and
 `run.write_solutions` record it in the files, as [`-o`](CLI.md#phaseref) does. `doppio.position` on
-such a file does not read it; `doppio position` does. `run.summary["connection"]` has `miss_rms_deg` over all gaps
+such a file has it in its `warnings`, as `doppio position` prints it. `run.summary["connection"]` has `miss_rms_deg` over all gaps
 and `miss_is_random` (104 deg rms: the rates carry nothing between scans);
 `run.alignment["on_calibrator"]` says when the coherence checks nothing. Gaps that two scans
 leave open are decided from all scans of the station together ([how](CLI.md#phaseref)):

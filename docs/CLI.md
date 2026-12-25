@@ -1826,7 +1826,7 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `--no-position` the positions are fitted for the files alone. [`position`](#position) on such a
   file prints a `WARNING` line above the offsets, has `phase_referencing` (`status`, `reason`) and
   the warning in its JSON, and ends with exit code 0; `crema --image` counts it among the caveats.
-  `doppio image` does not say it. A source without calibrated visibilities has no file.
+  `doppio image` prints the same warning. A source without calibrated visibilities has no file.
 * **Output.** `-o DIR` writes one UVFITS file per source (`NAME.uvf`: the calibrator, the target,
   the check source) for `image`, `position` and other packages, and `solutions.json`;
   `--solutions FILE` writes the table alone: per interval, band and station `status` (`solved`,
