@@ -1,6 +1,6 @@
 doppio_media::refraction::{refraction_constants, bending} are adapted from the ERFA routines eraRefco and
 eraAtioq (https://github.com/liberfa/erfa). They were translated to Rust, renamed and modified (see the
-module documentation); they are not ERFA or SOFA software. The ERFA licence is reproduced below.
+module documentation); they are not ERFA or SOFA software. The ERFA license is reproduced below.
 
 Copyright (C) 2013, NumFOCUS Foundation.
 All rights reserved.

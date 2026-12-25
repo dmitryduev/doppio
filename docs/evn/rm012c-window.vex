@@ -1,7 +1,7 @@
 VEX_rev = 1.5;
 * Synthetic time window for the five RM012C FITS integrations only.
 * Only station labels and UTC bounds are used for fringe grouping.
-* Never use these approximate station entries for delay modelling.
+* Never use these approximate station entries for delay modeling.
 $EXPER;
 def WINDOW;
     exper_name = WINDOW;
