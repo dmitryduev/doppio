@@ -250,12 +250,22 @@ fn total(fit: &PositionFit, source: &Calibrated) -> [f64; 2] {
 /// The position of one calibrated source, or why there is none.
 type Located = Result<(image::DirtyImage, PositionFit), String>;
 
-fn located(source: &Calibrated, image_options: &ImageOptions, fit_options: &FitOptions) -> anyhow::Result<Located> {
+fn located(
+    result: &PhaseRef,
+    source: &Calibrated,
+    image_options: &ImageOptions,
+    fit_options: &FitOptions,
+) -> anyhow::Result<Located> {
     if source.vis.is_empty() {
         return Ok(Err("no visibilities are calibrated".to_string()));
     }
     match image::locate(&source.vis, image_options, fit_options) {
-        Ok(found) => Ok(Ok(found)),
+        // (a source that is not detected is told as that)
+        Ok(found) if phaseref::not_detected(&found.1).is_some() => Ok(Ok(found)),
+        Ok(found) => match result.lobe_not_certain(source, &found.1, image_options) {
+            Some(reason) => Ok(Err(reason)),
+            None => Ok(Ok(found)),
+        },
         Err(e @ doppio::doppio_core::Error::OutOfRange { .. }) => Err(mistake(e)),
         Err(e) => Ok(Err(e.to_string())),
     }
@@ -476,7 +486,32 @@ fn describe(out: &mut impl Write, result: &PhaseRef) -> std::io::Result<()> {
     Ok(())
 }
 
-fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Located>) -> std::io::Result<()> {
+/// Why the position of the target is not to be trusted ([`phaseref::doubts`]); empty where nothing
+/// speaks against it, or there is none.
+fn doubts(result: &PhaseRef, positions: &[Option<Located>]) -> Vec<String> {
+    let of = |role: Role| {
+        let i = result.sources.iter().position(|s| s.role == role)?;
+        let fit = &positions[i].as_ref()?.as_ref().ok()?.1;
+        phaseref::not_detected(fit).is_none().then_some((&result.sources[i], fit))
+    };
+    let Some((_, target)) = of(Role::Target) else { return Vec::new() };
+    let check = of(Role::Check).map(|(s, fit)| (s.info.source.as_str(), fit.offset, in_sigmas(fit, s)));
+    phaseref::doubts(target, in_jy(target), check)
+}
+
+/// Whether the fluxes are in Jy and the weights variances: a correlator's file has correlation
+/// coefficients, and weights that are no variances.
+fn in_jy(fit: &PositionFit) -> bool {
+    fit.flux.abs() >= 1e-3
+}
+
+fn source_lines(
+    out: &mut impl Write,
+    source: &Calibrated,
+    position: Option<&Located>,
+    doubts: &[String],
+    unchecked: Option<&str>,
+) -> std::io::Result<()> {
     let left = &source.left_out;
     writeln!(out)?;
     writeln!(
@@ -512,12 +547,24 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
     }
     let boot = fit.bootstrap.as_ref();
     let calibration = source.calibration_error();
+    let doubts = if source.role == Role::Target { doubts } else { &[] };
+    if !doubts.is_empty() {
+        writeln!(out, "DO NOT TRUST  this position: {}", doubts.join("; "))?;
+    }
+    if let Some(unchecked) = unchecked {
+        writeln!(out, "NOT CHECKED   {unchecked}")?;
+    }
     for (k, axis) in ["east ", "north"].iter().enumerate() {
         let sigma = fit.fisher.sigma[k] / MAS;
         let d = decimals(sigma);
         let boot = boot.map_or(String::new(), |b| format!(", {:.d$} (bootstrap)", b.sigma[k] / MAS));
         let calibration = calibration.map_or(String::new(), |c| format!(", {:.d$} (calibration)", c[k] / MAS));
-        writeln!(out, "offset {axis}  {:+.d$} mas  +- {sigma:.d$} (Fisher){boot}{calibration}", fit.offset[k] / MAS)?;
+        // (errors that do not cover what is wrong are not put beside the offset as if they did)
+        let errors = match doubts.is_empty() {
+            true => format!("+- {sigma:.d$} (Fisher){boot}{calibration}"),
+            false => format!("formal errors, too small: {sigma:.d$} (Fisher){boot}{calibration}"),
+        };
+        writeln!(out, "offset {axis}  {:+.d$} mas  {errors}", fit.offset[k] / MAS)?;
     }
     let (ra, dec) = image::sky_position(source.info.ra, source.info.dec, fit.offset[0], fit.offset[1]);
     writeln!(
@@ -530,7 +577,7 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
         Some(search) if search.ambiguous => "; AMBIGUOUS: another lobe fits nearly as well",
         _ => "",
     };
-    if fit.flux.abs() >= 1e-3 {
+    if in_jy(fit) {
         writeln!(
             out,
             "fit           {:.4} +- {:.4} Jy, reduced chi2 {:.3}, {} scans{ambiguous}",
@@ -645,8 +692,13 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
     for source in &result.sources {
         let wanted = !args.no_position && source.role != Role::Calibrator;
         let _progress = Progress::start(global.quiet || !wanted, format!("fitting {}", source.info.source));
-        positions.push(if wanted { Some(located(source, &image_options, &fit_options)?) } else { None });
+        positions.push(if wanted { Some(located(&result, source, &image_options, &fit_options)?) } else { None });
     }
+
+    let doubts = doubts(&result, &positions);
+    let distrust = (!doubts.is_empty())
+        .then(|| format!("do not trust the position of {}: {}", result.options.target, doubts.join("; ")));
+    let unchecked = result.unchecked_warning();
 
     // the files; checked again, as the file may spell a source in another case than asked for
     check_outputs(global, args, result.sources.iter().filter(|s| !s.vis.is_empty()).map(|s| s.info.source.as_str()))?;
@@ -707,9 +759,17 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
                         let [east, north] = in_sigmas(fit, source);
                         position["offset_in_sigma"] = json!({ "east": east, "north": north });
                     }
+                    if source.role == Role::Target {
+                        position["do_not_trust"] = json!(!doubts.is_empty());
+                        position["do_not_trust_because"] = json!(doubts);
+                    }
+                    position["turns_not_checked"] = json!(unchecked);
                     entry["position"] = position;
                 }
             }
+        }
+        if let (Some(warning), Some(warnings)) = (&distrust, report["warnings"].as_array_mut()) {
+            warnings.push(json!(warning));
         }
         let solutions = written.iter().rev().find(|w| w.0 == "solutions");
         report["solutions"]["output"] = solutions.map_or(Value::Null, |w| json!(w.1));
@@ -718,7 +778,7 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         describe(&mut out, &result)?;
         for (source, position) in result.sources.iter().zip(&positions) {
             if source.role != Role::Calibrator {
-                source_lines(&mut out, source, position.as_ref())?;
+                source_lines(&mut out, source, position.as_ref(), &doubts, unchecked.as_deref())?;
             }
         }
         if !args.no_position {
@@ -741,6 +801,14 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
                 "              differs between the calibrator and a source (troposphere, ionosphere) is not in them;"
             )?;
             writeln!(out, "              the check source shows its size.")?;
+            if !doubts.is_empty() {
+                writeln!(
+                    out,
+                    "DO NOT TRUST  the position of {} above: its errors are formal, and this run shows errors well \
+                     beyond them",
+                    result.options.target
+                )?;
+            }
         }
     }
     out.flush()?;
@@ -750,6 +818,7 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         for source in &result.sources {
             source.info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
         }
+        distrust.iter().for_each(|warning| eprintln!("warning: {warning}"));
         for (i, position) in positions.iter().enumerate() {
             if let Some(Ok((_, fit))) =
                 position.as_ref().filter(|p| !p.as_ref().is_ok_and(|p| phaseref::not_detected(&p.1).is_some()))

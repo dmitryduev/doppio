@@ -818,6 +818,63 @@ fn phaseref_calibrates_a_target_on_its_calibrator() {
     expect(3, &["phaseref", path(&out.join("none.fits")), "--calibrator", "CAL", "--target", "TARGET"]);
 }
 
+/// Three scans of the calibrator cannot check a number of turns: a position that rests on them says
+/// so in the text and in the JSON, a gap of 40 minutes gives none, and a target beside a check
+/// source that is far from its place is said not to be trusted, without its errors as if they held.
+#[test]
+fn phaseref_says_what_a_short_run_cannot_check() {
+    use doppio::doppio_image::synth::{Array, Nodding};
+    use doppio::doppio_io::idi;
+    let mas = std::f64::consts::PI / 180.0 / 3600e3;
+    let array = Array::at(&[(19.8, -155.5), (35.8, -106.2), (17.8, -64.6), (48.1, -119.7), (30.6, -103.9)]);
+    let out = scratch("phaseref-short");
+    let sources = ["--calibrator", "CAL", "--target", "TARGET", "--check", "CHECK"];
+    let file = |name: &str, scans: usize, dwell: f64, off: f64| {
+        let mut plan =
+            Nodding { schedule: (0..2 * scans - 1).map(|k| [0, 1, 0, 2][k % 4]).collect(), ..Default::default() };
+        plan.sources[0].flux = 2.0;
+        plan.sources[1].dwell = dwell;
+        plan.sources[2].offset = [off * mas, 0.0];
+        let mut run = array.nod(&plan);
+        run.add_noise(0.1, 1);
+        let start = Epoch::<Utc>::from_ymd(2026, 3, 1, 3600.0);
+        let (tables, vis) = doppio::phaseref::synthetic_idi(&run, &["MK", "LA", "SC", "BR", "FD"], start);
+        let path = out.join(name);
+        std::fs::write(&path, idi::write(&tables, &vis)).unwrap();
+        path
+    };
+
+    let short = file("short.fits", 3, 60.0, 0.0);
+    let text = expect(0, &cat(&[&["phaseref", "-q", path(&short)], &sources]));
+    assert!(
+        text.out.contains("NOT CHECKED   the number of turns of the calibrator's phase rests on 3 calibrator scans")
+    );
+    assert!(text.out.contains("mas  +- ") && !text.out.contains("DO NOT TRUST"), "{}", text.out);
+    let report = json(&expect(0, &cat(&[&["--json", "-q", "phaseref", path(&short)], &sources])).out);
+    let position = &report["sources"][1]["position"];
+    assert!(position["turns_not_checked"].as_str().unwrap().contains("rests on 3 calibrator scans"), "{position}");
+    assert_eq!(position["do_not_trust"], false);
+
+    let long = file("long.fits", 3, 2400.0, 0.0);
+    let none = expect(1, &cat(&[&["phaseref", path(&long)], &sources]));
+    assert!(none.out.contains("too few to check a number of turns"), "{}", none.out);
+    assert!(none.out.contains("position      NONE") && none.err.contains("no visibility of TARGET"), "{}", none.out);
+
+    // (six scans of the calibrator: the turns are checked)
+    let off = file("off.fits", 6, 60.0, 0.5);
+    let text = expect(0, &cat(&[&["phaseref", path(&off)], &sources]));
+    assert!(!text.out.contains("NOT CHECKED"), "{}", text.out);
+    let target = text.out.split("\ntarget").nth(1).unwrap().split("\ncheck").next().unwrap();
+    assert!(target.contains("DO NOT TRUST  this position: the check source CHECK is"), "{target}");
+    assert!(target.contains("formal errors, too small:") && !target.contains("mas  +- "), "{target}");
+    assert!(text.out.contains("DO NOT TRUST  the position of TARGET above"), "{}", text.out);
+    assert!(text.err.contains("do not trust the position of TARGET"), "{}", text.err);
+    let report = json(&expect(0, &cat(&[&["--json", "-q", "phaseref", path(&off)], &sources])).out);
+    let position = &report["sources"][1]["position"];
+    assert_eq!((&position["do_not_trust"], &position["turns_not_checked"]), (&json("true"), &Value::Null));
+    assert!(report["warnings"].to_string().contains("do not trust the position of TARGET"), "{}", report["warnings"]);
+}
+
 /// `doppio phaseref --combine` on a calibrator too weak for one band in one hand
 /// (`doppio::phaseref::weak_run`): per band nothing is calibrated and the output names the
 /// option; with all bands and both hands together the stations are solved and the report says
