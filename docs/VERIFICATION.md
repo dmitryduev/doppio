@@ -524,13 +524,13 @@ the coordinates the file was correlated at.
 ```
 $ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007
 solutions     reference JB; 30 intervals (one per scan) x 8 bands: 1604 station solutions, 68 not detected, 8 without data
-connection    1550 of 1550 gaps between solutions bridged with the rates
+connection    1550 of 1550 gaps between solutions bridged (1547 by the rates of two scans, 3 by the whole run)
               the phases miss the predictions by 22.9 deg rms, 1.8 times the errors of the fits (1550 gaps, bridged or not)
 note: reference station JB: EF has the most visibilities of the calibrator and no solution to hang the others on in 8 of 240 fits
 $ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 --polarization LL
 solutions     reference JB; 30 intervals (one per scan) x 8 bands: 1664 station solutions, 0 not detected, 8 without data
               8 detected and NOT SOLVED: 8 with another rate that fits as well
-connection    1608 of 1608 gaps between solutions bridged with the rates
+connection    1608 of 1608 gaps between solutions bridged (1592 by the rates of two scans, 16 by the whole run)
               the phases miss the predictions by 24.5 deg rms, 1.9 times the errors of the fits (1608 gaps, bridged or not)
 ```
 

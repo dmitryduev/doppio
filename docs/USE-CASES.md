@@ -411,12 +411,12 @@ is 0.3 and 0.5 mas off, several of its errors, which is what a check source is t
 [`doppio phaseref`](CLI.md#phaseref), [from Python](PYTHON.md#phase-referencing),
 [predicted against measured bias](VERIFICATION.md#phase-referencing).
 
-![doppio phaseref in a terminal on EG069F with --combine all: AM Her 45.70 mas west and 28.47 mas north of its phase center, and a check source flagged MORE THAN 3 SIGMA](shots/phaseref-eg069f.svg)
+![doppio phaseref in a terminal on EG069F with --combine all: AM Her 45.70 mas west and 28.47 mas north of its phase center, marked DO NOT TRUST because the check source is flagged MORE THAN 3 SIGMA](shots/phaseref-eg069f.svg)
 
-*EG069F with all bands and both hands [in one fit](#a-calibrator-too-weak-for-one-band) (2026-12-24), so the
+*EG069F with all bands and both hands [in one fit](#a-calibrator-too-weak-for-one-band) (2026-12-25), so the
 numbers differ a little from those above: AM Her 45.70 mas west and 28.47 mas north. `MORE THAN 3 SIGMA`
-is expected here: the check source was correlated about 12 mas east and 14 mas south of its published
-position, and the run finds that.*
+and the `DO NOT TRUST` on the target that follows from it are expected here: the check source was correlated
+about 12 mas east and 14 mas south of its published position, and the run finds that.*
 
 ## A calibrator too weak for one band
 
@@ -433,7 +433,7 @@ connection    40 of 40 gaps between solutions bridged (0 by the rates of two sca
               the whole run takes the turns that are unique by a chi-square of 36 against the next best, for every stiffness of the phase that the run allows ...
               the phases miss the predictions by 76.3 deg rms, 1.0 times the errors of the fits (40 gaps, bridged or not)
 visibilities  1060 calibrated in 5 scans, 2120 left out: 0 in gaps that are not bridged, 0 outside the calibrator scans, 2120 of stations without solutions
-offset north  -12.836 mas  +- 0.441 (Fisher), 0.492 (bootstrap), 0.184 (calibration)
+offset north  -12.836 mas  +- 0.441 (Fisher), 0.492 (bootstrap), 0.471 (calibration)
 fit           0.3239 +- 0.0131 Jy, reduced chi2 0.984, 5 scans; AMBIGUOUS: another lobe fits nearly as well
 $ doppio phaseref weak.fits --calibrator CAL --target TARGET --check CHECK --combine all
 data          FITS-IDI, RR and LL, 3 stations, 4 bands of 32 channels, 8.4000 to 8.5280 GHz
@@ -447,12 +447,12 @@ connection    20 of 20 gaps between solutions bridged (14 by the rates of two sc
 
 target        TARGET  10h00m00.0000000s 31d30'00.000000" (J2000)
 visibilities  3180 calibrated in 5 scans, 0 left out
-offset east   +0.801 mas  +- 0.028 (Fisher), 0.015 (bootstrap), 0.020 (calibration)
-offset north  -0.502 mas  +- 0.046 (Fisher), 0.036 (bootstrap), 0.022 (calibration)
+offset east   +0.801 mas  +- 0.028 (Fisher), 0.015 (bootstrap), 0.021 (calibration)
+offset north  -0.502 mas  +- 0.046 (Fisher), 0.036 (bootstrap), 0.023 (calibration)
 fit           0.3037 +- 0.0054 Jy, reduced chi2 0.991, 5 scans
 
 check         CHECK  10h04m00.0000000s 29d00'00.000000" (J2000)
-offset east   -0.0150 mas  +- 0.0087 (Fisher), 0.0230 (bootstrap), 0.0199 (calibration)
+offset east   -0.0150 mas  +- 0.0087 (Fisher), 0.0230 (bootstrap), 0.0213 (calibration)
 offset north  +0.004 mas  +- 0.014 (Fisher), 0.019 (bootstrap), 0.023 (calibration)
 verdict       from its phase center: -0.5 sigma east, +0.1 sigma north; the errors cover it
 note: the rotation of the feeds is taken out, by mount: altaz AA BB, equatorial CC; a mount that the file has wrong can be named
@@ -463,7 +463,7 @@ note: bands and hands are aligned on BRIGHT (chosen: its alignment has the small
 equatorial, observe 4 bands of 32 MHz at 8.4 GHz in RR and LL for an hour. The calibrator has
 60 s every 300 s at a signal to noise, per band and hand, of 9 on one baseline and 3.6 on the
 other two; a bright source is observed for 3 minutes at the start and at the end. The target is
-0.3 Jy, 0.8 mas east and 0.5 mas south of its phase center. Run on 2026-12-24, 0.10 and 0.08 s;
+0.3 Jy, 0.8 mas east and 0.5 mas south of its phase center. Run on 2026-12-25, 0.10 and 0.08 s;
 some lines cut.)
 
 ![Simulated run on a weak calibrator: the detection of the weak station per scan with each band and hand alone and with all together, the error of a station phase against the number of bands and hands in one fit, and the share of gaps between calibrator scans that are bridged by two scans and by the whole run](verification/combine.png)
