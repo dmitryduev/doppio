@@ -425,7 +425,8 @@ fn the_printed_image_carries_its_warnings() {
     use doppio::doppio_image::synth::{Coverage, add_noise, observe};
     let mut vis = observe(&Coverage { per_scan: 2, ..Default::default() }, 61);
     add_noise(&mut vis, 1.0, 62);
-    let file = scratch("image-noise").join("noise.uvf");
+    let dir = scratch("image-noise");
+    let file = dir.join("noise.uvf");
     std::fs::write(&file, uvfits_of(&vis, 15e9)).unwrap();
     let run = expect(0, &["image", path(&file), "--npix", "64", "--deconvolve", "clean", "--self-cal", "-q"]);
     for line in
