@@ -1819,6 +1819,14 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   the end. Its errors are then called formal and are not written as `+-`. The JSON has
   `position.do_not_trust` and `do_not_trust_because`, and a warning. The offsets are still given and
   the exit code stays 0: the calibration did run, and the files are good for finding out why.
+* **The files say it too.** Where the position was withheld, is not to be trusted or was not checked,
+  the UVFITS file of the source has `PHSREFST` (`WITHHELD`, `DISTRUST` or `UNCHECKED`, the gravest)
+  and the reason in `PHSREF01`, `PHSREF02`, ..., lines to be joined by spaces. `solutions.json` has
+  `positions` with `status` and `reason` per source (`null` where nothing speaks against it). With
+  `--no-position` the positions are fitted for the files alone. [`position`](#position) on such a
+  file prints a `WARNING` line above the offsets, has `phase_referencing` (`status`, `reason`) and
+  the warning in its JSON, and ends with exit code 0; `crema --image` counts it among the caveats.
+  `doppio image` does not say it. A source without calibrated visibilities has no file.
 * **Output.** `-o DIR` writes one UVFITS file per source (`NAME.uvf`: the calibrator, the target,
   the check source) for `image`, `position` and other packages, and `solutions.json`;
   `--solutions FILE` writes the table alone: per interval, band and station `status` (`solved`,

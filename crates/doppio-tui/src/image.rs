@@ -6,6 +6,7 @@ use std::path::Path;
 use crossterm::event::KeyCode;
 use doppio::doppio_image::{Algorithm, DirtyImage, ImageOptions, MAS, PositionFit};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
+use doppio::doppio_io::uvfits::Standing;
 use doppio::image::{self, FitOptions, ReconstructionRequest, Selection, VisInfo};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -34,6 +35,8 @@ pub struct View {
     original: Option<Vec<f64>>,
     position: Option<PositionFit>,
     warnings: Vec<String>,
+    /// What the phase referencing that wrote the file said against a position fitted to it.
+    standing: Option<Standing>,
     selected: usize,
     cursor: [usize; 2],
     zoom: usize,
@@ -86,6 +89,10 @@ impl View {
             ));
         }
         warnings.splice(..0, made);
+        let standing = Standing::read(&mut std::fs::File::open(path)?)?;
+        if let Some(warning) = standing.as_ref().map(Standing::warning).filter(|w| !warnings.contains(w)) {
+            warnings.insert(0, warning);
+        }
         let cursor = [image.n / 2; 2];
         Ok(Self {
             info,
@@ -94,6 +101,7 @@ impl View {
             original,
             position,
             warnings,
+            standing,
             selected: 0,
             cursor,
             zoom: 0,
@@ -119,7 +127,11 @@ impl View {
     fn caveats(&self) -> Option<String> {
         let first = self.warnings.first()?;
         let sky = self.image.reconstruction.as_ref();
+        let said = |status| self.standing.as_ref().is_some_and(|s| s.status == status);
         let named: Vec<_> = [
+            (said(Standing::WITHHELD), "NO POSITION from phaseref"),
+            (said(Standing::DISTRUST), "DO NOT TRUST the position"),
+            (said(Standing::UNCHECKED), "turns not checked"),
             (self.position.is_none(), "no position"),
             (self.ambiguous(), "ambiguous position"),
             (sky.is_some_and(|s| !s.phases.is_empty()), "registration lost"),
