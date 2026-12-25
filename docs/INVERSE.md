@@ -83,9 +83,10 @@ the bands then helps to separate the lobes, as far as the delay prior is tight.
 Without `ok` there is no position: `offset_mas`, `covariance_mas2`,
 `delay_ns` and `check_mas` are null (`None`), and `message` says why.
 The command also prints the status in capitals on standard error and exits
-with code 5. `candidates` lists up to 21 lobes, best first, each with its
-offset, covariance, signal-to-noise, `delta_chi2` above the best and the
-`margin` that would exclude it. To decide, use a tighter independent prior,
+with code 5. `candidates` lists up to 21 lobes, the best one inside the prior
+first, each with its offset, covariance, signal-to-noise, `delta_chi2` above the
+first and the `margin` that would exclude it. A negative `delta_chi2` is a lobe
+outside the prior that fits better. To decide, use a tighter independent prior,
 more hour angle, a wider frequency span or tighter station delays.
 A check source does not reveal a wrong lobe. The same lobe error appears in both
 sources and cancels.

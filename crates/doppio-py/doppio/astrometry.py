@@ -336,7 +336,7 @@ class InversePosition:
     status is "ok" when one lobe wins. It is "ambiguous" when another lobe fits
     nearly as well, and "edge" when the best fit touches or lies outside the
     prior. In both cases offset_mas, covariance_mas2, delay_ns and check_mas are
-    None and candidates lists the lobes, best first.
+    None and candidates lists the lobes, those inside the prior first.
     """
 
     status: str
@@ -635,7 +635,8 @@ def _search(track, data, center, radius, delay_sigma_ns):
     # separation, so a wrong lobe leads by M with a chance of at most Q(sqrt(M)) < exp(-M/2)/2.
     # Asking for exp(-M/2) = FALSE_LOBE / lobes covers all the lobes tried. Excess scatter and
     # the carrier phase noise widen the difference, and the margin with it.
-    base = 2 * np.log(max(lobes, len(inside), 1) / FALSE_LOBE)
+    lobes = max(lobes, len(inside))
+    base = 2 * np.log(max(lobes, 1) / FALSE_LOBE)
     table = []
     for fit in fits:
         margin = 0.
@@ -673,7 +674,7 @@ def _search(track, data, center, radius, delay_sigma_ns):
     for entry in listed:
         entry.cov = describe(entry.fit)
     return SimpleNamespace(status=status, message=message, q=first.q[:2], cov=cov, delay=delays, flux=first.flux,
-                           snr=snr, rows=rows, lobes=max(lobes, len(inside)), scatter=max(sample, row), notes=notes,
+                           snr=snr, rows=rows, lobes=lobes, scatter=max(sample, row), notes=notes,
                            weight=p.w.sum() / scale, listed=listed)
 
 
