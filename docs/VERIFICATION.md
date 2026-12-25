@@ -522,15 +522,17 @@ outside the repository): 8 bands of 16 MHz in 32 channels, RR and LL, 2 s. Gawro
 the coordinates the file was correlated at.
 
 ```
-$ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007
+$ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 \
+    --check-position 18:09:15.0691825 +50:07:28.20155
 solutions     reference JB; 30 intervals (one per scan) x 8 bands: 1604 station solutions, 68 not detected, 8 without data
-connection    1550 of 1550 gaps between solutions bridged with the rates
+connection    1550 of 1550 gaps between solutions bridged (1547 by the rates of two scans, 3 by the whole run)
               the phases miss the predictions by 22.9 deg rms, 1.8 times the errors of the fits (1550 gaps, bridged or not)
 note: reference station JB: EF has the most visibilities of the calibrator and no solution to hang the others on in 8 of 240 fits
-$ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 --polarization LL
+$ doppio phaseref eg069f_1_1.IDI --calibrator J1818+5017 --target AMHER --check J1809+5007 \
+    --check-position 18:09:15.0691825 +50:07:28.20155 --polarization LL
 solutions     reference JB; 30 intervals (one per scan) x 8 bands: 1664 station solutions, 0 not detected, 8 without data
               8 detected and NOT SOLVED: 8 with another rate that fits as well
-connection    1608 of 1608 gaps between solutions bridged with the rates
+connection    1608 of 1608 gaps between solutions bridged (1592 by the rates of two scans, 16 by the whole run)
               the phases miss the predictions by 24.5 deg rms, 1.9 times the errors of the fits (1608 gaps, bridged or not)
 ```
 
@@ -545,7 +547,9 @@ connection    1608 of 1608 gaps between solutions bridged with the rates
 
 Offsets are from the phase centers of the file; ours with the bootstrap error. The paper moved
 its positions by -0.13 and -0.14 mas for a newer position of the calibrator than the one the
-file was correlated with; the differences in the last two columns have that taken out. A run
+file was correlated with; the differences in the last two columns have that taken out. So has
+`--check-position`: it is the published position of J1809+5007 relative to the calibrator as the
+file has it, -12.67 and +14.55 mas from the phase center, worked out from this table. A run
 takes 5 to 6 s. In LL every visibility of the target and of the check source is calibrated (6
 of 6 check scans); in RR Torun is not detected in 60 of its 240 fits and its visibilities
 there are left out (33 280 of 529 984 of the target).
@@ -553,6 +557,11 @@ there are left out (33 280 of 529 984 of the target).
 - **The target is recovered within its error**: 46 mas and 29 mas to 0.1 to 0.4 mas, in both
   hands, against errors of 0.3 to 0.5 mas (ours) and 0.2 mas (published). The star is 0.3 mJy
   and nothing was known of where it is.
+- **The output still says not to rely on the formal errors**, for the check source:
+  `DO NOT TRUST  this position: the check source J1809+5007 is 7.7 sigma from the position given
+  for it (0.639 mas)` in RR, 6.4 sigma (0.560 mas) in LL, 7.1 sigma (0.599 mas) with `--combine hands` and
+  `all`. Without `--check-position` it is measured from the coordinates in the file, 185 sigma
+  and 18.7 mas in RR.
 - **The check source is not, and why is not known**: 0.3 mas east and 0.5 mas south of the
   published position in both hands, 4 to 7 of its own errors, at 1.5 deg from the calibrator
   and 5 GHz; the two hands agree on it to 0.1 mas, so it is not noise. What is left is tied to

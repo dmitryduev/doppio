@@ -11,6 +11,7 @@ use doppio::align::COHERENCE_LIMIT;
 use doppio::doppio_image::{ImageOptions, MAS};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::doppio_io::uvfits;
+use doppio::doppio_station::source::{parse_dec, parse_ra};
 use doppio::feed::{Hand, Kind, Mount};
 use doppio::image::{self, FitOptions, ImageProvenance, Polarization};
 use doppio::phaseref::{self, Calibrated, Combine, ConnectOptions, Located, Options, PhaseRef, Role};
@@ -135,6 +136,11 @@ pub struct Phaseref {
     /// A second calibrator treated as a target: its offset shows what the errors are worth
     #[arg(long, value_name = "NAME")]
     check: Option<String>,
+    /// Where the check source is known to be (J2000), where the file has it elsewhere: RA in hours
+    /// and DEC in degrees, as 18:09:15.06918 +50:07:28.2016 or 18h09m15.06918s. Its verdict, and
+    /// whether the target is to be trusted, are then counted from there
+    #[arg(long, num_args = 2, value_names = ["RA", "DEC"], allow_hyphen_values = true, requires = "check")]
+    check_position: Option<Vec<String>>,
     /// Reference station [default: the one in most visibilities of the calibrator, or another
     /// that has solutions in more of its scans]
     #[arg(long, value_name = "STATION")]
@@ -478,6 +484,17 @@ fn source_lines(
         source.info.scans,
         left.uncalibrated()
     )?;
+    if let Some([east, north]) = source.known {
+        let (ra, dec) = image::sky_position(source.info.ra, source.info.dec, east, north);
+        writeln!(
+            out,
+            "known at      {} {}  (given by the user: {:+.3} mas east, {:+.3} mas north of its phase center)",
+            format_ra_vex(ra, 8),
+            format_dec_vex(dec, 7),
+            east / MAS,
+            north / MAS
+        )?;
+    }
     let Some(position) = position else { return Ok(()) };
     let (_, fit) = match position {
         Ok(found) => found,
@@ -534,16 +551,18 @@ fn source_lines(
     match source.role {
         Role::Check => {
             let [east, north] = source.in_sigmas(fit);
-            let verdict = if east.abs().max(north.abs()) > 3.0 {
+            let given = source.known.is_some();
+            let verdict = if east.abs().max(north.abs()) <= 3.0 {
+                "the errors cover it"
+            } else if given {
+                "MORE THAN 3 SIGMA: the errors do not cover what the calibrator leaves in, or that position is off \
+                 by this"
+            } else {
                 "MORE THAN 3 SIGMA: its coordinates are off by this, or the errors do not cover what the \
                  calibrator leaves in"
-            } else {
-                "the errors cover it"
             };
-            writeln!(
-                out,
-                "verdict       from its phase center: {east:+.1} sigma east, {north:+.1} sigma north; {verdict}"
-            )
+            let from = if given { "the position given for it" } else { "its phase center" };
+            writeln!(out, "verdict       from {from}: {east:+.1} sigma east, {north:+.1} sigma north; {verdict}")
         }
         Role::Calibrator => {
             writeln!(out, "              (calibrated on itself: it sits at its phase center by construction)")
@@ -573,6 +592,13 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         calibrator: args.calibrator.clone(),
         target: args.target.clone(),
         check: args.check.clone(),
+        check_position: match args.check_position.as_deref() {
+            Some([ra, dec]) => {
+                let wrong = |e| usage(format!("--check-position: {e}"));
+                Some((parse_ra(ra).map_err(wrong)?, parse_dec(dec).map_err(wrong)?))
+            }
+            _ => None,
+        },
         reference: args.reference.clone(),
         solint: args.solint,
         polarization: args.polarization,
@@ -704,8 +730,7 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
                     let all = source.total_error(fit);
                     position["errors_with_calibration_mas"] = json!({ "east": all[0] / MAS, "north": all[1] / MAS });
                     if source.role == Role::Check {
-                        let [east, north] = source.in_sigmas(fit);
-                        position["offset_in_sigma"] = json!({ "east": east, "north": north });
+                        source.add_miss_to(&mut position, fit);
                     }
                     trusts[i].add_to(&mut position, source.role);
                     entry["position"] = position;

@@ -779,6 +779,7 @@ def phaseref(
     target_circular: Literal["R", "L"] | None = None,
     tone_file: str | os.PathLike[str] | None = None,
     xy_calibrator: bool = True,
+    check_position: tuple[str, str] | None = None,
 ) -> PhaseRef:
     """Phase-reference a target to its calibrator, from a FITS-IDI file with channels or a
     multi-source UVFITS file: station phases, delays and rates are fitted on each scan of
@@ -814,4 +815,8 @@ def phaseref(
     ``tone_file`` (another file of the run that has it: a zoom band). Steps are found and not
     smoothed over; what has no phase is left out and counted (`PhaseRef.feeds`).
     ``xy_calibrator=False`` leaves out the search of the calibrator's scans with all products
-    together (scans that are detected product by product are used all the same)."""
+    together (scans that are detected product by product are used all the same).
+    ``check_position=("18:09:15.06918", "+50:07:28.2016")``: where the check source is known to be
+    (J2000, right ascension in hours), where the file has it elsewhere. What it says of the errors
+    and of the trust in the target is then counted from there.
+    """

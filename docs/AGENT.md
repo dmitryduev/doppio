@@ -63,7 +63,7 @@ in [what you can do with it](USE-CASES.md).
 | What are the residual delays and phases? | `doppio fringe DIR --vex VEX --json`, `doppio fringe FILE.FITS --json` | per row: `delay`, `phase`, `phase_connected`, `snr`, `flagged`; from FITS-IDI also `baseline`, `source`, `band` | a directory is one baseline; `--model doppio` fits a DiFX file against doppio's model (`model_shift`); watch for phase jumps across gaps |
 | What does a calibrated source look like? | `doppio image FILE --json` | `beam`, `peak`, `rms_jy_per_beam`, `noise_jy_per_beam`, `input`, `warnings` | the file is calibrated; the image is dirty (no deconvolution), so sidelobes are in it |
 | Where is a compact source in calibrated data? | `doppio position FILE --json` | `offset`, `reference`, `epoch`, `fisher`, `bootstrap`, `ambiguous`, `lobes`, `chi2_reduced`, `relative_to`, `warnings` | `ambiguous` is false; the larger error; what the offset is counted from |
-| Where is a target relative to its calibrator? | `doppio phaseref FILE --calibrator C --target T --check K --json` (`--combine bands\|hands\|all`, `--feeds STATION=linear\|circular`) | `sources[]` (`role`, `left_out`, `position`), `connection`, `coherence`, `feeds`, `notes`, `warnings` | exit status; the check source's `position.offset_in_sigma`; `ambiguous`, `not_detected`; gaps left out |
+| Where is a target relative to its calibrator? | `doppio phaseref FILE --calibrator C --target T --check K --json` (`--check-position RA DEC` where the file has `K` at the wrong place, `--combine bands\|hands\|all`, `--feeds STATION=linear\|circular`) | `sources[]` (`role`, `left_out`, `position`), `connection`, `coherence`, `feeds`, `notes`, `warnings` | exit status; the check source's `position.offset_in_sigma`; `ambiguous`, `not_detected`; gaps left out |
 | What was an old result worth? | `doppio museum ID --json`, `--legacy ID` | `title`, `affects`, `effect`, `pypride` | `--legacy all` is pypride's public history, not a particular run |
 | What is in the store? | `doppio data ls`, `doppio data verify` | files, sizes, sources | `verify` exits 4 on a missing or changed file |
 
@@ -385,7 +385,8 @@ on the check source says.
   and prints the `--feeds` sets to choose from.
 - **`verdict`** is for the check source: its offset in units of its error
   (`position.offset_in_sigma`). `MORE THAN 3 SIGMA` means the errors do not cover it, or its
-  coordinates are off by that much.
+  coordinates are off by that much. If they are known to be, give its position with
+  `--check-position RA DEC` and it is counted from there.
 - **Three errors.** Fisher (noise of the source in the fit), bootstrap (scatter over scans) and
   calibration (noise of the solutions); `position.errors_with_calibration_mas` combines them.
   Troposphere and ionosphere differences are in none of them.

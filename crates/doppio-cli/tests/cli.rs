@@ -874,6 +874,25 @@ fn phaseref_says_what_a_short_run_cannot_check() {
     let position = &report["sources"][1]["position"];
     assert_eq!((&position["do_not_trust"], &position["turns_not_checked"]), (&json("true"), &Value::Null));
     assert!(report["warnings"].to_string().contains("do not trust the position of TARGET"), "{}", report["warnings"]);
+
+    // CHECK, correlated at 10h04m, 28.5 deg, is 0.5 mas east of there: 0.00003793 s
+    assert!(target.contains("--check-position"), "{target}");
+    let known = cat(&[&sources, &["--check-position", "10:04:00.00003793", "+28:30:00"]]);
+    let text = expect(0, &cat(&[&["phaseref", path(&off)], &known]));
+    assert!(!format!("{}{}", text.out, text.err).to_lowercase().contains("do not trust"), "{}", text.out);
+    assert!(text.out.contains("(given by the user: +0.500 mas east, "), "{}", text.out);
+    assert!(text.out.contains("verdict       from the position given for it: "), "{}", text.out);
+    let report = json(&expect(0, &cat(&[&["--json", "-q", "phaseref", path(&off)], &known])).out);
+    assert_eq!(report["sources"][1]["position"]["do_not_trust"], false);
+    let check = &report["sources"][2];
+    assert!((check["known_position"]["east_mas"].as_f64().unwrap() - 0.5).abs() < 1e-3, "{check}");
+    assert!(check["position"]["offset_in_sigma"]["east"].as_f64().unwrap().abs() < 3.0, "{check}");
+    assert!(check["position"]["offset_from_known_position"]["east_mas"].as_f64().unwrap().abs() < 0.1, "{check}");
+    // a wrong form is a mistake in the command
+    for bad in [["10h", "north"], ["25:00:00", "+28:30:00"]] {
+        let wrong = expect(2, &cat(&[&["phaseref", path(&off)], &sources, &["--check-position"], &bad]));
+        assert!(wrong.err.contains("--check-position"), "{}", wrong.err);
+    }
 }
 
 /// What `doppio phaseref` says against a position goes with the files it writes: `doppio position`

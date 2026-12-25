@@ -1799,7 +1799,13 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   error (the larger of Fisher and bootstrap, with the calibration's part), with `MORE THAN 3 SIGMA` when the errors do not
   cover it (or its coordinates are off by that much: compare with its catalog position). It shows
   that such an error is there and how large it is at the check source's place on the sky, not
-  the target's own bias. The same run with 200 ps (6 cm) of zenith delay left in the model of
+  the target's own bias. Where the file has the check source at the wrong place,
+  `--check-position RA DEC` says where it is (J2000, right ascension in hours:
+  `18:09:15.06918 +50:07:28.2016` or `18h09m15.06918s`): the verdict, the trust in the target and
+  `offset_in_sigma` are then counted from there, and a `known at` line says that the position was
+  given. The offsets themselves stay those from the phase center. A position more than
+  60 arcsec from the file's, or a file that is not J2000, is refused. The position has to be
+  relative to the calibrator's coordinates as the file has them. The same run with 200 ps (6 cm) of zenith delay left in the model of
   one station:
 
   ```
@@ -1816,7 +1822,8 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
 * **When not to trust it.** If the check source is more than 3 sigma from its place, or the
   reduced chi-square of the target is above 3 (in a file calibrated in Jy, whose weights are
   variances), the target has a `DO NOT TRUST` line with the reason above its offsets and again at
-  the end. Its errors are then called formal and are not written as `+-`. The JSON has
+  the end. Its place is its phase center, or `--check-position` where that was given: use it when the
+  coordinates in the file are known to be off, so that the line is about what is left. Its errors are then called formal and are not written as `+-`. The JSON has
   `position.do_not_trust` and `do_not_trust_because`, and a warning. The offsets are still given and
   the exit code stays 0: the calibration did run, and the files are good for finding out why.
 * **The files say it too.** Where the position was withheld, is not to be trusted or was not checked,
@@ -1826,7 +1833,7 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `--no-position` the positions are fitted for the files alone. [`position`](#position) on such a
   file prints a `WARNING` line above the offsets, has `phase_referencing` (`status`, `reason`) and
   the warning in its JSON, and ends with exit code 0; `crema --image` counts it among the caveats.
-  `doppio image` does not say it. A source without calibrated visibilities has no file.
+  `doppio image` prints the same warning. A source without calibrated visibilities has no file.
 * **Output.** `-o DIR` writes one UVFITS file per source (`NAME.uvf`: the calibrator, the target,
   the check source) for `image`, `position` and other packages, and `solutions.json`;
   `--solutions FILE` writes the table alone: per interval, band and station `status` (`solved`,
@@ -1840,7 +1847,8 @@ are up to 42 ns off and run by up to 0.9 ps/s. Release build, 2026-12-23.)
   `miss_is_beyond_the_errors`), `notes`, `warnings`, and per source `visibilities`,
   `left_out` (by reason), `calibration_position_sigma_mas` and `position` (the report of
   `position --json` with `errors_with_calibration_mas`, for the check source with
-  `offset_in_sigma`); with `--combine` also `combined`, `feed_rotation` (the mounts used),
+  `offset_in_sigma`, and with `--check-position` `offset_from_known_position` there and
+  `known_position` in the source); with `--combine` also `combined`, `feed_rotation` (the mounts used),
   `alignment` (source, scans, the offsets of every station, hand and band, `on_calibrator`,
   what a scan `missed`), `feeds` (null without linear feeds: per station `feeds`, `known_from`
   and `quarter_turn`; `track`, every measurement of the phase between X and Y with its
