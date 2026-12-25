@@ -401,7 +401,9 @@ Verify the mount, polarization labels and the origin of any step before using a 
 - When a strong carrier brackets a weak continuum calibrator, try
   [`python -m doppio.astrometry --help`](INVERSE.md). Confirm the applied model before
   using `--model-applied`. One channel gives phase and rate. Delay needs independent
-  information. Bound the phase advance over a gap and check alternative position lobes.
+  information. Bound the phase advance over a gap. Give `--prior-mas`, a radius that surely holds
+  the offset. Exit code 5 (`status` ambiguous or edge) means no single position: report the
+  candidates, not one of them.
 - With external constraints on wet delay and electron content, use
   [`doppio.nuisance.fit_position`](NUISANCE.md). Report the priors with the result.
 - With calibrators surrounding the target, inspect geometry and closure before accepting
