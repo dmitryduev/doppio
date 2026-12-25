@@ -1199,8 +1199,11 @@ wrote bllac.fits
   maximum (FWHM; angle from north through east). Where the lobe has shoulders that is wider than
   a fit to its top: the survey's beam for this file (Difmap) has a minor axis of 0.645 mas against
   0.679 here, and a fit to the pixels above 0.9 gives 0.647.
-* **Weighting**: `natural` (the weights of the file), `uniform`, or `robust` with `--robust R`
-  (Briggs: -2 is close to uniform, 2 to natural; a value that is no number is refused).
+* **Weighting**: `--weighting natural` (the default: the weights of the file, lowest noise),
+  `uniform` (each sampled uv cell counts the same: narrower beam, more noise) or `robust` with
+  `--robust R` (Briggs: -2 is close to uniform, 2 to natural; default 0; a value that is no number
+  is refused). `position` accepts it too, but searches and fits with the weights of the file, so
+  the fitted offset does not depend on it.
   **Polarization**: `I` is the mean of the two
   parallel hands where both are valid, else the one that is; or one product (`RR`, `LL`, ...).
 * **How**: every visibility at every pixel for small sets (`--method direct`), else a non-uniform
@@ -2161,6 +2164,10 @@ listings of one host refreshed at once in `tests/orbits.rs`.
   projections as station 1 minus station 2 by its station coordinates and gives two sources at
   their published offsets. An image cannot tell a conjugated visibility from a baseline counted
   the other way; that a UVFITS file has the first is from AIPS Memo 114.
+* Known limits of the X–Y tracking of linear feeds: in the scan-edge simulation, in 8 of 2,400
+  cases at least one integration survived on the wrong side of a step. A real X–Y excursion
+  confined to one imprecise calibrator scan is dropped as isolated even when all bands agree. The
+  result is honest with bootstrap errors; with `--bootstrap 0` it can be several sigma off.
 * `phaseref`: phases only (no amplitude or bandpass calibration, no flag table); one calibrator,
   taken for a point; each band solved on its own unless `--combine` joins them, which takes the
   electronics of a band and hand for the same on every source and linear in time, and leaves the
