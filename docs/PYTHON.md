@@ -601,7 +601,8 @@ For a [restored image](DECONVOLUTION.md), use `deconvolve="clean"` with optional
 both of which are `None` for a dirty image. Use `deconvolve="rml"` with
 `regularization` and `smoothness` for a nonnegative sky. For strong sources
 `self_cal=True` solves one phase per antenna per scan before re-imaging at
-the cost of losing the astrometric reference. A [CUDA build](CUDA.md#imaging-and-positions) also accepts `backend="cuda"` for both functions.
+the cost of losing the astrometric reference, and is skipped with a `UserWarning`
+where the signal cannot carry it. Check `im.summary["warnings"]`. A [CUDA build](CUDA.md#imaging-and-positions) also accepts `backend="cuda"` for both functions.
 
 ```python
 im = doppio.image("2200+420.u.2019_06_13.uvf", npix=1024, cell_mas=0.1)

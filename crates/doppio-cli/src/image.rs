@@ -134,13 +134,13 @@ pub struct Image {
     /// Stop CLEAN below this absolute residual [Jy/beam, default: four residual rms]
     #[arg(long, requires = "deconvolve", value_name = "JY")]
     threshold: Option<f64>,
-    /// RML sparsity penalty [Jy, default: 1% of the dirty peak magnitude]
+    /// RML sparsity penalty [Jy, default: the level noise does not reach or 1% of the dirty peak, then a refit without it]
     #[arg(long, requires = "deconvolve", value_name = "JY")]
     regularization: Option<f64>,
     /// RML quadratic penalty for neighboring pixels [default: 0 for compact sources]
     #[arg(long, requires = "deconvolve", value_name = "FACTOR")]
     smoothness: Option<f64>,
-    /// Solve one antenna phase per scan and image again (loses the absolute astrometric reference)
+    /// Solve one antenna phase per scan and image again, where the signal allows it (loses the absolute astrometric reference)
     #[arg(long, requires = "deconvolve")]
     self_cal: bool,
     /// Write the component map in Jy/pixel
@@ -401,14 +401,23 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
                 "restoration   {}, {} iterations ({}), {:.5} Jy in the model",
                 sky.algorithm.name(),
                 sky.iterations,
-                if sky.converged { "converged" } else { "at cap" },
+                match (sky.converged, sky.significant, sky.warnings.is_empty()) {
+                    (false, ..) => "at cap",
+                    (true, false, _) => "NO SIGNIFICANT EMISSION",
+                    (true, true, false) => "converged, but see the warnings",
+                    (true, true, true) => "converged",
+                },
                 sky.model.iter().sum::<f64>()
             )?;
             if let Some(r) = sky.rml {
                 writeln!(
                     out,
-                    "RML objective {:.6e} to {:.6e}, sparsity {:.6e} Jy, smoothness {:.6e}",
-                    r.initial_objective, r.objective, r.regularization, r.smoothness
+                    "RML objective {:.6e} to {:.6e}, sparsity {:.6e} Jy, smoothness {:.6e}{}",
+                    r.initial_objective,
+                    r.objective,
+                    r.regularization,
+                    r.smoothness,
+                    r.refit.map_or(String::new(), |n| format!("; {n} iterations without sparsity on the pixels found"))
                 )?;
                 writeln!(
                     out,
@@ -430,12 +439,17 @@ pub fn run_image(global: &Global, args: &Image) -> anyhow::Result<u8> {
                 dirty.noise * 1e3
             )?;
         }
+        // part of the result, as they are in the JSON report: not on stderr, where -q drops them
+        for warning in info.warnings.iter().map(String::as_str).chain(image::reconstruction_warnings(&dirty)) {
+            writeln!(out, "warning: {warning}")?;
+        }
     }
     out.flush()?;
     if !global.quiet {
-        info.warnings.iter().for_each(|warning| eprintln!("warning: {warning}"));
-        for warning in image::reconstruction_warnings(&dirty) {
-            eprintln!("warning: {warning}");
+        if global.json {
+            for warning in info.warnings.iter().map(String::as_str).chain(image::reconstruction_warnings(&dirty)) {
+                eprintln!("warning: {warning}");
+            }
         }
         for path in outputs.iter().filter_map(|(path, _)| path.as_ref()) {
             eprintln!("wrote {}", path.display());

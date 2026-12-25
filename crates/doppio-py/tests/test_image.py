@@ -191,6 +191,22 @@ def test_image_selfcal():
         assert gain["radians"] == pytest.approx(0.05 * (gain["antenna"] - gain["reference"]), abs=0.01)
 
 
+@pytest.mark.parametrize("algorithm", ["clean", "rml"])
+def test_selfcal_of_noise_is_skipped_and_said(algorithm):
+    """Noise and no source: no model, no phases, and the reason as a warning and in the summary."""
+    u, v, vis, weight, time = observe(0.0, 0.0, flux=0.0, noise=1.0, n=600)
+    a, b = np.tile([[4, 6, 11], [6, 11, 4]], 200)
+    with pytest.warns(UserWarning, match="self-calibration was skipped"):
+        result = doppio.image(
+            u=u, v=v, vis=vis, weight=weight, time=time,
+            scan=time // 600, antenna1=a, antenna2=b, npix=48, cell_mas=0.05, deconvolve=algorithm, self_cal=True
+        )
+    summary = result.summary
+    assert summary["reconstruction"]["phases"] == [] and not summary["reconstruction"]["significant"]
+    assert not result.model.any()
+    assert any("No significant emission" in s for s in summary["warnings"])
+
+
 def test_positive_rml_model():
     options = dict(npix=32, cell_mas=0.05, deconvolve="rml", iterations=150)
     result = doppio.image(SYNTH, regularization=0.01, smoothness=0.0, **options)
