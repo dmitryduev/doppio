@@ -83,8 +83,16 @@ def load(path):
         fit = clean
     if not isinstance(data["warnings"], list) or len(data["warnings"]) > 64:
         raise ValueError("expected a list of warnings")
+    # Every offset and coordinate hangs on this calibrator. Say so in words, also when the
+    # snapshot names none, because a text-only host sees nothing but this report.
+    reference = data.get("relative_to")
+    if reference is None:
+        relative_to = "reference not recorded"
+    else:
+        name, ra, dec, frame = (label(reference[k]) for k in ("name", "ra", "dec", "frame"))
+        relative_to = f"calibrator {name}, taken to be at {ra} {dec} ({frame})"
     info = {k: number(data[k]) for k in ("npix", "cell_mas", "visibilities", "antennas", "scans", "frequency_ghz")}
-    info.update(source=label(data["source"]), epoch=label(data["epoch"]), map=stats, fit=fit)
+    info.update(source=label(data["source"]), epoch=label(data["epoch"]), map=stats, relative_to=relative_to, fit=fit)
     info["warnings"] = [label(v) for v in data["warnings"]]
     expected = DIRTY if algorithm == "dirty" else RESTORED
     if not isinstance(data["planes"], dict) or data["planes"].keys() != expected:
@@ -128,6 +136,8 @@ def serve(info, planes):
     async def inspect_image() -> types.CallToolResult:
         """Show the preselected field and statistical point fit on the original visibilities.
 
+        The position and offsets are relative to the calibrator in `relative_to`: name it, or
+        that it is not recorded, and the warnings whenever you quote them.
         Offsets are east and north in mas, fluxes in Jy, map intensities in Jy/beam.
         Beam major and minor FWHM are in mas and position angle in degrees.
         """

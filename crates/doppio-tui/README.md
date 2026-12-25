@@ -47,7 +47,12 @@ reduced χ² deserves particular scrutiny.
 * **+** and **−** zoom. **l** switches between linear and inverse hyperbolic
   sine scaling. The strongest sample in each bin sets its color. Gold is
   positive and blue is negative. The slice spans the whole input field.
-* **?** opens the notes and warnings. **q** exits. Use `--snapshot image` for
+* The line above the keys counts every warning and names those that qualify a
+  position: ambiguous, registration lost after `--self-cal`, or a reconstruction
+  that stopped at its cap. **w** or **?** opens the full text and **j**/**k** scroll it.
+* **Relative to** names the calibrator of a file from `doppio phaseref`, or says
+  `reference not recorded`.
+* **q** exits. Use `--snapshot image` for
   a text frame or `--export-svg field.svg --size 160x48` for a figure.
   Choose new files for the SVG and viewer outputs. Image snapshots are
   created with owner-only permissions on Unix.

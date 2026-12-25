@@ -63,11 +63,19 @@ for (const problem of [
 ]) {
     deliver(show);
     assert.equal(get("ready").hidden, false);
+    const shown = get("fit").children.map(cell => cell.textContent);
+    assert.equal(shown[shown.indexOf("Relative to") + 1], result.structuredContent.relative_to);
+    assert.ok(shown.includes("Ambiguous position"));
+    assert.equal(get("warnings").children[0].textContent, result.structuredContent.warnings[0]);
     assert.match(get("probe").textContent, /\+36\.000000 Jy\/beam/);
     deliver(problem);
     assert.equal(get("ready").hidden, true);
     assert.notEqual(get("source").textContent, result.structuredContent.source);
 }
+assert.equal(get("message").textContent, "Image request canceled.");
+const {relative_to: _, ...unnamed} = result.structuredContent;
+deliver({...show, params: {...result, structuredContent: unnamed}});
+assert.ok(get("fit").children.some(cell => cell.textContent === "reference not recorded"));
 deliver({id: 2, method: "ui/resource-teardown"});
 assert.equal(sent.at(-1).id, 2);
 assert.equal(receive, undefined);

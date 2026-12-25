@@ -1,9 +1,10 @@
 //! Inspection of a calibrated field. The point fit always uses the input
 //! visibilities, even when the image uses a model or phase self-calibration.
+use std::cell::Cell;
 use std::path::Path;
 
 use crossterm::event::KeyCode;
-use doppio::doppio_image::{DirtyImage, ImageOptions, MAS, PositionFit};
+use doppio::doppio_image::{Algorithm, DirtyImage, ImageOptions, MAS, PositionFit};
 use doppio::doppio_io::text::{format_dec_vex, format_ra_vex};
 use doppio::image::{self, FitOptions, ReconstructionRequest, Selection, VisInfo};
 use ratatui::buffer::Buffer;
@@ -38,6 +39,8 @@ pub struct View {
     zoom: usize,
     linear: bool,
     notes: bool,
+    /// First line shown of the notes; the renderer holds it inside the text.
+    scroll: Cell<usize>,
 }
 
 struct Plane<'a> {
@@ -68,7 +71,19 @@ impl View {
                 (None, original, warnings)
             }
         };
-        warnings.splice(..0, image::reconstruction_warnings(&image).into_iter().map(str::to_owned));
+        let mut made: Vec<_> = image::reconstruction_warnings(&image).into_iter().map(str::to_owned).collect();
+        // The library warns of an unfinished RML; say the same of CLEAN unless it already does.
+        if let Some(sky) = &image.reconstruction
+            && sky.algorithm == Algorithm::Clean
+            && !sky.converged
+            && !made.iter().any(|w| w.contains("iteration") || w.contains("converge"))
+        {
+            made.push(format!(
+                "CLEAN stopped at its cap of {} iterations with signal above the threshold left in the residual.",
+                sky.iterations
+            ));
+        }
+        warnings.splice(..0, made);
         let cursor = [image.n / 2; 2];
         Ok(Self {
             info,
@@ -82,7 +97,40 @@ impl View {
             zoom: 0,
             linear: false,
             notes: false,
+            scroll: Cell::new(0),
         })
+    }
+
+    /// The calibrator every offset and coordinate here hangs on, or that the file names none.
+    fn reference(&self) -> String {
+        match &self.info.calibrator {
+            Some(c) => format!("calibrator {}", safe(&c.name)),
+            None => "reference not recorded".into(),
+        }
+    }
+
+    fn ambiguous(&self) -> bool {
+        self.position.as_ref().and_then(|p| p.lobes.as_ref()).is_some_and(|s| s.ambiguous)
+    }
+
+    /// One line that counts every warning and names the ones that decide what a position is worth.
+    fn caveats(&self) -> Option<String> {
+        let first = self.warnings.first()?;
+        let sky = self.image.reconstruction.as_ref();
+        let named: Vec<_> = [
+            (self.position.is_none(), "no position"),
+            (self.ambiguous(), "ambiguous position"),
+            (sky.is_some_and(|s| !s.phases.is_empty()), "registration lost"),
+            (sky.is_some_and(|s| !s.converged), "at cap"),
+        ]
+        .into_iter()
+        .filter_map(|(holds, name)| holds.then_some(name))
+        .collect();
+        let count = self.warnings.len();
+        let plural = if count == 1 { "" } else { "s" };
+        let key = if self.notes { "w closes" } else { "w to read" };
+        let what = if named.is_empty() { safe(first) } else { named.join(", ") };
+        Some(format!(" {count} warning{plural}, {key}: {what} "))
     }
 
     fn planes(&self) -> Vec<Plane<'_>> {
@@ -133,12 +181,18 @@ impl View {
                 "ambiguous":p.lobes.as_ref().is_some_and(|s|s.ambiguous)
             })
         });
+        let relative_to = self.info.calibrator.as_ref().map(|c| {
+            json!({
+                "name":safe(&c.name),"ra":format_ra_vex(c.ra,7),"dec":format_dec_vex(c.dec,6),
+                "frame":if c.equinox.trim().is_empty() { "frame not stated".into() } else { safe(c.equinox.trim()) },
+            })
+        });
         let mut summary = json!({
             "schema":"doppio.image.v1","source":safe(&self.info.source),
             "epoch":self.info.epoch.to_string(),"npix":map.n,"cell_mas":map.cell/MAS,
             "visibilities":self.samples,"scans":self.info.scans,"antennas":self.info.antennas.len(),
             "frequency_ghz":0.5e-9*(self.info.frequency[0]+self.info.frequency[1]),
-            "map":stats, "fit":position,"warnings":self.warnings,"planes":{}
+            "map":stats, "relative_to":relative_to, "fit":position,"warnings":self.warnings,"planes":{}
         });
         for plane in self.planes() {
             let pixels: Vec<_> = plane.data.iter().map(|&v| v as f32).collect();
@@ -176,7 +230,12 @@ impl View {
             KeyCode::Char('+' | '=') => self.zoom = (self.zoom + 1).min(max_zoom),
             KeyCode::Char('-') => self.zoom = self.zoom.saturating_sub(1),
             KeyCode::Char('l') => self.linear = !self.linear,
-            KeyCode::Char('?') => self.notes = !self.notes,
+            KeyCode::Char('?' | 'w') => {
+                self.notes = !self.notes;
+                self.scroll.set(0);
+            }
+            KeyCode::Char('j') | KeyCode::PageDown if self.notes => self.scroll.set(self.scroll.get() + 1),
+            KeyCode::Char('k') | KeyCode::PageUp if self.notes => self.scroll.set(self.scroll.get().saturating_sub(1)),
             KeyCode::Char('p') => {
                 let plane = &self.planes()[self.selected];
                 let i = plane
@@ -202,6 +261,9 @@ impl View {
         let (w, h) = (area.width, area.height);
         if w < 64 || h < 18 {
             put(buf, area, 0, 0, "Image view needs 64 x 18", theme::strong());
+            if !self.warnings.is_empty() {
+                put(buf, area, 0, 1, &format!("{} warnings not shown", self.warnings.len()), theme::fg(HOT));
+            }
             return;
         }
         let title = if w < 118 {
@@ -247,14 +309,15 @@ impl View {
             put(buf, area, i32::from(side * 2), i32::from(h - 3), "+", theme::fg(CREMA));
         }
         put(buf, area, 1, i32::from(h - 3), &readout, theme::fg(SIGNAL));
-        let status =
-            if self.warnings.is_empty() { "".to_owned() } else { format!("   {} warnings", self.warnings.len()) };
+        if let Some(line) = self.caveats() {
+            put(buf, area, 1, i32::from(h) - 2, &fit(&line, usize::from(w) - 2), theme::strong().fg(BG).bg(HOT));
+        }
         let keys = if w < 100 {
-            " Tab plane  arrows pan  +/- zoom  p peak  ? notes  q quit".to_owned()
+            " Tab plane  arrows pan  +/- zoom  p peak  ? notes  q quit"
         } else {
-            format!(" TAB plane   arrows pan   +/- zoom   p peak   l scale   r reset   ? notes{status}   q quit")
+            " TAB plane   arrows pan   +/- zoom   p peak   l scale   r reset   ? notes   q quit"
         };
-        put(buf, area, 1, i32::from(h) - 1, &keys, theme::fg(CREMA).bg(PANEL));
+        put(buf, area, 1, i32::from(h) - 1, keys, theme::fg(CREMA).bg(PANEL));
     }
 
     fn map(&self, buf: &mut Buffer, area: Rect, plane: &Plane<'_>, stretch: f64) {
@@ -297,17 +360,26 @@ impl View {
 
     fn details(&self, buf: &mut Buffer, area: Rect) {
         if self.notes {
-            let a = panel(buf, area, " Notes · ? to close ");
-            let mut text = String::from(
-                "The cyan edge markers locate the sample. Arrows move it one pixel. Press p for the strongest absolute signal and r to reset. Colors show the strongest signal per bin. Positive samples are gold and negative samples blue.\n\nThe point fit uses the original visibility phases. Its statistical errors omit reference coordinates, structure and propagation effects.\n",
-            );
+            let a = panel(buf, area, " Warnings and notes · w closes ");
+            let mut text = String::new();
             for warning in &self.warnings {
-                text.push_str(&format!("\n{}\n", safe(warning)));
+                text.push_str(&format!("! {}\n\n", safe(warning)));
             }
-            ratatui::widgets::Paragraph::new(text)
-                .wrap(ratatui::widgets::Wrap { trim: true })
-                .style(theme::text())
-                .render(a, buf);
+            text.push_str(&format!("Positions and offsets are relative to: {}.\n\n", self.reference()));
+            text.push_str(
+                "The cyan edge markers locate the sample. Arrows move it one pixel. Press p for the strongest absolute signal and r to reset. Colors show the strongest signal per bin. Positive samples are gold and negative samples blue.\n\nThe point fit uses the original visibility phases. Its statistical errors omit reference coordinates, structure and propagation effects.",
+            );
+            let lines = wrap(&text, usize::from(a.width));
+            let rows = usize::from(a.height);
+            let first = self.scroll.get().min(lines.len().saturating_sub(rows));
+            self.scroll.set(first);
+            for (y, line) in lines.iter().skip(first).take(rows).enumerate() {
+                put(buf, a, 0, y as i32, line, theme::text());
+            }
+            if lines.len() > rows {
+                let hint = format!(" j/k scroll · lines {}-{} of {} ", first + 1, first + rows, lines.len());
+                put(buf, area, 2, i32::from(area.height) - 1, &hint, theme::fg(HOT).bg(PANEL));
+            }
             return;
         }
         let map = &self.image;
@@ -317,39 +389,30 @@ impl View {
             put(buf, a, 1, y, label, theme::muted());
             put(buf, a, 13, y, &value, theme::fg(color));
         };
-        row(buf, a, 0, "Peak", format!("{:.5} Jy/beam", map.peak.value), FOAM);
-        row(buf, a, 1, "Image rms", format!("{:.4} mJy/beam", map.rms * 1e3), CREMA);
-        row(buf, a, 2, "Cell", format!("{:.4} mas   {}² px", map.cell / MAS, map.n), FOAM);
+        // What qualifies the map or the position comes before what describes it where rows are few.
+        let mut rows = vec![("Peak", format!("{:.5} Jy/beam", map.peak.value), FOAM)];
+        rows.push(("Image rms", format!("{:.4} mJy/beam", map.rms * 1e3), CREMA));
+        rows.push(("Cell", format!("{:.4} mas   {}² px", map.cell / MAS, map.n), FOAM));
         if let Some(b) = map.restoring {
-            row(
-                buf,
-                a,
-                3,
-                "Beam",
-                format!("{:.3} × {:.3} mas   PA {:+.1}°", b.major / MAS, b.minor / MAS, b.pa.to_degrees()),
-                FOAM,
-            );
+            let beam = format!("{:.3} × {:.3} mas   PA {:+.1}°", b.major / MAS, b.minor / MAS, b.pa.to_degrees());
+            rows.push(("Beam", beam, FOAM));
         }
-        row(buf, a, 4, "Weighting", format!("{}    {}", map.weighting, map.method), FOAM);
+        rows.push(("Weighting", format!("{}    {}", map.weighting, map.method), FOAM));
         if let Some(sky) = &map.reconstruction {
-            row(
-                buf,
-                a,
-                5,
-                "Method",
-                format!(
-                    "{}   {} steps   {}",
-                    sky.algorithm.name().to_uppercase(),
-                    sky.iterations,
-                    if sky.converged { "converged" } else { "at cap" }
-                ),
-                if sky.converged { GOOD } else { CREMA },
-            );
-            row(buf, a, 6, "Model", format!("{:.5} Jy", sky.model.iter().sum::<f64>()), FOAM);
-            row(buf, a, 7, "Residual", format!("{:.4} mJy/beam rms", sky.residual_rms * 1e3), FOAM);
+            let short = a.height < 9;
+            let (state, color) = if sky.converged { ("converged", GOOD) } else { ("at cap", HOT) };
+            let method = format!("{}   {} steps   {state}", sky.algorithm.name().to_uppercase(), sky.iterations);
+            let at = if short && !sky.converged { 1 } else { rows.len() };
+            rows.insert(at, ("Method", method, color));
+            rows.push(("Model", format!("{:.5} Jy", sky.model.iter().sum::<f64>()), FOAM));
+            rows.push(("Residual", format!("{:.4} mJy/beam rms", sky.residual_rms * 1e3), FOAM));
             if !sky.phases.is_empty() {
-                row(buf, a, 8, "Self-cal", "Registration lost".into(), HOT);
+                let at = if short { 1 } else { rows.len() };
+                rows.insert(at, ("Self-cal", "Registration lost".into(), HOT));
             }
+        }
+        for (y, (label, value, color)) in rows.into_iter().enumerate() {
+            row(buf, a, y as i32, label, value, color);
         }
         if a.width >= 66 && a.height >= 9 {
             let psf = Rect::new(a.right() - 18, a.y, 16, 8);
@@ -363,30 +426,37 @@ impl View {
         let fit_height = avail.min(14);
         let fit_area = Rect::new(area.x, area.y + first_height, area.width, fit_height);
         let a = panel(buf, fit_area, " Point fit · original visibilities ");
+        let known = if self.info.calibrator.is_some() { FOAM } else { HOT };
+        let relative = ("Relative to", fit(&self.reference(), usize::from(a.width).saturating_sub(14)), known);
         if let Some(p) = &self.position {
             let (ra, dec) = image::sky_position(self.info.ra, self.info.dec, p.offset[0], p.offset[1]);
-            row(buf, a, 0, "East", format!("{:+.6} mas", p.offset[0] / MAS), SIGNAL);
-            row(buf, a, 1, "North", format!("{:+.6} mas", p.offset[1] / MAS), SIGNAL);
             let pair = |s: [f64; 2]| format!("{:.5}   {:.5} mas", s[0] / MAS, s[1] / MAS);
-            row(buf, a, 2, "Fisher σ", pair(p.fisher.sigma), FOAM);
-            row(buf, a, 3, "Bootstrap", p.bootstrap.map_or("unavailable".into(), |b| pair(b.sigma)), FOAM);
-            row(buf, a, 4, "Flux", format!("{:.5} Jy    χ²/dof {:.3}", p.flux, p.chi2_reduced), FOAM);
-            row(buf, a, 5, "RA", format_ra_vex(ra, 7), FOAM);
-            row(buf, a, 6, "Dec", format_dec_vex(dec, 6), FOAM);
-            row(buf, a, 7, "Frame", safe(&self.info.frame), FOAM);
             let (y, m, d) = self.info.epoch.ymd();
-            row(buf, a, 8, "UTC", format!("{y:04}-{m:02}-{d:02}"), FOAM);
-            if let Some(search) = &p.lobes {
-                let (text, color) =
-                    if search.ambiguous { ("Ambiguous position", HOT) } else { ("No competing lobe", GOOD) };
-                row(buf, a, 9, "Search", text.into(), color);
+            let mut rows = vec![
+                ("East", format!("{:+.6} mas", p.offset[0] / MAS), SIGNAL),
+                ("North", format!("{:+.6} mas", p.offset[1] / MAS), SIGNAL),
+                relative,
+                ("Fisher σ", pair(p.fisher.sigma), FOAM),
+                ("Bootstrap", p.bootstrap.map_or("unavailable".into(), |b| pair(b.sigma)), FOAM),
+                ("Flux", format!("{:.5} Jy    χ²/dof {:.3}", p.flux, p.chi2_reduced), FOAM),
+                ("RA", format_ra_vex(ra, 7), FOAM),
+                ("Dec", format_dec_vex(dec, 6), FOAM),
+                ("Frame", safe(&self.info.frame), FOAM),
+                ("UTC", format!("{y:04}-{m:02}-{d:02}"), FOAM),
+            ];
+            if self.ambiguous() {
+                rows.insert(3, ("Search", "Ambiguous position".into(), HOT));
+            } else if p.lobes.is_some() {
+                rows.push(("Search", "No competing lobe".into(), GOOD));
             }
-            put(buf, a, 1, 10, "Statistical errors only · east, north", theme::label());
-            if !self.warnings.is_empty() {
-                put(buf, a, 1, 11, &fit(&safe(&self.warnings[0]), a.width.saturating_sub(2) as usize), theme::fg(HOT));
+            let used = rows.len() as i32;
+            for (y, (label, value, color)) in rows.into_iter().enumerate() {
+                row(buf, a, y as i32, label, value, color);
             }
+            put(buf, a, 1, used, "Statistical errors only · east, north", theme::label());
         } else {
-            put(buf, a, 1, 0, "Position unavailable · ? for notes", theme::fg(HOT));
+            put(buf, a, 1, 0, "Position unavailable · w for the reason", theme::fg(HOT));
+            row(buf, a, 1, relative.0, relative.1, relative.2);
         }
         let remain = avail - fit_height;
         if remain >= 6 {
@@ -421,6 +491,32 @@ impl View {
             );
         }
     }
+}
+
+/// `text` in lines of at most `width` characters, broken between words where there is a space.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            let mut word: Vec<char> = word.chars().collect();
+            if !line.is_empty() && line.chars().count() + 1 + word.len() > width {
+                lines.push(std::mem::take(&mut line));
+            }
+            while word.len() > width {
+                let rest = word.split_off(width);
+                lines.push(word.into_iter().collect());
+                word = rest;
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.extend(word);
+        }
+        lines.push(line);
+    }
+    lines
 }
 
 fn safe(text: &str) -> String {

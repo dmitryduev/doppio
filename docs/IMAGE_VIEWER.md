@@ -24,6 +24,14 @@ The intensity profile follows the selected row. Zoom around a pixel with
 symmetric about zero. Blue is negative and gold is positive. Asinh scaling
 makes faint emission visible. Read quantitative results from the numbers.
 
+### What a position is relative to
+
+A phase-referenced position is relative to its calibrator, and an error in the
+calibrator's coordinates moves it by as much. `crema`, the page and
+the assistant's report name the calibrator next to the position. The name comes from the
+UVFITS files of `doppio phaseref -o` (`PHSREF` in the header). For any other file
+the viewers say `reference not recorded`. Read the warnings before quoting a position.
+
 ### Before sharing a snapshot
 
 Check the source name, fitted position and image values. Anyone with the file can
