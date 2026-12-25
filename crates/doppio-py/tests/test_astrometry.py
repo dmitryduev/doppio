@@ -49,10 +49,13 @@ def test_weak_calibrator_recovers_the_carrier_position():
     errors, delays = [], []
     for seed in range(300):
         track, cal = run(seed)
-        result = inverse(track, cal, delay_sigma_ns=2.)
+        result = inverse(track, cal, delay_sigma_ns=2., prior_mas=2.)
+        if result.status != "ok":  # noise raised a lobe outside the prior above this one
+            continue
         errors.append((result.offset_mas - [.34, -.26]) / np.sqrt(result.covariance_mas2.diagonal()))
         delays.append(result.delay_ns)
     z = np.asarray(errors)
+    assert len(z) > 280
     print("z mean, rms, delays", z.mean(axis=0), np.sqrt((z*z).mean(axis=0)), np.mean(delays, axis=0))
     assert np.all(abs(z.mean(axis=0)) < .18)
     assert np.all(abs(np.sqrt((z*z).mean(axis=0)) - 1) < .18)
@@ -75,15 +78,15 @@ def test_unconnected_rows_are_flagged_and_check_is_independent():
     other = replace(run(23)[1], direction=(1.01, .5))
     with pytest.raises(ValueError, match="distinct"):
         inverse(track, cal, delay_sigma_ns=2., check=other, carrier_direction=other.direction)
-    result = inverse(track, cal, delay_sigma_ns=2., check=other)
-    check = inverse(track, other, delay_sigma_ns=2.)
+    result = inverse(track, cal, delay_sigma_ns=2., prior_mas=2., check=other)
+    check = inverse(track, other, delay_sigma_ns=2., prior_mas=2.)
     assert np.allclose(result.check_mas, result.offset_mas - check.offset_mas)
     assert np.linalg.norm(result.check_mas) > 0
     assert np.all(track.elevations(cal) == 1)
     assert not track.transfer(replace(cal, time=cal.time - 100.)).weight[0].any()
     with pytest.raises(ValueError, match="bracket"):
         replace(track, valid=~track.valid).transfer(cal)
-    with pytest.raises(ValueError, match="graph"):
+    with pytest.raises(ValueError, match="weak line"):
         solve_carrier(cal, [0], reference="one", max_gap_s=80, max_rate_hz=.002)
 
 
@@ -155,7 +158,7 @@ def test_same_idi_weak_calibrator_in_both_directions(tmp_path):
     assert len(ordinary.visibilities()["vis"]) == 0
     d = read_idi(path, carrier="TARGET", calibrator="CAL", hand="R")
     track = solve_carrier(d["TARGET"], [line], reference="AA", max_gap_s=75, max_rate_hz=.002)
-    result = inverse(track, d["CAL"], delay_sigma_ns=1.)
+    result = inverse(track, d["CAL"], delay_sigma_ns=1., prior_mas=2.)
     print(result)
     import json
     import subprocess
@@ -165,7 +168,35 @@ def test_same_idi_weak_calibrator_in_both_directions(tmp_path):
         "--calibrator", "CAL", "--channels", str(line), "--reference", "AA", "--hand", "R",
         "--max-gap-s", "75", "--max-rate-hz", ".002", "--delay-sigma-ns", "1", "--model-applied",
     ]
-    cli = subprocess.check_output(command)
+    cli = subprocess.check_output([*command, "--prior-mas", "2"])
+    assert json.loads(cli)["status"] == "ok"
+    # A lobe 4.5 mas away fits almost as well. A start next to it must not turn it into the answer.
+    for start in (["-4", "0"], ["0", "0"], ["-4", "0", "--prior-mas", "3"]):
+        run = subprocess.run([*command, "--initial-mas", *start], text=True, capture_output=True)
+        report = json.loads(run.stdout)
+        assert run.returncode == 5 and report["offset_mas"] is None and report["covariance_mas2"] is None
+        expected = "edge" if "3" in start else "ambiguous"
+        assert report["status"] == expected and run.stdout.startswith('{"status": "' + expected)
+        assert run.stderr.startswith(expected.upper())
+        found = np.array([c["offset_mas"] for c in report["candidates"]])
+        assert np.linalg.norm(found - [.34, -.26], axis=1).min() < .2
+        assert np.linalg.norm(found - [-3.88, 1.37], axis=1).min() < .2
+
+    # The same file with fractional weights, and with weights 100 times too large.
+    for name, factor in [("fractional", 1 / 2500.), ("large", 100.)]:
+        scaled = tmp_path / f"{name}.fits"
+        with fits.open(path) as hdu:
+            hdu["UV_DATA"].data["WEIGHT"][:] *= factor
+            hdu.writeto(scaled)
+        run = subprocess.run([str(scaled) if x == str(path) else x for x in command] + ["--prior-mas", "2"],
+                             text=True, capture_output=True)
+        if factor < 1:
+            assert run.returncode == 1 and "weights are too small" in run.stderr and "graph" not in run.stderr
+        else:
+            report = json.loads(run.stdout)
+            error = np.array(report["offset_mas"]) - [.34, -.26]
+            assert error @ np.linalg.solve(report["covariance_mas2"], error) < 9.2
+            assert any("weights are too large" in text for text in report["warnings"])
     for invalid in ("CAL", "TARGET"):
         duplicate = subprocess.run([*command, "--check", invalid], text=True, capture_output=True)
         assert duplicate.returncode == 2 and "distinct" in duplicate.stderr and not duplicate.stdout
@@ -186,3 +217,69 @@ def test_missing_epochs_and_multiband_phase_branches():
     with pytest.warns(UserWarning, match="half a turn"):
         result = track.transfer(other)
     assert (result.weight[:, 0] > 0).tolist() == [True]*3 + [False]*3 + [True]*3
+
+
+def globe(seed, offset, total_snr, hours, sigma_ns=.3):
+    """Tone and continuum on six stations out to 8,000 km, from arrival times alone.
+
+    Stations turn with the Earth. Every phase is -2 pi f (arrival time minus
+    the time expected for the catalog direction), second station minus first.
+    """
+    rng = np.random.default_rng(seed)
+    lat, lon = np.deg2rad([(50.5, 6.9), (57.4, 11.9), (44.5, 11.6), (40.5, -3.1), (-25.9, 27.7), (31.1, 121.2)]).T
+    radius = 6371e3 / 299792458.
+    mas = np.pi / 648e6
+    clock = rng.normal(size=6) * sigma_ns * 1.e-9
+    drift = rng.normal(size=6) * 3.e-14
+
+    def arrive(t, ra, dec):
+        hour = 7.292115e-5 * t[:, None] + lon - ra
+        return -radius * (np.cos(lat) * np.cos(dec) * np.cos(hour) + np.sin(lat) * np.sin(dec))
+
+    def observe(t, ra, dec, east, north, freq, snr):
+        late = arrive(t, ra + east * mas / np.cos(dec), dec + north * mas) - arrive(t, ra, dec)
+        late = late + clock + t[:, None] * drift
+        step = 1.e-6
+        u = -(arrive(t, ra + step, dec) - arrive(t, ra - step, dec)) / (2 * step * np.cos(dec))
+        v = -(arrive(t, ra, dec + step) - arrive(t, ra, dec - step)) / (2 * step)
+        a, b = np.triu_indices(6, 1)
+        def flat(x):
+            return (x[:, a] - x[:, b]).ravel()
+        vis = np.exp(2j * np.pi * flat(late)[:, None] * freq)
+        vis += (rng.normal(size=vis.shape) + 1j * rng.normal(size=vis.shape)) / snr
+        n = len(t)
+        return Vis(tuple("ABCDEF"), np.repeat(t, 15), np.tile(a, n), np.tile(b, n),
+                   np.column_stack((flat(u), flat(v), np.zeros(15 * n))), freq, vis,
+                   np.full(vis.shape, snr**2), np.ones((15 * n, 2)), (ra, dec))
+
+    t = np.arange(int(hours * 30) + 1) * 120.
+    freq = 8.4e9 + np.array([-60., -40., -20., -5., 5., 20., 40., 60.]) * 1.e6
+    line = observe(t, 1., .44, *offset, np.array([8.4e9]), 50.)
+    cal = observe(t[:-1] + 60., 1.0004, .4403, 0., 0., freq, total_snr / np.sqrt(15 * 8 * (len(t) - 1)))
+    return solve_carrier(line, [0], reference="A", max_gap_s=121., max_rate_hz=.002), cal
+
+
+def test_the_search_finds_the_true_lobe_inside_the_prior():
+    """The fringe is 0.9 mas here, so a fit from the center lands in another lobe."""
+    right = 0
+    for seed in range(24):
+        prior = (1., 10.)[seed % 2]
+        angle = 2.4 * seed
+        offset = .85 * prior * np.array([np.cos(angle), np.sin(angle)])
+        result = inverse(*globe(seed, offset, 40., 2.), delay_sigma_ns=.3, prior_mas=prior)
+        if result.status == "ok":
+            error = result.offset_mas - offset
+            assert error @ np.linalg.solve(result.covariance_mas2, error) < 25.
+            right += 1
+    assert right >= 22
+
+
+def test_a_genuine_ambiguity_is_reported_with_the_true_lobe_among_the_candidates():
+    """At 10 sigma in 20 minutes, dozens of lobes fit about equally well."""
+    offset = np.array([4., -5.])
+    for seed in range(6):
+        result = inverse(*globe(100 + seed, offset, 10., 1 / 3), delay_sigma_ns=.3)
+        assert result.status == "ambiguous" and "no single position" in result.message
+        assert result.offset_mas is None and result.covariance_mas2 is None and result.delay_ns is None
+        assert len(result.candidates) > 1 and result.prior_mas == 10.
+        assert all(c["inside_prior"] and c["delta_chi2"] < c["margin"] for c in result.candidates[1:])
