@@ -44,6 +44,11 @@ noise alone. Reusing the same calibrator solution across baselines and times
 correlates their errors. Test a check source with the same calibrators and
 inspect the retained geometry before inferring an astrometric uncertainty.
 
+## Known limits
+
+The reported error is thermal only. With a quadratic or a turbulent atmosphere across the
+calibrators, the 95 % ellipse covered the truth in 22 % and 52 % of simulated runs.
+
 ## Verification
 
 Run `pytest -s crates/doppio-py/tests/test_multiview.py` with the built package.

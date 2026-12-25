@@ -25,7 +25,7 @@ print(dict(zip(check.stations, zip(fit.zenith_ps, fit.tec))))
 Choose the two prior widths from independent knowledge of the *residual*
 atmosphere after the correlator and any earlier corrections. The numbers above
 are illustrative. Each width may be one positive finite number for the array
-or a vector in station order. A TEC unit is 10¹⁶ electrons per square metre.
+or a vector in station order. A TEC unit is 10¹⁶ electrons per square meter.
 To fit a field calibrated at each channel's own frequency, omit
 `reference_frequency_hz`. Use `reference_elevation=None` only for visibilities
 that still include the full atmospheric terms. Rows with zero weight do not
@@ -55,6 +55,20 @@ against the priors before interpreting an individual station. A posterior
 that reproduces its prior provides little new information. Compare the check
 source with its independent position and repeat with plausible wider priors
 before quoting a target uncertainty.
+
+## Known limits
+
+- The recipe above, run after a carrier (line) transfer, has no station delay term. With
+  continuum bands on one side of the line and residual station delays of 1 ns, the 95 % ellipse
+  covered the truth in 6 % of simulated runs while chi-square per degree of freedom stayed at 1.0,
+  so the fit does not flag it. Until a delay term exists, use the recipe only when residual delays
+  are known to be well under 1 ns or the bands straddle the line.
+- After that transfer `offset_mas` is the apparent offset of the continuum source.
+  `inverse().offset_mas` is the spacecraft offset and has the opposite sign; `initial_mas` differs
+  in the same way.
+- The fit can settle in a wrong minimum as the wet delay grows. With correct priors the 95 %
+  ellipse covered the truth in 93.5 % of simulated runs at 0.8 cm of wet delay and 78 % at 5 cm;
+  with priors three times too tight, in 30 to 59 %.
 
 ## Verification
 

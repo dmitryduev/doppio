@@ -110,6 +110,7 @@ fn snr(s: &Option<Snr>) -> String {
 }
 
 pub fn run(global: &Global, args: &Plan) -> anyhow::Result<u8> {
+    global.check_outputs([], args.output.as_deref())?;
     let config = global.config()?;
     let store = global.store(&config)?;
     if args.to <= args.from {

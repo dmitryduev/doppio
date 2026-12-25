@@ -19,7 +19,7 @@ mod phaseref;
 mod plan;
 mod products;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::builder::FalseyValueParser;
@@ -136,6 +136,17 @@ impl Global {
         }
         c.validate()?;
         Ok(c)
+    }
+
+    /// Refuse, before anything is written, an output that is one of `inputs` or the
+    /// configuration file, or that is named twice.
+    pub fn check_outputs<'a>(
+        &'a self,
+        inputs: impl IntoIterator<Item = &'a Path>,
+        outputs: impl IntoIterator<Item = &'a Path>,
+    ) -> anyhow::Result<()> {
+        let inputs = inputs.into_iter().chain(self.config.as_deref());
+        doppio::outputs::check_outputs("output", inputs, outputs).map_err(image::mistake)
     }
 
     /// The data store of a configuration, as `doppio::Context` opens it.

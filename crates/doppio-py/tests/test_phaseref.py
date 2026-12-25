@@ -279,3 +279,25 @@ def test_linear_feeds():
         doppio.phaseref(LINEAR, **names, combine="all", feeds={"ZZ": "linear"})
     with pytest.raises(ValueError, match="do not look circular"):
         doppio.phaseref(LINEAR, **names, combine="all", feeds={s: "circular" for s in ("AA", "BB", "CC")})
+
+
+def test_nothing_is_written_over_an_input(tmp_path, monkeypatch):
+    original = NODDING.read_bytes()
+    data = tmp_path / "nodding.fits"
+    data.write_bytes(original)
+    (tmp_path / "link.json").symlink_to(data)
+    (tmp_path / "hard.uvf").hardlink_to(data)
+    monkeypatch.chdir(tmp_path)
+    run = doppio.phaseref("nodding.fits", calibrator="CAL", target="TARGET", check="CHECK")
+    image = run.image(npix=32)
+    # the paths given are still known from another directory
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(tmp_path / "elsewhere")
+    for path in [data, tmp_path / "link.json", tmp_path / "hard.uvf"]:
+        for write in [run.write, run.write_solutions, image.write_fits]:
+            with pytest.raises(ValueError, match="give the input and each output a different path"):
+                write(path)
+            assert data.read_bytes() == original
+    run.write(tmp_path / "target.uvf")
+    run.write_solutions(tmp_path / "solutions.json")
+    assert json.loads((tmp_path / "solutions.json").read_text())["reference_station"] == "MK"

@@ -565,6 +565,21 @@ fn source_lines(out: &mut impl Write, source: &Calibrated, position: Option<&Loc
     }
 }
 
+/// Refuse to write over a file that is read: `--solutions`, `-o` and the files in it, those of
+/// `sources`.
+fn check_outputs<'a>(global: &Global, args: &Phaseref, sources: impl Iterator<Item = &'a str>) -> anyhow::Result<()> {
+    let inputs = [Some(args.file.as_path()), args.tone_file.as_deref()];
+    let mut outputs: Vec<PathBuf> = args.solutions.iter().cloned().collect();
+    if let Some(dir) = &args.output {
+        let mut names: Vec<String> = sources.map(file_name).chain(["solutions.json".to_string()]).collect();
+        names.sort();
+        names.dedup();
+        outputs.push(dir.clone());
+        outputs.extend(names.iter().map(|name| dir.join(name)));
+    }
+    global.check_outputs(inputs.into_iter().flatten(), outputs.iter().map(PathBuf::as_path))
+}
+
 pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
     let started = Instant::now();
     let options = Options {
@@ -615,6 +630,8 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
     if args.max_jump >= 180.0 {
         return Err(usage("--max-jump: a miss of half a turn or more cannot be told from none; give less than 180"));
     }
+    let asked = [Some(&args.calibrator), Some(&args.target), args.check.as_ref()];
+    check_outputs(global, args, asked.into_iter().flatten().map(String::as_str))?;
     let name = args.file.file_name().map_or("file".into(), |n| n.to_string_lossy().into_owned());
     let result = {
         let _progress = Progress::start(global.quiet, format!("calibrating {name}"));
@@ -631,7 +648,8 @@ pub fn run(global: &Global, args: &Phaseref) -> anyhow::Result<u8> {
         positions.push(if wanted { Some(located(source, &image_options, &fit_options)?) } else { None });
     }
 
-    // the files
+    // the files; checked again, as the file may spell a source in another case than asked for
+    check_outputs(global, args, result.sources.iter().filter(|s| !s.vis.is_empty()).map(|s| s.info.source.as_str()))?;
     let mut written: Vec<(String, PathBuf)> = Vec::new();
     let write = |path: &PathBuf, bytes: Vec<u8>| {
         std::fs::write(path, bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", path.display()))

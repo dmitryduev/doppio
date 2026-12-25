@@ -333,6 +333,9 @@ prints a beam of 1.1655 x 0.6794 mas and a peak of 1.4648 Jy/beam. The second ha
   status is still 0: check it yourself, and do not quote one lobe as the position.
 - `rms_jy_per_beam` is over the dirty image with its sidelobes; `noise_jy_per_beam` is thermal.
 
+`--weighting natural|uniform|robust` (with `--robust R`, -2 to 2) shapes the image's beam and
+noise; natural is the default. It does not change the offset `position` fits.
+
 For a restored image, try the [BL Lac recipe](DECONVOLUTION.md#public-data-check).
 Inspect `reconstruction.converged`, the residuals and `warnings`. A small gradient in an RML
 fit cannot guarantee a reliable flux with sparse coverage. Preserve the original calibrated

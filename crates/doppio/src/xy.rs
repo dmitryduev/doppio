@@ -231,7 +231,7 @@ pub struct Track {
     /// Station and stretch pairs where the weak scans contradict the bright scans.
     /// Keep direct measurements there but do not interpolate across the disagreement.
     pub inconsistent: Vec<(usize, usize)>,
-    /// Scans at odds with both neighbours or with a well measured drift, one entry per band.
+    /// Scans at odds with both neighbors or with a well measured drift, one entry per band.
     pub outliers: Vec<(usize, f64, f64)>,
 }
 
