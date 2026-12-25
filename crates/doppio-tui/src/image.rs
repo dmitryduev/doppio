@@ -76,7 +76,9 @@ impl View {
         if let Some(sky) = &image.reconstruction
             && sky.algorithm == Algorithm::Clean
             && !sky.converged
-            && !made.iter().any(|w| w.contains("iteration") || w.contains("converge"))
+            && !made
+                .iter()
+                .any(|w| w.contains("stopped at its cap") || w.contains("iteration") || w.contains("converge"))
         {
             made.push(format!(
                 "CLEAN stopped at its cap of {} iterations with signal above the threshold left in the residual.",
