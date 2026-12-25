@@ -1037,7 +1037,7 @@ pub const CHI2_LIMIT: f64 = 3.0;
 /// position of the target.
 pub const CHECK_LIMIT: f64 = 3.0;
 
-/// How many walks of the phases inside the gaps are tried on a position ([`PhaseRef::other_lobe`]),
+/// How many draws of the noise and of the walks inside the gaps are tried on a position ([`PhaseRef::other_lobe`]),
 /// and the share of them that may move it to another lobe: beyond it there is no position.
 pub const LOBE_TRIALS: usize = 300;
 pub const LOBE_SHARE: f64 = 0.005;
@@ -2677,9 +2677,9 @@ impl PhaseRef {
         ))
     }
 
-    /// How often the walk that the phases of a short run are allowed inside its gaps
-    /// ([`Series::short`]) moves the highest point of the image of `source` to another lobe than that
-    /// of `fit`: the share of [`LOBE_TRIALS`] walks, drawn per station and gap and alike in all bands.
+    /// How often the noise and the walk that the phases of a short run have inside its gaps
+    /// ([`Series::short`]) move the highest point of the image of `source` to another lobe than that
+    /// of `fit`: the share of [`LOBE_TRIALS`] draws, the walks per station and gap and alike in all bands.
     /// The visibilities of one or two scans have lobes that differ by little, and the errors of
     /// a position hold for the lobe it is in. `None` where no visibility is in such a gap.
     pub fn other_lobe(
@@ -2778,14 +2778,15 @@ impl PhaseRef {
                 lobes.push(found);
             }
         }
-        // each visibility as each lobe adds it up
+        // what turns each visibility to each lobe, with its weight
         let turned: Vec<Vec<Complex<f64>>> = lobes
             .par_iter()
             .map(|at| {
                 let to = |k: usize| Complex::from_polar(vis.weight[k], TAU * (vis.u[k] * at[0] + vis.v[k] * at[1]));
-                (0..vis.len()).map(|k| vis.vis[k] * to(k)).collect()
+                (0..vis.len()).map(to).collect()
             })
             .collect();
+        let noise: Vec<f64> = vis.weight.iter().map(|w| (fit.chi2_reduced / w).sqrt()).collect();
         let moved = |trial: usize| {
             let mut state = 0xD1B5_4A32_D192_ED03u64.wrapping_mul(trial as u64 + 1);
             let sizes: Vec<[f64; WAVES]> = walks.iter().map(|_| std::array::from_fn(|_| normal(&mut state))).collect();
@@ -2793,9 +2794,14 @@ impl PhaseRef {
             for (row, walk, sines) in &turns {
                 phase[*row] += sines.iter().zip(&sizes[*walk]).map(|(a, b)| a * b).sum::<f64>();
             }
-            let by: Vec<Complex<f64>> = phase.iter().map(|p| Complex::from_polar(1.0, *p)).collect();
-            let height =
-                |lobe: &Vec<Complex<f64>>| lobe.iter().zip(&by).map(|(v, p)| v.re * p.re - v.im * p.im).sum::<f64>();
+            let mut seen = |k: usize| {
+                let error = Complex::new(noise[k] * normal(&mut state), noise[k] * normal(&mut state));
+                (vis.vis[k] + error) * Complex::from_polar(1.0, phase[k])
+            };
+            let seen: Vec<Complex<f64>> = (0..vis.len()).map(&mut seen).collect();
+            let height = |lobe: &Vec<Complex<f64>>| {
+                lobe.iter().zip(&seen).map(|(to, v)| v.re * to.re - v.im * to.im).sum::<f64>()
+            };
             let first = height(&turned[0]);
             turned[1..].iter().any(|lobe| height(lobe) > first)
         };
@@ -2813,8 +2819,8 @@ impl PhaseRef {
     ) -> Option<String> {
         let share = self.other_lobe(source, fit, image).filter(|share| *share > LOBE_SHARE)?;
         Some(format!(
-            "the lobe is not certain: what the phase of the calibrator can do between its scans (as much as {:.0} ps \
-             in the square root of an hour at a station, as far as this few scans show) puts the source in another \
+            "the lobe is not certain: the noise and what the calibrator's phase can do between its scans (up to {:.0} ps \
+             in the square root of an hour at a station, as far as so few scans show) put the source in another \
              lobe in {:.0} % of the cases. More calibrator scans, or closer ones, would tell",
             self.wander_found().unwrap_or(0.0),
             (100.0 * share).max(1.0)
