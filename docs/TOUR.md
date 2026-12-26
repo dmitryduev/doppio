@@ -14,8 +14,7 @@ This page walks through what doppio does, one chapter per capability, with the c
 
 Some chapters also need these, which you make or fetch yourself:
 
-* VMF3 site file for 23 May 2024 (vmf3/site/2024/2024144.vmf3_r and its neighbors): run the `doppio fx` command of [CORRELATOR.md](CORRELATOR.md) once online; without it the correlator chapters run with the GPT3 troposphere.
-* VMF3 1 x 1 degree grid files, for uplink stations outside the site list: run the `doppio doppler` command with `--uplink ramp.mex` once online.
+* VMF3 1 x 1 degree grid files of December 2013, for uplink stations outside the site list: run the `doppio doppler` command with `--uplink ramp.mex` once online.
 * Planner station catalog: `doppio data fetch plan`.
 * ESA orbit kernels for the second plan example of the docs (65 MB from an empty store): the first online run of the second `doppio plan` example in [USE-CASES.md](USE-CASES.md#plan-an-observation).
 * Superseded inputs: DE405, DE421, C04 05/08/14, IGS maps, VMF1: `doppio data fetch legacy-de` for the ephemerides, the rest on the first online run of `doppio museum --experiment`.
@@ -58,7 +57,7 @@ Some chapters also need these, which you make or fetch yourself:
 
 Get the two programs and the Python module, and know which reference files a prediction stands on.
 
-**Evidence: real data.** The store used for the tour holds 13 public files, 130.3 MB, and all 13 match their recorded checksums.
+**Evidence: real data.** The store used for the tour holds 22 public files, 153.6 MB, and all 22 match their recorded checksums.
 
 The install command of the README. It needs the network, so it was not run for the tour, which used a build from source.
 
@@ -106,7 +105,7 @@ doppio data verify
 ```
 
 ```
-13 files match the manifest, 0 missing, 0 changed
+22 files match the manifest, 0 missing, 0 changed
 ```
 
 What to check:
@@ -227,7 +226,7 @@ doppio doppler GR035.vix --scan No0123 --stations Hh,Ur --step 30 --spacecraft m
 ```
 
 ```
-[long line omitted]
+error: missing troposphere grid for MALARGUE (not in the site product): vmf3/orography_ell_1x1 is not available in the data store store (missing vmf3/orography_ell_1x1 in store (offline: [...]
 hint: `doppio data fetch <VEX>` with the same --config, --spacecraft and --legacy, and none of the command's own options, fetches what a run needs (over the network); `doppio data ls` shows what the store holds
 (exit status 3)
 ```
@@ -348,31 +347,14 @@ More: [Use case](USE-CASES.md#check-a-recording), [Formats and limits](BASEBAND.
 
 Two telescopes, one quasar: is there a fringe, and at which lag?
 
-**Evidence: experimental.** Run on the public EVN recordings N24L2 with the GPT3 troposphere: a clear fringe in all four products, SNR 28.7 to 52.8 at lags 1 to 3. The shared-table comparison is two chapters on. The program is experimental, the data are real.
+**Evidence: experimental.** Run on the public EVN recordings N24L2: a clear fringe in all four products, SNR 35.7 to 51.7 at lags 1 and 2, the same as in the docs to every printed digit. The shared-table comparison is two chapters on. The program is experimental, the data are real.
 
-`n24l2.vix` and the recordings come from `tools/n24l2.py`. Here `cm.vdif` and `de.vdif` stand for `n24l2_cm_no0004.vdif` and `n24l2_de_no0004.vdif`. `tools/check_correlator.py` is run from the repository root. `gpt3.toml` is not part of the repository; it holds two lines:
+`n24l2.vix` and the recordings come from `tools/n24l2.py`. Here `cm.vdif` and `de.vdif` stand for `n24l2_cm_no0004.vdif` and `n24l2_de_no0004.vdif`. `tools/check_correlator.py` is run from the repository root.
 
-```toml
-[media]
-troposphere = "gpt3"
-```
-
-The first try is refused: the default troposphere of that day was not in the offline store of the tour, and the message says which file to fetch.
+Two hands, two halves of the band, two seconds each. Delays are those of the program, with its default troposphere.
 
 ```bash
-doppio fx n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 --input Cm=cm.vdif --input De=de.vdif --zero-clock --channel CH02 --band outer -o ll-outer.json --events events.jsonl
-```
-
-```
-[long line omitted]
-hint: `doppio data fetch <VEX>` with the same --config, --spacecraft and --legacy, and none of the command's own options, fetches what a run needs (over the network); `doppio data ls` shows what the store holds
-(exit status 3)
-```
-
-So take the built-in climatology instead: gpt3.toml holds the two lines [media] and troposphere = "gpt3". Two hands, two halves of the band, two seconds each.
-
-```bash
-for h in rr:CH01 ll:CH02; do for b in inner outer; do doppio fx n24l2.vix -c gpt3.toml --scan No0004 --start 2024-05-23T12:41:47 --input Cm=cm.vdif --input De=de.vdif --zero-clock --seconds 2 --channels 1024 --channel ${h#*:} --band $b --events ${h%:*}-$b.jsonl -o ${h%:*}-$b.json; done; done
+for h in rr:CH01 ll:CH02; do for b in inner outer; do doppio fx n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 --input Cm=cm.vdif --input De=de.vdif --zero-clock --seconds 2 --channels 1024 --channel ${h#*:} --band $b -o ${h%:*}-$b.json; done; done
 ```
 
 SNR, lag and valid samples of the four products.
@@ -384,12 +366,12 @@ jq -r '.integrations[0].baselines[0] | [.stations[0]+"-"+.stations[1], .snr, .la
 A control: one second of inner RR, then the same with Defford read one second late. The fringe goes away; what is left is the highest noise peak.
 
 ```bash
-for s in "" "--shift De=1"; do doppio fx n24l2.vix -c gpt3.toml --scan No0004 --start 2024-05-23T12:41:47 --input Cm=cm.vdif --input De=de.vdif --zero-clock --seconds 1 --channels 1024 --channel CH01 --band inner -q $s | jq -r ".integrations[0].baselines[0] | [.snr, .lag] | @tsv"; done
+for s in "" "--shift De=1"; do doppio fx n24l2.vix --scan No0004 --start 2024-05-23T12:41:47 --input Cm=cm.vdif --input De=de.vdif --zero-clock --seconds 1 --channels 1024 --channel CH01 --band inner -q $s | jq -r ".integrations[0].baselines[0] | [.snr, .lag] | @tsv"; done
 ```
 
 ```
-21.485099574098637	1
-5.593367104673495	22
+27.426875632334973	2
+5.559287729024503	-119
 ```
 
 Compare with the numbers JIVE published for this scan. With delays of our own the check fails, as the docs say it does.
@@ -400,20 +382,20 @@ python tools/check_correlator.py --scope n24l2 --n24l2 rr-inner.json --n24l2 rr-
 
 ```
 (exit status 1)
-{"status":"failed","checks":[{"check":"n24l2_relative_snr_error","status":"failed","value":0.22855372796616757,"limit":0.1},{"check":"n24l2_lag_error","status":"failed","value":2.0,"limit":0}]}
+{"status":"failed","checks":[{"check":"n24l2_relative_snr_error","status":"failed","value":0.5123409256113622,"limit":0.1},{"check":"n24l2_lag_error","status":"failed","value":1.0,"limit":0}]}
 ```
 
 What to check:
 
 * One narrow peak near zero lag, far above everything else
 * 127998976 valid samples of 128000000 in every product
-* The control: 21.5 falls to 5.6 and the lag jumps to 22
+* The control: 27.4 falls to 5.6 and the lag jumps to -119
 * The SNR is a diagnostic: it has no calibrated false-alarm probability
 
 Known limits:
 
 * Experimental. Its evidence is one public two-station scan, one lunar packet and archived spectra.
-* With delays of its own the SNRs miss the published ones by up to 23 % in this run and 51 % in the docs, and the lag by up to two; shared delay tables fix it.
+* With delays of its own the SNRs miss the published ones by up to 51 %, and the lag by one; shared delay tables fix it.
 * Short spectra can give large fitted SNRs on noise alone: run a time-shift control.
 
 More: [Use case](USE-CASES.md#correlate-and-watch-the-fringe), [The correlator](CORRELATOR.md), [Affogato](AFFOGATO.md)
@@ -422,7 +404,7 @@ More: [Use case](USE-CASES.md#correlate-and-watch-the-fringe), [The correlator](
 
 The fringe is off center: what would I add to the clock of that station?
 
-**Evidence: experimental.** Run on the four N24L2 spectra of the previous chapter: the two hands give -33.24 ns and -18.00 ns for Defford, and the joint search refuses to average them. The program is experimental, the data are real.
+**Evidence: experimental.** Run on the four N24L2 spectra of the previous chapter: the two hands give -33.20 ns and -17.96 ns for Defford, and the joint search refuses to average them. The program is experimental, the data are real.
 
 The four reports `rr-inner.json` to `ll-outer.json` are written in [Correlate and watch the fringe](#correlate-and-watch-the-fringe).
 
@@ -433,7 +415,7 @@ doppio correlate clock --reference Cm rr-inner.json rr-outer.json | jq -r '.stat
 ```
 
 ```
-De	-3.323810910289637E-8	candidate
+De	-3.3198358284913355E-8	candidate
 ```
 
 Left hand alone.
@@ -443,7 +425,7 @@ doppio correlate clock --reference Cm ll-inner.json ll-outer.json | jq -r '.stat
 ```
 
 ```
-De	-1.8001905953852313E-8	candidate
+De	-1.796308383268297E-8	candidate
 ```
 
 Both hands together: no number, because they disagree by about one lag.
@@ -463,7 +445,7 @@ doppio correlate clock --reference De rr-inner.json rr-outer.json | jq -r '.stat
 ```
 
 ```
-Cm	3.323810910289282E-8	candidate
+Cm	3.3198358284913355E-8	candidate
 ```
 
 What to check:
@@ -510,22 +492,17 @@ More: [Use case](USE-CASES.md#track-a-spacecraft-carrier), [The lunar replay](DS
 
 Same recordings, same delay tables: do the visibilities equal those of SFXC, bin for bin?
 
-**Evidence: experimental.** Run against a fresh SFXC run on the same recordings: with shared tables and the SFXC delay correction the complex spectra of all eight products differ by at most 2.23 parts in a million. The program is experimental, the data are real.
+**Evidence: experimental.** Run against a fresh SFXC run on the same recordings: with shared tables and the SFXC delay correction the complex spectra of all eight products differ by at most 2.51 parts in a million. The program is experimental, the data are real.
 
-`n24l2.vix` and the recordings come from `tools/n24l2.py`. Here `cm.vdif` and `de.vdif` stand for `n24l2_cm_no0004.vdif` and `n24l2_de_no0004.vdif`. `make_ctrl.py` is not part of the repository; the Python block in [N24L2-REFERENCE.md](N24L2-REFERENCE.md) writes the same `zero.vix` and control files. The SFXC container is not part of the repository either; the same page says how to build it, and `sfxc.cor` and `calc/` are its output. The last step reads four reports, `ref-calc-*.json`: the parallel hands correlated with the CALC tables and `--sfxc-delay-correction`, 2 s at 1024 channels, as in the comparison loop of that page. `gpt3.toml` is not part of the repository; it holds two lines:
-
-```toml
-[media]
-troposphere = "gpt3"
-```
+`n24l2.vix` and the recordings come from `tools/n24l2.py`. Here `cm.vdif` and `de.vdif` stand for `n24l2_cm_no0004.vdif` and `n24l2_de_no0004.vdif`. `make_ctrl.py` is not part of the repository; the Python block in [N24L2-REFERENCE.md](N24L2-REFERENCE.md) writes the same `zero.vix` and control files. The SFXC container is not part of the repository either; the same page says how to build it, and `sfxc.cor` and `calc/` are its output. The last step reads four reports, `ref-calc-*.json`: the parallel hands correlated with the CALC tables and `--sfxc-delay-correction`, 2 s at 1024 channels, as in the comparison loop of that page.
 
 Write a schedule with zero clocks and the control files of SFXC, and make delay tables of our own. make_ctrl.py is not part of the repository; it follows [N24L2-REFERENCE.md](N24L2-REFERENCE.md).
 
 ```bash
-python make_ctrl.py && doppio sfxc n24l2.vix -c gpt3.toml --scan No0004 --stations Cm,De --dir doppio-tables
+python make_ctrl.py && doppio sfxc n24l2.vix --scan No0004 --stations Cm,De --dir doppio-tables
 ```
 
-Inside the SFXC container (JIVE commit 0e7d614d, built as in [N24L2-REFERENCE.md](N24L2-REFERENCE.md)): the CALC delay tables, then SFXC twice, once per set of tables. The tour ran it on an emulated processor, in about a minute and a half.
+Inside the SFXC container (JIVE commit 0e7d614d, built as in [N24L2-REFERENCE.md](N24L2-REFERENCE.md)): the CALC delay tables, then SFXC twice, once per set of tables. The tour ran it on an emulated processor, one set of tables at a time.
 
 ```bash
 cd /work
