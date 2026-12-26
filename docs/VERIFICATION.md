@@ -559,9 +559,10 @@ there are left out (33 280 of 529 984 of the target).
   and nothing was known of where it is.
 - **The output still says not to rely on the formal errors**, for the check source:
   `DO NOT TRUST  this position: the check source J1809+5007 is 7.7 sigma from the position given
-  for it (0.639 mas)` in RR, 6.4 sigma (0.560 mas) in LL, 7.1 sigma (0.599 mas) with `--combine hands` and
-  `all`. Without `--check-position` it is measured from the coordinates in the file, 185 sigma
-  and 18.7 mas in RR.
+  for it (0.639 mas)` in RR, 6.4 sigma (0.560 mas) in LL, 7.1 sigma with `--combine hands`
+  (0.597 mas) and `--combine all` (0.598 mas); with `--mount YS=nasmyth-right` added, 7.1 sigma
+  (0.599 mas) with either. Without `--check-position` it is measured from the coordinates in the
+  file, 185 sigma and 18.7 mas in RR.
 - **The check source is not, and why is not known**: 0.3 mas east and 0.5 mas south of the
   published position in both hands, 4 to 7 of its own errors, at 1.5 deg from the calibrator
   and 5 GHz; the two hands agree on it to 0.1 mas, so it is not noise. What is left is tied to

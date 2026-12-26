@@ -1153,9 +1153,11 @@ $ doppio fringe exp.FITS --spacecraft mex --near-field 'MEX*' --model doppio --v
 * **What it cannot undo.** Only the phase is turned. A model that was off by more than a lag also
   shifted the samples in the correlator, and that coherence is gone. One frequency setup per file.
 
-No FITS-IDI file is in the repository: the tests write their own (`doppio_io::idi::write`), with
-delays, a turning fringe and a correlator model that are known (`crates/doppio/tests/idi.rs`,
-`fits_idi_rereferenced_to_doppios_model` in `crates/doppio/tests/offline.rs`).
+The tests of this reader use no FITS-IDI file from the repository: they write their own
+(`doppio_io::idi::write`), with delays, a turning fringe and a correlator model that are known
+(`crates/doppio/tests/idi.rs`, `fits_idi_rereferenced_to_doppios_model` in
+`crates/doppio/tests/offline.rs`). The simulated FITS-IDI files in `crates/doppio-py/tests/fixtures/`
+are inputs for the phase-referencing tests.
 
 Not there yet: reading SFXC `.cor` output directly, and the astrometric solve on the command line
 (it is in `doppio_fringe::solve`, checked on synthetic epochs: there is no multi-baseline data set

@@ -10,10 +10,17 @@ For a file **already correlated with the intended model**, for example:
 
 ```sh
 python -m doppio.astrometry example.fits --model-applied --carrier TARGET \
-  --calibrator CAL --check CHECK --reference AA --hand R --channels 16 \
+  --calibrator CAL --reference AA --hand R --channels 16 \
   --max-gap-s 75 --max-rate-hz 0.002 --delay-sigma-ns 1 \
   --initial-mas 0 0 --prior-mas 2
 ```
+
+Here `example.fits` has a continuum source named `CAL`, the carrier on a source
+named `TARGET`, a station `AA` and the line in channel 16, as in the file that
+`test_same_idi_weak_calibrator_in_both_directions` in
+`crates/doppio-py/tests/test_astrometry.py` builds. If the file also has an
+independent check source, add `--check NAME` with its name in the file. The
+name must be one of the sources of the file.
 
 Read `status` first (see [the lobe search](#the-lobe-search)).
 
@@ -38,6 +45,7 @@ fields = read_idi("example.fits", carrier="P01", calibrator="CAL", hand="R",
 line = fields["P01"]
 track = solve_carrier(line, [16], reference="AA", max_gap_s=75,
                       max_rate_hz=0.002, delay_s=delays, ionosphere_rad=iono)
+# "CHECK" is an independent check source; leave out check= if the file has none
 fit = inverse(track, fields["CAL"], check=fields["CHECK"], delay_sigma_ns=1.,
               initial_mas=(0., 0.), prior_mas=2., carrier_direction=line.direction)
 if fit.status == "ok":

@@ -208,6 +208,7 @@ file. It was a long PhD. [The long version](docs/GROUNDS.md#why-it-exists).
 - **For agents**: [the toolbox](docs/AGENT.md), written for an LLM with a shell: which command answers
   which question, what to read in the JSON, what to leave to the scientist. Then
   [planning with a scientist](docs/AGENT-PLANNING.md) and [checking a fringe](docs/CORRELATION-CHECKS.md).
+- **All of it**: [a tour](docs/TOUR.md), every capability with its commands and its evidence.
 - **By job**: [what you can do with it](docs/USE-CASES.md), [the correlator](docs/CORRELATOR.md),
   [first commands for each way in](docs/GROUNDS.md#three-ways-in-at-length).
 - **Believing it**: [verification](docs/VERIFICATION.md), [against SFXC](docs/N24L2-REFERENCE.md),
